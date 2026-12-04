@@ -48,10 +48,3 @@ initramfs's `/init`, and boot it under `qemu-system-x86_64` (`nix build
 nixpkgs#qemu`). `architecture-facts-linux.c` in
 `docs/plans/2026-08-23-posix-kernel-extraction/` has the exact recipe; `-cpu max`
 gives five-level paging and `-cpu qemu64` four-level.
-
-## Write the measuring test first
-
-For any kernel-behaviour constant, write the measure-the-host test before the
-implementation and let it name the value. Use source only to learn the rule's
-*shape* — is this a pointer test or a range test? — which is far more stable
-across versions than the constant is.

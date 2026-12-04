@@ -47,6 +47,7 @@
     <Compile Include="OptionValue.fs" />
     <Compile Include="TestDarwinReleaseAgainstHost.fs" />
     <Compile Include="TestGcHeapHardLimit.fs" />
+    <Compile Include="TestLibraryIsHostFree.fs" />
     <Compile Include="HostFileSystemType.fs" />
     <Compile Include="HostStat.fs" />
     <Compile Include="ReuseAddress.fs" />
@@ -141,6 +142,7 @@
     <Compile Include="TestUnionCaseOrder.fs" />
     <Compile Include="RecordLabels.fs" />
     <Compile Include="TestSurface.fs" />
+    <Compile Include="TestUnionsRequireQualifiedAccess.fs" />
     <Compile Include="TestSyscall.fs" />
     <Compile Include="TestStepOracle.fs" />
     <Compile Include="TestRecordLabels.fs" />
@@ -515,6 +517,25 @@
          code block runs and prints what the README says it prints. -->
     <EmbeddedResource Include="..\WoofWare.PosixKernel\README.md" LogicalName="WoofWare.PosixKernel.Test.README.md" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- The types and members outside the library that `TestLibraryIsHostFree` has reviewed as host-free. -->
+    <EmbeddedResource Include="hostFreeTypes.txt" LogicalName="WoofWare.PosixKernel.Test.hostFreeTypes.txt" />
+    <EmbeddedResource Include="hostFreeMembers.txt" LogicalName="WoofWare.PosixKernel.Test.hostFreeMembers.txt" />
+  </ItemGroup>
+
+  <!-- The library's package references as MSBuild evaluates them, each with its PrivateAssets,
+       which `TestLibraryIsHostFree` holds to FSharp.Core and a private Nerdbank.GitVersioning. -->
+  <Target Name="EmbedLibraryPackageReferences" BeforeTargets="BeforeBuild">
+    <!-- Without its inherited TargetFramework, the library evaluates for its own target, not this project's. -->
+    <MSBuild Projects="..\WoofWare.PosixKernel\WoofWare.PosixKernel.fsproj" Targets="ListPackageReferences" RemoveProperties="TargetFramework;RuntimeIdentifier">
+      <Output TaskParameter="TargetOutputs" ItemName="LibraryPackageReference" />
+    </MSBuild>
+    <WriteLinesToFile File="$(IntermediateOutputPath)libraryPackageReferences.txt" Lines="@(LibraryPackageReference->'%(Identity)|%(PrivateAssets)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <EmbeddedResource Include="$(IntermediateOutputPath)libraryPackageReferences.txt" LogicalName="WoofWare.PosixKernel.Test.libraryPackageReferences.txt" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <!-- What `setresuid(2)`, `setresgid(2)`, `setgroups(2)`, `getresuid(2)` and

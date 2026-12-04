@@ -34,6 +34,6 @@ A mutation run — background or scripted — holds exclusive access to the work
   ```
   (`git diff --quiet` alone compares only the worktree against the index, so it misses staged-but-uncommitted changes — always diff against `HEAD`.)
   Commit before each battery. Treat `MUTATION-DID-NOT-APPLY` as "check the file right now", never as "nothing happened".
-- **`--no-build` runs whatever binary is already there.** Reverting a temporary source edit (a probe, a mutation) doesn't take effect until the next build — `git status` describes the source tree, but `--no-build` depends on `bin/`, and those two disagree for exactly as long as it takes to rebuild. When a suite fails on precisely the test you were just poking, suspect the stale binary before suspecting the diff: rebuild and re-run that one test before investigating further.
+- **`--no-build` runs whatever binary is already there** (AGENTS.md): when a suite fails on precisely the test you were just poking, rebuild and re-run that one test before investigating further.
 
 Prefer running a mutation battery when you have no pending edits at all.
