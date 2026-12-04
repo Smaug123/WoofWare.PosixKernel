@@ -17,6 +17,7 @@ open System.Text
 ///
 /// This kernel binds no Unix-domain socket yet, so nothing it hands out holds one.
 /// </remarks>
+[<RequireQualifiedAccess>]
 type UnixSocketName =
     private
     | Path of UnixByteString
@@ -72,7 +73,7 @@ module UnixSocketName =
             failwith
                 "UnixSocketName.ofPath: an empty sun_path names no pathname socket (this is a bug in the caller, which should have answered for it first)."
 
-        Path path
+        UnixSocketName.Path path
 
     /// The Linux abstract socket named `name`: the bytes of `sun_path` after its
     /// leading NUL, up to the declared length.
@@ -81,15 +82,15 @@ module UnixSocketName =
             failwith
                 "UnixSocketName.ofAbstractName: the name carries no bytes at all, so it came from `Unchecked.defaultof` or C# `default` (this is a bug in the caller)."
 
-        Abstract (Seq.toArray name)
+        UnixSocketName.Abstract (Seq.toArray name)
 
     /// <summary>
     /// What the name is: a path, or a Linux abstract name.
     /// </summary>
     let view (name : UnixSocketName) : UnixSocketNameView =
         match name with
-        | Path path -> UnixSocketNameView.Path path
-        | Abstract name -> UnixSocketNameView.Abstract (ImmutableArray.Create<byte> name)
+        | UnixSocketName.Path path -> UnixSocketNameView.Path path
+        | UnixSocketName.Abstract name -> UnixSocketNameView.Abstract (ImmutableArray.Create<byte> name)
 
     /// <summary>
     /// The name as text, for a diagnostic: a path as <c>UnixByteString.toEscaped</c>
@@ -105,8 +106,8 @@ module UnixSocketName =
     /// </remarks>
     let toString (name : UnixSocketName) : string =
         match name with
-        | Path path -> UnixByteString.toEscaped path
-        | Abstract name ->
+        | UnixSocketName.Path path -> UnixByteString.toEscaped path
+        | UnixSocketName.Abstract name ->
             let builder = StringBuilder "\\x00"
 
             for b in name do

@@ -29,6 +29,7 @@ type SignalNumbering =
 /// This type intentionally does not model an assignment of signals to numbers, which are platform-specific.
 /// Use <c>Signal.toRawSignoUnder</c> to render a number under a given <c>SignalNumbering</c>.
 /// </remarks>
+[<RequireQualifiedAccess>]
 type Signal =
     | SIGHUP
     | SIGINT
@@ -107,7 +108,7 @@ type Signal =
     /// <c>SIGRTMIN</c> is 34, and a program's <c>SIGRTMIN + n</c> is <c>RealTime (n + 2)</c>.
     /// </remarks>
     /// <example>
-    /// Under Linux, raw signal number 34, glibc's <c>SIGRTMIN</c>, is <c>RealTime 2</c>.
+    /// Under Linux, raw signal number 34, glibc's <c>SIGRTMIN</c>, is <c>Signal.RealTime 2</c>.
     /// </example>
     | RealTime of offset : int
 
