@@ -29,11 +29,21 @@ module TestFixtureParallelism =
     let ``every fixture says whether it runs in parallel`` () : unit =
         fixtures.Value.Length |> shouldBeGreaterThan 200
 
-        fixtures.Value
-        |> Array.filter (fun t -> not (t.IsDefined (typeof<ParallelizableAttribute>, false)))
-        |> Array.map (fun t -> t.FullName)
-        |> Array.sort
-        |> shouldEqual [||]
+        match
+            fixtures.Value
+            |> Array.filter (fun t -> not (t.IsDefined (typeof<ParallelizableAttribute>, false)))
+            |> Array.map (fun t -> t.FullName)
+            |> Array.sort
+        with
+        | [||] -> ()
+        | silent ->
+            Assert.Fail (
+                "These fixtures say nothing about parallelism, so NUnit runs each alone after the rest: "
+                + String.Join (", ", silent)
+                + ". Give each [<Parallelizable(ParallelScope.All)>], or [<NonParallelizable>] with a comment "
+                + "saying what it would disturb. A fixture whose longest test takes more than about 25 s on CI "
+                + "also wants [<Order(TestOrder.LongRunning)>], so that it starts first."
+            )
 
     let private startsProcesses (fixture : Type) : bool =
         IlCalls.methodsWithin fixture
@@ -58,8 +68,17 @@ module TestFixtureParallelism =
         // Not vacuous: the README's code blocks run under `dotnet fsi`.
         starting |> Array.map (fun t -> t.Name) |> shouldContain "TestReadme"
 
-        starting
-        |> Array.filter isParallel
-        |> Array.map (fun t -> t.FullName)
-        |> Array.sort
-        |> shouldEqual [||]
+        match
+            starting
+            |> Array.filter isParallel
+            |> Array.map (fun t -> t.FullName)
+            |> Array.sort
+        with
+        | [||] -> ()
+        | concurrent ->
+            Assert.Fail (
+                "These fixtures start a child process but run in parallel: "
+                + String.Join (", ", concurrent)
+                + ". The child inherits the raw sockets that host tests beside it open through libc, and holds "
+                + "their endpoints after the tests close them. Make each [<NonParallelizable>]."
+            )
