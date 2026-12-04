@@ -97,6 +97,7 @@ type internal DarwinPipeBuffer =
 /// changes a system, so a client reads or drains a pipe only through the
 /// process's calls, or as a launched pipe's outside end (`LaunchDescriptor`).
 [<NoComparison>]
+[<RequireQualifiedAccess>]
 type PipeBuffer =
     private
     | Linux of LinuxPipeBuffer
