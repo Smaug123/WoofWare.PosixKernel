@@ -205,4 +205,8 @@ else
     </ItemGroup>
   </Target>
 
+  <!-- The package references this project builds with, as MSBuild evaluates them, for
+       WoofWare.PosixKernel.Test to hold to FSharp.Core and a private Nerdbank.GitVersioning. -->
+  <Target Name="ListPackageReferences" Returns="@(PackageReference)" />
+
 </Project>
