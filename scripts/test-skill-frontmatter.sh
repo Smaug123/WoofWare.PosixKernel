@@ -61,18 +61,21 @@ skill same-integer $'---\nname: same-integer\ndescription: Repeats a key under t
 skill plain-keys $'---\nname: plain-keys\ndescription: Has keys 1 and "1".\nmetadata: {1: first, "1": second}\n---\n'
 # PyYAML's timestamp constructor raises ValueError, not YAMLError, for this.
 skill bad-date $'---\nname: bad-date\ndescription: 2025-02-30\n---\n'
-# A skill directory may be a symbolic link; the SKILL.md behind it is read too.
+# Merge keys are valid YAML and repeat nothing (silent).
+skill merge $'---\ndefaults: &d {owner: someone}\nname: merge\ndescription: Uses a merge key.\nmetadata:\n  <<: *d\n  extra: 1\n---\n'
+# A final block scalar keeps its newline, so this name is "final-block\n".
+skill final-block $'---\ndescription: Ends in a block scalar.\nname: |\n  final-block\n---\n'
+# A directory named SKILL.md is not a skill file.
+mkdir -p "$skills/directory-skill-file/SKILL.md"
+# The check does not follow symbolic links; it reports them, wherever they are.
 mkdir -p "$tmp/elsewhere/linked"
-printf -- '---\nname: linked\ndescription: Deciding: whether to quote.\n---\n' > "$tmp/elsewhere/linked/SKILL.md"
+printf -- '---\nname: linked\ndescription: Fine.\n---\n' > "$tmp/elsewhere/linked/SKILL.md"
 ln -s "$tmp/elsewhere/linked" "$skills/linked"
-# A link back up the tree is followed once, not forever, and reads nothing twice.
+ln -s "$tmp/nowhere" "$skills/dangling"
+# A link is reported once, as a link, even to a directory holding no SKILL.md.
+mkdir -p "$tmp/elsewhere/empty"
+ln -s "$tmp/elsewhere/empty" "$skills/linked-empty"
 ln -s .. "$skills/plain/loop"
-# A link from inside one skill to another does not rename the other, whichever
-# of the two a walk would reach first; the links have names of their own, so
-# a skill reached through one would be reported as misnamed.
-mkdir -p "$skills/folded/see-also" "$skills/quoted-colon/see-also"
-ln -s ../../quoted-colon "$skills/folded/see-also/colons"
-ln -s ../../folded "$skills/quoted-colon/see-also/folding"
 
 set +e
 out="$(python3 "$checker" "$skills" 2>&1)"
@@ -98,7 +101,12 @@ expected_hits=(
   "vertical-tab/SKILL.md: frontmatter has no closing \`---\` line"
   "same-integer/SKILL.md: frontmatter is not valid YAML"
   "bad-date/SKILL.md: frontmatter is not valid YAML"
-  "linked/SKILL.md: frontmatter is not valid YAML"
+  "final-block/SKILL.md: \`name\` is 'final-block\\n', but the directory is 'final-block'"
+  "directory-skill-file: no SKILL.md"
+  "linked: is a symbolic link"
+  "dangling: is a symbolic link"
+  "linked-empty: is a symbolic link"
+  "plain/loop: is a symbolic link"
 )
 
 fail=0
@@ -117,7 +125,7 @@ if [ "$reported" -ne "${#expected_hits[@]}" ]; then
   echo "FAIL: expected ${#expected_hits[@]} hits, got $reported" >&2
   fail=1
 fi
-if grep -qE '^  (plain|quoted-colon|folded|body-rule|plain-keys)/SKILL\.md' <<<"$out"; then
+if grep -qE '^  (plain|quoted-colon|folded|body-rule|plain-keys|merge)/SKILL\.md' <<<"$out"; then
   echo "FAIL: a valid SKILL.md was reported" >&2
   fail=1
 fi

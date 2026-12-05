@@ -6,8 +6,7 @@ and a closing `---` line. If the YAML does not parse, the skill silently
 vanishes from discovery. An unquoted `: ` inside a plain-scalar description is
 the easy way to get there, and it reads as ordinary prose.
 
-For every SKILL.md anywhere under the skills directory, following links to
-directories, the check requires:
+For every SKILL.md anywhere under the skills directory, the check requires:
 
   * the first line is exactly `---`, and a later line is exactly `---`;
   * what lies between parses as YAML (PyYAML's safe loader), with no key
@@ -17,6 +16,11 @@ directories, the check requires:
 
 Each directory directly under the skills directory must hold a SKILL.md, since
 a skill whose file is missing or misnamed is never discovered either.
+
+A symbolic link anywhere under the skills directory is reported rather than
+followed. Following one raises questions this check has no need to answer
+(a link that dangles, or leaves the tree a flake check copies, or reaches one
+skill under two names), and the repository has none.
 
 The YAML is parsed by a real YAML parser rather than by splitting `key: value`
 lines, because the failure it exists for is a disagreement between how the
@@ -33,9 +37,7 @@ What it does not see, accepted deliberately:
 Usage:  check-skill-frontmatter.py <skills-dir>
 """
 
-import os
 import sys
-from collections import deque
 from pathlib import Path
 
 import yaml
@@ -46,12 +48,15 @@ class StrictLoader(yaml.SafeLoader):
     """PyYAML's safe loader, refusing a mapping that repeats a key.
 
     Keys are compared as the loader resolves them, so `1` and `01` repeat a
-    key and `1` and `"1"` do not.
+    key and `1` and `"1"` do not. A merge key (`<<`) is left to the loader,
+    which lets the mapping's own keys override what it merges in.
     """
 
     def construct_mapping(self, node, deep=False):
         seen = set()
         for key_node, _ in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                continue
             key = self.construct_object(key_node, deep=True)
             try:
                 repeated = key in seen
@@ -86,7 +91,8 @@ def problems(skill_md: Path) -> list[str]:
         return ["frontmatter has no closing `---` line"]
 
     try:
-        front = yaml.load("\n".join(lines[1:close]), Loader=StrictLoader)
+        # Each line keeps its newline, so a final block scalar ends in one.
+        front = yaml.load("".join(line + "\n" for line in lines[1:close]), Loader=StrictLoader)
     # A scalar the loader cannot construct, such as the date 2025-02-30,
     # raises ValueError rather than YAMLError.
     except (yaml.YAMLError, ValueError) as e:
@@ -114,32 +120,10 @@ def problems(skill_md: Path) -> list[str]:
     return found
 
 
-def has_skill_file(directory: Path) -> bool:
-    # Compare names exactly: on a case-insensitive filesystem, asking whether
-    # `SKILL.md` exists would also find `skill.md`.
-    return "SKILL.md" in os.listdir(directory)
-
-
-def skill_files_under(root: Path) -> list[Path]:
-    """Every file named exactly SKILL.md under root, following directory links.
-
-    Each directory is entered once, by the shallowest path that reaches it, so
-    a skill is named for its own directory rather than for a link to it from
-    inside another skill, and a link back up the tree ends the walk.
-    """
-    found = []
-    entered = set()
-    queue = deque([root])
-    while queue:
-        directory = queue.popleft()
-        real = os.path.realpath(directory)
-        if real in entered:
-            continue
-        entered.add(real)
-        if has_skill_file(directory):
-            found.append(directory / "SKILL.md")
-        queue.extend(sorted(child for child in directory.iterdir() if child.is_dir()))
-    return sorted(found)
+def is_skill_file(path: Path) -> bool:
+    # Compare the name exactly: on a case-insensitive filesystem, asking
+    # whether `SKILL.md` exists would also find `skill.md`.
+    return path.name == "SKILL.md" and path.is_file() and not path.is_symlink()
 
 
 def main() -> int:
@@ -152,17 +136,20 @@ def main() -> int:
         print(f"Skill frontmatter: {root} is not a directory", file=sys.stderr)
         return 2
 
-    skill_files = skill_files_under(root)
-    skill_dirs = sorted(path for path in root.iterdir() if path.is_dir())
+    # rglob does not descend into a linked directory.
+    entries = sorted(root.rglob("*"))
+    links = [path for path in entries if path.is_symlink()]
+    skill_files = [path for path in entries if is_skill_file(path)]
+    skill_dirs = sorted(path for path in root.iterdir() if path.is_dir() and not path.is_symlink())
 
     # A mistyped directory would otherwise pass vacuously.
-    if not skill_files and not skill_dirs:
+    if not entries:
         print(f"Skill frontmatter: no skills under {root}", file=sys.stderr)
         return 2
 
-    hits = []
+    hits = [f"{link.relative_to(root)}: is a symbolic link, which this check does not follow" for link in links]
     for directory in skill_dirs:
-        if not has_skill_file(directory):
+        if not any(is_skill_file(child) for child in directory.iterdir()):
             hits.append(f"{directory.relative_to(root)}: no SKILL.md")
     for skill_md in skill_files:
         for problem in problems(skill_md):
