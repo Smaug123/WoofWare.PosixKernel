@@ -54,6 +54,25 @@ skill plain/nested $'---\nname: plain\ndescription: Named for its parent.\n---\n
 # A skill directory whose SKILL.md is missing (here, misnamed) is never discovered.
 mkdir -p "$skills/no-skill-file"
 printf -- '---\nname: no-skill-file\ndescription: Misnamed.\n---\n' > "$skills/no-skill-file/README.md"
+# A vertical tab is not a line break, so this has no closing `---` line.
+skill vertical-tab $'---\nname: vertical-tab\ndescription: Ends in a vertical tab.\v---\n'
+# 1 and 01 are the same integer key; 1 and "1" are different keys (silent, in `plain-keys`).
+skill same-integer $'---\nname: same-integer\ndescription: Repeats a key under two spellings.\nmetadata: {1: first, 01: second}\n---\n'
+skill plain-keys $'---\nname: plain-keys\ndescription: Has keys 1 and "1".\nmetadata: {1: first, "1": second}\n---\n'
+# PyYAML's timestamp constructor raises ValueError, not YAMLError, for this.
+skill bad-date $'---\nname: bad-date\ndescription: 2025-02-30\n---\n'
+# A skill directory may be a symbolic link; the SKILL.md behind it is read too.
+mkdir -p "$tmp/elsewhere/linked"
+printf -- '---\nname: linked\ndescription: Deciding: whether to quote.\n---\n' > "$tmp/elsewhere/linked/SKILL.md"
+ln -s "$tmp/elsewhere/linked" "$skills/linked"
+# A link back up the tree is followed once, not forever, and reads nothing twice.
+ln -s .. "$skills/plain/loop"
+# A link from inside one skill to another does not rename the other, whichever
+# of the two a walk would reach first; the links have names of their own, so
+# a skill reached through one would be reported as misnamed.
+mkdir -p "$skills/folded/see-also" "$skills/quoted-colon/see-also"
+ln -s ../../quoted-colon "$skills/folded/see-also/colons"
+ln -s ../../folded "$skills/quoted-colon/see-also/folding"
 
 set +e
 out="$(python3 "$checker" "$skills" 2>&1)"
@@ -76,6 +95,10 @@ expected_hits=(
   "leading-blank/SKILL.md: does not open with a \`---\` line"
   "plain/nested/SKILL.md: \`name\` is 'plain', but the directory is 'nested'"
   "no-skill-file: no SKILL.md"
+  "vertical-tab/SKILL.md: frontmatter has no closing \`---\` line"
+  "same-integer/SKILL.md: frontmatter is not valid YAML"
+  "bad-date/SKILL.md: frontmatter is not valid YAML"
+  "linked/SKILL.md: frontmatter is not valid YAML"
 )
 
 fail=0
@@ -94,7 +117,7 @@ if [ "$reported" -ne "${#expected_hits[@]}" ]; then
   echo "FAIL: expected ${#expected_hits[@]} hits, got $reported" >&2
   fail=1
 fi
-if grep -qE '^  (plain|quoted-colon|folded|body-rule)/SKILL\.md' <<<"$out"; then
+if grep -qE '^  (plain|quoted-colon|folded|body-rule|plain-keys)/SKILL\.md' <<<"$out"; then
   echo "FAIL: a valid SKILL.md was reported" >&2
   fail=1
 fi

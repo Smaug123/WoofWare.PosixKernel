@@ -6,7 +6,8 @@ and a closing `---` line. If the YAML does not parse, the skill silently
 vanishes from discovery. An unquoted `: ` inside a plain-scalar description is
 the easy way to get there, and it reads as ordinary prose.
 
-For every SKILL.md anywhere under the skills directory, the check requires:
+For every SKILL.md anywhere under the skills directory, following links to
+directories, the check requires:
 
   * the first line is exactly `---`, and a later line is exactly `---`;
   * what lies between parses as YAML (PyYAML's safe loader), with no key
@@ -32,7 +33,9 @@ What it does not see, accepted deliberately:
 Usage:  check-skill-frontmatter.py <skills-dir>
 """
 
+import os
 import sys
+from collections import deque
 from pathlib import Path
 
 import yaml
@@ -40,30 +43,42 @@ from yaml.constructor import ConstructorError
 
 
 class StrictLoader(yaml.SafeLoader):
-    """PyYAML's safe loader, refusing a mapping that repeats a key."""
+    """PyYAML's safe loader, refusing a mapping that repeats a key.
+
+    Keys are compared as the loader resolves them, so `1` and `01` repeat a
+    key and `1` and `"1"` do not.
+    """
 
     def construct_mapping(self, node, deep=False):
         seen = set()
         for key_node, _ in node.value:
-            if isinstance(key_node, yaml.ScalarNode):
-                if key_node.value in seen:
-                    raise ConstructorError(
-                        "while constructing a mapping",
-                        node.start_mark,
-                        f"found duplicate key {key_node.value!r}",
-                        key_node.start_mark,
-                    )
-                seen.add(key_node.value)
+            key = self.construct_object(key_node, deep=True)
+            try:
+                repeated = key in seen
+            except TypeError:
+                # Unhashable; the safe loader refuses it itself.
+                continue
+            if repeated:
+                raise ConstructorError(
+                    "while constructing a mapping",
+                    node.start_mark,
+                    f"found duplicate key {key!r}",
+                    key_node.start_mark,
+                )
+            seen.add(key)
         return super().construct_mapping(node, deep)
 
 
 def problems(skill_md: Path) -> list[str]:
     try:
-        lines = skill_md.read_text(encoding="utf-8").splitlines()
+        # Only a newline ends a line. `splitlines` would also split at a
+        # vertical tab or form feed, which YAML does not; reading in text mode
+        # has already turned `\r\n` into `\n`.
+        lines = skill_md.read_text(encoding="utf-8").split("\n")
     except UnicodeDecodeError as e:
         return [f"is not UTF-8: {e}"]
 
-    if not lines or lines[0] != "---":
+    if lines[0] != "---":
         return ["does not open with a `---` line"]
     try:
         close = lines.index("---", 1)
@@ -72,7 +87,9 @@ def problems(skill_md: Path) -> list[str]:
 
     try:
         front = yaml.load("\n".join(lines[1:close]), Loader=StrictLoader)
-    except yaml.YAMLError as e:
+    # A scalar the loader cannot construct, such as the date 2025-02-30,
+    # raises ValueError rather than YAMLError.
+    except (yaml.YAMLError, ValueError) as e:
         detail = " ".join(str(e).split())
         return [f"frontmatter is not valid YAML: {detail}"]
     if not isinstance(front, dict):
@@ -97,6 +114,34 @@ def problems(skill_md: Path) -> list[str]:
     return found
 
 
+def has_skill_file(directory: Path) -> bool:
+    # Compare names exactly: on a case-insensitive filesystem, asking whether
+    # `SKILL.md` exists would also find `skill.md`.
+    return "SKILL.md" in os.listdir(directory)
+
+
+def skill_files_under(root: Path) -> list[Path]:
+    """Every file named exactly SKILL.md under root, following directory links.
+
+    Each directory is entered once, by the shallowest path that reaches it, so
+    a skill is named for its own directory rather than for a link to it from
+    inside another skill, and a link back up the tree ends the walk.
+    """
+    found = []
+    entered = set()
+    queue = deque([root])
+    while queue:
+        directory = queue.popleft()
+        real = os.path.realpath(directory)
+        if real in entered:
+            continue
+        entered.add(real)
+        if has_skill_file(directory):
+            found.append(directory / "SKILL.md")
+        queue.extend(sorted(child for child in directory.iterdir() if child.is_dir()))
+    return sorted(found)
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print(__doc__, file=sys.stderr)
@@ -107,9 +152,7 @@ def main() -> int:
         print(f"Skill frontmatter: {root} is not a directory", file=sys.stderr)
         return 2
 
-    # Compare names exactly: on a case-insensitive filesystem, asking whether
-    # `SKILL.md` exists would also find `skill.md`, which a loader may not.
-    skill_files = sorted(path for path in root.rglob("*") if path.name == "SKILL.md" and path.is_file())
+    skill_files = skill_files_under(root)
     skill_dirs = sorted(path for path in root.iterdir() if path.is_dir())
 
     # A mistyped directory would otherwise pass vacuously.
@@ -119,7 +162,7 @@ def main() -> int:
 
     hits = []
     for directory in skill_dirs:
-        if not any(child.name == "SKILL.md" and child.is_file() for child in directory.iterdir()):
+        if not has_skill_file(directory):
             hits.append(f"{directory.relative_to(root)}: no SKILL.md")
     for skill_md in skill_files:
         for problem in problems(skill_md):
