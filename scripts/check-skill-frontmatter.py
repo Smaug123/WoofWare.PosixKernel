@@ -148,10 +148,18 @@ def main() -> int:
         return 2
 
     root = Path(sys.argv[1])
-    if root.is_symlink():
+    try:
+        root_mode = os.lstat(root).st_mode
+    except FileNotFoundError:
+        print(f"Skill frontmatter: {root} does not exist", file=sys.stderr)
+        return 2
+    except OSError as e:
+        print(f"Skill frontmatter: {root} cannot be read: {e.strerror}", file=sys.stderr)
+        return 1
+    if stat.S_ISLNK(root_mode):
         print(f"Skill frontmatter: {root} is a symbolic link, which this check does not follow", file=sys.stderr)
         return 1
-    if not root.is_dir():
+    if not stat.S_ISDIR(root_mode):
         print(f"Skill frontmatter: {root} is not a directory", file=sys.stderr)
         return 2
 
@@ -159,11 +167,15 @@ def main() -> int:
     links = []
     skill_dirs = []
     skill_files = []
+    # Directories whose entries the walk could not all see, so that a SKILL.md
+    # missing from one of them is not known to be missing.
+    uninspected = set()
 
     def relative(path: Path) -> Path:
         return path.relative_to(root)
 
     def unreadable(error: OSError) -> None:
+        uninspected.add(Path(error.filename))
         hits.append(f"{relative(Path(error.filename))}: cannot be read: {error.strerror}")
 
     # os.walk lists a link to a directory among the directories but does not
@@ -178,6 +190,7 @@ def main() -> int:
                 mode = os.lstat(path).st_mode
             except OSError as e:
                 hits.append(f"{relative(path)}: cannot be read: {e.strerror}")
+                uninspected.add(here)
                 continue
             if stat.S_ISLNK(mode):
                 links.append(path)
@@ -194,7 +207,7 @@ def main() -> int:
 
     hits.extend(f"{relative(link)}: is a symbolic link, which this check does not follow" for link in sorted(links))
     for directory in sorted(skill_dirs):
-        if directory / "SKILL.md" not in skill_files:
+        if directory not in uninspected and directory / "SKILL.md" not in skill_files:
             hits.append(f"{relative(directory)}: no SKILL.md")
     for skill_md in skill_files:
         for problem in problems(skill_md):

@@ -106,6 +106,10 @@ if [ "$permissions" -eq 1 ]; then
   # A SKILL.md that cannot be read is reported against its file.
   skill unreadable-file $'---\nname: unreadable-file\ndescription: Fine, if anyone could read it.\n---\n'
   chmod 000 "$skills/unreadable-file/SKILL.md"
+  # A skill directory that cannot be listed is reported once, as unreadable,
+  # and not also as missing its SKILL.md.
+  skill unlistable $'---\nname: unlistable\ndescription: Fine.\n---\n'
+  chmod 000 "$skills/unlistable"
 fi
 # A SKILL.md directly in the skills directory belongs to no skill.
 printf -- '---\nname: skills\ndescription: In the wrong place.\n---\n' > "$skills/SKILL.md"
@@ -150,6 +154,7 @@ if [ "$permissions" -eq 1 ]; then
     "folded/reference: cannot be read"
     "body-rule/search-less/SKILL.md: cannot be read"
     "unreadable-file/SKILL.md: cannot be read"
+    "unlistable: cannot be read"
   )
 fi
 
@@ -222,6 +227,19 @@ if [ "$permissions" -eq 1 ]; then
   set -e
   if [ "$unreadable_status" -ne 1 ] || ! grep -q '^  \.: cannot be read' <<<"$unreadable_out"; then
     echo "FAIL: expected an unreadable skills directory to be reported, got exit $unreadable_status: $unreadable_out" >&2
+    fail=1
+  fi
+
+  # So is one that cannot be looked up, because its parent cannot be searched.
+  mkdir -p "$tmp/hidden-parent/skills/only"
+  cp "$tmp/clean/only/SKILL.md" "$tmp/hidden-parent/skills/only/"
+  chmod 444 "$tmp/hidden-parent"
+  set +e
+  hidden_out="$(python3 "$checker" "$tmp/hidden-parent/skills" 2>&1)"
+  hidden_status=$?
+  set -e
+  if [ "$hidden_status" -ne 1 ] || ! grep -q 'cannot be read' <<<"$hidden_out"; then
+    echo "FAIL: expected a skills directory that cannot be looked up to be reported, got exit $hidden_status: $hidden_out" >&2
     fail=1
   fi
 fi
