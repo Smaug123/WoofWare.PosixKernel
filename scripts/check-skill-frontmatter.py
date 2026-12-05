@@ -15,14 +15,16 @@ For every SKILL.md anywhere under the skills directory, the check requires:
   * `description` is a string that is not empty or all whitespace.
 
 Each directory directly under the skills directory must hold a SKILL.md, since
-a skill whose file is missing or misnamed is never discovered either.
+a skill whose file is missing or misnamed is never discovered either, and no
+SKILL.md may lie in the skills directory itself, which is what passing one
+skill's directory by mistake looks like.
 
 A symbolic link anywhere under the skills directory, or as the skills
 directory itself, is reported rather than followed. Following one raises
 questions this check has no need to answer (a link that dangles, or leaves
 the tree a flake check copies, or reaches one skill under two names), and the
-repository has none. So is a directory the check cannot read, since a skill
-inside it would go unchecked.
+repository has none. So is anything the check cannot read or look up, since a
+skill inside it would go unchecked.
 
 A merge key is refused for a similar reason: the loader flattens a merge in
 place before it builds the mapping, which can hide a repeated key or make an
@@ -44,6 +46,7 @@ Usage:  check-skill-frontmatter.py <skills-dir>
 """
 
 import os
+import stat
 import sys
 from pathlib import Path
 
@@ -93,6 +96,8 @@ def problems(skill_md: Path) -> list[str]:
         lines = skill_md.read_text(encoding="utf-8").split("\n")
     except UnicodeDecodeError as e:
         return [f"is not UTF-8: {e}"]
+    except OSError as e:
+        return [f"cannot be read: {e.strerror}"]
 
     if lines[0] != "---":
         return ["does not open with a `---` line"]
@@ -146,32 +151,48 @@ def main() -> int:
 
     hits = []
     links = []
+    skill_dirs = []
     skill_files = []
 
+    def relative(path: Path) -> Path:
+        return path.relative_to(root)
+
     def unreadable(error: OSError) -> None:
-        hits.append(f"{Path(error.filename).relative_to(root)}: cannot be read: {error.strerror}")
+        hits.append(f"{relative(Path(error.filename))}: cannot be read: {error.strerror}")
 
     # os.walk lists a link to a directory among the directories but does not
-    # descend into it.
+    # descend into it. Each entry is classified by its own lstat, so that one
+    # whose lookup fails is reported rather than taken for a non-file.
     for directory, subdirectories, files in os.walk(root, onerror=unreadable):
         subdirectories.sort()
+        here = Path(directory)
         for name in sorted(subdirectories + files):
-            path = Path(directory) / name
-            if path.is_symlink():
+            path = here / name
+            try:
+                mode = os.lstat(path).st_mode
+            except OSError as e:
+                hits.append(f"{relative(path)}: cannot be read: {e.strerror}")
+                continue
+            if stat.S_ISLNK(mode):
                 links.append(path)
+            elif here == root and stat.S_ISDIR(mode):
+                skill_dirs.append(path)
             # Compare the name exactly: on a case-insensitive filesystem,
             # asking whether `SKILL.md` exists would also find `skill.md`.
-            elif name == "SKILL.md" and path.is_file():
-                skill_files.append(path)
+            elif name == "SKILL.md" and stat.S_ISREG(mode):
+                if here == root:
+                    hits.append(f"{relative(path)}: lies directly in the skills directory, so belongs to no skill")
+                else:
+                    skill_files.append(path)
     skill_files.sort()
 
-    hits.extend(f"{link.relative_to(root)}: is a symbolic link, which this check does not follow" for link in sorted(links))
-    for directory in sorted(root.iterdir()):
-        if directory.is_dir() and not directory.is_symlink() and directory / "SKILL.md" not in skill_files:
-            hits.append(f"{directory.relative_to(root)}: no SKILL.md")
+    hits.extend(f"{relative(link)}: is a symbolic link, which this check does not follow" for link in sorted(links))
+    for directory in sorted(skill_dirs):
+        if directory / "SKILL.md" not in skill_files:
+            hits.append(f"{relative(directory)}: no SKILL.md")
     for skill_md in skill_files:
         for problem in problems(skill_md):
-            hits.append(f"{skill_md.relative_to(root)}: {problem}")
+            hits.append(f"{relative(skill_md)}: {problem}")
 
     if hits:
         print(f"Skill frontmatter: {len(hits)} problems.", file=sys.stderr)

@@ -89,6 +89,16 @@ if ls "$skills/folded/reference" >/dev/null 2>&1; then
   echo "FAIL: a mode-000 directory is still readable; run this contract as an unprivileged user" >&2
   exit 1
 fi
+# A directory that can be listed but not searched hides whether its entries are
+# files; that is reported too.
+mkdir -p "$skills/body-rule/search-less"
+printf -- '---\nname: search-less\ndescription: Unseen: and broken.\n---\n' > "$skills/body-rule/search-less/SKILL.md"
+chmod 444 "$skills/body-rule/search-less"
+# A SKILL.md that cannot be read is reported against its file.
+skill unreadable-file $'---\nname: unreadable-file\ndescription: Fine, if anyone could read it.\n---\n'
+chmod 000 "$skills/unreadable-file/SKILL.md"
+# A SKILL.md directly in the skills directory belongs to no skill.
+printf -- '---\nname: skills\ndescription: In the wrong place.\n---\n' > "$skills/SKILL.md"
 
 set +e
 out="$(python3 "$checker" "$skills" 2>&1)"
@@ -122,6 +132,9 @@ expected_hits=(
   "merge/SKILL.md: frontmatter does not load as YAML"
   "inline-merge/SKILL.md: frontmatter does not load as YAML"
   "folded/reference: cannot be read"
+  "body-rule/search-less/SKILL.md: cannot be read"
+  "unreadable-file/SKILL.md: cannot be read"
+  "SKILL.md: lies directly in the skills directory, so belongs to no skill"
   "plain/loop: is a symbolic link"
 )
 
@@ -172,6 +185,29 @@ for dir in empty readme-only; do
     fail=1
   fi
 done
+
+# One skill's directory, passed by mistake for the skills directory, fails.
+set +e
+python3 "$checker" "$tmp/clean/only" >/dev/null 2>&1
+one_skill_status=$?
+set -e
+if [ "$one_skill_status" -ne 1 ]; then
+  echo "FAIL: expected exit 1 when given one skill's directory, got $one_skill_status" >&2
+  fail=1
+fi
+
+# A skills directory that cannot be read is reported, not a crash.
+mkdir -p "$tmp/unreadable-root/only"
+cp "$tmp/clean/only/SKILL.md" "$tmp/unreadable-root/only/"
+chmod 000 "$tmp/unreadable-root"
+set +e
+unreadable_out="$(python3 "$checker" "$tmp/unreadable-root" 2>&1)"
+unreadable_status=$?
+set -e
+if [ "$unreadable_status" -ne 1 ] || ! grep -q '^  \.: cannot be read' <<<"$unreadable_out"; then
+  echo "FAIL: expected an unreadable skills directory to be reported, got exit $unreadable_status: $unreadable_out" >&2
+  fail=1
+fi
 
 # A skills directory that is itself a link is refused like any other link.
 ln -s "$tmp/clean" "$tmp/linked-root"
