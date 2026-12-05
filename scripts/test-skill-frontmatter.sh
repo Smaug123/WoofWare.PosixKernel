@@ -62,6 +62,10 @@ skill same-integer $'---\nname: same-integer\ndescription: Repeats a key under t
 skill plain-keys $'---\nname: plain-keys\ndescription: Has keys 1 and "1".\nmetadata: {1: first, "1": second}\n---\n'
 # PyYAML's timestamp constructor raises ValueError, not YAMLError, for this.
 skill bad-date $'---\nname: bad-date\ndescription: 2025-02-30\n---\n'
+# PyYAML raises KeyError, not YAMLError, for a malformed tagged scalar.
+skill malformed-tag $'---\nname: malformed-tag\ndescription: !!bool maybe\n---\n'
+# A bare `=` key is a string to the loader, so this is fine (silent).
+skill equals-key $'---\nname: equals-key\ndescription: Has an equals key.\nmetadata: {=: equals}\n---\n'
 # Merge keys are refused: flattening a merge hides or invents repeated keys.
 skill merge $'---\ndefaults: &d {owner: someone}\nname: merge\ndescription: Uses a merge key.\nmetadata:\n  <<: *d\n  extra: 1\n---\n'
 skill inline-merge $'---\nname: inline-merge\n<<: {description: first, description: second}\n---\n'
@@ -80,23 +84,29 @@ ln -s "$tmp/nowhere" "$skills/dangling"
 mkdir -p "$tmp/elsewhere/empty"
 ln -s "$tmp/elsewhere/empty" "$skills/linked-empty"
 ln -s .. "$skills/plain/loop"
-# A directory the walk cannot read is reported, not skipped.
-mkdir -p "$skills/folded/reference"
-printf -- '---\nname: reference\ndescription: Unseen: and broken.\n---\n' > "$skills/folded/reference/SKILL.md"
-chmod 000 "$skills/folded/reference"
-# Root reads it anyway, and the case would then test nothing.
-if ls "$skills/folded/reference" >/dev/null 2>&1; then
-  echo "FAIL: a mode-000 directory is still readable; run this contract as an unprivileged user" >&2
-  exit 1
+# The cases about unreadable entries need permissions to be enforced, which they
+# are not for root; elsewhere they run.
+mkdir "$tmp/permission-probe"
+chmod 000 "$tmp/permission-probe"
+if ls "$tmp/permission-probe" >/dev/null 2>&1; then
+  permissions=0
+else
+  permissions=1
 fi
-# A directory that can be listed but not searched hides whether its entries are
-# files; that is reported too.
-mkdir -p "$skills/body-rule/search-less"
-printf -- '---\nname: search-less\ndescription: Unseen: and broken.\n---\n' > "$skills/body-rule/search-less/SKILL.md"
-chmod 444 "$skills/body-rule/search-less"
-# A SKILL.md that cannot be read is reported against its file.
-skill unreadable-file $'---\nname: unreadable-file\ndescription: Fine, if anyone could read it.\n---\n'
-chmod 000 "$skills/unreadable-file/SKILL.md"
+if [ "$permissions" -eq 1 ]; then
+  # A directory the walk cannot read is reported, not skipped.
+  mkdir -p "$skills/folded/reference"
+  printf -- '---\nname: reference\ndescription: Unseen: and broken.\n---\n' > "$skills/folded/reference/SKILL.md"
+  chmod 000 "$skills/folded/reference"
+  # A directory that can be listed but not searched hides whether its entries
+  # are files; that is reported too.
+  mkdir -p "$skills/body-rule/search-less"
+  printf -- '---\nname: search-less\ndescription: Unseen: and broken.\n---\n' > "$skills/body-rule/search-less/SKILL.md"
+  chmod 444 "$skills/body-rule/search-less"
+  # A SKILL.md that cannot be read is reported against its file.
+  skill unreadable-file $'---\nname: unreadable-file\ndescription: Fine, if anyone could read it.\n---\n'
+  chmod 000 "$skills/unreadable-file/SKILL.md"
+fi
 # A SKILL.md directly in the skills directory belongs to no skill.
 printf -- '---\nname: skills\ndescription: In the wrong place.\n---\n' > "$skills/SKILL.md"
 
@@ -131,12 +141,17 @@ expected_hits=(
   "linked-empty: is a symbolic link"
   "merge/SKILL.md: frontmatter does not load as YAML"
   "inline-merge/SKILL.md: frontmatter does not load as YAML"
-  "folded/reference: cannot be read"
-  "body-rule/search-less/SKILL.md: cannot be read"
-  "unreadable-file/SKILL.md: cannot be read"
   "SKILL.md: lies directly in the skills directory, so belongs to no skill"
   "plain/loop: is a symbolic link"
+  "malformed-tag/SKILL.md: frontmatter does not load as YAML"
 )
+if [ "$permissions" -eq 1 ]; then
+  expected_hits+=(
+    "folded/reference: cannot be read"
+    "body-rule/search-less/SKILL.md: cannot be read"
+    "unreadable-file/SKILL.md: cannot be read"
+  )
+fi
 
 fail=0
 if [ "$status" -ne 1 ]; then
@@ -154,7 +169,7 @@ if [ "$reported" -ne "${#expected_hits[@]}" ]; then
   echo "FAIL: expected ${#expected_hits[@]} hits, got $reported" >&2
   fail=1
 fi
-if grep -qE '^  (plain|quoted-colon|folded|body-rule|plain-keys|alias)/SKILL\.md' <<<"$out"; then
+if grep -qE '^  (plain|quoted-colon|folded|body-rule|plain-keys|alias|equals-key)/SKILL\.md' <<<"$out"; then
   echo "FAIL: a valid SKILL.md was reported" >&2
   fail=1
 fi
@@ -197,16 +212,18 @@ if [ "$one_skill_status" -ne 1 ]; then
 fi
 
 # A skills directory that cannot be read is reported, not a crash.
-mkdir -p "$tmp/unreadable-root/only"
-cp "$tmp/clean/only/SKILL.md" "$tmp/unreadable-root/only/"
-chmod 000 "$tmp/unreadable-root"
-set +e
-unreadable_out="$(python3 "$checker" "$tmp/unreadable-root" 2>&1)"
-unreadable_status=$?
-set -e
-if [ "$unreadable_status" -ne 1 ] || ! grep -q '^  \.: cannot be read' <<<"$unreadable_out"; then
-  echo "FAIL: expected an unreadable skills directory to be reported, got exit $unreadable_status: $unreadable_out" >&2
-  fail=1
+if [ "$permissions" -eq 1 ]; then
+  mkdir -p "$tmp/unreadable-root/only"
+  cp "$tmp/clean/only/SKILL.md" "$tmp/unreadable-root/only/"
+  chmod 000 "$tmp/unreadable-root"
+  set +e
+  unreadable_out="$(python3 "$checker" "$tmp/unreadable-root" 2>&1)"
+  unreadable_status=$?
+  set -e
+  if [ "$unreadable_status" -ne 1 ] || ! grep -q '^  \.: cannot be read' <<<"$unreadable_out"; then
+    echo "FAIL: expected an unreadable skills directory to be reported, got exit $unreadable_status: $unreadable_out" >&2
+    fail=1
+  fi
 fi
 
 # A skills directory that is itself a link is refused like any other link.
@@ -225,4 +242,8 @@ if [ "$fail" -ne 0 ]; then
   echo "$out" >&2
   exit 1
 fi
-echo "skill-frontmatter contract: ${#expected_hits[@]} broken skills reported, valid shapes silent"
+if [ "$permissions" -eq 1 ]; then
+  echo "skill-frontmatter contract: ${#expected_hits[@]} broken skills reported, valid shapes silent"
+else
+  echo "skill-frontmatter contract: ${#expected_hits[@]} broken skills reported, valid shapes silent; the unreadable-entry cases did not run, since permissions are not enforced for this user"
+fi

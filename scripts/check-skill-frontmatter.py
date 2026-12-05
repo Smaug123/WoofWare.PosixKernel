@@ -62,7 +62,6 @@ class StrictLoader(yaml.SafeLoader):
     """
 
     def construct_mapping(self, node, deep=False):
-        seen = set()
         for key_node, _ in node.value:
             if key_node.tag == "tag:yaml.org,2002:merge":
                 raise ConstructorError(
@@ -71,6 +70,12 @@ class StrictLoader(yaml.SafeLoader):
                     "found a merge key, which this check refuses",
                     key_node.start_mark,
                 )
+        # With no merge key, flattening only normalises the keys as the loader
+        # would (a bare `=` becomes a string), so the keys compared below are
+        # the keys it builds.
+        self.flatten_mapping(node)
+        seen = set()
+        for key_node, _ in node.value:
             key = self.construct_object(key_node, deep=True)
             try:
                 repeated = key in seen
@@ -109,9 +114,10 @@ def problems(skill_md: Path) -> list[str]:
     try:
         # Each line keeps its newline, so a final block scalar ends in one.
         front = yaml.load("".join(line + "\n" for line in lines[1:close]), Loader=StrictLoader)
-    # A scalar the loader cannot construct, such as the date 2025-02-30,
-    # raises ValueError rather than YAMLError.
-    except (yaml.YAMLError, ValueError) as e:
+    # A scalar the loader cannot construct raises whatever its constructor
+    # happens to: ValueError for the date 2025-02-30, KeyError for
+    # `!!bool maybe`. Any of them means this file's frontmatter does not load.
+    except Exception as e:
         detail = " ".join(str(e).split())
         return [f"frontmatter does not load as YAML: {detail}"]
     if not isinstance(front, dict):
