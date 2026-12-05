@@ -9,18 +9,24 @@ the easy way to get there, and it reads as ordinary prose.
 For every SKILL.md anywhere under the skills directory, the check requires:
 
   * the first line is exactly `---`, and a later line is exactly `---`;
-  * what lies between parses as YAML (PyYAML's safe loader), with no key
-    repeated, and is a mapping;
+  * what lies between loads as YAML (PyYAML's safe loader), with no key
+    repeated and no merge key (`<<`), and is a mapping;
   * `name` is a string equal to the name of the directory holding the file;
   * `description` is a string that is not empty or all whitespace.
 
 Each directory directly under the skills directory must hold a SKILL.md, since
 a skill whose file is missing or misnamed is never discovered either.
 
-A symbolic link anywhere under the skills directory is reported rather than
-followed. Following one raises questions this check has no need to answer
-(a link that dangles, or leaves the tree a flake check copies, or reaches one
-skill under two names), and the repository has none.
+A symbolic link anywhere under the skills directory, or as the skills
+directory itself, is reported rather than followed. Following one raises
+questions this check has no need to answer (a link that dangles, or leaves
+the tree a flake check copies, or reaches one skill under two names), and the
+repository has none. So is a directory the check cannot read, since a skill
+inside it would go unchecked.
+
+A merge key is refused for a similar reason: the loader flattens a merge in
+place before it builds the mapping, which can hide a repeated key or make an
+override look like one, and a skill's frontmatter has no use for merges.
 
 The YAML is parsed by a real YAML parser rather than by splitting `key: value`
 lines, because the failure it exists for is a disagreement between how the
@@ -37,6 +43,7 @@ What it does not see, accepted deliberately:
 Usage:  check-skill-frontmatter.py <skills-dir>
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -45,18 +52,22 @@ from yaml.constructor import ConstructorError
 
 
 class StrictLoader(yaml.SafeLoader):
-    """PyYAML's safe loader, refusing a mapping that repeats a key.
+    """PyYAML's safe loader, refusing a merge key or a mapping that repeats a key.
 
     Keys are compared as the loader resolves them, so `1` and `01` repeat a
-    key and `1` and `"1"` do not. A merge key (`<<`) is left to the loader,
-    which lets the mapping's own keys override what it merges in.
+    key and `1` and `"1"` do not.
     """
 
     def construct_mapping(self, node, deep=False):
         seen = set()
         for key_node, _ in node.value:
             if key_node.tag == "tag:yaml.org,2002:merge":
-                continue
+                raise ConstructorError(
+                    "while constructing a mapping",
+                    node.start_mark,
+                    "found a merge key, which this check refuses",
+                    key_node.start_mark,
+                )
             key = self.construct_object(key_node, deep=True)
             try:
                 repeated = key in seen
@@ -97,7 +108,7 @@ def problems(skill_md: Path) -> list[str]:
     # raises ValueError rather than YAMLError.
     except (yaml.YAMLError, ValueError) as e:
         detail = " ".join(str(e).split())
-        return [f"frontmatter is not valid YAML: {detail}"]
+        return [f"frontmatter does not load as YAML: {detail}"]
     if not isinstance(front, dict):
         return ["frontmatter is not a mapping"]
 
@@ -120,36 +131,43 @@ def problems(skill_md: Path) -> list[str]:
     return found
 
 
-def is_skill_file(path: Path) -> bool:
-    # Compare the name exactly: on a case-insensitive filesystem, asking
-    # whether `SKILL.md` exists would also find `skill.md`.
-    return path.name == "SKILL.md" and path.is_file() and not path.is_symlink()
-
-
 def main() -> int:
     if len(sys.argv) != 2:
         print(__doc__, file=sys.stderr)
         return 2
 
     root = Path(sys.argv[1])
+    if root.is_symlink():
+        print(f"Skill frontmatter: {root} is a symbolic link, which this check does not follow", file=sys.stderr)
+        return 1
     if not root.is_dir():
         print(f"Skill frontmatter: {root} is not a directory", file=sys.stderr)
         return 2
 
-    # rglob does not descend into a linked directory.
-    entries = sorted(root.rglob("*"))
-    links = [path for path in entries if path.is_symlink()]
-    skill_files = [path for path in entries if is_skill_file(path)]
-    skill_dirs = sorted(path for path in root.iterdir() if path.is_dir() and not path.is_symlink())
+    hits = []
+    links = []
+    skill_files = []
 
-    # A mistyped directory would otherwise pass vacuously.
-    if not entries:
-        print(f"Skill frontmatter: no skills under {root}", file=sys.stderr)
-        return 2
+    def unreadable(error: OSError) -> None:
+        hits.append(f"{Path(error.filename).relative_to(root)}: cannot be read: {error.strerror}")
 
-    hits = [f"{link.relative_to(root)}: is a symbolic link, which this check does not follow" for link in links]
-    for directory in skill_dirs:
-        if not any(is_skill_file(child) for child in directory.iterdir()):
+    # os.walk lists a link to a directory among the directories but does not
+    # descend into it.
+    for directory, subdirectories, files in os.walk(root, onerror=unreadable):
+        subdirectories.sort()
+        for name in sorted(subdirectories + files):
+            path = Path(directory) / name
+            if path.is_symlink():
+                links.append(path)
+            # Compare the name exactly: on a case-insensitive filesystem,
+            # asking whether `SKILL.md` exists would also find `skill.md`.
+            elif name == "SKILL.md" and path.is_file():
+                skill_files.append(path)
+    skill_files.sort()
+
+    hits.extend(f"{link.relative_to(root)}: is a symbolic link, which this check does not follow" for link in sorted(links))
+    for directory in sorted(root.iterdir()):
+        if directory.is_dir() and not directory.is_symlink() and directory / "SKILL.md" not in skill_files:
             hits.append(f"{directory.relative_to(root)}: no SKILL.md")
     for skill_md in skill_files:
         for problem in problems(skill_md):
@@ -160,6 +178,11 @@ def main() -> int:
         for hit in hits:
             print(f"  {hit}", file=sys.stderr)
         return 1
+
+    # A mistyped directory would otherwise pass vacuously.
+    if not skill_files:
+        print(f"Skill frontmatter: no skills under {root}", file=sys.stderr)
+        return 2
 
     print(f"Skill frontmatter: valid in {len(skill_files)} SKILL.md files.")
     return 0

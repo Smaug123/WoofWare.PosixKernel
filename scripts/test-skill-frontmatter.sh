@@ -15,7 +15,8 @@ set -euo pipefail
 # store, where the two have no directory in common.
 checker="${1:-$(cd "$(dirname "$0")" && pwd)/check-skill-frontmatter.py}"
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+# Restore the unreadable directory's permissions so that it can be removed.
+trap 'chmod -R u+rwx "$tmp" 2>/dev/null || true; rm -rf "$tmp"' EXIT
 
 skills="$tmp/skills"
 
@@ -61,8 +62,11 @@ skill same-integer $'---\nname: same-integer\ndescription: Repeats a key under t
 skill plain-keys $'---\nname: plain-keys\ndescription: Has keys 1 and "1".\nmetadata: {1: first, "1": second}\n---\n'
 # PyYAML's timestamp constructor raises ValueError, not YAMLError, for this.
 skill bad-date $'---\nname: bad-date\ndescription: 2025-02-30\n---\n'
-# Merge keys are valid YAML and repeat nothing (silent).
+# Merge keys are refused: flattening a merge hides or invents repeated keys.
 skill merge $'---\ndefaults: &d {owner: someone}\nname: merge\ndescription: Uses a merge key.\nmetadata:\n  <<: *d\n  extra: 1\n---\n'
+skill inline-merge $'---\nname: inline-merge\n<<: {description: first, description: second}\n---\n'
+# An anchor and alias without a merge are fine (silent).
+skill alias $'---\nname: alias\ndescription: &d Says the same thing twice.\nsummary: *d\n---\n'
 # A final block scalar keeps its newline, so this name is "final-block\n".
 skill final-block $'---\ndescription: Ends in a block scalar.\nname: |\n  final-block\n---\n'
 # A directory named SKILL.md is not a skill file.
@@ -76,6 +80,15 @@ ln -s "$tmp/nowhere" "$skills/dangling"
 mkdir -p "$tmp/elsewhere/empty"
 ln -s "$tmp/elsewhere/empty" "$skills/linked-empty"
 ln -s .. "$skills/plain/loop"
+# A directory the walk cannot read is reported, not skipped.
+mkdir -p "$skills/folded/reference"
+printf -- '---\nname: reference\ndescription: Unseen: and broken.\n---\n' > "$skills/folded/reference/SKILL.md"
+chmod 000 "$skills/folded/reference"
+# Root reads it anyway, and the case would then test nothing.
+if ls "$skills/folded/reference" >/dev/null 2>&1; then
+  echo "FAIL: a mode-000 directory is still readable; run this contract as an unprivileged user" >&2
+  exit 1
+fi
 
 set +e
 out="$(python3 "$checker" "$skills" 2>&1)"
@@ -83,7 +96,7 @@ status=$?
 set -e
 
 expected_hits=(
-  "colon/SKILL.md: frontmatter is not valid YAML"
+  "colon/SKILL.md: frontmatter does not load as YAML"
   "missing-name/SKILL.md: no \`name\`"
   "mismatch/SKILL.md: \`name\` is 'something-else', but the directory is 'mismatch'"
   "empty-description/SKILL.md: \`description\` is empty"
@@ -93,19 +106,22 @@ expected_hits=(
   "number-name/SKILL.md: \`name\` is not a string"
   "no-frontmatter/SKILL.md: does not open with a \`---\` line"
   "unclosed/SKILL.md: frontmatter has no closing \`---\` line"
-  "duplicate/SKILL.md: frontmatter is not valid YAML"
+  "duplicate/SKILL.md: frontmatter does not load as YAML"
   "list/SKILL.md: frontmatter is not a mapping"
   "leading-blank/SKILL.md: does not open with a \`---\` line"
   "plain/nested/SKILL.md: \`name\` is 'plain', but the directory is 'nested'"
   "no-skill-file: no SKILL.md"
   "vertical-tab/SKILL.md: frontmatter has no closing \`---\` line"
-  "same-integer/SKILL.md: frontmatter is not valid YAML"
-  "bad-date/SKILL.md: frontmatter is not valid YAML"
+  "same-integer/SKILL.md: frontmatter does not load as YAML"
+  "bad-date/SKILL.md: frontmatter does not load as YAML"
   "final-block/SKILL.md: \`name\` is 'final-block\\n', but the directory is 'final-block'"
   "directory-skill-file: no SKILL.md"
   "linked: is a symbolic link"
   "dangling: is a symbolic link"
   "linked-empty: is a symbolic link"
+  "merge/SKILL.md: frontmatter does not load as YAML"
+  "inline-merge/SKILL.md: frontmatter does not load as YAML"
+  "folded/reference: cannot be read"
   "plain/loop: is a symbolic link"
 )
 
@@ -125,11 +141,11 @@ if [ "$reported" -ne "${#expected_hits[@]}" ]; then
   echo "FAIL: expected ${#expected_hits[@]} hits, got $reported" >&2
   fail=1
 fi
-if grep -qE '^  (plain|quoted-colon|folded|body-rule|plain-keys|merge)/SKILL\.md' <<<"$out"; then
+if grep -qE '^  (plain|quoted-colon|folded|body-rule|plain-keys|alias)/SKILL\.md' <<<"$out"; then
   echo "FAIL: a valid SKILL.md was reported" >&2
   fail=1
 fi
-if grep -q 'reference' <<<"$out"; then
+if grep -q 'plain/reference' <<<"$out"; then
   echo "FAIL: a directory below a skill was required to hold a SKILL.md" >&2
   fail=1
 fi
@@ -142,14 +158,29 @@ if ! python3 "$checker" "$tmp/clean" | grep -q 'valid in 1 SKILL.md files'; then
   fail=1
 fi
 
-# A directory with no skills is a usage error, not a pass.
-mkdir -p "$tmp/empty"
+# A directory with no skills is a usage error, not a pass, even when it holds
+# other files.
+mkdir -p "$tmp/empty" "$tmp/readme-only"
+printf 'Not a skill.\n' > "$tmp/readme-only/README.md"
+for dir in empty readme-only; do
+  set +e
+  python3 "$checker" "$tmp/$dir" >/dev/null 2>&1
+  empty_status=$?
+  set -e
+  if [ "$empty_status" -ne 2 ]; then
+    echo "FAIL: expected exit 2 on $dir, which has no skills, got $empty_status" >&2
+    fail=1
+  fi
+done
+
+# A skills directory that is itself a link is refused like any other link.
+ln -s "$tmp/clean" "$tmp/linked-root"
 set +e
-python3 "$checker" "$tmp/empty" >/dev/null 2>&1
-empty_status=$?
+root_out="$(python3 "$checker" "$tmp/linked-root" 2>&1)"
+root_status=$?
 set -e
-if [ "$empty_status" -ne 2 ]; then
-  echo "FAIL: expected exit 2 on a directory with no skills, got $empty_status" >&2
+if [ "$root_status" -ne 1 ] || ! grep -q 'is a symbolic link' <<<"$root_out"; then
+  echo "FAIL: expected a linked skills directory to be reported, got exit $root_status: $root_out" >&2
   fail=1
 fi
 
