@@ -382,6 +382,11 @@ A value no `parse` could have produced, such as one built with `Unchecked.defaul
 The functions that check for one, such as the setters, the functions that resume a paused call, and each type's `assertValid`, throw `ArgumentException` for it, or `ArgumentNullException` for a null reference, naming the parameter it was passed as.
 The parsers that throw rather than answer a `Result`, such as `DirectoryEntryName.parseOrFail`, throw `ArgumentException` or `ArgumentOutOfRangeException` naming the value they were handed.
 
+### Naming a union's cases
+
+Every union with more than one case requires qualified access, so a case is named with its union, as in `Signal.SIGHUP`, in a pattern as well as in an expression.
+In a pattern, a case that carries nothing, named without its union, is a variable, which matches every value: the compiler only warns about it (FS0049), so a build that succeeds can still hold one. A case that carries a value, named without its union, is an error (FS0039).
+
 ### Unions that gain cases
 
 From version 1.0, adding a case to any union whose cases are public is a breaking change, and comes only in a major version.
