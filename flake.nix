@@ -58,6 +58,8 @@
         root = ./WoofWare.PosixKernel.Test;
         fileset = pkgs.lib.fileset.fileFilter (f: f.hasExt "fs") ./WoofWare.PosixKernel.Test;
       };
+      # The skill-frontmatter check parses each SKILL.md's frontmatter as YAML, with PyYAML.
+      python3WithYaml = pkgs.python3.withPackages (ps: [ps.pyyaml]);
     in {
       packages = let
         deps = builtins.fromJSON (builtins.readFile ./nix/deps.json);
@@ -105,6 +107,20 @@
             ${pkgs.bash}/bin/bash ${./scripts/test-test-boundaries.sh} \
               ${./scripts/check-test-boundaries.py}
             ${pkgs.python3}/bin/python3 ${./scripts/check-test-boundaries.py} ${testSources}
+            touch $out
+          '';
+        # Fails `nix flake check` when a `.claude/skills/*/SKILL.md` does not open with YAML
+        # frontmatter that parses, naming its directory and holding a non-empty description: a
+        # skill whose frontmatter does not parse is silently never discovered. Runs the checker's
+        # own contract first.
+        skill-frontmatter =
+          pkgs.runCommand "skill-frontmatter" {
+            buildInputs = [python3WithYaml pkgs.bash];
+          }
+          ''
+            ${pkgs.bash}/bin/bash ${./scripts/test-skill-frontmatter.sh} \
+              ${./scripts/check-skill-frontmatter.py}
+            ${python3WithYaml}/bin/python3 ${./scripts/check-skill-frontmatter.py} ${./.claude/skills}
             touch $out
           '';
         # CI's `build` job fails when its test steps skipped a test that
@@ -160,7 +176,9 @@
           # ambient system, so that CI -- which runs `nix develop --command
           # dotnet test` -- runs that comparison instead of skipping it, and
           # POSIXKERNEL_REQUIRE_PYTHON3 above fails it if python3 is missing.
-          pkgs.python3
+          # It carries PyYAML so that scripts/test-skill-frontmatter.sh, which
+          # the skill-frontmatter flake check runs, runs from this shell too.
+          python3WithYaml
         ];
       };
     });
