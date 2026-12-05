@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# Executable contract for check-skill-frontmatter.py.
+#
+# Builds a throwaway skills directory holding every shape the check has an
+# opinion about, and asserts the report names exactly the SKILL.md files whose
+# frontmatter is broken, each with the reason. The silent shapes include a
+# quoted description containing ": " and a folded multi-line one, which are
+# valid YAML. The exit status is asserted too, since that is what the flake
+# check branches on.
+#
+# Needs a python3 that can import yaml (PyYAML).
+set -euo pipefail
+
+# The checker is normally its sibling; the flake check passes it in from the
+# store, where the two have no directory in common.
+checker="${1:-$(cd "$(dirname "$0")" && pwd)/check-skill-frontmatter.py}"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+skills="$tmp/skills"
+
+# skill <dir> <content>: write <content> as <dir>/SKILL.md under $skills.
+skill() {
+  mkdir -p "$skills/$1"
+  printf '%s' "$2" > "$skills/$1/SKILL.md"
+}
+
+# Silent: valid frontmatter in the shapes a skill is written in.
+skill plain $'---\nname: plain\ndescription: How to do a thing. Use when doing it.\n---\n\n# Plain\n'
+skill quoted-colon $'---\nname: quoted-colon\ndescription: "Use when: the thing happens."\n---\n'
+skill folded $'---\nname: folded\ndescription: >-\n  A description folded\n  over two lines.\n---\n'
+# A `---` later in the body is a horizontal rule, not a second frontmatter.
+skill body-rule $'---\nname: body-rule\ndescription: Has a rule in its body.\n---\n\nText\n\n---\n\nnot: [valid\n'
+# A directory beside SKILL.md, such as reference/, need not hold a skill.
+mkdir -p "$skills/plain/reference"
+printf 'Reference text.\n' > "$skills/plain/reference/notes.md"
+
+# Reported.
+skill colon $'---\nname: colon\ndescription: Deciding how to answer: whether a fact belongs here.\n---\n'
+skill missing-name $'---\ndescription: Has no name.\n---\n'
+skill mismatch $'---\nname: something-else\ndescription: Named for another directory.\n---\n'
+skill empty-description $'---\nname: empty-description\ndescription: "  "\n---\n'
+skill null-description $'---\nname: null-description\ndescription:\n---\n'
+skill number-description $'---\nname: number-description\ndescription: 42\n---\n'
+skill missing-description $'---\nname: missing-description\n---\n'
+skill number-name $'---\nname: 7\ndescription: A name that is not a string.\n---\n'
+skill no-frontmatter $'# No frontmatter\n\nname: no-frontmatter\n'
+skill unclosed $'---\nname: unclosed\ndescription: Never closed.\n'
+skill duplicate $'---\nname: duplicate\ndescription: First.\ndescription: Second.\n---\n'
+skill list $'---\n- name\n- description\n---\n'
+skill leading-blank $'\n---\nname: leading-blank\ndescription: Opens with a blank line.\n---\n'
+# A SKILL.md below a skill is held to its own directory's name too.
+skill plain/nested $'---\nname: plain\ndescription: Named for its parent.\n---\n'
+# A skill directory whose SKILL.md is missing (here, misnamed) is never discovered.
+mkdir -p "$skills/no-skill-file"
+printf -- '---\nname: no-skill-file\ndescription: Misnamed.\n---\n' > "$skills/no-skill-file/README.md"
+
+set +e
+out="$(python3 "$checker" "$skills" 2>&1)"
+status=$?
+set -e
+
+expected_hits=(
+  "colon/SKILL.md: frontmatter is not valid YAML"
+  "missing-name/SKILL.md: no \`name\`"
+  "mismatch/SKILL.md: \`name\` is 'something-else', but the directory is 'mismatch'"
+  "empty-description/SKILL.md: \`description\` is empty"
+  "null-description/SKILL.md: \`description\` is not a string"
+  "number-description/SKILL.md: \`description\` is not a string"
+  "missing-description/SKILL.md: no \`description\`"
+  "number-name/SKILL.md: \`name\` is not a string"
+  "no-frontmatter/SKILL.md: does not open with a \`---\` line"
+  "unclosed/SKILL.md: frontmatter has no closing \`---\` line"
+  "duplicate/SKILL.md: frontmatter is not valid YAML"
+  "list/SKILL.md: frontmatter is not a mapping"
+  "leading-blank/SKILL.md: does not open with a \`---\` line"
+  "plain/nested/SKILL.md: \`name\` is 'plain', but the directory is 'nested'"
+  "no-skill-file: no SKILL.md"
+)
+
+fail=0
+if [ "$status" -ne 1 ]; then
+  echo "FAIL: expected exit 1 on skills with broken frontmatter, got $status" >&2
+  fail=1
+fi
+for hit in "${expected_hits[@]}"; do
+  if ! grep -qF "  $hit" <<<"$out"; then
+    echo "FAIL: not reported: $hit" >&2
+    fail=1
+  fi
+done
+reported="$(grep -c '^  ' <<<"$out" || true)"
+if [ "$reported" -ne "${#expected_hits[@]}" ]; then
+  echo "FAIL: expected ${#expected_hits[@]} hits, got $reported" >&2
+  fail=1
+fi
+if grep -qE '^  (plain|quoted-colon|folded|body-rule)/SKILL\.md' <<<"$out"; then
+  echo "FAIL: a valid SKILL.md was reported" >&2
+  fail=1
+fi
+if grep -q 'reference' <<<"$out"; then
+  echo "FAIL: a directory below a skill was required to hold a SKILL.md" >&2
+  fail=1
+fi
+
+# A clean skills directory passes, and says how much it read.
+mkdir -p "$tmp/clean/only"
+printf -- '---\nname: only\ndescription: "The only skill: it is fine."\n---\n' > "$tmp/clean/only/SKILL.md"
+if ! python3 "$checker" "$tmp/clean" | grep -q 'valid in 1 SKILL.md files'; then
+  echo "FAIL: a clean skills directory was not reported clean" >&2
+  fail=1
+fi
+
+# A directory with no skills is a usage error, not a pass.
+mkdir -p "$tmp/empty"
+set +e
+python3 "$checker" "$tmp/empty" >/dev/null 2>&1
+empty_status=$?
+set -e
+if [ "$empty_status" -ne 2 ]; then
+  echo "FAIL: expected exit 2 on a directory with no skills, got $empty_status" >&2
+  fail=1
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo "--- checker output ---" >&2
+  echo "$out" >&2
+  exit 1
+fi
+echo "skill-frontmatter contract: ${#expected_hits[@]} broken skills reported, valid shapes silent"
