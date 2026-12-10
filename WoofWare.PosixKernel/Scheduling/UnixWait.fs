@@ -190,6 +190,9 @@ type internal FinishRefusal =
     | Read of ReadRefusal
     | Receive of ReceiveRefusal
     | Write of WriteRefusal
+    /// The refusal of `UnixReadWrite.finishSendMsg`, or of the
+    /// `UnixReadWrite.sendmsgWithBytes` after it.
+    | SendMsg of SendRefusal
     | Sigsuspend of SigsuspendRefusal
     | Futex of FutexRefusal
     /// The thread is parked in `parked`, a reserved park: nothing parks a
@@ -198,9 +201,10 @@ type internal FinishRefusal =
     /// The thread is parked in `parked`, which no call of the `Syscall` case
     /// given parks a thread in.
     | NotTheParkedCall of parked : ParkedSyscall
-    /// The thread is parked in `parked`, a write or a `recvfrom` that stopped
-    /// to copy from a buffer or a length cell it was made with as readable,
-    /// which the `Syscall` now gives as `buffer`.
+    /// The thread is parked in `parked`, a write, a `sendmsg` or a
+    /// `recvfrom` that stopped to copy from a buffer, a `struct msghdr`, an
+    /// iovec array or a length cell it was made with as readable, which the
+    /// `Syscall` now gives as `buffer`.
     | UnreadableBuffer of parked : ParkedSyscall * buffer : UserBuffer
 
 [<RequireQualifiedAccess>]
@@ -217,6 +221,7 @@ module internal FinishRefusal =
         | FinishRefusal.Read refusal -> ReadRefusal.describe refusal
         | FinishRefusal.Receive refusal -> ReceiveRefusal.describe refusal
         | FinishRefusal.Write refusal -> WriteRefusal.describe refusal
+        | FinishRefusal.SendMsg refusal -> SendRefusal.describe refusal
         | FinishRefusal.Sigsuspend refusal -> SigsuspendRefusal.describe refusal
         | FinishRefusal.Futex refusal -> FutexRefusal.describe refusal
         | FinishRefusal.Reserved parked ->
@@ -237,6 +242,7 @@ module internal FinishRefusal =
         | FinishRefusal.Read refusal -> ReadRefusal.kind refusal
         | FinishRefusal.Receive refusal -> ReceiveRefusal.kind refusal
         | FinishRefusal.Write refusal -> WriteRefusal.kind refusal
+        | FinishRefusal.SendMsg refusal -> SendRefusal.kind refusal
         | FinishRefusal.Sigsuspend refusal -> SigsuspendRefusal.kind refusal
         | FinishRefusal.Futex refusal -> FutexRefusal.kind refusal
         | FinishRefusal.Reserved _ -> RefusalKind.Unmodelled
@@ -715,10 +721,12 @@ module UnixWait =
             | TcpReceiveCall.Read, Syscall.Read _
             | (TcpReceiveCall.Receive | TcpReceiveCall.Peek), Syscall.Recv _ -> true
             | _, _ -> false
-        | ParkedSyscall.ConnectionWrite write, (Syscall.Write _ | Syscall.Send _ | Syscall.SendTo _) ->
+        | ParkedSyscall.ConnectionWrite write,
+          (Syscall.Write _ | Syscall.Send _ | Syscall.SendTo _ | Syscall.SendMsg _) ->
             match write.Call, call with
             | TcpSendCall.Write, Syscall.Write _
-            | TcpSendCall.Send _, Syscall.Send _ -> true
+            | TcpSendCall.Send _, Syscall.Send _
+            | TcpSendCall.SendMsg _, Syscall.SendMsg _ -> true
             // A `sendto` with no destination is a `send`; with one, it parks in
             // no connection.
             | TcpSendCall.Send _, Syscall.SendTo (_, _, _, _, destination, _) ->
@@ -772,6 +780,43 @@ module UnixWait =
             | CopiedArgument.Opaque
             | CopiedArgument.Addressless ->
                 Error (FinishRefusal.UnreadableBuffer (parked, CopiedArgument.userBuffer buffer))
+
+    /// The woken `sendmsg` `thread` is parked in, finished by
+    /// `UnixReadWrite`'s finishing body, and, where that stops at its copy,
+    /// resumed with the bytes it names of the iovecs `call` holds.
+    let private tryFinishSendMsgIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (parked : ParkedSyscall)
+        (call : Syscall<'Thread, 'Handler>)
+        (thread : 'Thread)
+        (system : ProcessView<'Thread, 'Handler>)
+        : Result<ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>, FinishRefusal>
+        =
+        match UnixReadWrite.tryFinishSendMsgIn thread system with
+        | Error refusal -> Error (FinishRefusal.SendMsg refusal)
+        | Ok (CallProgress.Answered fate) -> Ok fate
+        | Ok (CallProgress.NeedsCopyIn paused) ->
+            let message =
+                match call with
+                | Syscall.SendMsg (_, message, _) -> message
+                | _ ->
+                    failwith
+                        $"UnixWait.finish: the thread is parked in %A{parked}, a sendmsg, but was admitted with a Syscall that is not a sendmsg (this is a bug in this library)."
+
+            // The call read its header and its iovec array from readable
+            // storage before it slept; a `Syscall` that gives either as
+            // anything else describes another call.
+            match message with
+            | CopiedArgument.Readable sent ->
+                match sent.SentVectors with
+                | CopiedArgument.Readable vectors ->
+                    match SentMessage.bytesOf "UnixWait.finish" (PausedSendMsgBytes.copyRanges paused) vectors with
+                    | Error unreadable ->
+                        Error (FinishRefusal.UnreadableBuffer (parked, CopiedArgument.userBuffer unreadable))
+                    | Ok bytes ->
+                        UnixReadWrite.trySendMsgWithBytesIn bytes paused
+                        |> Result.mapError FinishRefusal.SendMsg
+                | unreadable -> Error (FinishRefusal.UnreadableBuffer (parked, CopiedArgument.userBuffer unreadable))
+            | unreadable -> Error (FinishRefusal.UnreadableBuffer (parked, CopiedArgument.userBuffer unreadable))
 
     /// The woken `recvfrom` `thread` is parked in, finished by
     /// `UnixReadWrite`'s finishing body, and, where that stops for its length
@@ -858,6 +903,11 @@ module UnixWait =
             UnixReadWrite.tryFinishReadIn thread system
             |> Result.map ViewFinishedCall.ConnectionRead
             |> Result.mapError FinishRefusal.Read
+        | ParkedSyscall.ConnectionWrite {
+                                           Call = TcpSendCall.SendMsg _
+                                       } ->
+            tryFinishSendMsgIn parked call thread system
+            |> Result.map ViewFinishedCall.ConnectionWrite
         | ParkedSyscall.ConnectionWrite _ ->
             tryFinishWriteIn parked call thread system
             |> Result.map ViewFinishedCall.ConnectionWrite

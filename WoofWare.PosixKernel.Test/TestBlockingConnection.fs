@@ -23,6 +23,9 @@ type BlockingConnectionOp =
     /// `send(2)`, with `MSG_NOSIGNAL` if `noSignal` and `MSG_DONTWAIT` if
     /// `dontWait`.
     | Send of thread : int * fd : int * count : int * noSignal : bool * dontWait : bool
+    /// `sendmsg(2)` from iovecs of `lengths` bytes, with flags as `Send`'s:
+    /// `send(2)` of their bytes gathered.
+    | SendMsg of thread : int * fd : int * lengths : int list * noSignal : bool * dontWait : bool
     | Close of fd : int
     | Dup of fd : int
     | SetNonBlocking of fd : int * value : bool
@@ -343,7 +346,8 @@ module TestBlockingConnection =
                 Marked = Set.add connectionEnd r.Marked
             }
         | TcpSendCall.Write
-        | TcpSendCall.Send _ -> r
+        | TcpSendCall.Send _
+        | TcpSendCall.SendMsg _ -> r
 
     /// Whether a blocking write at `connectionEnd` that has just taken part of
     /// its bytes returns the count it has taken rather than sleeping for the
@@ -619,12 +623,17 @@ module TestBlockingConnection =
         | Error refusal -> failwith $"send refused: %s{SendRefusal.describe refusal}"
 
     /// Whether a call by `call` answering `seen` raises `SIGPIPE`: an `EPIPE`
-    /// does, unless the call is a `send` with `MSG_NOSIGNAL`.
+    /// does, unless the call is a `send` or a `sendmsg` with `MSG_NOSIGNAL`.
     let private raises (call : TcpSendCall) (seen : Seen) : bool =
         match seen, call with
-        | Seen.Failed UnixError.EPIPE, TcpSendCall.Send true -> false
+        | Seen.Failed UnixError.EPIPE, TcpSendCall.Send true
+        | Seen.Failed UnixError.EPIPE, TcpSendCall.SendMsg (true, _) -> false
         | Seen.Failed UnixError.EPIPE, _ -> true
         | _ -> false
+
+    /// The lengths of two iovecs that hold `count` bytes between them, the
+    /// second the larger where they differ.
+    let private halves (count : int) : int list = [ count / 2 ; count - count / 2 ]
 
     let private flagWord (platform : SimulatedUnixPlatform) (flags : MessageFlag list) : int =
         MessageFlag.encode (SimulatedUnixPlatform.flavour platform) flags |> Option.get
@@ -696,6 +705,20 @@ module TestBlockingConnection =
                     let! noSignal = flag
                     let! dontWait = flag
                     return BlockingConnectionOp.Send (t, f, c, noSignal, dontWait)
+                }
+                3,
+                gen {
+                    let! t = thread
+                    let! f = fd
+                    let! c = count
+                    // The count cut at up to three places, empty iovecs and
+                    // all, into up to four iovecs.
+                    let! cuts = Gen.choose (0, 3) |> Gen.bind (fun n -> Gen.listOfLength n (Gen.choose (0, c)))
+                    let bounds = 0 :: List.sort cuts @ [ c ]
+                    let lengths = List.pairwise bounds |> List.map (fun (a, b) -> b - a)
+                    let! noSignal = flag
+                    let! dontWait = flag
+                    return BlockingConnectionOp.SendMsg (t, f, lengths, noSignal, dontWait)
                 }
                 closes, Gen.map BlockingConnectionOp.Close fd
                 1, Gen.map BlockingConnectionOp.Dup fd
@@ -1284,6 +1307,11 @@ module TestBlockingConnection =
                             (fun t fd -> BlockingConnectionOp.Send (t, fd, count, noSignal, dontWait))
                             (pick idle index)
                             (fdAt fd)
+                    | BlockingConnectionOp.SendMsg (index, fd, lengths, noSignal, dontWait) ->
+                        Option.map2
+                            (fun t fd -> BlockingConnectionOp.SendMsg (t, fd, lengths, noSignal, dontWait))
+                            (pick idle index)
+                            (fdAt fd)
                     | BlockingConnectionOp.Close fd ->
                         Option.map2 (fun _ fd -> BlockingConnectionOp.Close fd) idleCaller (fdAt fd)
                     | BlockingConnectionOp.Dup fd ->
@@ -1436,6 +1464,52 @@ module TestBlockingConnection =
                         | false, false -> "send"
 
                     cover (label flavourName what seen)
+                    system <- settle thread seen (Option.get actual)
+                    reference <- after
+                | BlockingConnectionOp.SendMsg (thread, fd, lengths, noSignal, dontWait) ->
+                    let count = List.sum lengths
+                    let bytes = payload reference.Writes count
+                    let call = TcpSendCall.SendMsg (noSignal, lengths)
+                    let expected, after = referenceWrite thread fd count call dontWait reference
+
+                    let flags =
+                        flagWord
+                            platform
+                            [
+                                if noSignal then
+                                    MessageFlag.NoSignal
+                                if dontWait then
+                                    MessageFlag.DontWait
+                            ]
+
+                    let seen, raised, actual =
+                        fromWriteRaising
+                            thread
+                            (WriteOutcomes.sendMsgAs
+                                (Callers.thread thread system)
+                                fd
+                                lengths
+                                (ImmutableArray.CreateRange bytes)
+                                flags
+                                system
+                             |> ofSend)
+
+                    compare expected seen
+
+                    if raised <> raises call seen then
+                        failwith $"%s{where ()}: raised SIGPIPE %b{raised} answering %A{seen}"
+
+                    let what =
+                        match noSignal, dontWait with
+                        | true, _ -> "sendmsg, MSG_NOSIGNAL"
+                        | false, true -> "sendmsg, MSG_DONTWAIT"
+                        | false, false -> "sendmsg"
+
+                    cover (label flavourName what seen)
+
+                    if lengths |> List.filter (fun length -> length > 0) |> List.length > 1 then
+                        cover (label flavourName "sendmsg from several iovecs" seen)
+
                     system <- settle thread seen (Option.get actual)
                     reference <- after
                 | BlockingConnectionOp.Close fd ->
@@ -1828,8 +1902,18 @@ module TestBlockingConnection =
                                 thread
                                 (UnixReadWrite.tryFinishRead (Callers.thread thread system) (Woken.thread thread system))
                         | Call.Writing (_, payload, _, call) ->
-                            let seen, raised, actual =
-                                fromWriteRaising thread (libraryFinishWrite thread payload system)
+                            let finished =
+                                match call with
+                                | TcpSendCall.SendMsg (_, lengths) ->
+                                    WriteOutcomes.finishSendMsgAs
+                                        (Callers.thread thread system)
+                                        lengths
+                                        (ImmutableArray.CreateRange payload)
+                                        (Woken.thread thread system)
+                                | TcpSendCall.Write
+                                | TcpSendCall.Send _ -> libraryFinishWrite thread payload system
+
+                            let seen, raised, actual = fromWriteRaising thread finished
 
                             // A close that ended the call raised nothing.
                             let raisedExpected = park.Through.IsSome && raises call seen
@@ -1851,6 +1935,8 @@ module TestBlockingConnection =
                         | Call.Writing (_, _, _, TcpSendCall.Write) -> "finish write"
                         | Call.Writing (_, _, _, TcpSendCall.Send false) -> "finish send"
                         | Call.Writing (_, _, _, TcpSendCall.Send true) -> "finish send, MSG_NOSIGNAL"
+                        | Call.Writing (_, _, _, TcpSendCall.SendMsg (false, _)) -> "finish sendmsg"
+                        | Call.Writing (_, _, _, TcpSendCall.SendMsg (true, _)) -> "finish sendmsg, MSG_NOSIGNAL"
 
                     let what =
                         match park.Call, seen with
@@ -2041,6 +2127,14 @@ module TestBlockingConnection =
                     "send: EPIPE"
                     "send, MSG_NOSIGNAL: EPIPE"
                     "send, MSG_DONTWAIT: wrote"
+                    "sendmsg: wrote"
+                    "sendmsg: sleeps"
+                    "sendmsg: EPIPE"
+                    "sendmsg, MSG_NOSIGNAL: EPIPE"
+                    "sendmsg, MSG_DONTWAIT: wrote"
+                    "sendmsg from several iovecs: wrote"
+                    "sendmsg from several iovecs: sleeps"
+                    "finish sendmsg: wrote"
                 ] do
                 if coverage.Count $"%s{flavour} %s{what}" = 0 then
                     failwith $"never reached: %s{flavour} %s{what}"
@@ -2082,6 +2176,10 @@ module TestBlockingConnection =
                 // MSG_DONTWAIT: Linux's send answers EAGAIN, Darwin's sleeps.
                 "Linux send, MSG_DONTWAIT: EAGAIN"
                 "Darwin send, MSG_DONTWAIT: sleeps"
+                "Linux sendmsg, MSG_DONTWAIT: EAGAIN"
+                "Darwin sendmsg, MSG_DONTWAIT: sleeps"
+                "Linux finish sendmsg: sleeps"
+                "Linux finish sendmsg, more taken: sleeps"
                 "Darwin: a description marked written"
                 // shutdown(2): what it answers, and the sleepers it ends.
                 "Linux shutdown(SHUT_RD): 0"
@@ -3697,6 +3795,27 @@ module TestBlockingConnection =
         | Ok outcome -> outcome
         | Error refusal -> failwith $"send refused: %s{SendRefusal.describe refusal}"
 
+    /// `sent`, as a `sendmsg(2)` from iovecs that hold `bytes` split in two.
+    let private sentMsg
+        (thread : int)
+        (fd : int)
+        (bytes : byte list)
+        (flags : MessageFlag list)
+        (system : UnixSystem<int, string>)
+        : WriteStep<WriteAnswer, UnixSystem<int, string>, int>
+        =
+        match
+            WriteOutcomes.sendMsgAs
+                (Callers.thread thread system)
+                fd
+                (halves bytes.Length)
+                (ImmutableArray.CreateRange bytes)
+                (flagWord (UnixSystem.platform system) flags)
+                system
+        with
+        | Ok outcome -> outcome
+        | Error refusal -> failwith $"sendmsg refused: %s{SendRefusal.describe refusal}"
+
     let private available (fd : int) (system : UnixSystem<int, string>) : int =
         match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd UserBuffer.Mapped system with
         | Ok (BytesAvailableAnswer.Reported count, _) -> count
@@ -4021,8 +4140,8 @@ module TestBlockingConnection =
                     | other, _ -> failwith $"%s{where}: %A{other}"
 
     /// W: Darwin's `write` that moves bytes marks its description written
-    /// (`FWASWRITTEN`, which `F_GETFL` shows); its `send` does not, nor does a
-    /// send of nothing. Linux marks nothing.
+    /// (`FWASWRITTEN`, which `F_GETFL` shows); its `send` and `sendmsg` do
+    /// not, nor does a send of nothing. Linux marks nothing.
     [<Test>]
     let ``only a Darwin write marks its description written`` () : unit =
         for platform in Machines.platforms do
@@ -4033,12 +4152,16 @@ module TestBlockingConnection =
                 | Some (_, description) -> markedWritten description.Status
                 | None -> failwith $"fd %d{fd} names no description"
 
-            for call, count in [ "write", 10 ; "send", 10 ; "send", 0 ] do
+            for call, count in [ "write", 10 ; "send", 10 ; "send", 0 ; "sendmsg", 10 ] do
                 let client, _, system = pair (systemOn platform false)
 
                 let system =
                     match call with
                     | "write" -> wrote client count system |> snd
+                    | "sendmsg" ->
+                        match sentMsg 0 client (payload 5 count) [] system with
+                        | WriteStep.Returns (WriteAnswer.Completed n, system) when n = int64 count -> system
+                        | other -> failwith $"%O{platform}: %A{other}"
                     | _ ->
                         match sent 0 client (payload 5 count) [] system with
                         | WriteStep.Returns (WriteAnswer.Completed n, system) when n = int64 count -> system
@@ -4051,7 +4174,12 @@ module TestBlockingConnection =
     /// (`fcntl-dup.c`, WRITTEN rows).
     [<Test>]
     let ``Darwin: a close that ends a send having taken some marks nothing`` () : unit =
-        for call in [ TcpSendCall.Write ; TcpSendCall.Send false ] do
+        for call in
+            [
+                TcpSendCall.Write
+                TcpSendCall.Send false
+                TcpSendCall.SendMsg (false, [])
+            ] do
             let client, _, system = pair (systemOn SimulatedUnixPlatform.macOsArm64 false)
             let connection = connectionOf client system
             let copy, system = KeventWorld.dup client system
@@ -4068,6 +4196,10 @@ module TestBlockingConnection =
                     match sent 1 client bytes [] system with
                     | WriteStep.WouldBlock (_, system) -> system
                     | other -> failwith $"%A{other}"
+                | TcpSendCall.SendMsg _ ->
+                    match sentMsg 1 client bytes [] system with
+                    | WriteStep.WouldBlock (_, system) -> system
+                    | other -> failwith $"%A{other}"
 
             let system = KeventWorld.close client system
 
@@ -4081,7 +4213,12 @@ module TestBlockingConnection =
     /// description written` holds for a call that never slept).
     [<Test>]
     let ``Darwin: a woken write marks its description as it returns, and a woken send does not`` () : unit =
-        for call in [ TcpSendCall.Write ; TcpSendCall.Send false ] do
+        for call in
+            [
+                TcpSendCall.Write
+                TcpSendCall.Send false
+                TcpSendCall.SendMsg (false, [])
+            ] do
             let client, server, system = pair (systemOn SimulatedUnixPlatform.macOsArm64 false)
             let connection = connectionOf client system
 
@@ -4095,6 +4232,10 @@ module TestBlockingConnection =
                 | TcpSendCall.Write -> asleepWriting 1 client bytes system
                 | TcpSendCall.Send _ ->
                     match sent 1 client bytes [] system with
+                    | WriteStep.WouldBlock (_, system) -> system
+                    | other -> failwith $"%A{other}"
+                | TcpSendCall.SendMsg _ ->
+                    match sentMsg 1 client bytes [] system with
                     | WriteStep.WouldBlock (_, system) -> system
                     | other -> failwith $"%A{other}"
 
@@ -4115,7 +4256,18 @@ module TestBlockingConnection =
                 match Lone.wake system with
                 | [], _ -> toTheEnd (rounds + 1) system
                 | _, system ->
-                    match finishedWrite 1 bytes system with
+                    let finished =
+                        match call with
+                        | TcpSendCall.SendMsg _ ->
+                            WriteOutcomes.finishSendMsgAs
+                                (Callers.thread 1 system)
+                                (halves bytes.Length)
+                                (ImmutableArray.CreateRange bytes)
+                                system
+                        | TcpSendCall.Write
+                        | TcpSendCall.Send _ -> finishedWrite 1 bytes system
+
+                    match finished with
                     | Ok (WriteStep.WouldBlock (_, system)) -> toTheEnd (rounds + 1) system
                     | Ok (WriteStep.Returns (WriteAnswer.Completed n, system)) ->
                         n |> shouldEqual (int64 bytes.Length)

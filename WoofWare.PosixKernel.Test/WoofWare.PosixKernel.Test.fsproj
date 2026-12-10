@@ -104,6 +104,7 @@
     <Compile Include="TestUnixThreadLifecycle.fs" />
     <Compile Include="TestThreadIds.fs" />
     <Compile Include="TestCpuRange.fs" />
+    <Compile Include="TestCopyRangeAcrossVectors.fs" />
     <Compile Include="TestUnixScheduling.fs" />
     <Compile Include="TestCallHolds.fs" />
     <Compile Include="TestProcessTermination.fs" />

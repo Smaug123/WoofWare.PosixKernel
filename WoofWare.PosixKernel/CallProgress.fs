@@ -110,6 +110,41 @@ module internal CopyRange =
             ByteCount = byteCount
         }
 
+    /// The range `gathered` of the bytes of iovecs of lengths `lengths`,
+    /// gathered in order, as a range of each iovec's own bytes: one for each
+    /// iovec, in order, of its bytes that fall in `gathered`. An iovec wholly
+    /// before `gathered` has the empty range at its end, and one wholly after
+    /// it the empty range at its start.
+    let acrossVectors (lengths : int list) (gathered : CopyRange) : ImmutableArray<CopyRange> =
+        let total = List.sum lengths
+
+        if
+            lengths |> List.exists (fun length -> length < 0)
+            || gathered.FirstByte < 0
+            || gathered.ByteCount < 0
+            || gathered.FirstByte + gathered.ByteCount > total
+        then
+            failwith
+                $"CopyRange.acrossVectors: %A{gathered} is not a range of iovecs of lengths %A{lengths} (this is a bug in this library)."
+
+        let stop = gathered.FirstByte + gathered.ByteCount
+
+        lengths
+        |> List.mapFold
+            (fun start length ->
+                let within (offset : int) = max 0 (min length (offset - start))
+                let first = within gathered.FirstByte
+
+                {
+                    FirstByte = first
+                    ByteCount = within stop - first
+                },
+                start + length
+            )
+            0
+        |> fst
+        |> ImmutableArray.CreateRange
+
     /// Fails loudly unless `bytes` is exactly the `range` a call copies:
     /// `caller` names the function the client called with them.
     let require (caller : string) (range : CopyRange) (bytes : ImmutableArray<byte>) : unit =

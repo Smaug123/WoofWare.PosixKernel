@@ -295,6 +295,11 @@ type TcpSendCall =
     /// `send(2)`, which marks no description written. With `noSignal`
     /// (`MSG_NOSIGNAL`), an `EPIPE` raises no `SIGPIPE`.
     | Send of noSignal : bool
+    /// `sendmsg(2)`, which is `send(2)` of its iovecs' bytes gathered in
+    /// order. `lengths` holds the length of each iovec, in order, cut so that
+    /// they total the call's count: a woken call copies the rest of its bytes
+    /// from the iovecs they fall in.
+    | SendMsg of noSignal : bool * lengths : int list
 
 /// One thread's in-flight blocking `read(2)` or `recv(2)` of a connected stream
 /// socket that had nothing to answer: no bytes, no FIN and no reset.

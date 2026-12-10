@@ -1978,19 +1978,11 @@ module UnixSystem =
                     | SendMsgCopy.Bytes paused ->
                         let vectors = readable "iovec array" sent.SentVectors
 
-                        let bytes =
-                            Seq.map2
-                                (fun (range : CopyRange) (vector : SentVector) ->
-                                    if range.ByteCount = 0 then
-                                        ImmutableArray.Empty
-                                    else
-                                        CopiedArgument.slice operation range (readable "iovec" vector.SentBase)
-                                )
-                                (PausedSendMsgBytes.copyRanges paused)
-                                vectors
-                            |> ImmutableArray.CreateRange
-
-                        UnixReadWrite.trySendMsgWithBytes bytes paused
+                        match SentMessage.bytesOf operation (PausedSendMsgBytes.copyRanges paused) vectors with
+                        | Ok bytes -> UnixReadWrite.trySendMsgWithBytes bytes paused
+                        | Error unreadable ->
+                            failwith
+                                $"%s{operation}: the call stopped to copy an iovec's bytes, which it was given as %A{CopiedArgument.userBuffer unreadable} rather than as readable storage (this is a bug in this library)."
                 )
 
             CopiedArgument.copyValue

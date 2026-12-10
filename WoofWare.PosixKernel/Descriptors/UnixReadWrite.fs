@@ -603,6 +603,9 @@ type internal SendRefusal =
     /// A Darwin `struct msghdr` whose field `field` holds `value`, wider than
     /// the field, which no Darwin header can hold.
     | HeaderFieldWidth of field : string * value : uint64
+    /// A woken `sendmsg(2)` (`UnixReadWrite.finishSendMsg`) was refused as a
+    /// woken `write(2)` is.
+    | Resumed of WriteRefusal
 
 [<RequireQualifiedAccess>]
 module internal SendRefusal =
@@ -645,6 +648,7 @@ module internal SendRefusal =
             $"msg_name is NULL and msg_namelen is %d{length}, negative as an int. What Linux answers for such a header has not been measured."
         | SendRefusal.HeaderFieldWidth (field, value) ->
             $"the header's %s{field} is %d{value}, which a Darwin struct msghdr's 32-bit field cannot hold. Pass the field's 32 bits, as an unsigned number."
+        | SendRefusal.Resumed refusal -> WriteRefusal.describe refusal
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : SendRefusal) : RefusalKind =
@@ -670,6 +674,7 @@ module internal SendRefusal =
         | SendRefusal.ControlData _ -> RefusalKind.Unmodelled
         | SendRefusal.UnmeasuredNameLength _ -> RefusalKind.Unmodelled
         | SendRefusal.HeaderFieldWidth _ -> RefusalKind.OutOfRange "header"
+        | SendRefusal.Resumed refusal -> WriteRefusal.kind refusal
 
 /// What a `write(2)` or `send(2)` did, if it did not end the process (see
 /// `ProcessFate`).
@@ -958,14 +963,27 @@ module PausedSendMsgVectors =
         =
         paused.Count
 
-/// A `sendmsg(2)` stopped where the kernel copies the datagram's bytes from
-/// the iovecs: `PausedSendMsgBytes.copyRanges` says which bytes of each, and
-/// `UnixReadWrite.sendmsgWithBytes` takes them.
+/// Which `sendmsg(2)` a `PausedSendMsgBytes` is: the call as first made, or
+/// woken, and what it does with the bytes, as the call decided before it read
+/// them.
+[<RequireQualifiedAccess ; NoEquality ; NoComparison>]
+type internal PausedSendMsgBytesCall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+    /// The call as first made: the `send` of its iovecs' bytes, gathered.
+    | First of PausedSend<'Thread, 'Handler>
+    /// The call woken (`UnixReadWrite.finishSendMsg`): the woken write of the
+    /// next of its iovecs' bytes, gathered.
+    | Woken of PausedWrite<'Thread, 'Handler>
+
+/// A `sendmsg(2)` stopped where the kernel copies the bytes it sends from the
+/// iovecs: `PausedSendMsgBytes.copyRanges` says which bytes of each, and
+/// `UnixReadWrite.sendmsgWithBytes` takes them. `UnixReadWrite.sendmsgWithVectors`
+/// and `UnixReadWrite.sendmsgWithName` answer the call as first made, and
+/// `UnixReadWrite.finishSendMsg` the call woken from a sleep.
 [<NoEquality ; NoComparison>]
 type PausedSendMsgBytes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
     private
         {
-            Send : PausedSend<'Thread, 'Handler>
+            Call : PausedSendMsgBytesCall<'Thread, 'Handler>
             Ranges : ImmutableArray<CopyRange>
         }
 
@@ -973,8 +991,16 @@ type PausedSendMsgBytes<'Thread, 'Handler when 'Thread : comparison and 'Handler
 module PausedSendMsgBytes =
     /// The bytes of each iovec the kernel copies, one range for each iovec of
     /// the array in order, an iovec of no bytes included: what
-    /// `UnixReadWrite.sendmsgWithBytes` takes. Each is from the start of its
-    /// iovec, and every one of its bytes.
+    /// `UnixReadWrite.sendmsgWithBytes` takes.
+    ///
+    /// The iovecs' bytes, gathered in order, are what the call sends, and the
+    /// kernel copies a run of them: from the first, as the call is first
+    /// made, and past those a woken call has sent already. Each range is the
+    /// part of that run its iovec holds, as a range of the iovec's own bytes;
+    /// an iovec wholly before the run has the empty range at its end, and one
+    /// wholly after it the empty range at its start. On a UDP socket, and on a
+    /// connection with room for all of it, the run is every byte of every
+    /// iovec.
     let copyRanges<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (paused : PausedSendMsgBytes<'Thread, 'Handler>)
         : ImmutableArray<CopyRange>
@@ -1678,8 +1704,10 @@ module UnixReadWrite =
         : Result<WriteStep<'Answer, ProcessView<'Thread, 'Handler>, 'Thread>, WriteRefusal>
         =
         match call with
-        | TcpSendCall.Send true -> Ok (WriteStep.Returns (answer, system))
+        | TcpSendCall.Send true
+        | TcpSendCall.SendMsg (true, _) -> Ok (WriteStep.Returns (answer, system))
         | TcpSendCall.Send false
+        | TcpSendCall.SendMsg (false, _)
         | TcpSendCall.Write -> broken answer thread target system
 
     /// The system with the UDP socket `socketId`'s pending error taken, and
@@ -4161,7 +4189,8 @@ module UnixReadWrite =
                 match call with
                 | TcpSendCall.Write when taken > 0 -> markWritten writer system
                 | TcpSendCall.Write
-                | TcpSendCall.Send _ -> system
+                | TcpSendCall.Send _
+                | TcpSendCall.SendMsg _ -> system
 
             WriteStep.Returns (WriteAnswer.Failed UnixError.EBADF, system)
         else
@@ -5167,7 +5196,8 @@ module UnixReadWrite =
                 let marking =
                     match parked.Call with
                     | TcpSendCall.Write -> Some (writer, parked.Written)
-                    | TcpSendCall.Send _ -> None
+                    | TcpSendCall.Send _
+                    | TcpSendCall.SendMsg _ -> None
 
                 ParkedSyscall.ConnectionWrite parked, marking
 
@@ -5811,6 +5841,14 @@ module UnixReadWrite =
               WriteRefusal
            >
         =
+        match UnixThreadTable.parkedFor thread system.Threads with
+        | Some (ParkedSyscall.ConnectionWrite {
+                                                  Call = TcpSendCall.SendMsg _
+                                              }) ->
+            invalidOp
+                "UnixReadWrite.finishWrite: the thread is asleep in a sendmsg, whose bytes come from its iovecs rather than from one buffer; finish it with finishSendMsg (this is a bug in the caller)."
+        | _ -> ()
+
         tryAdmitFinishWrite thread system
         |> Result.map (
             progressOf
@@ -5913,7 +5951,8 @@ module UnixReadWrite =
     ///   taken.
     ///
     /// `caller` must be parked in a `write` or a `send`, and woken
-    /// (`UnixWait.wake`).
+    /// (`UnixWait.wake`). A `sendmsg` is finished by `finishSendMsg` instead,
+    /// and this fails with `InvalidOperationException` for one.
     /// </remarks>
     let finishWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
@@ -6889,13 +6928,14 @@ module UnixReadWrite =
                             Choice2Of2 (fun system ->
                                 SendMsgCopy.Bytes
                                     {
-                                        Send =
-                                            {
-                                                Thread = soFar.Thread
-                                                Call = PausedSendCall.Send into
-                                                Range = CopyRange.fromStart count
-                                                System = system
-                                            }
+                                        Call =
+                                            PausedSendMsgBytesCall.First
+                                                {
+                                                    Thread = soFar.Thread
+                                                    Call = PausedSendCall.Send into
+                                                    Range = CopyRange.fromStart count
+                                                    System = system
+                                                }
                                         Ranges = ranges
                                     }
                             )
@@ -7220,12 +7260,15 @@ module UnixReadWrite =
 
     /// `trySendMsgWithBytes` before `Entry.resume` hands back the system it
     /// answers in.
-    let private trySendMsgWithBytesIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySendMsgWithBytesIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (bytes : ImmutableArray<ImmutableArray<byte>>)
         (paused : PausedSendMsgBytes<'Thread, 'Handler>)
         : Result<ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>, SendRefusal>
         =
-        CallProgress.requirePaused "UnixReadWrite.sendmsgWithBytes" "UnixReadWrite.sendmsgWithVectors" paused
+        CallProgress.requirePaused
+            "UnixReadWrite.sendmsgWithBytes"
+            "UnixReadWrite.sendmsgWithHeader or finishSendMsg"
+            paused
 
         if bytes.IsDefault then
             invalidOp
@@ -7237,7 +7280,17 @@ module UnixReadWrite =
 
         Seq.iter2 (CopyRange.require "UnixReadWrite.sendmsgWithBytes") paused.Ranges bytes
 
-        trySendWithBytesIn (ImmutableArray.CreateRange (Seq.concat bytes)) paused.Send
+        let gathered = ImmutableArray.CreateRange (Seq.concat bytes)
+
+        match paused.Call with
+        | PausedSendMsgBytesCall.First send -> trySendWithBytesIn gathered send
+        | PausedSendMsgBytesCall.Woken write ->
+            match tryWriteWithBytesIn gathered write with
+            | Error refusal -> Error (SendRefusal.Resumed refusal)
+            | Ok (fate, None) -> Ok fate
+            | Ok (_, Some delivery) ->
+                failwith
+                    $"UnixReadWrite.sendmsgWithBytes: a woken sendmsg delivered %d{delivery.Bytes.Length} bytes out of the machine, which only a write into a pipe a client drains does, and a sendmsg writes to no pipe (this is a bug in this library)."
 
     /// `sendmsgWithBytes`, with a refusal answered as the `Error` rather than
     /// raised.
@@ -7261,6 +7314,102 @@ module UnixReadWrite =
         =
         trySendMsgWithBytes bytes paused
         |> Refusal.orRaise "UnixReadWrite.sendmsgWithBytes" SendRefusal.kind SendRefusal.describe
+
+    /// `tryFinishSendMsg` once `Entry` has admitted its caller.
+    let internal tryFinishSendMsgIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (thread : 'Thread)
+        (system : ProcessView<'Thread, 'Handler>)
+        : Result<
+              CallProgress<
+                  PausedSendMsgBytes<'Thread, 'Handler>,
+                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>
+               >,
+              SendRefusal
+           >
+        =
+        let lengths =
+            match UnixThreadTable.parkedFor thread system.Threads with
+            | Some (ParkedSyscall.ConnectionWrite {
+                                                      Call = TcpSendCall.SendMsg (_, lengths)
+                                                  }) -> lengths
+            | parked ->
+                invalidOp
+                    $"UnixReadWrite.finishSendMsg: the thread is asleep in %A{parked}, not in a sendmsg; finish a write or a send with finishWrite (this is a bug in the caller)."
+
+        tryAdmitFinishWrite thread system
+        |> Result.mapError SendRefusal.Resumed
+        |> Result.map (
+            progressOf
+                "UnixReadWrite.finishSendMsg"
+                (fun resumption ->
+                    match resumption with
+                    | WriteResumption.Answered answer -> Choice1Of2 answer
+                    | WriteResumption.Transfer (offset, count, into) ->
+                        let range =
+                            {
+                                FirstByte = offset
+                                ByteCount = count
+                            }
+
+                        Choice2Of2 (fun system ->
+                            {
+                                Call =
+                                    PausedSendMsgBytesCall.Woken
+                                        {
+                                            Thread = thread
+                                            Call = PausedWriteCall.Finish into
+                                            Range = range
+                                            System = system
+                                        }
+                                Ranges = CopyRange.acrossVectors lengths range
+                            }
+                        )
+                )
+        )
+
+    /// `finishSendMsg`, with a refusal answered as the `Error` rather than
+    /// raised.
+    let internal tryFinishSendMsg<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (caller : Caller<'Thread>)
+        (system : UnixSystem<'Thread, 'Handler>)
+        : Result<
+              CallProgress<PausedSendMsgBytes<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>,
+              SendRefusal
+           >
+        =
+        Entry.call
+            "UnixReadWrite.finishSendMsg"
+            CallerRequirement.Woken
+            caller
+            (Shape.result (Shape.progress Shape.fate))
+            (tryFinishSendMsgIn (Caller.thread caller))
+            system
+
+    /// <summary>
+    /// The `sendmsg` `caller` is asleep in, woken: every answer it gives
+    /// without reading more of its iovecs, as `CallProgress.Answered`, or the
+    /// call stopped where it copies the next of their bytes, which
+    /// `sendmsgWithBytes` takes.
+    /// </summary>
+    /// <remarks>
+    /// A `sendmsg` on a connection is `send(2)` of its iovecs' bytes gathered
+    /// in order, and a woken one answers as `finishWrite` describes a woken
+    /// `send`, with the same `MSG_NOSIGNAL`. Where `finishWrite` would stop
+    /// at its copy, this stops at the copy of the same run of the gathered
+    /// bytes, past those the connection has taken already, and
+    /// `PausedSendMsgBytes.copyRanges` names the part of that run each iovec
+    /// holds. `sendmsgWithBytes` then answers as `writeWithBytes` does.
+    ///
+    /// `caller` must be parked in a `sendmsg`, and woken (`UnixWait.wake`);
+    /// this fails with `InvalidOperationException` for any other call.
+    /// </remarks>
+    let finishSendMsg<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (caller : Caller<'Thread>)
+        (system : UnixSystem<'Thread, 'Handler>)
+        : CallProgress<PausedSendMsgBytes<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>
+        =
+        tryFinishSendMsg caller system
+        |> Refusal.orRaise "UnixReadWrite.finishSendMsg" SendRefusal.kind SendRefusal.describe
 
     /// A `recvfrom`'s length cell, as far as the call has read it.
     [<RequireQualifiedAccess>]
