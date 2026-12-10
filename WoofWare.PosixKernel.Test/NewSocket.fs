@@ -38,13 +38,13 @@ module NewSocket =
 
     /// Create a blocking socket of this shape, made by `caller`, failing the
     /// test if the kernel does not.
-    let createAs<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let createAs<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (domain : SocketDomain)
         (kind : SocketKind)
         (protocol : SocketProtocol)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : int * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : int * UnixSystem<'Thread, 'Handler, 'Address>
         =
         let rawDomain, rawKind, rawProtocol =
             arguments (UnixSystem.platform system) domain kind protocol
@@ -58,12 +58,12 @@ module NewSocket =
                 $"NewSocket.create: socket(%d{rawDomain}, %d{rawKind}, %d{rawProtocol}) was refused: %s{SocketRefusal.describe refusal}"
 
     /// `createAs` the leader of the only process on the machine.
-    let create<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let create<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (domain : SocketDomain)
         (kind : SocketKind)
         (protocol : SocketProtocol)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : int * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : int * UnixSystem<'Thread, 'Handler, 'Address>
         =
         createAs (Callers.leader system) domain kind protocol system
 
@@ -80,12 +80,12 @@ module NewSocket =
 
     /// `socket(2)` for this shape, or `None` when the kernel answers an errno
     /// or refuses.
-    let tryCreate<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let tryCreate<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (domain : SocketDomain)
         (kind : SocketKind)
         (protocol : SocketProtocol)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : (int * UnixSystem<'Thread, 'Handler>) option
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : (int * UnixSystem<'Thread, 'Handler, 'Address>) option
         =
         let rawDomain, rawKind, rawProtocol =
             arguments (UnixSystem.platform system) domain kind protocol

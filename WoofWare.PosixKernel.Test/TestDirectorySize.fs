@@ -290,8 +290,8 @@ module TestDirectorySize =
 
     let private completed
         (what : string)
-        (answer : SyscallAnswer, system : UnixSystem<int, string>)
-        : int64 * UnixSystem<int, string>
+        (answer : SyscallAnswer, system : UnixSystem<int, string, unit>)
+        : int64 * UnixSystem<int, string, unit>
         =
         match answer with
         | SyscallAnswer.Completed value -> value, system
@@ -300,20 +300,24 @@ module TestDirectorySize =
 
     let private openedFd
         (what : string)
-        (answer : DescriptorAnswer, system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (answer : DescriptorAnswer, system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         match answer with
         | DescriptorAnswer.Returned fd -> fd, system
         | DescriptorAnswer.Failed error ->
             failwith $"%s{what} failed with %O{error}, but the history is valid by construction"
 
-    let private closeFd (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private closeFd (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Ok (SyscallAnswer.Completed _, system) -> system
         | other -> failwith $"close %d{fd}: %A{other}"
 
-    let private applyToModel (op : DirectorySizeOp) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private applyToModel
+        (op : DirectorySizeOp)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match op with
         | DirectorySizeOp.Create path ->
             let fd, system =
@@ -343,9 +347,9 @@ module TestDirectorySize =
     let private modelWith
         (platform : SimulatedUnixPlatform)
         (fsType : EmulatedFileSystemType)
-        : int * UnixSystem<int, string>
+        : int * UnixSystem<int, string, unit>
         =
-        let system : UnixBootImage<int, string> = UnixSystem.initial platform
+        let system : UnixBootImage<int, string, unit> = UnixSystem.initial platform
 
 
         let system =
@@ -364,27 +368,32 @@ module TestDirectorySize =
 
         fd, system
 
-    let private modelSize (system : UnixSystem<int, string>) : int64 =
+    let private modelSize (system : UnixSystem<int, string, unit>) : int64 =
         match
             UnixPathResolution.tryStat
                 (Callers.leader system)
                 SymlinkPolicy.Follow
                 (PathArg.ofPath (rooted "d"))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
         with
         | Ok (FileStatusAnswer.Reported status) -> status.Size
         | Ok (FileStatusAnswer.Failed error) -> failwith $"stat d failed with %O{error}"
         | Error refusal -> failwith $"stat d was refused: %s{StatRefusal.describe refusal}"
 
-    let private modelFStatSize (fd : int) (system : UnixSystem<int, string>) : int64 =
-        match UnixPathResolution.tryFstat (Callers.leader system) fd UserBuffer.Mapped system with
+    let private modelFStatSize (fd : int) (system : UnixSystem<int, string, unit>) : int64 =
+        match UnixPathResolution.tryFstat (Callers.leader system) fd (UserBuffer.Mapped ()) system with
         | Ok (FileStatusAnswer.Reported status) -> status.Size
         | other -> failwith $"fstat %d{fd}: %A{other}"
 
     /// `lseek(fd, offset, SEEK_END)` as the model answers it: the position, or
     /// the errno.
-    let private modelSeekEnd (fd : int) (offset : int64) (system : UnixSystem<int, string>) : Result<int64, UnixError> =
+    let private modelSeekEnd
+        (fd : int)
+        (offset : int64)
+        (system : UnixSystem<int, string, unit>)
+        : Result<int64, UnixError>
+        =
         match UnixDescriptor.tryLseek (Callers.leader system) fd offset 2 system with
         | Ok (SyscallAnswer.Completed position, _) -> Ok position
         | Ok (SyscallAnswer.Failed error, _) -> Error error
@@ -417,7 +426,7 @@ module TestDirectorySize =
             let property (steps : DirectorySizeStep list) : unit =
                 let fd, system = modelWith platform fsType
 
-                let check (entries : int) (system : UnixSystem<int, string>) =
+                let check (entries : int) (system : UnixSystem<int, string, unit>) =
                     let expected = measuredSize fsType entries
                     let viaStat = modelSize system
                     let viaFStat = modelFStatSize fd system
@@ -441,7 +450,7 @@ module TestDirectorySize =
                     check entries system
                     system
                 )
-                |> ignore<UnixSystem<int, string>>
+                |> ignore<UnixSystem<int, string, unit>>
 
             Check.One (propertyConfig, Prop.forAll (Arb.fromGen historyGen) property)
 
@@ -455,7 +464,7 @@ module TestDirectorySize =
 
             let names = [ 0..4999 ] |> List.map (fun i -> $"d/f%d{i}")
 
-            let check (entries : int) (system : UnixSystem<int, string>) =
+            let check (entries : int) (system : UnixSystem<int, string, unit>) =
                 let expected = measuredSize fsType entries
                 let actual = modelSize system
 
@@ -477,7 +486,7 @@ module TestDirectorySize =
                 check (List.length names - i - 1) system
                 system
             )
-            |> ignore<UnixSystem<int, string>>
+            |> ignore<UnixSystem<int, string, unit>>
 
     [<Test>]
     let ``SEEK_END on an APFS directory is the regular-file arithmetic over its size`` () : unit =
@@ -559,7 +568,7 @@ module TestDirectorySize =
             // The root is a directory on the same mount, so it is refused too.
             // Through no storage too: the server's GETATTR may fail, so not
             // even the copy-out's EFAULT is certain.
-            for destination in [ UserBuffer.Mapped ; UserBuffer.Unmapped 0UL ] do
+            for destination in [ UserBuffer.Mapped () ; UserBuffer.Unmapped 0UL ] do
                 for path in [ "/d" ; "/" ; "/o" ] do
                     for policy in [ SymlinkPolicy.Follow ; SymlinkPolicy.NoFollowFinal ] do
                         UnixPathResolution.tryStat
@@ -602,7 +611,7 @@ module TestDirectorySize =
                     (Callers.leader system)
                     SymlinkPolicy.Follow
                     (PathArg.ofPath (rooted "d/f"))
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     system
             with
             | Ok (FileStatusAnswer.Reported status) -> status.Size |> shouldEqual 0L
@@ -650,13 +659,13 @@ module TestDirectorySize =
             | Some error -> Error error
             | None -> failwith $"host lseek failed with errno %d{errno}, which has no portable name"
 
-    let private modelLinkCount (system : UnixSystem<int, string>) : int64 =
+    let private modelLinkCount (system : UnixSystem<int, string, unit>) : int64 =
         match
             UnixPathResolution.tryStat
                 (Callers.leader system)
                 SymlinkPolicy.Follow
                 (PathArg.ofPath (rooted "d"))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
         with
         | Ok (FileStatusAnswer.Reported status) -> status.LinkCount
@@ -692,7 +701,7 @@ module TestDirectorySize =
                     try
                         let modelFd, system = modelWith platform fsType
 
-                        let check (op : DirectorySizeOp option) (system : UnixSystem<int, string>) =
+                        let check (op : DirectorySizeOp option) (system : UnixSystem<int, string, unit>) =
                             let host = hostSize (Path.Combine (root, "d"))
                             let model = modelSize system
 
@@ -726,7 +735,7 @@ module TestDirectorySize =
                             check (Some op) system
                             system
                         )
-                        |> ignore<UnixSystem<int, string>>
+                        |> ignore<UnixSystem<int, string, unit>>
                     finally
                         HostCalls.close hostFd |> ignore<int>
                 finally

@@ -781,9 +781,9 @@ module TestOwnerChange =
         (platform : SimulatedUnixPlatform)
         (credentials : Credentials)
         (vfs : VirtualFileSystem)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -801,18 +801,23 @@ module TestOwnerChange =
         )
         |> Lone.restand
 
-    let private inodeOf (p : string) (system : UnixSystem<int, string>) : Inode =
+    let private inodeOf (p : string) (system : UnixSystem<int, string, unit>) : Inode =
         match VirtualFileSystem.tryGet (inodeAt (UnixSystem.fileSystem system) p) (UnixSystem.fileSystem system) with
         | Some inode -> inode
         | None -> failwith $"%s{p} is absent"
 
-    let private bitsOf (p : string) (system : UnixSystem<int, string>) : int =
+    let private bitsOf (p : string) (system : UnixSystem<int, string, unit>) : int =
         PermissionBits.toInt (Inode.permissions (inodeOf p system))
 
     /// Give the inode at `p` the bits `bits`, without moving anything else:
     /// every inode of a hand-built filesystem was stamped at `epoch`, so
     /// stamping its ctime at `epoch` again leaves it where it was.
-    let private withBits (p : string) (bits : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private withBits
+        (p : string)
+        (bits : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         let vfs = UnixSystem.fileSystem system
         let inode = inodeAt vfs p
 
@@ -833,8 +838,8 @@ module TestOwnerChange =
         (p : string)
         (user : UserId option)
         (group : GroupId option)
-        (system : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         match UnixPathResolution.tryChown (Callers.leader system) (PathArg.ofPath (path p)) user group system with
         | Ok answer -> answer
@@ -844,8 +849,8 @@ module TestOwnerChange =
         (p : string)
         (user : UserId option)
         (group : GroupId option)
-        (system : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         match UnixPathResolution.tryLchown (Callers.leader system) (PathArg.ofPath (path p)) user group system with
         | Ok answer -> answer
@@ -867,7 +872,7 @@ module TestOwnerChange =
         (credentials : Credentials)
         (by : InodeOwner)
         (asks : (UserId option * GroupId option) list)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : unit
         =
         let now = UnixSystem.realtime system
@@ -1010,7 +1015,7 @@ module TestOwnerChange =
         let system = systemOn platform credentials (pathTree by)
         let now = UnixSystem.realtime system
 
-        let changedOwner (p : string) (expected : InodeOwner) (after : UnixSystem<int, string>) : unit =
+        let changedOwner (p : string) (expected : InodeOwner) (after : UnixSystem<int, string, unit>) : unit =
             let changed = inodeOf p after
             let before = inodeOf p system
 
@@ -1023,7 +1028,7 @@ module TestOwnerChange =
                 }
             )
 
-        let unchanged (p : string) (after : UnixSystem<int, string>) : unit =
+        let unchanged (p : string) (after : UnixSystem<int, string, unit>) : unit =
             (p, inodeOf p after) |> shouldEqual (p, inodeOf p system)
 
         // Through a link to a file: the target changes, and the link does not.
@@ -1149,16 +1154,16 @@ module TestOwnerChange =
 
     let private withDescriptors
         (registry : FileDescriptorRegistry)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Lone.withFileDescriptors registry system
 
     let private opened
         (p : string)
         (access : FileAccessMode)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let fd, registry =
             FileDescriptorRegistry.openFile
@@ -1172,7 +1177,11 @@ module TestOwnerChange =
 
         fd, withDescriptors registry system
 
-    let private openedDirectory (p : string) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private openedDirectory
+        (p : string)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         let fd, registry =
             FileDescriptorRegistry.openDirectory
                 (DescriptorFlags.none (SimulatedUnixPlatform.flavour (UnixSystem.platform system)))
@@ -1188,8 +1197,8 @@ module TestOwnerChange =
         (fd : int)
         (user : UserId option)
         (group : GroupId option)
-        (system : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         match UnixPathResolution.tryFchown (Callers.leader system) fd user group system with
         | Ok answer -> answer
@@ -1288,7 +1297,7 @@ module TestOwnerChange =
     let ``fchown of a descriptor that is not open is EBADF`` () : unit =
         for platform in [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ] do
             let system =
-                UnixSystem.initial<int, string> platform
+                UnixSystem.initial<int, string, unit> platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
             for fd in [ 1000 ; -1 ; 3 ] do
@@ -1298,15 +1307,15 @@ module TestOwnerChange =
     [<Test>]
     let ``fchown of a descriptor with no inode answers as each flavour measured`` () : unit =
         let linux =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let darwin =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.macOsArm64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         // The flavour's own event queue: an epoll instance, or a kqueue.
-        let eventQueue (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+        let eventQueue (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
             let create =
                 match SimulatedUnixPlatform.flavour (UnixSystem.platform system) with
                 | SimulatedUnixFlavour.Linux -> FileDescriptorRegistry.createEpoll SimulatedUnixFlavour.Linux
@@ -1380,13 +1389,13 @@ module TestOwnerChange =
 
     // ------------------------------------------------------------- pipes
 
-    let private pipeOrFail (system : UnixSystem<int, string>) : (int * int) * UnixSystem<int, string> =
-        match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+    let private pipeOrFail (system : UnixSystem<int, string, unit>) : (int * int) * UnixSystem<int, string, unit> =
+        match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
         | Ok (Pipe2Answer.Created (readFd, writeFd), system) -> (readFd, writeFd), system
         | other -> failwith $"pipe2 did not make a pipe: %A{other}"
 
-    let private fstatOrFail (fd : int) (system : UnixSystem<int, string>) : FileStatus =
-        match UnixPathResolution.tryFstat (Callers.leader system) fd UserBuffer.Mapped system with
+    let private fstatOrFail (fd : int) (system : UnixSystem<int, string, unit>) : FileStatus =
+        match UnixPathResolution.tryFstat (Callers.leader system) fd (UserBuffer.Mapped ()) system with
         | Ok (FileStatusAnswer.Reported status) -> status
         | other -> failwith $"fstat(%d{fd}): %A{other}"
 
@@ -1401,12 +1410,12 @@ module TestOwnerChange =
         (platform : SimulatedUnixPlatform)
         (creator : Credentials)
         (caller : Credentials)
-        : (int * int) * UnixSystem<int, string>
+        : (int * int) * UnixSystem<int, string, unit>
         =
         let changesIds = creator <> caller
 
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> (Launched.bootWith
                     (Launched.credentials (if changesIds then Owners.root else creator))
                     UnixSystem.pipedStandardStreams
@@ -1432,7 +1441,12 @@ module TestOwnerChange =
         fds, system
 
     /// The pipe `fd` names given the bits `bits`, nothing else moving.
-    let private withPipeBits (fd : int) (bits : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private withPipeBits
+        (fd : int)
+        (bits : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         let pipeId =
             match FileDescriptorRegistry.tryFindObject fd (Lone.fileDescriptors system) with
             | Some (OpenFileObject.Pipe pipeId) -> pipeId
@@ -1555,8 +1569,8 @@ module TestOwnerChange =
         let fd, withFd = opened "/p/f" FileAccessMode.ReadOnly system
 
         let answered
-            (outcome : Result<SteppedCall<int, string>, SyscallRefusal<int>>)
-            : SyscallAnswer * UnixSystem<int, string>
+            (outcome : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>)
+            : SyscallAnswer * UnixSystem<int, string, unit>
             =
             match outcome with
             | Ok (SteppedCall.FChOwnAt (answer, after))

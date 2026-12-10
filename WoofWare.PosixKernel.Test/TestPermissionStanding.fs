@@ -561,9 +561,9 @@ module TestPermissionStanding =
         (platform : SimulatedUnixPlatform)
         (credentials : Credentials)
         (vfs : VirtualFileSystem)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -597,7 +597,7 @@ module TestPermissionStanding =
 
     /// Run `call`, reporting what it came to and the system after it. A
     /// refusal fails the test.
-    let private run (call : Call) (system : UnixSystem<int, string>) : Outcome * UnixSystem<int, string> =
+    let private run (call : Call) (system : UnixSystem<int, string, unit>) : Outcome * UnixSystem<int, string, unit> =
         let result =
             match call with
             | Call.Unlink p ->
@@ -617,7 +617,7 @@ module TestPermissionStanding =
 
     /// Run `rows` one after another on one system, as the probe ran them in one
     /// tree, and check each answer.
-    let private replay (rows : (Call * UnixError option) list) (system : UnixSystem<int, string>) : unit =
+    let private replay (rows : (Call * UnixError option) list) (system : UnixSystem<int, string, unit>) : unit =
         rows
         |> List.fold
             (fun system (call, expected) ->
@@ -629,7 +629,7 @@ module TestPermissionStanding =
                 system
             )
             system
-        |> ignore<UnixSystem<int, string>>
+        |> ignore<UnixSystem<int, string, unit>>
 
     // ------------------------------------------------------------- Linux sticky rows
 
@@ -908,7 +908,7 @@ module TestPermissionStanding =
             |> directory "/st/O/d501" (owner 501u 20u) 0o755
 
         // What a path names afterwards, as the probe printed it.
-        let names (system : UnixSystem<int, string>) (p : string) : string =
+        let names (system : UnixSystem<int, string, unit>) (p : string) : string =
             match
                 PathWalk.resolveExisting
                     (SimulatedUnixPlatform.pathLimits SimulatedUnixPlatform.macOsArm64)
@@ -994,7 +994,10 @@ module TestPermissionStanding =
         }
 
     /// Whether the call answered a descriptor.
-    let private opened (answer : DescriptorAnswer, system : UnixSystem<int, string>) : bool * UnixSystem<int, string> =
+    let private opened
+        (answer : DescriptorAnswer, system : UnixSystem<int, string, unit>)
+        : bool * UnixSystem<int, string, unit>
+        =
         match answer with
         | DescriptorAnswer.Returned _ -> true, system
         | DescriptorAnswer.Failed UnixError.EACCES -> false, system
@@ -1056,7 +1059,7 @@ module TestPermissionStanding =
                             (Callers.leader system)
                             SymlinkPolicy.NoFollowFinal
                             (PathArg.ofPath (path "/d/kid"))
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             system
                     with
                     | Ok (FileStatusAnswer.Reported _) -> true
@@ -1105,7 +1108,7 @@ module TestPermissionStanding =
                     (Callers.leader system)
                     SymlinkPolicy.NoFollowFinal
                     (PathArg.ofPath (path (p + "/nx")))
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     system
             with
             | Ok (FileStatusAnswer.Failed error) -> Some error
@@ -1154,7 +1157,7 @@ module TestPermissionStanding =
 
     // ------------------------------------------------------------- strips, end to end
 
-    let private modeOf (p : string) (system : UnixSystem<int, string>) : int =
+    let private modeOf (p : string) (system : UnixSystem<int, string, unit>) : int =
         match VirtualFileSystem.tryGet (inodeAt (UnixSystem.fileSystem system) p) (UnixSystem.fileSystem system) with
         | Some inode -> PermissionBits.toInt (Inode.permissions inode)
         | None -> failwith $"%s{p} is absent"
@@ -1172,7 +1175,11 @@ module TestPermissionStanding =
 
         let system = systemOn SimulatedUnixPlatform.linuxX64 caller vfs
 
-        let changed (change : int -> UnixSystem<int, string> -> UnixSystem<int, string>) (p : string) : int =
+        let changed
+            (change : int -> UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>)
+            (p : string)
+            : int
+            =
             let readWrite =
                 { readOnly with
                     Access = FileAccessMode.ReadWrite
@@ -1184,7 +1191,7 @@ module TestPermissionStanding =
 
         let one = ImmutableArray.Create 9uy
 
-        let changes : (string * (int -> UnixSystem<int, string> -> UnixSystem<int, string>)) list =
+        let changes : (string * (int -> UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>)) list =
             [
                 "write", (fun fd system -> WriteOutcomes.write fd one system |> ok |> snd)
                 "pwrite", (fun fd system -> WriteOutcomes.admitThenPwrite 0 fd one 0L system |> ok |> snd)
@@ -1232,7 +1239,7 @@ module TestPermissionStanding =
 
         let one = ImmutableArray.Create 9uy
 
-        let changes : (string * (UnixSystem<int, string> -> UnixSystem<int, string>) * int) list =
+        let changes : (string * (UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>) * int) list =
             [
                 "write", (fun system -> WriteOutcomes.write fd one system |> ok |> snd), 0o0666
                 "pwrite", (fun system -> WriteOutcomes.admitThenPwrite 0 fd one 0L system |> ok |> snd), 0o0666
@@ -1330,7 +1337,7 @@ module TestPermissionStanding =
     /// all of uid 1001 and group 2000, beside a directory `/o` the caller owns
     /// holding its file `x`. The caller is u1000 in groups 1000 and 2000, so it
     /// is in the group of everything under `/d` and owns none of it.
-    let private groupTree (bits : int) (movedBits : int) : UnixSystem<int, string> =
+    let private groupTree (bits : int) (movedBits : int) : UnixSystem<int, string, unit> =
         let theirs = owner 1001u 2000u
 
         VirtualFileSystem.empty EntryNameMatching.Bytes epoch (owner 0u 0u)
@@ -1348,24 +1355,24 @@ module TestPermissionStanding =
         // 0o070 grants the group everything and the owner nothing; 0o707 the
         // other way round. A check that read the owner's triple would answer
         // each mode the other's way.
-        let succeeds (answer : SyscallAnswer, _ : UnixSystem<int, string>) : bool =
+        let succeeds (answer : SyscallAnswer, _ : UnixSystem<int, string, unit>) : bool =
             match answer with
             | SyscallAnswer.Completed _ -> true
             | SyscallAnswer.Failed UnixError.EACCES -> false
             | SyscallAnswer.Failed error -> failwith $"expected success or EACCES, got %O{error}"
 
-        let openSucceeds (answer : DescriptorAnswer, _ : UnixSystem<int, string>) : bool =
+        let openSucceeds (answer : DescriptorAnswer, _ : UnixSystem<int, string, unit>) : bool =
             match answer with
             | DescriptorAnswer.Returned _ -> true
             | DescriptorAnswer.Failed UnixError.EACCES -> false
             | DescriptorAnswer.Failed error -> failwith $"expected a descriptor or EACCES, got %O{error}"
 
-        let renamed (source : string) (destination : string) (system : UnixSystem<int, string>) : bool =
+        let renamed (source : string) (destination : string) (system : UnixSystem<int, string, unit>) : bool =
             Eager.tryRename (argument source) (argument destination) system
             |> ok
             |> succeeds
 
-        let calls : (string * (UnixSystem<int, string> -> bool)) list =
+        let calls : (string * (UnixSystem<int, string, unit> -> bool)) list =
             [
                 "search (stat /d/kid)",
                 fun system ->
@@ -1374,7 +1381,7 @@ module TestPermissionStanding =
                             (Callers.leader system)
                             SymlinkPolicy.NoFollowFinal
                             (PathArg.ofPath (path "/d/kid"))
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             system
                     with
                     | Ok (FileStatusAnswer.Reported _) -> true
@@ -1424,7 +1431,7 @@ module TestPermissionStanding =
     /// against `system`, and the refusals it met. Each call starts from
     /// `system` rather than from the one before it, so that none of them is
     /// hidden behind an earlier one having removed its file.
-    let private refusalsMet (system : UnixSystem<int, string>) : string list =
+    let private refusalsMet (system : UnixSystem<int, string, unit>) : string list =
         let one = ImmutableArray.Create 9uy
 
         let readWrite =

@@ -16,7 +16,7 @@ open WoofWare.PosixKernel
 [<Parallelizable(ParallelScope.All)>]
 module TestQueryCost =
 
-    let private resume (caller : Caller<int>) (system : UnixSystem<int, unit>) : UnixSystem<int, unit> =
+    let private resume (caller : Caller<int>) (system : UnixSystem<int, unit, unit>) : UnixSystem<int, unit, unit> =
         match UnixSignal.onReturnToUser caller system with
         | ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system) -> system
         | other -> failwith $"expected no signal at the return to user mode: %A{other}"
@@ -25,7 +25,7 @@ module TestQueryCost =
     /// which has its standard streams and thread 1 asleep in a read of an empty
     /// pipe of its own, and the rest no descriptor at all; and the first
     /// process's leader and that sleeper.
-    let private machine (count : int) : UnixSystem<int, unit> * Caller<int> * Caller<int> =
+    let private machine (count : int) : UnixSystem<int, unit, unit> * Caller<int> * Caller<int> =
         let booted =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> UnixBootImage.boot (ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0))
@@ -34,7 +34,7 @@ module TestQueryCost =
         let sleeper = Caller.make (Caller.processId leader) 1
 
         let readFd, system =
-            match UnixPipe.pipe2 leader 0 UserBuffer.Mapped booted with
+            match UnixPipe.pipe2 leader 0 (UserBuffer.Mapped ()) booted with
             | Pipe2Answer.Created (readFd, _), system -> readFd, resume leader system
             | answer, _ -> failwith $"expected pipe2 to make a pipe: %A{answer}"
 
@@ -44,7 +44,7 @@ module TestQueryCost =
             | answer, _ -> failwith $"expected thread 1 to start: %A{answer}"
 
         let system =
-            match UnixReadWrite.read sleeper readFd UserBuffer.Mapped 64UL system with
+            match UnixReadWrite.read sleeper readFd (UserBuffer.Mapped ()) 64UL system with
             | ReadOutcome.WouldBlock _, system -> system
             | outcome, _ -> failwith $"expected thread 1's read to sleep: %A{outcome}"
 
@@ -70,7 +70,7 @@ module TestQueryCost =
         (name : string)
         (leader : Caller<int>)
         (sleeper : Caller<int>)
-        : UnixSystem<int, unit> -> unit
+        : UnixSystem<int, unit, unit> -> unit
         =
         let pid = Caller.processId leader
 
@@ -83,7 +83,7 @@ module TestQueryCost =
                 | Some primitives when Set.isEmpty primitives -> ()
                 | other -> failwith $"expected thread 1's read to be unable to go on: %A{other}"
         | "leader" -> fun system -> UnixSystem.leader pid system |> ignore<int>
-        | "threads" -> fun system -> UnixSystem.threads pid system |> ignore<Map<int, UnixThreadState>>
+        | "threads" -> fun system -> UnixSystem.threads pid system |> ignore<Map<int, UnixThreadState<unit>>>
         | "signals" -> fun system -> UnixSystem.signals pid system |> ignore<SignalState<int, unit>>
         | "environment" -> fun system -> UnixSystem.environment pid system |> ignore<UnixByteString list>
         | "processPath" -> fun system -> UnixSystem.processPath pid system |> ignore<AbsoluteUnixPath option>

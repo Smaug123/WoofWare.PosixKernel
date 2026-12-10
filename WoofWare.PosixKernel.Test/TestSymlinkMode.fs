@@ -94,8 +94,8 @@ module TestSymlinkMode =
 
     /// A process on `platform` as `caller`, in `/`, holding `/l -> f`, which
     /// `other` owns with `linkBits`, beside a file `f` everyone may read.
-    let private systemWithLink (platform : SimulatedUnixPlatform) (linkBits : int) : UnixSystem<int, string> =
-        let system : UnixSystem<int, string> =
+    let private systemWithLink (platform : SimulatedUnixPlatform) (linkBits : int) : UnixSystem<int, string, unit> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.bootWith (Launched.credentials caller) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -137,13 +137,13 @@ module TestSymlinkMode =
         )
         |> Lone.restand
 
-    let private lstatMode (system : UnixSystem<int, string>) : int =
+    let private lstatMode (system : UnixSystem<int, string, unit>) : int =
         match
             UnixPathResolution.tryStat
                 (Callers.leader system)
                 SymlinkPolicy.NoFollowFinal
                 (PathArg.ofText "/l")
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
         with
         | Ok (FileStatusAnswer.Reported status) -> status.Mode
@@ -172,7 +172,7 @@ module TestSymlinkMode =
 
     // ------------------------------------------------------------ seeds
 
-    let private seeded (platform : SimulatedUnixPlatform) (umask : int) : UnixSystem<int, string> =
+    let private seeded (platform : SimulatedUnixPlatform) (umask : int) : UnixSystem<int, string, unit> =
         let seed =
             Map.ofList
                 [
@@ -180,7 +180,7 @@ module TestSymlinkMode =
                     name "l", SeedEntry.Symlink (SymlinkTarget.parseOrFail context "f", None)
                 ]
 
-        let image : UnixBootImage<int, string> = UnixSystem.initial platform
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
 
         match
             UnixBootImage.tryWithFileSystem
@@ -209,7 +209,7 @@ module TestSymlinkMode =
 
     // ------------------------------------------------------------ the invariant
 
-    let private symlinkDefects (system : UnixSystem<int, string>) : UnixSystemDefect<int> list =
+    let private symlinkDefects (system : UnixSystem<int, string, unit>) : UnixSystemDefect<int, unit> list =
         UnixSystem.checkInvariants system
         |> List.filter (fun defect ->
             match defect with

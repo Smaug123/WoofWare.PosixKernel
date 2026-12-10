@@ -36,11 +36,12 @@ module WakeCondition =
     /// The pipe the open file description `description` names `pipeEnd` of, and
     /// that pipe; fails loudly, naming the waiter's `primitive`, for a
     /// description that is gone or names something else.
-    let private pipeOfWaiter<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private pipeOfWaiter<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (primitive : WakePrimitive)
         (description : OpenFileDescriptionId)
         (pipeEnd : PipeEnd)
-        (system : ProcessReading<'Thread, 'Handler>)
+        (system : ProcessReading<'Thread, 'Handler, 'Address>)
         : PipeId * PipeState
         =
         match OpenFileTable.tryFind description system.Machine.OpenFiles with
@@ -59,10 +60,11 @@ module WakeCondition =
     /// is an end of, which end, and its transfer; fails loudly, naming the
     /// waiter's `primitive`, for a description that is gone or names
     /// something else.
-    let private connectionOfWaiter<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private connectionOfWaiter<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (primitive : WakePrimitive)
         (description : OpenFileDescriptionId)
-        (system : ProcessReading<'Thread, 'Handler>)
+        (system : ProcessReading<'Thread, 'Handler, 'Address>)
         : ConnectionEnd * TcpTransfer
         =
         match OpenFileTable.tryFind description system.Machine.OpenFiles with
@@ -90,9 +92,10 @@ module WakeCondition =
                     $"WakeCondition.satisfied: a thread waits on open file description %O{description} for %A{primitive}, but the description names %A{found.Target} (%A{phase}) rather than an end of a connection. Nothing takes a socket out of a connection while a descriptor or a call holds it, so the park was recorded on one that was never connected (this is a bug in the caller that recorded it)."
 
     /// Whether a close has ended the call `thread` is asleep in.
-    let private endedByClose<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private endedByClose<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessReading<'Thread, 'Handler>)
+        (system : ProcessReading<'Thread, 'Handler, 'Address>)
         : bool
         =
         match
@@ -150,10 +153,11 @@ module WakeCondition =
 
     // A primitive that names a description no longer in the table has had its
     // wait broken underneath it: see `satisfied`.
-    let private holds<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private holds<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (primitive : WakePrimitive)
-        (system : ProcessReading<'Thread, 'Handler>)
+        (system : ProcessReading<'Thread, 'Handler, 'Address>)
         : bool
         =
         match primitive with
@@ -336,10 +340,11 @@ module WakeCondition =
     /// A thread whose call a close has ended (`WakePrimitive.EndedByClose`)
     /// answers that primitive alone: the call holds nothing any more, and the
     /// descriptions its other primitives name may have gone with the close.
-    let internal satisfied<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal satisfied<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (condition : WakeCondition)
-        (system : ProcessReading<'Thread, 'Handler>)
+        (system : ProcessReading<'Thread, 'Handler, 'Address>)
         : Set<WakePrimitive>
         =
         let rec live (condition : WakeCondition) : Set<WakePrimitive> =
@@ -406,7 +411,7 @@ module WakeCondition =
     /// a park cannot be rebuilt from a condition. A parked `poll` that watches no
     /// descriptor and has no deadline waits for a signal alone, and so does a
     /// parked `sigsuspend`.
-    let ofPark (parked : ParkedSyscall) : WakeCondition =
+    let ofPark (parked : ParkedSyscall<'Address>) : WakeCondition =
         // Derived from the park rather than stored beside it, so that the two
         // cannot disagree: what a wake polls is exactly what the thread is
         // parked on.

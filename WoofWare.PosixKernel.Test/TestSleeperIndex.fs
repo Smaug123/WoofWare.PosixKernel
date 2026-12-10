@@ -42,7 +42,7 @@ module TestSleeperIndex =
 
     /// Every thread a scan of every process's threads finds parked, asleep or
     /// woken, with whether it is asleep.
-    let private scanned (system : UnixSystem<int, string>) : Map<ProcessId * int, bool> =
+    let private scanned (system : UnixSystem<int, string, unit>) : Map<ProcessId * int, bool> =
         UnixSystem.processIds system
         |> Seq.collect (fun pid ->
             UnixSystem.threads pid system
@@ -63,7 +63,7 @@ module TestSleeperIndex =
 
     /// Every thread the kernel's record of parked threads names: each process
     /// it names as having one, and in each the threads it names.
-    let private indexed (system : UnixSystem<int, string>) : Set<ProcessId * int> =
+    let private indexed (system : UnixSystem<int, string, unit>) : Set<ProcessId * int> =
         ProcessTable.withParks system.Processes
         |> Seq.collect (fun key ->
             let pid = ProcessId.parseOrFail "TestSleeperIndex" key
@@ -73,7 +73,7 @@ module TestSleeperIndex =
         |> Set.ofSeq
 
     /// The index and the sweeps agree with a scan of `system`.
-    let private agrees (system : UnixSystem<int, string>) : unit =
+    let private agrees (system : UnixSystem<int, string, unit>) : unit =
         UnixSystem.checkInvariants system |> shouldEqual []
 
         let parked = scanned system
@@ -93,7 +93,7 @@ module TestSleeperIndex =
 
     /// The thread `thread` of `pid` is running its own code: parked in no
     /// call and owing no return to user mode.
-    let private running (pid : ProcessId) (thread : int) (system : UnixSystem<int, string>) : bool =
+    let private running (pid : ProcessId) (thread : int) (system : UnixSystem<int, string, unit>) : bool =
         let threads = Proc.threadTable pid system
 
         UnixThreadTable.contains thread threads
@@ -102,7 +102,7 @@ module TestSleeperIndex =
 
     /// `system` with every thread that owes a return to user mode returned,
     /// which ends its process if it takes a signal whose default is to.
-    let rec private settle (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let rec private settle (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let owing =
             UnixSystem.processIds system
             |> Seq.collect (fun pid ->
@@ -127,7 +127,7 @@ module TestSleeperIndex =
             | ProcessFate.Continues (outcome, _) -> failwith $"%O{caller} returned to user mode with %A{outcome}"
 
     /// The system a finished call left, for the calls a walk parks threads in.
-    let private finishedSystem (finished : FinishedCall<int, string>) : UnixSystem<int, string> =
+    let private finishedSystem (finished : FinishedCall<int, string, unit>) : UnixSystem<int, string, unit> =
         match finished with
         | FinishedCall.PipeRead (_, system)
         | FinishedCall.Poll (_, system)
@@ -147,8 +147,8 @@ module TestSleeperIndex =
         (random : Random)
         (cover : Label -> unit)
         (pipes : Pipes)
-        (system : UnixSystem<int, string>)
-        : Pipes * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : Pipes * UnixSystem<int, string, unit>
         =
         let pids = UnixSystem.processIds system |> Set.toArray
         let pid = pids.[random.Next pids.Length]
@@ -197,14 +197,14 @@ module TestSleeperIndex =
             let _, system = UnixThreadLifecycle.exitGroup caller 0 system
             Map.remove pid pipes, system
         | 4 when running pid thread system && own.Length < 4 ->
-            match UnixPipe.pipe2 caller 0 UserBuffer.Mapped system with
+            match UnixPipe.pipe2 caller 0 (UserBuffer.Mapped ()) system with
             | Pipe2Answer.Created (readFd, writeFd), system -> Map.add pid (own @ [ readFd, writeFd ]) pipes, system
             | answer, _ -> failwith $"pipe2: %A{answer}"
         | 5 when running pid thread system ->
             match pick () with
             | None -> pipes, system
             | Some (readFd, _) ->
-                match UnixReadWrite.read caller readFd UserBuffer.Mapped 1UL system with
+                match UnixReadWrite.read caller readFd (UserBuffer.Mapped ()) 1UL system with
                 | ReadOutcome.WouldBlock _, system ->
                     cover Label.Parked
                     pipes, system
@@ -236,7 +236,7 @@ module TestSleeperIndex =
             match pick () with
             | None -> pipes, system
             | Some (_, writeFd) ->
-                match UnixReadWrite.write caller writeFd UserBuffer.Mapped 1UL system with
+                match UnixReadWrite.write caller writeFd (UserBuffer.Mapped ()) 1UL system with
                 | CallProgress.Answered (ProcessFate.Continues (_, system)) -> pipes, system
                 | CallProgress.Answered (ProcessFate.ProcessEnded (_, system)) -> Map.remove pid pipes, system
                 | CallProgress.NeedsCopyIn paused ->
@@ -296,8 +296,8 @@ module TestSleeperIndex =
             pipes, UnixScheduling.dispatch caller (CpuId (random.Next 2)) system
         | _ -> pipes, system
 
-    let private twoProcessors (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
-        UnixSystem.initial<int, string> platform
+    let private twoProcessors (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
+        UnixSystem.initial<int, string, unit> platform
         |> UnixBootImage.tryWithProcessorCount 2
         |> Configured.expectOk ProcessorCountRefusal.describe
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
@@ -308,7 +308,7 @@ module TestSleeperIndex =
     let private walk (cover : Label -> unit) (platform : SimulatedUnixPlatform) (seed : int) (length : int) : unit =
         let random = Random seed
 
-        let rec go (remaining : int) (pipes : Pipes) (system : UnixSystem<int, string>) : unit =
+        let rec go (remaining : int) (pipes : Pipes) (system : UnixSystem<int, string, unit>) : unit =
             agrees system
 
             if remaining > 0 && (UnixSystem.processIds system).IsEmpty then
@@ -353,7 +353,7 @@ module TestSleeperIndex =
 
     /// The keys of `table`'s processes with a parked thread, and the parked
     /// threads of each, found by asking every thread.
-    let private scannedTable (table : ProcessTable<int, string>) : Map<int32, Set<int>> =
+    let private scannedTable (table : ProcessTable<int, string, unit>) : Map<int32, Set<int>> =
         ProcessTable.slots table
         |> Map.map (fun _ slot ->
             UnixThreadTable.byName slot.Threads
@@ -364,7 +364,7 @@ module TestSleeperIndex =
         |> Map.filter (fun _ parked -> not parked.IsEmpty)
 
     /// The same, as the tables' own records name them.
-    let private indexedTable (table : ProcessTable<int, string>) : Map<int32, Set<int>> =
+    let private indexedTable (table : ProcessTable<int, string, unit>) : Map<int32, Set<int>> =
         ProcessTable.withParks table
         |> Seq.map (fun key -> key, UnixThreadTable.parked (ProcessTable.find "TestSleeperIndex" key table).Threads)
         |> Map.ofSeq
@@ -377,11 +377,11 @@ module TestSleeperIndex =
 
         let property (seed : int) : unit =
             let random = Random seed
-            let mutable table : ProcessTable<int, string> = ProcessTable.empty
+            let mutable table : ProcessTable<int, string, unit> = ProcessTable.empty
             let mutable ordinal = 0L
 
             // A park with a fresh ordinal, as a park or a re-park makes.
-            let park () : ThreadPark =
+            let park () : ThreadPark<unit> =
                 ordinal <- ordinal + 1L
 
                 {

@@ -95,10 +95,11 @@ module internal KqueuePoll =
     ///
     /// Loudly partial: a poll registers only on the targets answered here, and
     /// closing a descriptor removes every registration made through it.
-    let private reportOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private reportOf<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int, filter : KqueueFilter as key)
         (registration : PollRegistration)
-        (system : ProcessReading<'Thread, 'Handler>)
+        (system : ProcessReading<'Thread, 'Handler, 'Address>)
         : (KqueueFilterReport * bool) option
         =
         match registration.Socket with
@@ -187,9 +188,10 @@ module internal KqueuePoll =
     /// ready now, in the order they were made: the queue a call has once it
     /// has registered everything, since registering a ready filter activates
     /// it.
-    let activeAtRegistration<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let activeAtRegistration<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (registrations : Map<int * KqueueFilter, PollRegistration>)
-        (system : ProcessReading<'Thread, 'Handler>)
+        (system : ProcessReading<'Thread, 'Handler, 'Address>)
         : (int * KqueueFilter) list
         =
         registrations
@@ -210,12 +212,12 @@ module internal KqueuePoll =
     ///
     /// Answers each entry's `revents`, in order, starting from `revents`, and
     /// the registrations and active list the scan leaves.
-    let scan<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let scan<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (entries : PollEntry list)
         (revents : int16 list)
         (registrations : Map<int * KqueueFilter, PollRegistration>)
         (active : (int * KqueueFilter) list)
-        (system : ProcessReading<'Thread, 'Handler>)
+        (system : ProcessReading<'Thread, 'Handler, 'Address>)
         : int16 list * Map<int * KqueueFilter, PollRegistration> * (int * KqueueFilter) list
         =
         if List.length revents <> List.length entries then
@@ -262,9 +264,9 @@ module internal KqueuePoll =
     /// asks.
     ///
     /// Loudly partial: `thread` must be asleep in a Darwin `poll`.
-    let reportable<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let reportable<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessReading<'Thread, 'Handler>)
+        (system : ProcessReading<'Thread, 'Handler, 'Address>)
         : bool
         =
         match UnixThreadTable.parkedFor thread system.Threads with

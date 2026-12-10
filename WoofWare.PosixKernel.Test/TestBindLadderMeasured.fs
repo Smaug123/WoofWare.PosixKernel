@@ -171,7 +171,9 @@ module TestBindLadderMeasured =
         let fd, system = setUp routes platform call.Kind call.State
         let before = local (socketOf fd system)
 
-        match CopyIn.bind fd UserBuffer.Mapped call.Length (CopyIn.blob platform call.Family call.Endpoint) system with
+        match
+            CopyIn.bind fd (UserBuffer.Mapped ()) call.Length (CopyIn.blob platform call.Family call.Endpoint) system
+        with
         | Error refusal ->
             let name = UnionCaseName.ofValue refusal
             $"refused:%s{name}"

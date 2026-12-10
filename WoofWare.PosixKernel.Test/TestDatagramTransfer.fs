@@ -72,15 +72,15 @@ module TestDatagramTransfer =
         ImmutableArray.CreateRange (Array.init length (fun i -> byte ('a' + char (i % 26))))
 
     /// A booted system of `platform`.
-    let private systemOf (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
-        UnixSystem.initial<int, string> platform
+    let private systemOf (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
+        UnixSystem.initial<int, string, unit> platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     /// A UDP socket bound to `address` at port 0, and its port.
     let private boundAt
         (address : Ipv4Address)
-        (system : UnixSystem<int, string>)
-        : int * uint16 * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * uint16 * UnixSystem<int, string, unit>
         =
         let fd, system =
             NewSocket.create SocketDomain.Inet SocketKind.Datagram SocketProtocol.Udp system
@@ -89,7 +89,12 @@ module TestDatagramTransfer =
 
         let system =
             match
-                CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet platform (Ipv4Endpoint.ofParts address 0us)) system
+                CopyIn.bind
+                    fd
+                    (UserBuffer.Mapped ())
+                    16u
+                    (CopyIn.inet platform (Ipv4Endpoint.ofParts address 0us))
+                    system
             with
             | Ok (BindAnswer.Bound _, system) -> system
             | other -> failwith $"bind: %A{other}"
@@ -106,26 +111,35 @@ module TestDatagramTransfer =
 
         fd, port, system
 
-    let private bound (system : UnixSystem<int, string>) : int * uint16 * UnixSystem<int, string> =
+    let private bound (system : UnixSystem<int, string, unit>) : int * uint16 * UnixSystem<int, string, unit> =
         boundAt Ipv4Address.loopback system
 
     let private connectTo
         (fd : int)
         (address : Ipv4Address)
         (port : uint16)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let platform = UnixSystem.platform system
 
         match
-            CopyIn.connect fd UserBuffer.Mapped 16u (CopyIn.inet platform (Ipv4Endpoint.ofParts address port)) system
+            CopyIn.connect
+                fd
+                (UserBuffer.Mapped ())
+                16u
+                (CopyIn.inet platform (Ipv4Endpoint.ofParts address port))
+                system
         with
         | Ok (SyscallAnswer.Completed 0L, system) -> system
         | other -> failwith $"connect: %A{other}"
 
     /// A socket connected to the loopback `port`.
-    let private senderTo (port : uint16) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private senderTo
+        (port : uint16)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         let fd, _, system = bound system
         fd, connectTo fd Ipv4Address.loopback port system
 
@@ -143,10 +157,10 @@ module TestDatagramTransfer =
 
     let private send
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (length : int)
-        (system : UnixSystem<int, string>)
-        : string * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
         =
         match WriteOutcomes.admitThenSend 0 fd buffer (payload length) 0 system with
         | Ok (WriteStep.Returns (answer, system)) -> shown (writeOf answer), system
@@ -154,10 +168,10 @@ module TestDatagramTransfer =
 
     let private write
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (length : int)
-        (system : UnixSystem<int, string>)
-        : string * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
         =
         match WriteOutcomes.admitThenWrite 0 fd buffer (payload length) system with
         | Ok (WriteStep.Returns (answer, system)) -> shown (writeOf answer), system
@@ -173,11 +187,11 @@ module TestDatagramTransfer =
     /// the bytes, and the system after.
     let private recv
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (count : int)
         (flags : int)
-        (system : UnixSystem<int, string>)
-        : string * ImmutableArray<byte> * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string * ImmutableArray<byte> * UnixSystem<int, string, unit>
         =
         let flags = flags ||| dontWait (UnixSystem.platform system)
 
@@ -196,11 +210,16 @@ module TestDatagramTransfer =
         shown, system
 
     /// A read of `count` through a description made non-blocking for it.
-    let private read (fd : int) (count : int) (system : UnixSystem<int, string>) : string * UnixSystem<int, string> =
+    let private read
+        (fd : int)
+        (count : int)
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
+        =
         let _, system = UnixDescriptor.setNonBlocking (Callers.leader system) fd true system
 
         let answer, system =
-            match ReadOutcomes.read fd UserBuffer.Mapped (uint64 count) system with
+            match ReadOutcomes.read fd (UserBuffer.Mapped ()) (uint64 count) system with
             | Ok (answer, system) -> readShown answer, system
             | other -> failwith $"read of %d{count}: %A{other}"
 
@@ -210,9 +229,9 @@ module TestDatagramTransfer =
         answer, system
 
     /// What the probe's `drain` prints: every datagram's length, or "none".
-    let private drain (fd : int) (system : UnixSystem<int, string>) : string * UnixSystem<int, string> =
-        let rec go (taken : string list) (system : UnixSystem<int, string>) =
-            match recvShown fd UserBuffer.Mapped 70000 0 system with
+    let private drain (fd : int) (system : UnixSystem<int, string, unit>) : string * UnixSystem<int, string, unit> =
+        let rec go (taken : string list) (system : UnixSystem<int, string, unit>) =
+            match recvShown fd (UserBuffer.Mapped ()) 70000 0 system with
             | "-1 EAGAIN", system -> List.rev taken, system
             | shown, system -> go (shown :: taken) system
 
@@ -220,14 +239,14 @@ module TestDatagramTransfer =
         | [], system -> "none", system
         | taken, system -> String.concat "," taken, system
 
-    let private fionread (fd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
-        match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd UserBuffer.Mapped system with
+    let private fionread (fd : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
+        match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd (UserBuffer.Mapped ()) system with
         | Ok (BytesAvailableAnswer.Reported count, system) -> count, system
         | other -> failwith $"FIONREAD: %A{other}"
 
     /// Linux `poll(2)` of every event, as the probe asks, printed as it
     /// prints it.
-    let private revents (fd : int) (system : UnixSystem<int, string>) : string * UnixSystem<int, string> =
+    let private revents (fd : int) (system : UnixSystem<int, string, unit>) : string * UnixSystem<int, string, unit> =
         // IN PRI OUT RDNORM RDBAND WRNORM WRBAND RDHUP
         let entry : PollEntry =
             {
@@ -249,18 +268,18 @@ module TestDatagramTransfer =
         let system = systemOf platform
         let r, port, system = bound system
         let s, system = senderTo port system
-        let _, system = send s UserBuffer.Mapped 10 system
-        let _, system = send s UserBuffer.Mapped 20 system
-        let _, system = send s UserBuffer.Mapped 30 system
-        let a, system = recvShown r UserBuffer.Mapped 100 0 system
-        let b, system = recvShown r UserBuffer.Mapped 100 0 system
-        let c, system = recvShown r UserBuffer.Mapped 100 0 system
-        let d, system = recvShown r UserBuffer.Mapped 100 0 system
+        let _, system = send s (UserBuffer.Mapped ()) 10 system
+        let _, system = send s (UserBuffer.Mapped ()) 20 system
+        let _, system = send s (UserBuffer.Mapped ()) 30 system
+        let a, system = recvShown r (UserBuffer.Mapped ()) 100 0 system
+        let b, system = recvShown r (UserBuffer.Mapped ()) 100 0 system
+        let c, system = recvShown r (UserBuffer.Mapped ()) 100 0 system
+        let d, system = recvShown r (UserBuffer.Mapped ()) 100 0 system
 
         $"%s{a} %s{b} %s{c} %s{d}"
         |> shouldEqual (row platform "B1 datagrams of 10, 20, 30; four recvs of 100: ")
 
-        let _, system = send s UserBuffer.Mapped 3 system
+        let _, system = send s (UserBuffer.Mapped ()) 3 system
         let e, system = read r 100 system
         let f, _ = read r 100 system
 
@@ -276,25 +295,25 @@ module TestDatagramTransfer =
         let s, system = senderTo port system
 
         // C1: a short receive discards the rest of the datagram.
-        let _, system = send s UserBuffer.Mapped 100 system
-        let _, system = send s UserBuffer.Mapped 4 system
-        let a, bytes, system = recv r UserBuffer.Mapped 10 0 system
-        let b, system = recvShown r UserBuffer.Mapped 200 0 system
+        let _, system = send s (UserBuffer.Mapped ()) 100 system
+        let _, system = send s (UserBuffer.Mapped ()) 4 system
+        let a, bytes, system = recv r (UserBuffer.Mapped ()) 10 0 system
+        let b, system = recvShown r (UserBuffer.Mapped ()) 200 0 system
         let first = Text.Encoding.ASCII.GetString (bytes.AsSpan(0, 3).ToArray ())
 
         $"%s{a} (first bytes %s{first}), then %s{b} (the next datagram if 4)"
         |> shouldEqual (row platform "C1 a datagram of 100 then one of 4; recv of 10, then of 200: ")
 
         // C3: a zero-length recv of a datagram.
-        let _, system = send s UserBuffer.Mapped 100 system
-        let a, system = recvShown r UserBuffer.Mapped 0 0 system
+        let _, system = send s (UserBuffer.Mapped ()) 100 system
+        let a, system = recvShown r (UserBuffer.Mapped ()) 0 0 system
         let held, system = drain r system
 
         $"%s{a}; then the queue holds %s{held}"
         |> shouldEqual (row platform "C3 recv of 0 with a datagram of 100 queued: ")
 
         // C5: a zero-length read of a datagram.
-        let _, system = send s UserBuffer.Mapped 100 system
+        let _, system = send s (UserBuffer.Mapped ()) 100 system
         let a, system = read r 0 system
         let held, system = drain r system
 
@@ -302,13 +321,13 @@ module TestDatagramTransfer =
         |> shouldEqual (row platform "C5 read(2) of 0 with a datagram of 100 queued: ")
 
         // C6 and C7: a zero-length recv of nothing.
-        let a, system = recvShown r UserBuffer.Mapped 0 0 system
+        let a, system = recvShown r (UserBuffer.Mapped ()) 0 0 system
         a |> shouldEqual (row platform "C6 recv of 0 MSG_DONTWAIT on an empty queue: ")
         let a, system = recvShown r (UserBuffer.Unmapped 0UL) 0 0 system
         a |> shouldEqual (row platform "C7 recv of 0 into NULL on an empty queue: ")
 
         // C9: a zero-length recv into an unmapped buffer.
-        let _, system = send s UserBuffer.Mapped 100 system
+        let _, system = send s (UserBuffer.Mapped ()) 100 system
         let a, system = recvShown r (UserBuffer.Unmapped 1UL) 0 0 system
         let held, system = drain r system
 
@@ -317,7 +336,7 @@ module TestDatagramTransfer =
 
         // C8: Linux takes the datagram and answers EFAULT; Darwin strips it,
         // which is refused.
-        let _, system = send s UserBuffer.Mapped 100 system
+        let _, system = send s (UserBuffer.Mapped ()) 100 system
 
         match SimulatedUnixPlatform.flavour platform with
         | SimulatedUnixFlavour.Linux ->
@@ -341,10 +360,10 @@ module TestDatagramTransfer =
         let r, port, system = bound system
         let s, system = senderTo port system
 
-        let _, system = send s UserBuffer.Mapped 20 system
-        let _, system = send s UserBuffer.Mapped 3 system
-        let a, system = recvShown r UserBuffer.Mapped 10 MSG_PEEK system
-        let b, system = recvShown r UserBuffer.Mapped 100 MSG_PEEK system
+        let _, system = send s (UserBuffer.Mapped ()) 20 system
+        let _, system = send s (UserBuffer.Mapped ()) 3 system
+        let a, system = recvShown r (UserBuffer.Mapped ()) 10 MSG_PEEK system
+        let b, system = recvShown r (UserBuffer.Mapped ()) 100 MSG_PEEK system
         let held, system = drain r system
         // The probe's third peek is with MSG_TRUNC, which a recv refuses here.
         let measured =
@@ -355,7 +374,7 @@ module TestDatagramTransfer =
         $"%s{a} %s{b} %s{held}"
         |> shouldEqual $"%s{m.Groups.[1].Value} %s{m.Groups.[2].Value} %s{m.Groups.[3].Value}"
 
-        let a, system = recvShown r UserBuffer.Mapped 10 MSG_PEEK system
+        let a, system = recvShown r (UserBuffer.Mapped ()) 10 MSG_PEEK system
         a |> shouldEqual (row platform "D2 peek of an empty queue: ")
 
         // E: a fresh receiver, as the probe's, which on Darwin charges its
@@ -368,15 +387,15 @@ module TestDatagramTransfer =
         | SimulatedUnixFlavour.Linux ->
             let level, system = revents r system
             $"%s{level} FIONREAD=%d{count}" |> shouldEqual (row platform "E0 empty queue: ")
-            let a, system = send s UserBuffer.Mapped 0 system
+            let a, system = send s (UserBuffer.Mapped ()) 0 system
             let level, system = revents r system
             let count, system = fionread r system
 
             $"%s{a}; then %s{level} FIONREAD=%d{count}"
             |> shouldEqual (row platform "E1 sendto of 0: ")
 
-            let b, system = recvShown r UserBuffer.Mapped 100 0 system
-            let c, system = recvShown r UserBuffer.Mapped 100 0 system
+            let b, system = recvShown r (UserBuffer.Mapped ()) 100 0 system
+            let c, system = recvShown r (UserBuffer.Mapped ()) 100 0 system
             let level, _ = revents r system
 
             $"%s{b} %s{c}; then %s{level}"
@@ -384,13 +403,13 @@ module TestDatagramTransfer =
         | SimulatedUnixFlavour.Darwin ->
             // Darwin's poll of a datagram socket is not modelled yet.
             count |> shouldEqual 0
-            let a, system = send s UserBuffer.Mapped 0 system
+            let a, system = send s (UserBuffer.Mapped ()) 0 system
             let count, system = fionread r system
             let measured = row platform "E1 sendto of 0: "
             measured |> shouldStartWith $"%s{a}; then "
             measured |> shouldEndWith $"FIONREAD=%d{count}"
-            let b, system = recvShown r UserBuffer.Mapped 100 0 system
-            let c, _ = recvShown r UserBuffer.Mapped 100 0 system
+            let b, system = recvShown r (UserBuffer.Mapped ()) 100 0 system
+            let c, _ = recvShown r (UserBuffer.Mapped ()) 100 0 system
             row platform "E2 recv of 100, twice: " |> shouldStartWith $"%s{b} %s{c}; then "
 
     [<TestCase "linux">]
@@ -401,20 +420,20 @@ module TestDatagramTransfer =
         let r, port, system = bound system
         let s, system = senderTo port system
 
-        let _, system = send s UserBuffer.Mapped 10 system
-        let _, system = send s UserBuffer.Mapped 20 system
-        let _, system = send s UserBuffer.Mapped 30 system
+        let _, system = send s (UserBuffer.Mapped ()) 10 system
+        let _, system = send s (UserBuffer.Mapped ()) 20 system
+        let _, system = send s (UserBuffer.Mapped ()) 30 system
         let f1, system = fionread r system
 
         row platform "F1 datagrams of 10, 20, 30: "
         |> shouldStartWith $"FIONREAD=%d{f1}"
 
-        let _, system = recvShown r UserBuffer.Mapped 100 0 system
+        let _, system = recvShown r (UserBuffer.Mapped ()) 100 0 system
         let f2, system = fionread r system
         row platform "F2 after one recv: " |> shouldStartWith $"FIONREAD=%d{f2}"
         let _, system = drain r system
-        let _, system = send s UserBuffer.Mapped 0 system
-        let _, system = send s UserBuffer.Mapped 10 system
+        let _, system = send s (UserBuffer.Mapped ()) 0 system
+        let _, system = send s (UserBuffer.Mapped ()) 10 system
         let f3, _ = fionread r system
         row platform "F3 datagrams of 0, 10: " |> shouldStartWith $"FIONREAD=%d{f3}"
 
@@ -427,7 +446,7 @@ module TestDatagramTransfer =
         let mutable shownRow = []
 
         for name, sender in [ "s3", s3 ; "s4", s4 ; "s3", s3 ; "s3", s3 ] do
-            let _, after = send sender UserBuffer.Mapped 10 system
+            let _, after = send sender (UserBuffer.Mapped ()) 10 system
             let count, after = fionread r3 after
             system <- after
             shownRow <- shownRow @ [ $"%s{name}+10=%d{count}" ]
@@ -450,7 +469,7 @@ module TestDatagramTransfer =
         let level, system = revents r system
         level |> shouldEqual (row platform "G2 bound, empty: ")
         let s, system = senderTo port system
-        let _, system = send s UserBuffer.Mapped 10 system
+        let _, system = send s (UserBuffer.Mapped ()) 10 system
         let level, system = revents r system
         level |> shouldEqual (row platform "G3 bound, one datagram queued: ")
         let level, _ = revents s system
@@ -482,7 +501,7 @@ module TestDatagramTransfer =
             let system = systemOf platform
             let r, port, system = bound system
             let s, system = senderTo port system
-            let a, system = send s UserBuffer.Mapped size system
+            let a, system = send s (UserBuffer.Mapped ()) size system
             let held, _ = drain r system
 
             $"%s{a}; the receiver holds %s{held}"
@@ -516,8 +535,8 @@ module TestDatagramTransfer =
         let system = systemOf platform
         let r, port, system = bound system
         let c, system = senderTo port system
-        let a, system = write c UserBuffer.Mapped 1 system
-        let b, system = send c UserBuffer.Mapped 1 system
+        let a, system = write c (UserBuffer.Mapped ()) 1 system
+        let b, system = send c (UserBuffer.Mapped ()) 1 system
         let measured = row platform "K1 connected to r: "
         measured |> shouldStartWith $"write=%s{a} send=%s{b} "
 
@@ -535,14 +554,14 @@ module TestDatagramTransfer =
         // `r` connects to `c` to send back, since `c` takes datagrams only
         // from its peer.
         let system = connectTo r Ipv4Address.loopback rc system
-        let _, system = send r UserBuffer.Mapped 4 system
+        let _, system = send r (UserBuffer.Mapped ()) 4 system
         let x, system = read c 64 system
         let y, system = read c 64 system
         $"read=%s{x} then read=%s{y}" |> shouldEqual (row platform "K2 r sends to c: ")
 
         // K3: an empty datagram.
         let _, system = drain r system
-        let a, system = write c UserBuffer.Mapped 0 system
+        let a, system = write c (UserBuffer.Mapped ()) 0 system
         let held, system = drain r system
 
         $"%s{a}; r receives %s{held}"
@@ -551,8 +570,8 @@ module TestDatagramTransfer =
         // M2: a socket connected to itself.
         let m, mport, system = bound system
         let system = connectTo m Ipv4Address.loopback mport system
-        let a, system = send m UserBuffer.Mapped 5 system
-        let got, bytes, system = recv m UserBuffer.Mapped 64 0 system
+        let a, system = send m (UserBuffer.Mapped ()) 5 system
+        let got, bytes, system = recv m (UserBuffer.Mapped ()) 64 0 system
         got |> shouldEqual "5"
 
         $"%s{a}; it receives self2"
@@ -564,7 +583,7 @@ module TestDatagramTransfer =
         let u, system =
             NewSocket.create SocketDomain.Inet SocketKind.Datagram SocketProtocol.Udp system
 
-        let a, _ = send u UserBuffer.Mapped 1 system
+        let a, _ = send u (UserBuffer.Mapped ()) 1 system
         a |> shouldEqual (row platform "W9 send on an unconnected socket: ")
 
     // ------------------------------------------------------------ delivery
@@ -577,7 +596,7 @@ module TestDatagramTransfer =
         let r, port, system = boundAt Ipv4Address.any system
         let c, _, system = boundAt Ipv4Address.any system
         let system = connectTo c (Ipv4Address 0x7F000002u) port system
-        let a, system = send c UserBuffer.Mapped 1 system
+        let a, system = send c (UserBuffer.Mapped ()) 1 system
         let held, _ = drain r system
 
         let measured =
@@ -593,7 +612,7 @@ module TestDatagramTransfer =
         : unit
         =
         let platform = platformOf which
-        let reuse (fd : int) (system : UnixSystem<int, string>) = ReuseAddress.set true fd system
+        let reuse (fd : int) (system : UnixSystem<int, string, unit>) = ReuseAddress.set true fd system
 
         // Q3: one socket on 0.0.0.0:p and one on 127.0.0.1:p, bound in each
         // order; a datagram to 127.0.0.1:p.
@@ -618,7 +637,7 @@ module TestDatagramTransfer =
                 match
                     CopyIn.bind
                         first
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         16u
                         (CopyIn.inet platform (Ipv4Endpoint.ofParts firstAddress 0us))
                         system
@@ -636,7 +655,7 @@ module TestDatagramTransfer =
                 match
                     CopyIn.bind
                         second
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         16u
                         (CopyIn.inet platform (Ipv4Endpoint.ofParts secondAddress port))
                         system
@@ -648,7 +667,7 @@ module TestDatagramTransfer =
             let mutable system = system
 
             for _ in 1..4 do
-                system <- send s UserBuffer.Mapped 1 system |> snd
+                system <- send s (UserBuffer.Mapped ()) 1 system |> snd
 
             let wildcard, specific = if wildcardFirst then first, second else second, first
             let toWildcard, system = drain wildcard system
@@ -680,7 +699,7 @@ module TestDatagramTransfer =
             match
                 CopyIn.bind
                     a
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback 0us))
                     system
@@ -688,7 +707,7 @@ module TestDatagramTransfer =
             | Ok (BindAnswer.Bound _, system) -> system
             | other -> failwith $"bind: %A{other}"
 
-        let portOf (fd : int) (system : UnixSystem<int, string>) : uint16 =
+        let portOf (fd : int) (system : UnixSystem<int, string, unit>) : uint16 =
             match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
             | Some (OpenFileTarget.Socket socketId) ->
                 (UnixMachineState.socket socketId (Kernel.machine system)).Ipv4Binding.Value.Endpoint.Port
@@ -703,7 +722,7 @@ module TestDatagramTransfer =
             match
                 CopyIn.bind
                     b
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback p))
                     system
@@ -715,8 +734,8 @@ module TestDatagramTransfer =
         let mutable system = system
 
         for _ in 1..4 do
-            system <- send s UserBuffer.Mapped 1 system |> snd
-            system <- send t UserBuffer.Mapped 1 system |> snd
+            system <- send s (UserBuffer.Mapped ()) 1 system |> snd
+            system <- send t (UserBuffer.Mapped ()) 1 system |> snd
 
         let toA, system = drain a system
         let toB, _ = drain b system
@@ -740,7 +759,7 @@ module TestDatagramTransfer =
 
     // ------------------------------------------------------------ Linux's epoll edges
 
-    let private epollOn (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private epollOn (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match UnixPoll.tryEpollCreate1 (Callers.leader system) 0 system with
         | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
         | other -> failwith $"epoll_create1: %A{other}"
@@ -749,8 +768,8 @@ module TestDatagramTransfer =
         (epoll : int)
         (fd : int)
         (events : uint32)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match
             UnixPoll.tryEpollCtl
@@ -769,10 +788,10 @@ module TestDatagramTransfer =
     let private epollNow
         (epoll : int)
         (maxEvents : int)
-        (system : UnixSystem<int, string>)
-        : (uint64 * uint32) list * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : (uint64 * uint32) list * UnixSystem<int, string, unit>
         =
-        match UnixPoll.tryEpollWait (Callers.leader system) epoll maxEvents UserBuffer.Mapped 0 system with
+        match UnixPoll.tryEpollWait (Callers.leader system) epoll maxEvents (UserBuffer.Mapped ()) 0 system with
         | Ok (EpollWaitOutcome.Answered events, system) -> events, system
         | other -> failwith $"epoll_wait: %A{other}"
 
@@ -794,14 +813,14 @@ module TestDatagramTransfer =
         let system = watch epoll r (EpollEvents.In ||| EpollEvents.Out ||| edge) system
         let w0, system = epollNow epoll 4 system
         let w1, system = epollNow epoll 4 system
-        let _, system = send s UserBuffer.Mapped 10 system
+        let _, system = send s (UserBuffer.Mapped ()) 10 system
         let w2, system = epollNow epoll 4 system
         let w3, system = epollNow epoll 4 system
-        let _, system = send s UserBuffer.Mapped 20 system
+        let _, system = send s (UserBuffer.Mapped ()) 20 system
         let w4, system = epollNow epoll 4 system
-        let _, system = recvShown r UserBuffer.Mapped 100 0 system
+        let _, system = recvShown r (UserBuffer.Mapped ()) 100 0 system
         let w5, system = epollNow epoll 4 system
-        let _, system = recvShown r UserBuffer.Mapped 100 0 system
+        let _, system = recvShown r (UserBuffer.Mapped ()) 100 0 system
         let w6, _ = epollNow epoll 4 system
 
         $"registered %s{shownEvents w0}, again %s{shownEvents w1}; a datagram %s{shownEvents w2}, again %s{shownEvents w3}; a second %s{shownEvents w4}; one taken %s{shownEvents w5}; both taken %s{shownEvents w6}"
@@ -814,9 +833,9 @@ module TestDatagramTransfer =
         let epoll, system = epollOn system
         let system = watch epoll s (EpollEvents.Out ||| edge) system
         let w0, system = epollNow epoll 4 system
-        let _, system = send s UserBuffer.Mapped 10 system
+        let _, system = send s (UserBuffer.Mapped ()) 10 system
         let w1, system = epollNow epoll 4 system
-        let _, system = recvShown r UserBuffer.Mapped 100 0 system
+        let _, system = recvShown r (UserBuffer.Mapped ()) 100 0 system
         let w2, _ = epollNow epoll 4 system
 
         $"registered %s{shownEvents w0}; after its send %s{shownEvents w1}; after the receiver takes it %s{shownEvents w2}"
@@ -830,7 +849,7 @@ module TestDatagramTransfer =
         let system = watch epoll s (EpollEvents.Out ||| edge) system
         let system = watch epoll r (EpollEvents.In ||| edge) system
         let _, system = epollNow epoll 4 system
-        let _, system = send s UserBuffer.Mapped 10 system
+        let _, system = send s (UserBuffer.Mapped ()) 10 system
 
         let name (events : (uint64 * uint32) list) : string =
             match events with
@@ -849,8 +868,8 @@ module TestDatagramTransfer =
         for what, call in
             [
                 "write from an unmapped buffer (EFAULT)", (fun s system -> write s (UserBuffer.Unmapped 1UL) 1 system)
-                "send of 65508 bytes (EMSGSIZE)", (fun s system -> send s UserBuffer.Mapped 65508 system)
-                "write of 0 bytes (sent)", (fun s system -> write s UserBuffer.Mapped 0 system)
+                "send of 65508 bytes (EMSGSIZE)", (fun s system -> send s (UserBuffer.Mapped ()) 65508 system)
+                "write of 0 bytes (sent)", (fun s system -> write s (UserBuffer.Mapped ()) 0 system)
                 "send from an unmapped buffer (EFAULT)", (fun s system -> send s (UserBuffer.Unmapped 1UL) 1 system)
             ] do
             let system = systemOf platform
@@ -886,7 +905,7 @@ module TestDatagramTransfer =
             match
                 CopyIn.bind
                     a
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback 0us))
                     system
@@ -906,7 +925,7 @@ module TestDatagramTransfer =
             match
                 CopyIn.bind
                     b
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.any port))
                     system
@@ -917,7 +936,7 @@ module TestDatagramTransfer =
         let s, system = senderTo port system
 
         match
-            UnixReadWrite.trySend (Callers.leader system) s UserBuffer.Mapped 1UL 0 system
+            UnixReadWrite.trySend (Callers.leader system) s (UserBuffer.Mapped ()) 1UL 0 system
             |> CallProgress.resumeWith (fun paused -> UnixReadWrite.trySendWithBytes (payload 1) paused)
         with
         | Error (SendRefusal.Delivery (DeliveryRefusal.ZeroPortPeer _)) -> ()
@@ -952,19 +971,19 @@ module TestDatagramTransfer =
         if not (lines |> List.map portless |> List.contains (portless line)) then
             failwith $"the probe has no line %s{line}"
 
-    let private close (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private close (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Ok (SyscallAnswer.Completed 0L, system) -> system
         | other -> failwith $"close: %A{other}"
 
     /// A port no socket holds: one a socket was bound to and closed, as the
     /// probe's `unheld_port` finds one.
-    let private unheldPort (system : UnixSystem<int, string>) : uint16 * UnixSystem<int, string> =
+    let private unheldPort (system : UnixSystem<int, string, unit>) : uint16 * UnixSystem<int, string, unit> =
         let fd, port, system = bound system
         port, close fd system
 
     /// `SO_ERROR` read through an `int`: the raw errno, or 0.
-    let private soError (fd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private soError (fd : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         let platform = UnixSystem.platform system
 
         match
@@ -972,8 +991,8 @@ module TestDatagramTransfer =
                 fd
                 (SimulatedUnixPlatform.socketOptionLevel platform)
                 (SimulatedUnixPlatform.socketErrorOption platform)
-                UserBuffer.Mapped
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
+                (UserBuffer.Mapped ())
                 (Some 4u)
                 system
         with
@@ -984,11 +1003,11 @@ module TestDatagramTransfer =
     /// long, as the probe prints its answer.
     let private connectShown
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (length : uint32)
         (blob : byte[])
-        (system : UnixSystem<int, string>)
-        : string * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
         =
         match CopyIn.connect fd buffer length blob system with
         | Ok (SyscallAnswer.Completed answer, system) -> $"%d{answer}", system
@@ -1002,29 +1021,35 @@ module TestDatagramTransfer =
     /// `getpeername` or `getsockname`, as `udp-error.c` prints it.
     let private nameShown
         (label : string)
-        (call : Caller<int> -> int -> UserBuffer -> uint32 -> UnixSystem<int, string> -> Result<GetSockNameAnswer, _>)
+        (call :
+            Caller<int>
+                -> int
+                -> UserBuffer<unit>
+                -> uint32
+                -> UnixSystem<int, string, unit>
+                -> Result<GetSockNameAnswer, _>)
         (fd : int)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : string
         =
-        match call (Callers.leader system) fd UserBuffer.Mapped 16u system with
+        match call (Callers.leader system) fd (UserBuffer.Mapped ()) 16u system with
         | Ok (GetSockNameAnswer.Reported (bytes, _)) -> $"%s{label} %s{endpointText (CopyOut.endpoint bytes)}"
         | Ok (GetSockNameAnswer.Failed (error, _)) -> $"get%s{label}name %O{error}"
         | Error _ -> failwith $"get%s{label}name refused"
 
-    let private peerShown (fd : int) (system : UnixSystem<int, string>) : string =
+    let private peerShown (fd : int) (system : UnixSystem<int, string, unit>) : string =
         nameShown "peer" UnixSocket.tryGetpeername fd system
 
-    let private selfShown (fd : int) (system : UnixSystem<int, string>) : string =
+    let private selfShown (fd : int) (system : UnixSystem<int, string, unit>) : string =
         nameShown "self" UnixSocket.tryGetsockname fd system
 
     /// A socket bound to 127.0.0.1, connected to a port nobody holds, that
     /// has sent a byte there, and so has ECONNREFUSED pending: the probe's
     /// `pending`. Also the port.
-    let private pending (system : UnixSystem<int, string>) : int * uint16 * UnixSystem<int, string> =
+    let private pending (system : UnixSystem<int, string, unit>) : int * uint16 * UnixSystem<int, string, unit> =
         let port, system = unheldPort system
         let c, system = senderTo port system
-        let sent, system = send c UserBuffer.Mapped 1 system
+        let sent, system = send c (UserBuffer.Mapped ()) 1 system
 
         if sent <> "1" then
             failwith $"the send that raises the error answered %s{sent}"
@@ -1044,7 +1069,7 @@ module TestDatagramTransfer =
 
         let row
             (label : string)
-            (connect : int -> uint16 -> UnixSystem<int, string> -> string * UnixSystem<int, string>)
+            (connect : int -> uint16 -> UnixSystem<int, string, unit> -> string * UnixSystem<int, string, unit>)
             =
             let system = systemOf platform
             let c, port, system = pending system
@@ -1059,28 +1084,28 @@ module TestDatagramTransfer =
             "connect elsewhere"
             (fun c _ system ->
                 let other, system = unheldPort system
-                connectShown c UserBuffer.Mapped 16u (family platform inet other) system
+                connectShown c (UserBuffer.Mapped ()) 16u (family platform inet other) system
             )
 
         row
             "connect to the same peer"
-            (fun c port system -> connectShown c UserBuffer.Mapped 16u (family platform inet port) system)
+            (fun c port system -> connectShown c (UserBuffer.Mapped ()) 16u (family platform inet port) system)
 
         row
             "connect AF_UNSPEC, length 16"
-            (fun c _ system -> connectShown c UserBuffer.Mapped 16u (family platform 0 0us) system)
+            (fun c _ system -> connectShown c (UserBuffer.Mapped ()) 16u (family platform 0 0us) system)
 
         row
             "connect to 127.0.0.1:0"
-            (fun c _ system -> connectShown c UserBuffer.Mapped 16u (family platform inet 0us) system)
+            (fun c _ system -> connectShown c (UserBuffer.Mapped ()) 16u (family platform inet 0us) system)
 
         row
             "connect with family 200"
-            (fun c _ system -> connectShown c UserBuffer.Mapped 16u (family platform 200 9us) system)
+            (fun c _ system -> connectShown c (UserBuffer.Mapped ()) 16u (family platform 200 9us) system)
 
         row
             "connect with length 8"
-            (fun c _ system -> connectShown c UserBuffer.Mapped 8u (family platform inet 9us) system)
+            (fun c _ system -> connectShown c (UserBuffer.Mapped ()) 8u (family platform inet 9us) system)
 
         row
             "connect from an unmapped address"
@@ -1095,7 +1120,7 @@ module TestDatagramTransfer =
                 (fun c _ system ->
                     connectShown
                         c
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         16u
                         (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.broadcast 9us))
                         system
@@ -1113,7 +1138,7 @@ module TestDatagramTransfer =
 
         let afterwards
             (line : string -> int -> string)
-            (call : int -> UnixSystem<int, string> -> string * UnixSystem<int, string>)
+            (call : int -> UnixSystem<int, string, unit> -> string * UnixSystem<int, string, unit>)
             =
             let system = systemOf platform
             let c, _, system = pending system
@@ -1125,11 +1150,11 @@ module TestDatagramTransfer =
         for size in [ 9217 ; 65507 ; 65508 ; 65536 ] do
             afterwards
                 (fun a e -> $"Y2 write of %d{size}: %s{a}; then SO_ERROR=%d{e}")
-                (fun c -> write c UserBuffer.Mapped size)
+                (fun c -> write c (UserBuffer.Mapped ()) size)
 
             afterwards
                 (fun a e -> $"Y2 send of %d{size}: %s{a}; then SO_ERROR=%d{e}")
-                (fun c -> send c UserBuffer.Mapped size)
+                (fun c -> send c (UserBuffer.Mapped ()) size)
 
         afterwards
             (fun a e -> $"Y3 write of 1 from an unmapped buffer: %s{a}; then SO_ERROR=%d{e}")
@@ -1172,7 +1197,7 @@ module TestDatagramTransfer =
                 match
                     CopyIn.bind
                         c
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         16u
                         (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback 0us))
                         system
@@ -1182,11 +1207,11 @@ module TestDatagramTransfer =
             )
 
         let soErrorThrough
-            (value : UserBuffer)
+            (value : UserBuffer<unit>)
             (declared : uint32 option)
             (c : int)
-            (system : UnixSystem<int, string>)
-            : GetSockOptAnswer * UnixSystem<int, string>
+            (system : UnixSystem<int, string, unit>)
+            : GetSockOptAnswer * UnixSystem<int, string, unit>
             =
             match
                 Lone.UnixSocket.tryGetsockoptLength
@@ -1194,7 +1219,7 @@ module TestDatagramTransfer =
                     (SimulatedUnixPlatform.socketOptionLevel platform)
                     (SimulatedUnixPlatform.socketErrorOption platform)
                     value
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     declared
                     system
             with
@@ -1218,7 +1243,7 @@ module TestDatagramTransfer =
         afterwards
             (fun a e -> $"Y5 SO_ERROR with length 0: %s{a}; then SO_ERROR=%d{e}")
             (fun c system ->
-                match soErrorThrough UserBuffer.Mapped (Some 0u) c system with
+                match soErrorThrough (UserBuffer.Mapped ()) (Some 0u) c system with
                 | GetSockOptAnswer.Reported copied, system when copied.IsEmpty -> "0, length 0, value -1", system
                 | other, _ -> failwith $"SO_ERROR with length 0: %A{other}"
             )
@@ -1226,7 +1251,7 @@ module TestDatagramTransfer =
         // Y6.
         let system = systemOf platform
         let c, _, system = pending system
-        let a, system = send c UserBuffer.Mapped 1 system
+        let a, system = send c (UserBuffer.Mapped ()) 1 system
         let first, system = soError c system
         let second, _ = soError c system
         measuredLine lines $"Y6 a send with the error pending: %s{a}; then SO_ERROR=%d{first}, then SO_ERROR=%d{second}"
@@ -1240,22 +1265,22 @@ module TestDatagramTransfer =
         let platform = platformOf which
         let lines = errorProbe platform
 
-        let calls : (string * (int -> UnixSystem<int, string> -> string * UnixSystem<int, string>)) list =
+        let calls : (string * (int -> UnixSystem<int, string, unit> -> string * UnixSystem<int, string, unit>)) list =
             [
-                "write of 1", (fun c -> write c UserBuffer.Mapped 1)
-                "write of 0", (fun c -> write c UserBuffer.Mapped 0)
-                "send of 1", (fun c -> send c UserBuffer.Mapped 1)
+                "write of 1", (fun c -> write c (UserBuffer.Mapped ()) 1)
+                "write of 0", (fun c -> write c (UserBuffer.Mapped ()) 0)
+                "send of 1", (fun c -> send c (UserBuffer.Mapped ()) 1)
                 "read of 1", (fun c -> read c 1)
                 "read of 0", (fun c -> read c 0)
-                "recv of 1", (fun c -> recvShown c UserBuffer.Mapped 1 0)
-                "recv of 0", (fun c -> recvShown c UserBuffer.Mapped 0 0)
+                "recv of 1", (fun c -> recvShown c (UserBuffer.Mapped ()) 1 0)
+                "recv of 0", (fun c -> recvShown c (UserBuffer.Mapped ()) 0 0)
                 "connect elsewhere",
                 (fun c system ->
                     let other, system = unheldPort system
 
                     connectShown
                         c
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         16u
                         (family platform SimulatedUnixPlatform.internetAddressFamily other)
                         system
@@ -1270,7 +1295,10 @@ module TestDatagramTransfer =
         for label, call in calls do
             let system = systemOf platform
             let c, _, system = pending system
-            let _, system = connectShown c UserBuffer.Mapped 16u (family platform 0 0us) system
+
+            let _, system =
+                connectShown c (UserBuffer.Mapped ()) 16u (family platform 0 0us) system
+
             let answer, system = call c system
             let error, system = soError c system
 
@@ -1284,10 +1312,10 @@ module TestDatagramTransfer =
         let lines = errorProbe platform
         let edge = EpollEvents.EdgeTriggered
 
-        let calls : (string * (int -> UnixSystem<int, string> -> string * UnixSystem<int, string>)) list =
+        let calls : (string * (int -> UnixSystem<int, string, unit> -> string * UnixSystem<int, string, unit>)) list =
             [
-                "write of 1", (fun c -> write c UserBuffer.Mapped 1)
-                "recv of 1", (fun c -> recvShown c UserBuffer.Mapped 1 0)
+                "write of 1", (fun c -> write c (UserBuffer.Mapped ()) 1)
+                "recv of 1", (fun c -> recvShown c (UserBuffer.Mapped ()) 1 0)
                 "SO_ERROR",
                 (fun c system ->
                     let error, system = soError c system
@@ -1299,7 +1327,7 @@ module TestDatagramTransfer =
 
                     connectShown
                         c
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         16u
                         (family platform SimulatedUnixPlatform.internetAddressFamily other)
                         system
@@ -1332,7 +1360,7 @@ module TestDatagramTransfer =
         let epoll, system = epollOn system
         let system = watch epoll c (EpollEvents.In ||| EpollEvents.Out ||| edge) system
         let w1, system = epollNow epoll 1 system
-        let a, system = send c UserBuffer.Mapped 1 system
+        let a, system = send c (UserBuffer.Mapped ()) 1 system
         let w2, system = epollNow epoll 1 system
         let w3, _ = epollNow epoll 1 system
 
@@ -1347,7 +1375,7 @@ module TestDatagramTransfer =
         let epoll, system = epollOn system
         let system = watch epoll c (EpollEvents.In ||| edge) system
         let w1, system = epollNow epoll 4 system
-        let _, system = send c UserBuffer.Mapped 1 system
+        let _, system = send c (UserBuffer.Mapped ()) 1 system
         let w2, system = epollNow epoll 4 system
         let w3, _ = epollNow epoll 4 system
 
@@ -1371,12 +1399,12 @@ module TestDatagramTransfer =
             let system = systemOf platform
             let port, system = unheldPort system
             let c, system = senderTo port system
-            let a, system = send c UserBuffer.Mapped 1 system
+            let a, system = send c (UserBuffer.Mapped ()) 1 system
             let p0, system = revents c system
             let p1, system = revents c system
-            let b, system = recvShown c UserBuffer.Mapped 64 0 system
+            let b, system = recvShown c (UserBuffer.Mapped ()) 64 0 system
             let p2, system = revents c system
-            let d, system = recvShown c UserBuffer.Mapped 64 0 system
+            let d, system = recvShown c (UserBuffer.Mapped ()) 64 0 system
             let e, _ = soError c system
 
             $"send=%s{a}; at once %s{p0}; later %s{p1}; recv=%s{b} then %s{p2}; recv=%s{d}; SO_ERROR=%d{e}"
@@ -1385,10 +1413,10 @@ module TestDatagramTransfer =
             let system = systemOf platform
             let port, system = unheldPort system
             let c, system = senderTo port system
-            let a, system = send c UserBuffer.Mapped 1 system
-            let b, system = send c UserBuffer.Mapped 1 system
-            let d, system = send c UserBuffer.Mapped 1 system
-            let e, system = send c UserBuffer.Mapped 1 system
+            let a, system = send c (UserBuffer.Mapped ()) 1 system
+            let b, system = send c (UserBuffer.Mapped ()) 1 system
+            let d, system = send c (UserBuffer.Mapped ()) 1 system
+            let e, system = send c (UserBuffer.Mapped ()) 1 system
             let first, system = soError c system
             let second, _ = soError c system
 
@@ -1400,7 +1428,7 @@ module TestDatagramTransfer =
         let c, _, system = pending system
         let e1, system = soError c system
         let e2, system = soError c system
-        let b, _ = recvShown c UserBuffer.Mapped 64 0 system
+        let b, _ = recvShown c (UserBuffer.Mapped ()) 64 0 system
 
         $"SO_ERROR=%d{e1} then %d{e2}; recv=%s{b}"
         |> shouldEqual (row platform "L3 connected to an unheld port, after a send: ")
@@ -1417,7 +1445,7 @@ module TestDatagramTransfer =
             match
                 CopyIn.bind
                     q
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback x))
                     system
@@ -1432,11 +1460,11 @@ module TestDatagramTransfer =
             | other -> failwith $"%A{other}"
 
         let system = connectTo q Ipv4Address.loopback cPort system
-        let _, system = send q UserBuffer.Mapped 4 system
+        let _, system = send q (UserBuffer.Mapped ()) 4 system
         let fion, system = fionread c system
 
-        let rec drainText (taken : string list) (system : UnixSystem<int, string>) =
-            match recv c UserBuffer.Mapped 256 0 system with
+        let rec drainText (taken : string list) (system : UnixSystem<int, string, unit>) =
+            match recv c (UserBuffer.Mapped ()) 256 0 system with
             | "-1 EAGAIN", _, system -> List.rev taken, system
             | "-1 ECONNREFUSED", _, system -> drainText ("ECONNREFUSED" :: taken) system
             | _, bytes, system -> drainText (Text.Encoding.ASCII.GetString (bytes.AsSpan().ToArray ()) :: taken) system
@@ -1464,8 +1492,8 @@ module TestDatagramTransfer =
         let system = systemOf platform
         let port, system = unheldPort system
         let c, system = senderTo port system
-        let _, system = write c UserBuffer.Mapped 1 system
-        let a, system = write c UserBuffer.Mapped 1 system
+        let _, system = write c (UserBuffer.Mapped ()) 1 system
+        let a, system = write c (UserBuffer.Mapped ()) 1 system
         let b, _ = read c 64 system
 
         $"%s{a}; read after the second write's error=%s{b}"
@@ -1479,7 +1507,7 @@ module TestDatagramTransfer =
         let cc, system =
             connectShown
                 c
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 16u
                 (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback rPort))
                 system
@@ -1487,7 +1515,7 @@ module TestDatagramTransfer =
         let error, system = soError c system
 
         let peerPort =
-            match UnixSocket.tryGetpeername (Callers.leader system) c UserBuffer.Mapped 16u system with
+            match UnixSocket.tryGetpeername (Callers.leader system) c (UserBuffer.Mapped ()) 16u system with
             | Ok (GetSockNameAnswer.Reported (bytes, _)) -> (CopyOut.endpoint bytes).Port
             | other -> failwith $"getpeername: %A{other}"
 
@@ -1506,7 +1534,7 @@ module TestDatagramTransfer =
         // L8.
         let system = systemOf platform
         let c, _, system = pending system
-        let a, system = recvShown c UserBuffer.Mapped 0 0 system
+        let a, system = recvShown c (UserBuffer.Mapped ()) 0 0 system
         let e, _ = soError c system
 
         $"%s{a}; SO_ERROR=%d{e}"
@@ -1517,7 +1545,7 @@ module TestDatagramTransfer =
         let port, system = unheldPort system
         let c, _, system = boundAt Ipv4Address.any system
         let system = connectTo c Ipv4Address.loopback port system
-        let _, system = send c UserBuffer.Mapped 1 system
+        let _, system = send c (UserBuffer.Mapped ()) 1 system
         let e, _ = soError c system
 
         $"SO_ERROR=%d{e}"
@@ -1533,7 +1561,7 @@ module TestDatagramTransfer =
             match
                 CopyIn.bind
                     listener
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback 0us))
                     system
@@ -1553,7 +1581,7 @@ module TestDatagramTransfer =
             | other -> failwith $"%A{other}"
 
         let c, system = senderTo tcpPort system
-        let _, system = send c UserBuffer.Mapped 1 system
+        let _, system = send c (UserBuffer.Mapped ()) 1 system
         let e, _ = soError c system
 
         $"SO_ERROR=%d{e}"
@@ -1565,7 +1593,7 @@ module TestDatagramTransfer =
         let _, otherPort, system = bound system
         let system = connectTo x Ipv4Address.loopback otherPort system
         let c, system = senderTo xPort system
-        let _, system = send c UserBuffer.Mapped 1 system
+        let _, system = send c (UserBuffer.Mapped ()) 1 system
         let e, system = soError c system
         let held, _ = drain x system
 
@@ -1580,7 +1608,7 @@ module TestDatagramTransfer =
         let mutable sent = 0
 
         for _ in 1..400 do
-            let answer, after = send c UserBuffer.Mapped 9000 system
+            let answer, after = send c (UserBuffer.Mapped ()) 9000 system
             system <- after
 
             if answer = "9000" then
@@ -1603,8 +1631,8 @@ module TestDatagramTransfer =
                     | Ok (answer, system) -> readShown answer, system
                     | other -> failwith $"read: %A{other}"
                 )
-                "write of 0", (fun c -> write c UserBuffer.Mapped 0)
-                "send of 0", (fun c -> send c UserBuffer.Mapped 0)
+                "write of 0", (fun c -> write c (UserBuffer.Mapped ()) 0)
+                "send of 0", (fun c -> send c (UserBuffer.Mapped ()) 0)
             ] do
             let system = systemOf platform
             let c, _, system = pending system
@@ -1622,12 +1650,12 @@ module TestDatagramTransfer =
         let cc, system =
             connectShown
                 c
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 16u
                 (CopyIn.inet platform (Ipv4Endpoint.ofParts (Ipv4Address 0x7F000002u) port))
                 system
 
-        let a, system = send c UserBuffer.Mapped 1 system
+        let a, system = send c (UserBuffer.Mapped ()) 1 system
         let e, system = soError c system
         let from = (selfShown c system).Substring "self ".Length
 
@@ -1655,11 +1683,11 @@ module TestDatagramTransfer =
 
         let system = system |> ReuseAddress.set true a |> ReuseAddress.set true b
 
-        let bindAt (fd : int) (port : uint16) (system : UnixSystem<int, string>) =
+        let bindAt (fd : int) (port : uint16) (system : UnixSystem<int, string, unit>) =
             match
                 CopyIn.bind
                     fd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback port))
                     system
@@ -1679,18 +1707,18 @@ module TestDatagramTransfer =
         let system = connectTo b Ipv4Address.loopback p system
 
         match
-            UnixReadWrite.trySend (Callers.leader system) b UserBuffer.Mapped 1UL 0 system
+            UnixReadWrite.trySend (Callers.leader system) b (UserBuffer.Mapped ()) 1UL 0 system
             |> CallProgress.resumeWith (fun paused -> UnixReadWrite.trySendWithBytes (payload 1) paused)
         with
         | Error (SendRefusal.Delivery (DeliveryRefusal.ErrorTie _)) -> ()
         | other -> failwith $"expected the send to be refused, got %A{other}"
 
     /// `ms` milliseconds, in the kernel clock's nanoseconds.
-    let private after (ms : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private after (ms : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         UnixSystem.advanceClock (int64 ms * 1_000_000L) system
 
     /// 1 if `fd` has an error pending, which `SO_ERROR` takes, as X8 prints it.
-    let private raised (fd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private raised (fd : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         let error, system = soError fd system
         (if error <> 0 then 1 else 0), system
 
@@ -1710,9 +1738,9 @@ module TestDatagramTransfer =
                 let s = after 300 system
                 let port, s = unheldPort s
                 let c, s = senderTo port s
-                let _, s = send c UserBuffer.Mapped 1 s
+                let _, s = send c (UserBuffer.Mapped ()) 1 s
                 let first, s = raised c (after 10 s)
-                let _, s = send c UserBuffer.Mapped 1 (after (gap - 10) s)
+                let _, s = send c (UserBuffer.Mapped ()) 1 (after (gap - 10) s)
                 let second, s = raised c (after 30 s)
                 firsts <- firsts + first
                 seconds <- seconds + second
@@ -1729,7 +1757,7 @@ module TestDatagramTransfer =
         let errors, _ =
             ((system, []), [ 1..12 ])
             ||> List.fold (fun (system, errors) _ ->
-                let _, system = send c UserBuffer.Mapped 1 system
+                let _, system = send c (UserBuffer.Mapped ()) 1 system
                 let error, system = soError c (after 15 system)
                 after 25 system, error :: errors
             )
@@ -1752,8 +1780,8 @@ module TestDatagramTransfer =
             let q, system = if shared then p, system else unheldPort system
             let c, system = senderTo p system
             let d, system = senderTo q system
-            let _, system = send c UserBuffer.Mapped 1 system
-            let _, system = send d UserBuffer.Mapped 1 (after 5 system)
+            let _, system = send c (UserBuffer.Mapped ()) 1 system
+            let _, system = send d (UserBuffer.Mapped ()) 1 (after 5 system)
             let ec, system = soError c (after 50 system)
             let ed, _ = soError d system
 
@@ -1763,7 +1791,8 @@ module TestDatagramTransfer =
         // error taken 10 ms later; then the row's change, and its second
         // send 20 ms after the first.
         let rows
-            : (string * (int -> uint16 -> uint16 -> uint16 -> UnixSystem<int, string> -> int * UnixSystem<int, string>)) list =
+            : (string *
+              (int -> uint16 -> uint16 -> uint16 -> UnixSystem<int, string, unit> -> int * UnixSystem<int, string, unit>)) list =
             [
                 "c sends again (control)", (fun c _ _ _ system -> c, system)
                 "c reconnects to another unheld port Q and sends",
@@ -1788,7 +1817,7 @@ module TestDatagramTransfer =
                         match
                             CopyIn.bind
                                 s
-                                UserBuffer.Mapped
+                                (UserBuffer.Mapped ())
                                 16u
                                 (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback l))
                                 system
@@ -1801,7 +1830,8 @@ module TestDatagramTransfer =
                 "a new socket bound elsewhere connects to P and sends", (fun _ _ p _ system -> senderTo p system)
                 "c disconnects (AF_UNSPEC), rebinds to L, reconnects to P and sends",
                 (fun c l p _ system ->
-                    let _, system = connectShown c UserBuffer.Mapped 16u (family platform 0 0us) system
+                    let _, system =
+                        connectShown c (UserBuffer.Mapped ()) 16u (family platform 0 0us) system
 
                     // Darwin's disconnect leaves c bound, so its bind
                     // answers EINVAL; Linux's leaves it half-bound, and it
@@ -1810,7 +1840,7 @@ module TestDatagramTransfer =
                         match
                             CopyIn.bind
                                 c
-                                UserBuffer.Mapped
+                                (UserBuffer.Mapped ())
                                 16u
                                 (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback l))
                                 system
@@ -1828,10 +1858,10 @@ module TestDatagramTransfer =
             let p, system = unheldPort system
             let q, system = unheldPort system
             let system = connectTo c Ipv4Address.loopback p system
-            let _, system = send c UserBuffer.Mapped 1 system
+            let _, system = send c (UserBuffer.Mapped ()) 1 system
             let first, system = soError c (after 10 system)
             let s2, system = change c l p q system
-            let a2, system = send s2 UserBuffer.Mapped 1 (after 10 system)
+            let a2, system = send s2 (UserBuffer.Mapped ()) 1 (after 10 system)
             let second, system = soError s2 (after 30 system)
             let socket = (selfShown s2 system).Substring "self ".Length
 
@@ -1872,7 +1902,7 @@ module TestDatagramTransfer =
             let shown, _ =
                 ((system, []), steps)
                 ||> List.fold (fun (system, shown) who ->
-                    let _, system = send sockets.[who] UserBuffer.Mapped 1 system
+                    let _, system = send sockets.[who] (UserBuffer.Mapped ()) 1 system
                     let flag, system = raised sockets.[who] (after 8 system)
                     system, $" %c{char (int 'A' + who)}%d{flag}" :: shown
                 )
@@ -1894,7 +1924,7 @@ module TestDatagramTransfer =
 
         let system =
             (system, sockets)
-            ||> List.fold (fun system fd -> send fd UserBuffer.Mapped 1 system |> snd)
+            ||> List.fold (fun system fd -> send fd (UserBuffer.Mapped ()) 1 system |> snd)
 
         let errors, _ =
             ((0, after 100 system), sockets)

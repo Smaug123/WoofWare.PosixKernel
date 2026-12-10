@@ -30,33 +30,41 @@ module TestSuppliedPipe =
     let private patterned (length : int) : ImmutableArray<byte> =
         ImmutableArray.Create<byte> (Array.init length (fun i -> pattern (int64 i)))
 
-    let private launch (platform : SimulatedUnixPlatform) (bytes : ImmutableArray<byte>) : UnixSystem<int, string> =
+    let private launch
+        (platform : SimulatedUnixPlatform)
+        (bytes : ImmutableArray<byte>)
+        : UnixSystem<int, string, unit>
+        =
         UnixSystem.initial platform
         |> Launched.boot (Map.add 0 (LaunchDescriptor.Supplied bytes) UnixSystem.pipedStandardStreams) 0 (CpuId 0)
 
     /// A read of `count` from descriptor 0, which must be answered.
-    let private read (count : int) (system : UnixSystem<int, string>) : ReadAnswer * UnixSystem<int, string> =
-        match ReadOutcomes.read 0 UserBuffer.Mapped (uint64 count) system with
+    let private read
+        (count : int)
+        (system : UnixSystem<int, string, unit>)
+        : ReadAnswer * UnixSystem<int, string, unit>
+        =
+        match ReadOutcomes.read 0 (UserBuffer.Mapped ()) (uint64 count) system with
         | Ok (answer, system) -> answer, system
         | Error refusal -> failwith $"read(0, %d{count}) was refused: %s{ReadRefusal.describe refusal}"
 
-    let private fionread (system : UnixSystem<int, string>) : int =
-        match UnixDescriptor.tryBytesAvailable (Callers.leader system) 0 UserBuffer.Mapped system with
+    let private fionread (system : UnixSystem<int, string, unit>) : int =
+        match UnixDescriptor.tryBytesAvailable (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
         | Ok (BytesAvailableAnswer.Reported count, _) -> count
         | other -> failwith $"FIONREAD on descriptor 0 answered %A{other}"
 
     /// What `poll` reports for descriptor 0 on Linux.
-    let private linuxLevel (system : UnixSystem<int, string>) : uint32 =
+    let private linuxLevel (system : UnixSystem<int, string, unit>) : uint32 =
         match FileDescriptorRegistry.tryFindId 0 (Lone.fileDescriptors system) with
         | Some id -> Lone.LinuxReadiness.ofDescription id system
         | None -> failwith "descriptor 0 is not open"
 
-    let private stdinPipe (system : UnixSystem<int, string>) : PipeState = (UnixSystem.pipes system).[PipeId 0L]
+    let private stdinPipe (system : UnixSystem<int, string, unit>) : PipeState = (UnixSystem.pipes system).[PipeId 0L]
 
-    let private writerOpen (system : UnixSystem<int, string>) : bool =
+    let private writerOpen (system : UnixSystem<int, string, unit>) : bool =
         PipeState.heldByClient PipeEnd.Write (stdinPipe system)
 
-    let private assertInvariants (where : string) (system : UnixSystem<int, string>) : unit =
+    let private assertInvariants (where : string) (system : UnixSystem<int, string, unit>) : unit =
         match UnixSystem.checkInvariants system with
         | [] -> ()
         | defects -> failwith $"%s{where}: %A{defects}"
@@ -123,7 +131,7 @@ module TestSuppliedPipe =
             | SimulatedUnixFlavour.Linux -> true
             | SimulatedUnixFlavour.Darwin -> false
 
-        let check (where : string) (row : Row) (system : UnixSystem<int, string>) : unit =
+        let check (where : string) (row : Row) (system : UnixSystem<int, string, unit>) : unit =
             assertInvariants where system
             fionread system |> shouldEqual row.Held
             writerOpen system |> shouldEqual (row.Poll &&& 0x10 = 0)
@@ -289,7 +297,7 @@ module TestSuppliedPipe =
             let bytes = patterned length
             let linux = SimulatedUnixPlatform.flavour platform = SimulatedUnixFlavour.Linux
 
-            let check (where : string) (reference : Reference) (system : UnixSystem<int, string>) : unit =
+            let check (where : string) (reference : Reference) (system : UnixSystem<int, string, unit>) : unit =
                 assertInvariants where system
                 fionread system |> shouldEqual reference.Held
                 writerOpen system |> shouldEqual (reference.Left > 0)
@@ -458,8 +466,12 @@ module TestSuppliedPipe =
                 | Ok (EpollCtlAnswer.Changed, system) -> system
                 | other -> failwith $"%s{name}: the registration answered %A{other}"
 
-            let wait (where : string) (system : UnixSystem<int, string>) : uint32 option * UnixSystem<int, string> =
-                match UnixPoll.tryEpollWait (Callers.thread 0 system) epoll 8 UserBuffer.Mapped 0 system with
+            let wait
+                (where : string)
+                (system : UnixSystem<int, string, unit>)
+                : uint32 option * UnixSystem<int, string, unit>
+                =
+                match UnixPoll.tryEpollWait (Callers.thread 0 system) epoll 8 (UserBuffer.Mapped ()) 0 system with
                 | Ok (EpollWaitOutcome.Answered [], system) -> None, system
                 | Ok (EpollWaitOutcome.Answered [ 7UL, events ], system) -> Some events, system
                 | other -> failwith $"%s{where}: epoll_wait answered %A{other}"
@@ -495,7 +507,7 @@ module TestSuppliedPipe =
                 | DescriptorAnswer.Returned fd, system -> fd, system
                 | other -> failwith $"dup(0) answered %A{other}"
 
-            let closeOrFail (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+            let closeOrFail (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
                 match UnixDescriptor.tryClose (Callers.leader system) fd system with
                 | Ok (SyscallAnswer.Completed 0L, system) -> system
                 | other -> failwith $"close(%d{fd}) answered %A{other}"

@@ -250,9 +250,10 @@ module internal KeventRefusal =
 module UnixKqueue =
 
     /// `tryKqueue` once `Entry` has admitted its caller.
-    let private tryKqueueIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler>, KqueueRefusal>
+    let private tryKqueueIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler, 'Address>, KqueueRefusal>
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
         | SimulatedUnixFlavour.Linux -> Error (KqueueRefusal.UnmodelledFlavour SimulatedUnixFlavour.Linux)
@@ -286,10 +287,11 @@ module UnixKqueue =
         Ok (DescriptorAnswer.Returned fd, UnixSystemState.withFileDescriptors registry system)
 
     /// `kqueue`, with a refusal answered as the `Error` rather than raised.
-    let internal tryKqueue<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryKqueue<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<DescriptorAnswer * UnixSystem<'Thread, 'Handler>, KqueueRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<DescriptorAnswer * UnixSystem<'Thread, 'Handler, 'Address>, KqueueRefusal>
         =
         Entry.call
             "UnixKqueue.kqueue"
@@ -310,20 +312,21 @@ module UnixKqueue =
     /// `PlatformNotSupportedException`: Linux has no kqueue.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This kernel is not Darwin-flavoured, and only Darwin has kqueue.</exception>
-    let kqueue<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let kqueue<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : DescriptorAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : DescriptorAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryKqueue caller system
         |> Refusal.orRaise "UnixKqueue.kqueue" KqueueRefusal.kind KqueueRefusal.describe
 
     /// Whether a close has drained the kqueue `kqueue`: the same question the
     /// wake condition of a waiter on it asks.
-    let private drained<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private drained<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (kqueue : OpenFileDescriptionId)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : bool
         =
         WakeCondition.satisfied
@@ -333,9 +336,10 @@ module UnixKqueue =
         |> Set.isEmpty
         |> not
 
-    let private kqueueState<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private kqueueState<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (kqueue : OpenFileDescriptionId)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : KqueueState
         =
         match OpenFileTable.tryFind kqueue system.Machine.OpenFiles with
@@ -390,7 +394,7 @@ module UnixKqueue =
     /// call that copies nothing never looks at it.
     let private copyOut
         (kqueue : OpenFileDescriptionId)
-        (eventlist : UserBuffer)
+        (eventlist : UserBuffer<'Address>)
         (count : int)
         : Result<unit, KeventRefusal>
         =
@@ -398,18 +402,19 @@ module UnixKqueue =
             Ok ()
         else
             match eventlist with
-            | UserBuffer.Mapped -> Ok ()
+            | UserBuffer.Mapped _ -> Ok ()
             | UserBuffer.Unmapped _ -> Error (KeventRefusal.UnmeasuredCopyOutFault kqueue)
             | UserBuffer.Opaque -> Error (KeventRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
             | UserBuffer.Addressless -> Error (KeventRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
 
     /// Apply one readable change to the kqueue `kqueue`: `None` when it
     /// succeeded, or the errno it failed with, and the system it left.
-    let private applyChange<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private applyChange<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (kqueue : OpenFileDescriptionId)
         (change : Kevent)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<UnixError option * ProcessView<'Thread, 'Handler>, KeventRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<UnixError option * ProcessView<'Thread, 'Handler, 'Address>, KeventRefusal>
         =
         let add = KeventFlags.Add
         let delete = KeventFlags.Delete
@@ -523,20 +528,22 @@ module UnixKqueue =
     /// ended the call and the entries echoed before it; and the system its
     /// applied changes left.
     [<RequireQualifiedAccess>]
-    type private ChangelistOutcome<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
-        | Applied of echoed : Kevent list * system : ProcessView<'Thread, 'Handler>
-        | Failed of error : UnixError * echoed : Kevent list * system : ProcessView<'Thread, 'Handler>
+    type private ChangelistOutcome<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
+        | Applied of echoed : Kevent list * system : ProcessView<'Thread, 'Handler, 'Address>
+        | Failed of error : UnixError * echoed : Kevent list * system : ProcessView<'Thread, 'Handler, 'Address>
 
     /// Apply the readable `changes` of a changelist of `nchanges` entries in
     /// order, with room for `room` entries in `eventlist`.
-    let private applyChangelist<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private applyChangelist<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (kqueue : OpenFileDescriptionId)
         (nchanges : int)
         (changes : Kevent list)
         (room : int)
-        (eventlist : UserBuffer)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ChangelistOutcome<'Thread, 'Handler>, KeventRefusal>
+        (eventlist : UserBuffer<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ChangelistOutcome<'Thread, 'Handler, 'Address>, KeventRefusal>
         =
         let numbering = SimulatedUnixPlatform.rawErrnoNumbering system.Machine.UnixPlatform
 
@@ -550,9 +557,9 @@ module UnixKqueue =
         let rec apply
             (echoed : Kevent list)
             (room : int)
-            (system : ProcessView<'Thread, 'Handler>)
+            (system : ProcessView<'Thread, 'Handler, 'Address>)
             (remaining : Kevent list)
-            : Result<ChangelistOutcome<'Thread, 'Handler>, KeventRefusal>
+            : Result<ChangelistOutcome<'Thread, 'Handler, 'Address>, KeventRefusal>
             =
             match remaining with
             | [] -> Ok (ChangelistOutcome.Applied (List.rev echoed, system))
@@ -571,7 +578,7 @@ module UnixKqueue =
                 | UserBuffer.Opaque -> Error (KeventRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
                 | UserBuffer.Addressless -> Error (KeventRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
                 | UserBuffer.Unmapped _ -> Ok (ChangelistOutcome.Failed (UnixError.EFAULT, List.rev echoed, system))
-                | UserBuffer.Mapped ->
+                | UserBuffer.Mapped _ ->
                     let entry =
                         { change with
                             Flags = change.Flags ||| KeventFlags.Error
@@ -595,16 +602,17 @@ module UnixKqueue =
         | other -> other
 
     /// `tryKevent` once `Entry` has admitted its caller.
-    let private tryKeventIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryKeventIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (kq : int)
         (nchanges : int)
         (changes : Kevent list)
         (nevents : int)
-        (eventlist : UserBuffer)
+        (eventlist : UserBuffer<'Address>)
         (timeout : TimespecArgument)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<KeventOutcome * ProcessView<'Thread, 'Handler>, KeventRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<KeventOutcome * ProcessView<'Thread, 'Handler, 'Address>, KeventRefusal>
         =
         if List.length changes > max nchanges 0 then
             raise (
@@ -707,16 +715,17 @@ module UnixKqueue =
             park (Some (now + duration))
 
     /// `kevent`, with a refusal answered as the `Error` rather than raised.
-    let internal tryKevent<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryKevent<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (kq : int)
         (nchanges : int)
         (changes : Kevent list)
         (nevents : int)
-        (eventlist : UserBuffer)
+        (eventlist : UserBuffer<'Address>)
         (timeout : TimespecArgument)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<KeventOutcome * UnixSystem<'Thread, 'Handler>, KeventRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<KeventOutcome * UnixSystem<'Thread, 'Handler, 'Address>, KeventRefusal>
         =
         Entry.call
             "UnixKqueue.kevent"
@@ -790,16 +799,16 @@ module UnixKqueue =
     /// </summary>
     /// <exception cref="T:System.ArgumentException">`changes` holds more changes than `nchanges`, or any for an `nchanges` of zero or less: the copy-in reads at most `nchanges`.</exception>
     /// <exception cref="T:System.PlatformNotSupportedException">This kernel is not Darwin-flavoured, and only Darwin has kqueue.</exception>
-    let kevent<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let kevent<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (kq : int)
         (nchanges : int)
         (changes : Kevent list)
         (nevents : int)
-        (eventlist : UserBuffer)
+        (eventlist : UserBuffer<'Address>)
         (timeout : TimespecArgument)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : KeventOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : KeventOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         // `sizeof(struct kevent)`, and that `nevents` has no bound and screens
         // no range of the eventlist, are measured by docs/probes/kevent-size
@@ -810,10 +819,11 @@ module UnixKqueue =
         tryKevent caller kq nchanges changes nevents eventlist timeout system
         |> Refusal.orRaise "UnixKqueue.kevent" KeventRefusal.kind KeventRefusal.describe
 
-    let private finishKeventHolding<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private finishKeventHolding<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<KeventOutcome * ProcessView<'Thread, 'Handler>, KeventRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<KeventOutcome * ProcessView<'Thread, 'Handler, 'Address>, KeventRefusal>
         =
         let parked =
             UnixThreadTable.expectParked
@@ -832,7 +842,7 @@ module UnixKqueue =
 
         let timedOut = WakeCondition.deadlinePassed parked.Deadline system.Scheduling
 
-        let completing (outcome : KeventOutcome) (answered : ProcessView<'Thread, 'Handler>) =
+        let completing (outcome : KeventOutcome) (answered : ProcessView<'Thread, 'Handler, 'Address>) =
             Ok (outcome, UnixParkState.unpark thread answered)
 
         let interrupted () =
@@ -947,10 +957,11 @@ module UnixKqueue =
             )
 
     /// `tryFinishKevent` once `Entry` has admitted its caller.
-    let internal tryFinishKeventIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinishKeventIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<KeventOutcome * ProcessView<'Thread, 'Handler>, KeventRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<KeventOutcome * ProcessView<'Thread, 'Handler, 'Address>, KeventRefusal>
         =
         let held =
             match UnixThreadTable.parkedFor thread system.Threads with
@@ -966,10 +977,11 @@ module UnixKqueue =
         )
 
     /// `finishKevent`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFinishKevent<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinishKevent<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<KeventOutcome * UnixSystem<'Thread, 'Handler>, KeventRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<KeventOutcome * UnixSystem<'Thread, 'Handler, 'Address>, KeventRefusal>
         =
         Entry.call
             "UnixKqueue.finishKevent"
@@ -1011,10 +1023,11 @@ module UnixKqueue =
     /// `caller` must be parked in a `kevent`, and woken (`UnixWait.wake`).
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This kernel is not Darwin-flavoured, and only Darwin has kqueue.</exception>
-    let finishKevent<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let finishKevent<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : KeventOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : KeventOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryFinishKevent caller system
         |> Refusal.orRaise "UnixKqueue.finishKevent" KeventRefusal.kind KeventRefusal.describe

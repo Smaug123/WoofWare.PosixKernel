@@ -85,7 +85,7 @@ module TestSyscallInterruption =
 
     type private World =
         {
-            System : UnixSystem<int, string>
+            System : UnixSystem<int, string, unit>
             Listener : int
             Epoll : int
             LockedThrough : int
@@ -94,8 +94,8 @@ module TestSyscallInterruption =
 
     let private withRegistry
         (registry : FileDescriptorRegistry)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Lone.withFileDescriptors registry system
 
@@ -105,7 +105,7 @@ module TestSyscallInterruption =
     /// `holder`.
     let private worldOn (platform : SimulatedUnixPlatform) : World =
         let system =
-            (UnixSystem.initial<int, string> platform
+            (UnixSystem.initial<int, string, unit> platform
              |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)),
              [ 1..3 ])
             ||> List.fold (fun system name -> Threads.ensure name system)
@@ -117,7 +117,7 @@ module TestSyscallInterruption =
             match
                 CopyIn.bind
                     listener
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.inet (UnixSystem.platform system) (loopback 5000us))
                     system
@@ -213,10 +213,10 @@ module TestSyscallInterruption =
     let private darwinWorld : World = worldOn SimulatedUnixPlatform.macOsArm64
 
     /// `world` with `thread` asleep in `sleep`.
-    let private asleep (world : World) (thread : int) (sleep : Sleep) : UnixSystem<int, string> =
+    let private asleep (world : World) (thread : int) (sleep : Sleep) : UnixSystem<int, string, unit> =
         let parked
             (what : string)
-            (result : Result<'outcome * UnixSystem<int, string>, 'refusal>)
+            (result : Result<'outcome * UnixSystem<int, string, unit>, 'refusal>)
             (isPark : 'outcome -> bool)
             =
             match result with
@@ -238,7 +238,7 @@ module TestSyscallInterruption =
                 (UnixConnection.tryAccept
                     (Callers.thread thread world.System)
                     world.Listener
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (Some 16u)
                     0
                     world.System)
@@ -287,7 +287,7 @@ module TestSyscallInterruption =
                     (Callers.thread thread world.System)
                     world.Epoll
                     8
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     milliseconds
                     world.System)
                 (function
@@ -297,7 +297,12 @@ module TestSyscallInterruption =
 
     /// What the sleeper waits for comes about: a connection is queued on the
     /// listener, or the holder releases its lock.
-    let private makeReady (world : World) (sleep : Sleep) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private makeReady
+        (world : World)
+        (sleep : Sleep)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match sleep with
         | Sleep.Flock ->
             match UnixDescriptor.tryFlock (Callers.thread holder system) world.LockedThrough 8 system with
@@ -321,7 +326,7 @@ module TestSyscallInterruption =
                 CopyIn.connectAs
                     (Callers.thread holder system)
                     client
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.inet (UnixSystem.platform system) (loopback 5000us))
                     system
@@ -335,15 +340,15 @@ module TestSyscallInterruption =
     let private finishReturning
         (thread : int)
         (sleep : Sleep)
-        (system : UnixSystem<int, string>)
-        : Ending * UnixSystem<int, string> * HandlerFrame<int, string> list option
+        (system : UnixSystem<int, string, unit>)
+        : Ending * UnixSystem<int, string, unit> * HandlerFrame<int, string> list option
         =
-        let unexpected (what : obj) : Ending * UnixSystem<int, string> * HandlerFrame<int, string> list option =
+        let unexpected (what : obj) : Ending * UnixSystem<int, string, unit> * HandlerFrame<int, string> list option =
             failwith $"%O{sleep}: unexpected finish %A{what}"
 
-        let answered (ending : Ending) (system : UnixSystem<int, string>) = ending, system, None
+        let answered (ending : Ending) (system : UnixSystem<int, string, unit>) = ending, system, None
 
-        let interrupted (system : UnixSystem<int, string>) =
+        let interrupted (system : UnixSystem<int, string, unit>) =
             match Interruptions.settle (Callers.thread thread system) system with
             | Settled.Ends (InterruptedCall.FailsWithEintr, frames, system) -> Ending.Eintr, system, Some frames
             | Settled.Ends (InterruptedCall.Restarts, frames, system) -> Ending.Restart, system, Some frames
@@ -387,8 +392,8 @@ module TestSyscallInterruption =
     let private finish
         (thread : int)
         (sleep : Sleep)
-        (system : UnixSystem<int, string>)
-        : Ending * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : Ending * UnixSystem<int, string, unit>
         =
         let ending, system, _ = finishReturning thread sleep system
         ending, system
@@ -408,7 +413,12 @@ module TestSyscallInterruption =
 
     /// `sent`, installed and then generated for `thread` alone: the system's
     /// signals, and how many of them are now pending.
-    let private send (thread : int) (sent : Sent list) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private send
+        (thread : int)
+        (sent : Sent list)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         let numbering = Kernel.signalNumbering system
 
         let signals =
@@ -643,7 +653,7 @@ module TestSyscallInterruption =
                     // Nothing woke the sleeper, so its call is not finished: it
                     // sleeps on.
                     Assert.Throws<System.InvalidOperationException> (fun () ->
-                        finish thread sleep system |> ignore<Ending * UnixSystem<int, string>>
+                        finish thread sleep system |> ignore<Ending * UnixSystem<int, string, unit>>
                     )
                     |> ignore<System.InvalidOperationException>
 
@@ -739,7 +749,7 @@ module TestSyscallInterruption =
 
     [<Test>]
     let ``the rule each sleeping call follows is the measured one`` () : unit =
-        let parked (sleep : Sleep) : ParkedSyscall =
+        let parked (sleep : Sleep) : ParkedSyscall<unit> =
             match Lone.parkedIn 1 (asleep linuxWorld 1 sleep) with
             | Some parked -> parked
             | None -> failwith $"%O{sleep} did not park"
@@ -755,7 +765,7 @@ module TestSyscallInterruption =
 
     /// One park of each `ParkedSyscall` case. `ruleOf` reads the case alone,
     /// so one of each covers it.
-    let private oneParkOfEach : ParkedSyscall list =
+    let private oneParkOfEach : ParkedSyscall<unit> list =
         let description = OpenFileDescriptionId 0L
         let waiting = SleepTarget.Waiting (description, 3)
 
@@ -764,7 +774,7 @@ module TestSyscallInterruption =
                 {
                     Epoll = description
                     MaxEvents = 1
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Deadline = None
                 }
             ParkedSyscall.Kevent
@@ -772,7 +782,7 @@ module TestSyscallInterruption =
                     Kqueue = description
                     Fd = 3
                     MaxEvents = 1
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Deadline = None
                 }
             ParkedSyscall.Flock
@@ -800,7 +810,7 @@ module TestSyscallInterruption =
             ParkedSyscall.Accept
                 {
                     Listener = waiting
-                    Destination = UserBuffer.Mapped
+                    Destination = UserBuffer.Mapped ()
                     DeclaredLength = (Some 16u)
                     NewSocketNonBlocking = false
                     NewSocketCloseOnExec = false
@@ -808,13 +818,13 @@ module TestSyscallInterruption =
             ParkedSyscall.PipeRead
                 {
                     Reader = waiting
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Count = 1
                 }
             ParkedSyscall.PipeWrite
                 {
                     Writer = waiting
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Count = 1
                     Written = 0
                     ReadsSeen = 0L
@@ -822,14 +832,14 @@ module TestSyscallInterruption =
             ParkedSyscall.ConnectionRead
                 {
                     Socket = waiting
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Count = 1
                     Call = TcpReceiveCall.Read
                 }
             ParkedSyscall.ConnectionWrite
                 {
                     Socket = waiting
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Count = 1
                     Written = 0
                     Call = TcpSendCall.Write
@@ -849,7 +859,7 @@ module TestSyscallInterruption =
             ParkedSyscall.InotifyRead
                 {
                     Instance = description
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Count = 64
                 }
             ParkedSyscall.Select
@@ -865,7 +875,7 @@ module TestSyscallInterruption =
             ParkedSyscall.DatagramReceive
                 {
                     ParkedDatagramReceive.Socket = SleepTarget.Waiting (description, 0)
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Count = 16
                     Call = ParkedDatagramReceiveCall.Receive false
                     Chosen = false
@@ -903,7 +913,7 @@ module TestSyscallInterruption =
     /// asleep on a full listener (`connect-park.c`). A futex wait with no
     /// timeout restarts under it, and one with a timeout answers EINTR under
     /// it, on Linux 6.18.5 (`docs/probes/futex`).
-    let private measuredRule (flavour : SimulatedUnixFlavour) (parked : ParkedSyscall) : SignalRestartRule =
+    let private measuredRule (flavour : SimulatedUnixFlavour) (parked : ParkedSyscall<unit>) : SignalRestartRule =
         match parked with
         | ParkedSyscall.Flock _
         | ParkedSyscall.Accept _
@@ -936,9 +946,9 @@ module TestSyscallInterruption =
 
     [<Test>]
     let ``the rule of every park on either flavour is the measured one`` () : unit =
-        let caseName (parked : ParkedSyscall) : string =
+        let caseName (parked : ParkedSyscall<unit>) : string =
             let case, _ =
-                Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields (parked, typeof<ParkedSyscall>)
+                Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields (parked, typeof<ParkedSyscall<unit>>)
 
             case.Name
 
@@ -946,7 +956,7 @@ module TestSyscallInterruption =
         |> List.map caseName
         |> List.sort
         |> shouldEqual (
-            Microsoft.FSharp.Reflection.FSharpType.GetUnionCases typeof<ParkedSyscall>
+            Microsoft.FSharp.Reflection.FSharpType.GetUnionCases typeof<ParkedSyscall<unit>>
             |> Seq.map (fun case -> case.Name)
             |> Seq.sort
             |> List.ofSeq
@@ -966,7 +976,7 @@ module TestSyscallInterruption =
                     FutexTimeout.At 5L
                     FutexTimeout.At -5L
                 ] do
-                let parked =
+                let parked : ParkedSyscall<unit> =
                     ParkedSyscall.Futex
                         {
                             FutexAddress = 0x1000UL
@@ -983,15 +993,19 @@ module TestSyscallInterruption =
         // The kernel's record of a thread's park refuses to park it in a second
         // syscall over the first; it must tell every pair of cases apart, and no
         // two parks of one case.
-        let caseName (parked : ParkedSyscall) : string =
+        let caseName (parked : ParkedSyscall<unit>) : string =
             let case, _ =
-                Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields (parked, typeof<ParkedSyscall>)
+                Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields (parked, typeof<ParkedSyscall<unit>>)
 
             case.Name
 
         let system = (worldOn SimulatedUnixPlatform.linuxX64).System
 
-        let park (parked : ParkedSyscall) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let park
+            (parked : ParkedSyscall<unit>)
+            (system : UnixSystem<int, string, unit>)
+            : UnixSystem<int, string, unit>
+            =
             ForgedThread.parked
                 (Callers.thread 1 system)
                 {
@@ -1007,7 +1021,7 @@ module TestSyscallInterruption =
             for second in oneParkOfEach do
                 let accepted =
                     try
-                        park second parkedOnce |> ignore<UnixSystem<int, string>>
+                        park second parkedOnce |> ignore<UnixSystem<int, string, unit>>
                         true
                     with e when e.Message.Contains "without clearing the first" ->
                         false

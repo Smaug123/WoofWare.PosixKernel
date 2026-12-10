@@ -21,7 +21,7 @@ module TestListen =
 
     /// A simulated process on the flavour asked for, before anything has
     /// happened to it.
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         UnixSystem.initial platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -57,8 +57,8 @@ module TestListen =
     let private withSocket
         (socketId : SocketId)
         (socket : SocketDescription)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let fd, registry =
             FileDescriptorRegistry.createSocket
@@ -90,12 +90,12 @@ module TestListen =
                 PortHold = PortHold.Reserved
             }
 
-    let private listenOrFail (fd : int) (backlog : int) (system : UnixSystem<int, string>) =
+    let private listenOrFail (fd : int) (backlog : int) (system : UnixSystem<int, string, unit>) =
         match UnixSocket.tryListen (Callers.leader system) fd backlog system with
         | Ok result -> result
         | Error refusal -> failwith $"expected an answer, got a refusal: %s{ListenRefusal.describe refusal}"
 
-    let private phaseOf (socketId : SocketId) (system : UnixSystem<int, string>) : SocketPhase =
+    let private phaseOf (socketId : SocketId) (system : UnixSystem<int, string, unit>) : SocketPhase =
         (UnixMachineState.socket socketId (Kernel.machine system)).Phase
 
     // ------------------------------------------------------------------

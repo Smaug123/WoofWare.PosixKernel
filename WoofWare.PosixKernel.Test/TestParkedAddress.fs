@@ -10,6 +10,7 @@ open WoofWare.PosixKernel
 /// (`UserBuffer.Mapped`), exactly as the client gave it, so that a woken call
 /// can name the storage it reads or writes without the client remembering it.
 [<TestFixture>]
+[<Parallelizable(ParallelScope.All)>]
 module TestParkedAddress =
 
     type private World = UnixSystem<int, string, string>

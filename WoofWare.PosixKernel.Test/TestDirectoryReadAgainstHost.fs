@@ -209,8 +209,8 @@ module TestDirectoryReadAgainstHost =
 
     let private completed
         (what : string)
-        (answer : SyscallAnswer, system : UnixSystem<int, string>)
-        : int64 * UnixSystem<int, string>
+        (answer : SyscallAnswer, system : UnixSystem<int, string, unit>)
+        : int64 * UnixSystem<int, string, unit>
         =
         match answer with
         | SyscallAnswer.Completed value -> value, system
@@ -218,20 +218,20 @@ module TestDirectoryReadAgainstHost =
 
     let private returned
         (what : string)
-        (answer : DescriptorAnswer, system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (answer : DescriptorAnswer, system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         match answer with
         | DescriptorAnswer.Returned fd -> fd, system
         | DescriptorAnswer.Failed error -> failwith $"model %s{what} failed with %O{error}"
 
-    let private modelInode (path : string) (system : UnixSystem<int, string>) : InodeNumber =
+    let private modelInode (path : string) (system : UnixSystem<int, string, unit>) : InodeNumber =
         match
             UnixPathResolution.tryStat
                 (Callers.leader system)
                 SymlinkPolicy.NoFollowFinal
                 (PathArg.ofPath (rooted path))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
         with
         | Ok (FileStatusAnswer.Reported status) -> status.Inode
@@ -296,7 +296,7 @@ module TestDirectoryReadAgainstHost =
                 let mutable live : Live list = []
 
                 try
-                    let system : UnixSystem<int, string> =
+                    let system : UnixSystem<int, string, unit> =
                         UnixSystem.initial platform
                         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -368,7 +368,7 @@ module TestDirectoryReadAgainstHost =
                             failwith
                                 $"description %d{description}: the host yielded %A{host} before end-of-directory, not every entry once"
 
-                    let openBoth (system : UnixSystem<int, string>) =
+                    let openBoth (system : UnixSystem<int, string, unit>) =
                         let hostFd = HostCalls.openFile (hostD, 0, 0)
                         hostSucceeded "open d" hostFd
 
@@ -602,7 +602,7 @@ module TestDirectoryReadAgainstHost =
             hostSucceeded "open f O_WRONLY" hostWriteOnly
 
             try
-                let system : UnixSystem<int, string> =
+                let system : UnixSystem<int, string, unit> =
                     UnixSystem.initial platform
                     |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 

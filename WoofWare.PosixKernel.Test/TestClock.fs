@@ -19,10 +19,10 @@ module TestClock =
     let private flavours : SimulatedUnixFlavour list =
         [ SimulatedUnixFlavour.Linux ; SimulatedUnixFlavour.Darwin ]
 
-    let private imageOn (flavour : SimulatedUnixFlavour) : UnixBootImage<int, string> =
-        UnixSystem.initial<int, string> (HostPlatform.platformOf flavour)
+    let private imageOn (flavour : SimulatedUnixFlavour) : UnixBootImage<int, string, unit> =
+        UnixSystem.initial<int, string, unit> (HostPlatform.platformOf flavour)
 
-    let private systemOn (flavour : SimulatedUnixFlavour) : UnixSystem<int, string> =
+    let private systemOn (flavour : SimulatedUnixFlavour) : UnixSystem<int, string, unit> =
         (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)) (imageOn flavour)
 
     /// How long a freshly booted machine of `flavour` has been up, and what its
@@ -80,7 +80,7 @@ module TestClock =
         (flavour : SimulatedUnixFlavour)
         (bootTime : UnixTimestamp)
         (sinceBoot : int64)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         imageOn flavour
         |> UnixBootImage.tryWithBootTime bootTime
@@ -276,7 +276,7 @@ module TestClock =
     let ``withBootTime's boundaries`` () : unit =
         let outcome (flavour : SimulatedUnixFlavour) (seconds : int64) (nanos : int) : Result<unit, BootTimeRefusal> =
             UnixBootImage.tryWithBootTime (UnixTimestamp.createOrFail "TestClock" seconds nanos) (imageOn flavour)
-            |> Result.map ignore<UnixBootImage<int, string>>
+            |> Result.map ignore<UnixBootImage<int, string, unit>>
 
         let latest = UnixMachineState.maxBootTimeSeconds
 
@@ -406,11 +406,11 @@ module TestClock =
 
     /// A machine whose two clocks differ in their seconds, so a reading of one cannot
     /// be mistaken for the other at any granularity.
-    let private telling (flavour : SimulatedUnixFlavour) : UnixSystem<int, string> =
+    let private telling (flavour : SimulatedUnixFlavour) : UnixSystem<int, string, unit> =
         systemWith flavour (UnixTimestamp.ofSeconds 1_700_000_000L) 123_456_789_987L
 
     /// Classify an answer by which of the two clocks it read.
-    let private classify (system : UnixSystem<int, string>) (clockId : int) : Outcome =
+    let private classify (system : UnixSystem<int, string, unit>) (clockId : int) : Outcome =
         match UnixClock.tryClockGettime (Callers.leader system) clockId system with
         | Error _ -> Outcome.Refused
         | Ok (ClockGettimeAnswer.Failed UnixError.EINVAL) -> Outcome.Invalid

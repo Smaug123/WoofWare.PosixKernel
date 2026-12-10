@@ -262,7 +262,8 @@ module internal RtSigsuspendRefusal =
 /// and, if a signal interrupted the call the thread is returning from, how that
 /// call ends.
 [<RequireQualifiedAccess>]
-type ReturnToUserOutcome<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type ReturnToUserOutcome<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     /// The thread took nothing the client acts on, and runs its own code next.
     ///
     /// `interrupted` is `Some` if a signal interrupted the call the thread is
@@ -377,8 +378,9 @@ type SigsuspendOutcome =
 [<RequireQualifiedAccess>]
 module UnixSignal =
 
-    let private threadsOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : ProcessView<'Thread, 'Handler>)
+    let private threadsOf<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Set<'Thread>
         =
         UnixThreadTable.byName system.Threads |> Map.keys |> Set.ofSeq
@@ -390,16 +392,17 @@ module UnixSignal =
         | ViewFate.ProcessEnded (ended, view) -> ViewFate.ProcessEnded (ended, view)
 
     /// `tryKill` once `Entry` has admitted its caller.
-    let private tryKillIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryKillIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : int32)
         (signo : int32)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ViewFate<KillAnswer, ProcessView<'Thread, 'Handler>>, KillRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ViewFate<KillAnswer, ProcessView<'Thread, 'Handler, 'Address>>, KillRefusal>
         =
         let self = ProcessId.toInt32 system.Process.ProcessId
         let numbering = UnixSystemState.signalNumbering system
 
-        let isThreadOf (threads : Map<'Thread, UnixThreadState>) : bool =
+        let isThreadOf (threads : Map<'Thread, UnixThreadState<'Address>>) : bool =
             threads
             |> Map.exists (fun _ thread -> OsThreadId.toUInt64 thread.OsThreadId = uint64 pid)
 
@@ -459,12 +462,13 @@ module UnixSignal =
             | Ok (SignalSent.Fate fate) -> Ok (completed fate)
 
     /// `kill`, with a refusal answered as the `Error` rather than raised.
-    let internal tryKill<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryKill<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (pid : int32)
         (signo : int32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<ProcessFate<KillAnswer, 'Thread, 'Handler>, KillRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<ProcessFate<KillAnswer, 'Thread, 'Handler, 'Address>, KillRefusal>
         =
         Entry.call
             "UnixSignal.kill"
@@ -552,12 +556,12 @@ module UnixSignal =
     /// of its threads; and under Linux one of the calling process's own
     /// threads other than its leader, which Linux would prefer to take the
     /// signal.
-    let kill<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let kill<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (pid : int32)
         (signo : int32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ProcessFate<KillAnswer, 'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ProcessFate<KillAnswer, 'Thread, 'Handler, 'Address>
         =
         tryKill caller pid signo system
         |> Refusal.orRaise "UnixSignal.kill" KillRefusal.kind KillRefusal.describe
@@ -614,10 +618,14 @@ module UnixSignal =
             Error (ReturnToUserRefusal.ChangedSinceInterruption (interruption.Signal, SimulatedUnixFlavour.Darwin))
 
     /// `tryOnReturnToUser` once `Entry` has admitted its caller.
-    let private tryOnReturnToUserIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryOnReturnToUserIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ViewFate<ReturnToUserOutcome<'Thread, 'Handler>, ProcessView<'Thread, 'Handler>>, ReturnToUserRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<
+              ViewFate<ReturnToUserOutcome<'Thread, 'Handler, 'Address>, ProcessView<'Thread, 'Handler, 'Address>>,
+              ReturnToUserRefusal
+           >
         =
         match
             SignalState.onReturnToUser
@@ -646,7 +654,7 @@ module UnixSignal =
         // leaves. A leader's frames add to its mask, so may come to block a
         // signal pending on the process that another thread does not, which
         // that thread then takes, under Linux.
-        let owing (view : ProcessView<'Thread, 'Handler>) : ProcessView<'Thread, 'Handler> =
+        let owing (view : ProcessView<'Thread, 'Handler, 'Address>) : ProcessView<'Thread, 'Handler, 'Address> =
             let view = OwedReturns.markIfDue thread view
 
             if thread = view.Leader then
@@ -661,7 +669,7 @@ module UnixSignal =
         let resumes
             (ending : InterruptedCall option)
             : Result<
-                  ViewFate<ReturnToUserOutcome<'Thread, 'Handler>, ProcessView<'Thread, 'Handler>>,
+                  ViewFate<ReturnToUserOutcome<'Thread, 'Handler, 'Address>, ProcessView<'Thread, 'Handler, 'Address>>,
                   ReturnToUserRefusal
                >
             =
@@ -698,10 +706,14 @@ module UnixSignal =
             | Error refusal -> Error (ReturnToUserRefusal.ProcessEnd refusal)
 
     /// `onReturnToUser`, with a refusal answered as the `Error` rather than raised.
-    let internal tryOnReturnToUser<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryOnReturnToUser<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<ProcessFate<ReturnToUserOutcome<'Thread, 'Handler>, 'Thread, 'Handler>, ReturnToUserRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<
+              ProcessFate<ReturnToUserOutcome<'Thread, 'Handler, 'Address>, 'Thread, 'Handler, 'Address>,
+              ReturnToUserRefusal
+           >
         =
         Entry.call
             "UnixSignal.onReturnToUser"
@@ -839,18 +851,20 @@ module UnixSignal =
     ///
     /// Fails loudly if `caller` names no thread, or is asleep in a syscall, each of
     /// which is a bug in the client.
-    let onReturnToUser<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let onReturnToUser<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ProcessFate<ReturnToUserOutcome<'Thread, 'Handler>, 'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ProcessFate<ReturnToUserOutcome<'Thread, 'Handler, 'Address>, 'Thread, 'Handler, 'Address>
         =
         tryOnReturnToUser caller system
         |> Refusal.orRaise "UnixSignal.onReturnToUser" ReturnToUserRefusal.kind ReturnToUserRefusal.describe
 
     /// `owesReturn` once `Entry` has admitted the process.
-    let private owesReturnIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private owesReturnIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessReading<'Thread, 'Handler>)
+        (system : ProcessReading<'Thread, 'Handler, 'Address>)
         : bool
         =
         // The mark `Entry` refuses a call for (`UnixThreadTable.requireIssuer`),
@@ -880,19 +894,20 @@ module UnixSignal =
     ///
     /// Throws `InvalidOperationException` if the system holds no process
     /// `Caller.processId caller`, which is a bug in the client.
-    let owesReturn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let owesReturn<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : bool
         =
         Entry.query "UnixSignal.owesReturn" (Caller.processId caller) (owesReturnIn (Caller.thread caller)) system
 
     /// `sigreturn` once `Entry` has admitted its caller.
-    let private sigreturnIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private sigreturnIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (frame : HandlerFrameId)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         UnixSystemState.withSignals (SignalState.sigreturn thread frame system.Process.Signals) system
         |> OwedReturns.markIfDue thread
@@ -907,11 +922,11 @@ module UnixSignal =
     /// Throws `ArgumentException` unless `frame` is the thread's innermost
     /// frame: handlers return innermost first, so anything else is a bug in the
     /// client.
-    let sigreturn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let sigreturn<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (frame : HandlerFrameId)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         Entry.call
             "UnixSignal.sigreturn"
@@ -922,11 +937,12 @@ module UnixSignal =
             system
 
     /// `tryPthreadKill` once `Entry` has admitted its caller.
-    let private tryPthreadKillIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryPthreadKillIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (target : 'Thread)
         (signo : int32)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ViewFate<KillAnswer, ProcessView<'Thread, 'Handler>>, ThreadKillRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ViewFate<KillAnswer, ProcessView<'Thread, 'Handler, 'Address>>, ThreadKillRefusal>
         =
         if not (UnixThreadTable.contains target system.Threads) then
             raise (
@@ -969,12 +985,13 @@ module UnixSignal =
             | Ok (SignalSent.Fate fate) -> Ok (completed fate)
 
     /// `pthreadKill`, with a refusal answered as the `Error` rather than raised.
-    let internal tryPthreadKill<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryPthreadKill<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (target : 'Thread)
         (signo : int32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<ProcessFate<KillAnswer, 'Thread, 'Handler>, ThreadKillRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<ProcessFate<KillAnswer, 'Thread, 'Handler, 'Address>, ThreadKillRefusal>
         =
         Entry.call
             "UnixSignal.pthreadKill"
@@ -1007,12 +1024,13 @@ module UnixSignal =
     ///
     /// Throws `ArgumentException` if `target` is not one of the process's
     /// threads, which is a bug in the client.
-    let pthreadKill<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let pthreadKill<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (target : 'Thread)
         (signo : int32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ProcessFate<KillAnswer, 'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ProcessFate<KillAnswer, 'Thread, 'Handler, 'Address>
         =
         tryPthreadKill caller target signo system
         |> Refusal.orRaise "UnixSignal.pthreadKill" ThreadKillRefusal.kind ThreadKillRefusal.describe
@@ -1021,12 +1039,13 @@ module UnixSignal =
     /// process's own signal numbering. `newAction` is `None` to ask for the
     /// signal's disposition without changing it, and the answer is the
     /// disposition the signal had before the call.
-    let private sigactionUnder<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private sigactionUnder<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (cLibrary : bool)
         (signo : int32)
         (newAction : SignalDisposition<'Handler> option)
-        (system : ProcessView<'Thread, 'Handler>)
-        : SigactionAnswer<'Handler> * ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : SigactionAnswer<'Handler> * ProcessView<'Thread, 'Handler, 'Address>
         =
         let numbering = UnixSystemState.signalNumbering system
 
@@ -1063,12 +1082,12 @@ module UnixSignal =
     /// `sigaction(3)` as a program calls it, made by `caller` through its C
     /// library, which on Linux refuses glibc's own 32 and 33 before the kernel
     /// sees them: see `sigactionSyscall` for the rest of the answer.
-    let sigaction<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let sigaction<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (signo : int32)
         (newAction : SignalDisposition<'Handler> option)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SigactionAnswer<'Handler> * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SigactionAnswer<'Handler> * UnixSystem<'Thread, 'Handler, 'Address>
         =
         Entry.call
             "UnixSignal.sigaction"
@@ -1095,12 +1114,13 @@ module UnixSignal =
     /// A number that is not a signal is `EINVAL`, and so is installing
     /// anything for SIGKILL or SIGSTOP. Darwin refuses even to report those
     /// two, where Linux reports them as `SIG_DFL`.
-    let sigactionSyscall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let sigactionSyscall<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (signo : int32)
         (newAction : SignalDisposition<'Handler> option)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SigactionAnswer<'Handler> * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SigactionAnswer<'Handler> * UnixSystem<'Thread, 'Handler, 'Address>
         =
         Entry.call
             "UnixSignal.sigactionSyscall"
@@ -1133,14 +1153,15 @@ module UnixSignal =
 
     /// The mask calls' common answer. `screened` are the signals the C
     /// library takes out of `set` before the kernel sees it.
-    let private changeMaskUnder<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private changeMaskUnder<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (scope : MaskScope)
         (screened : Set<Signal>)
         (thread : 'Thread)
         (how : int32)
         (set : SignalMask option)
-        (system : ProcessView<'Thread, 'Handler>)
-        : SignalMaskAnswer * ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : SignalMaskAnswer * ProcessView<'Thread, 'Handler, 'Address>
         =
         let numbering = UnixSystemState.signalNumbering system
         let signals = system.Process.Signals
@@ -1183,12 +1204,13 @@ module UnixSignal =
         | SignalNumbering.Darwin -> Set.empty
 
     /// `pthreadSigmask` once `Entry` has admitted its caller.
-    let private pthreadSigmaskIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private pthreadSigmaskIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (how : int32)
         (set : SignalMask option)
-        (system : ProcessView<'Thread, 'Handler>)
-        : SignalMaskAnswer * ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : SignalMaskAnswer * ProcessView<'Thread, 'Handler, 'Address>
         =
         // Measured by `sigprocmask-ops.c`: blocking every bit through glibc left
         // 0xfffffffe7ffbfeff (without 9, 19, 32 and 33), and through Darwin's
@@ -1225,12 +1247,13 @@ module UnixSignal =
     /// Throws `InvalidOperationException` if `caller` names no thread, or is
     /// asleep in a syscall, and `ArgumentException` on a set made under another
     /// numbering, each of which is a bug in the client.
-    let pthreadSigmask<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let pthreadSigmask<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (how : int32)
         (set : SignalMask option)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SignalMaskAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SignalMaskAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         Entry.call
             "UnixSignal.pthreadSigmask"
@@ -1243,10 +1266,11 @@ module UnixSignal =
     /// The first thread of `before` other than `caller`, with the first signal
     /// pending where it would take it, that its mask in `before` blocks and
     /// its mask in `after` does not.
-    let private unblockedForAnother<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private unblockedForAnother<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : 'Thread)
-        (before : ProcessView<'Thread, 'Handler>)
-        (after : ProcessView<'Thread, 'Handler>)
+        (before : ProcessView<'Thread, 'Handler, 'Address>)
+        (after : ProcessView<'Thread, 'Handler, 'Address>)
         : ('Thread * Signal) option
         =
         let was = before.Process.Signals
@@ -1268,12 +1292,13 @@ module UnixSignal =
         )
 
     /// `trySigprocmask` once `Entry` has admitted its caller.
-    let private trySigprocmaskIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private trySigprocmaskIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (how : int32)
         (set : SignalMask option)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SignalMaskAnswer * ProcessView<'Thread, 'Handler>, SigprocmaskRefusal<'Thread>>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SignalMaskAnswer * ProcessView<'Thread, 'Handler, 'Address>, SigprocmaskRefusal<'Thread>>
         =
         let numbering = UnixSystemState.signalNumbering system
 
@@ -1303,12 +1328,13 @@ module UnixSignal =
             | None -> Ok (SignalMaskAnswer.Completed old, after)
 
     /// `sigprocmask`, with a refusal answered as the `Error` rather than raised.
-    let internal trySigprocmask<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySigprocmask<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (how : int32)
         (set : SignalMask option)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SignalMaskAnswer * UnixSystem<'Thread, 'Handler>, SigprocmaskRefusal<'Thread>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SignalMaskAnswer * UnixSystem<'Thread, 'Handler, 'Address>, SigprocmaskRefusal<'Thread>>
         =
         Entry.call
             "UnixSignal.sigprocmask"
@@ -1337,24 +1363,26 @@ module UnixSignal =
     /// returns from the call, as `pthreadSigmask` describes.
     ///
     /// Everything else is as `pthreadSigmask` answers.
-    let sigprocmask<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let sigprocmask<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (how : int32)
         (set : SignalMask option)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SignalMaskAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SignalMaskAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         trySigprocmask caller how set system
         |> Refusal.orRaise "UnixSignal.sigprocmask" SigprocmaskRefusal.kind SigprocmaskRefusal.describe
 
     /// `rtSigprocmask` once `Entry` has admitted its caller.
-    let private rtSigprocmaskIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private rtSigprocmaskIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (how : int32)
         (set : SignalMask option)
         (sigsetSize : uint64)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SignalMaskAnswer * ProcessView<'Thread, 'Handler>, RtSigprocmaskRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SignalMaskAnswer * ProcessView<'Thread, 'Handler, 'Address>, RtSigprocmaskRefusal>
         =
         match UnixSystemState.signalNumbering system with
         | SignalNumbering.Darwin -> Error (RtSigprocmaskRefusal.NoSuchCall SimulatedUnixFlavour.Darwin)
@@ -1371,13 +1399,14 @@ module UnixSignal =
 
     /// `rtSigprocmask`, with a refusal answered as the `Error` rather than
     /// raised.
-    let internal tryRtSigprocmask<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryRtSigprocmask<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (how : int32)
         (set : SignalMask option)
         (sigsetSize : uint64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SignalMaskAnswer * UnixSystem<'Thread, 'Handler>, RtSigprocmaskRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SignalMaskAnswer * UnixSystem<'Thread, 'Handler, 'Address>, RtSigprocmaskRefusal>
         =
         Entry.call
             "UnixSignal.rtSigprocmask"
@@ -1399,21 +1428,23 @@ module UnixSignal =
     /// such system call: its raw `sigprocmask` and `__pthread_sigmask` answered
     /// exactly as the C library's calls on every row measured, so `sigprocmask`
     /// and `pthreadSigmask` serve them.
-    let rtSigprocmask<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let rtSigprocmask<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (how : int32)
         (set : SignalMask option)
         (sigsetSize : uint64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SignalMaskAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SignalMaskAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryRtSigprocmask caller how set sigsetSize system
         |> Refusal.orRaise "UnixSignal.rtSigprocmask" RtSigprocmaskRefusal.kind RtSigprocmaskRefusal.describe
 
     /// `sigpending` once `Entry` has admitted its caller.
-    let private sigpendingIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private sigpendingIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : SignalMask
         =
         SignalState.pendingBlocked (UnixSystemState.signalNumbering system) system.Leader thread system.Process.Signals
@@ -1422,9 +1453,9 @@ module UnixSignal =
     /// sees and that its mask blocks (see `SignalState.pendingBlocked`).
     ///
     /// Fails loudly if `caller` names no thread, which is a bug in the client.
-    let sigpending<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let sigpending<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : SignalMask
         =
         Entry.call
@@ -1436,11 +1467,12 @@ module UnixSignal =
             system
 
     /// `sigsuspend` with `temporary`, made by `thread`.
-    let private suspendWith<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private suspendWith<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (temporary : SignalState<'Thread, 'Handler> -> SignalMask)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SigsuspendOutcome * ProcessView<'Thread, 'Handler>, SigsuspendRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SigsuspendOutcome * ProcessView<'Thread, 'Handler, 'Address>, SigsuspendRefusal>
         =
         let signals =
             SignalState.suspend
@@ -1458,7 +1490,7 @@ module UnixSignal =
             let interruption =
                 SyscallInterruption.interruptionOf
                     (SimulatedUnixPlatform.flavour system.Machine.UnixPlatform)
-                    ParkedSyscall.SigSuspend
+                    (ParkedSyscall.SigSuspend : ParkedSyscall<'Address>)
                     delivery
 
             Ok (
@@ -1468,25 +1500,27 @@ module UnixSignal =
             )
         | Ok (SyscallInterruption.Suspension.Sleeps signals) ->
             Ok (
-                SigsuspendOutcome.WouldBlock (WakeCondition.ofPark ParkedSyscall.SigSuspend),
+                SigsuspendOutcome.WouldBlock (WakeCondition.ofPark (ParkedSyscall.SigSuspend : ParkedSyscall<'Address>)),
                 Parking.parkWaiting thread ParkedSyscall.SigSuspend (UnixSystemState.withSignals signals system)
             )
 
     /// `trySigsuspend` once `Entry` has admitted its caller.
-    let private trySigsuspendIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private trySigsuspendIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (mask : SignalMask)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SigsuspendOutcome * ProcessView<'Thread, 'Handler>, SigsuspendRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SigsuspendOutcome * ProcessView<'Thread, 'Handler, 'Address>, SigsuspendRefusal>
         =
         suspendWith thread (fun _ -> mask) system
 
     /// `sigsuspend`, with a refusal answered as the `Error` rather than raised.
-    let internal trySigsuspend<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySigsuspend<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (mask : SignalMask)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SigsuspendOutcome * UnixSystem<'Thread, 'Handler>, SigsuspendRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SigsuspendOutcome * UnixSystem<'Thread, 'Handler, 'Address>, SigsuspendRefusal>
         =
         Entry.call
             "UnixSignal.sigsuspend"
@@ -1535,28 +1569,30 @@ module UnixSignal =
     /// asleep in a syscall, or has a mask to restore from an earlier call (it
     /// has not returned to user mode since), and `ArgumentException` on a mask
     /// made under another numbering, each of which is a bug in the client.
-    let sigsuspend<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let sigsuspend<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (mask : SignalMask)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SigsuspendOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SigsuspendOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         trySigsuspend caller mask system
         |> Refusal.orRaise "UnixSignal.sigsuspend" SigsuspendRefusal.kind SigsuspendRefusal.describe
 
     /// `tryPause` once `Entry` has admitted its caller.
-    let private tryPauseIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryPauseIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SigsuspendOutcome * ProcessView<'Thread, 'Handler>, SigsuspendRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SigsuspendOutcome * ProcessView<'Thread, 'Handler, 'Address>, SigsuspendRefusal>
         =
         suspendWith thread (SignalState.maskOf thread) system
 
     /// `pause`, with a refusal answered as the `Error` rather than raised.
-    let internal tryPause<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryPause<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SigsuspendOutcome * UnixSystem<'Thread, 'Handler>, SigsuspendRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SigsuspendOutcome * UnixSystem<'Thread, 'Handler, 'Address>, SigsuspendRefusal>
         =
         Entry.call
             "UnixSignal.pause"
@@ -1574,21 +1610,22 @@ module UnixSignal =
     /// Linux. Darwin's restores the mask it was called with, undoing what a
     /// `sigprocmask` from another thread changed meanwhile, as `sigsuspend`
     /// does: measured by `sigsuspend-mask.c`'s "pause-spread" rows.
-    let pause<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let pause<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SigsuspendOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SigsuspendOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryPause caller system
         |> Refusal.orRaise "UnixSignal.pause" SigsuspendRefusal.kind SigsuspendRefusal.describe
 
     /// `tryRtSigsuspend` once `Entry` has admitted its caller.
-    let private tryRtSigsuspendIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryRtSigsuspendIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (mask : SignalMask)
         (sigsetSize : uint64)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SigsuspendOutcome * ProcessView<'Thread, 'Handler>, RtSigsuspendRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SigsuspendOutcome * ProcessView<'Thread, 'Handler, 'Address>, RtSigsuspendRefusal>
         =
         match UnixSystemState.signalNumbering system with
         | SignalNumbering.Darwin -> Error (RtSigsuspendRefusal.NoSuchCall SimulatedUnixFlavour.Darwin)
@@ -1601,12 +1638,13 @@ module UnixSignal =
             |> Result.mapError RtSigsuspendRefusal.Sigsuspend
 
     /// `rtSigsuspend`, with a refusal answered as the `Error` rather than raised.
-    let internal tryRtSigsuspend<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryRtSigsuspend<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (mask : SignalMask)
         (sigsetSize : uint64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SigsuspendOutcome * UnixSystem<'Thread, 'Handler>, RtSigsuspendRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SigsuspendOutcome * UnixSystem<'Thread, 'Handler, 'Address>, RtSigsuspendRefusal>
         =
         Entry.call
             "UnixSignal.rtSigsuspend"
@@ -1626,21 +1664,23 @@ module UnixSignal =
     ///
     /// Throws `PlatformNotSupportedException` on a Darwin process, which has no
     /// such system call.
-    let rtSigsuspend<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let rtSigsuspend<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (mask : SignalMask)
         (sigsetSize : uint64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SigsuspendOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SigsuspendOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryRtSigsuspend caller mask sigsetSize system
         |> Refusal.orRaise "UnixSignal.rtSigsuspend" RtSigsuspendRefusal.kind RtSigsuspendRefusal.describe
 
     /// `tryFinishSigsuspend` once `Entry` has admitted its caller.
-    let internal tryFinishSigsuspendIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinishSigsuspendIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SigsuspendOutcome * ProcessView<'Thread, 'Handler>, SigsuspendRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SigsuspendOutcome * ProcessView<'Thread, 'Handler, 'Address>, SigsuspendRefusal>
         =
         UnixThreadTable.expectParked
             "UnixSignal.finishSigsuspend"
@@ -1658,7 +1698,7 @@ module UnixSignal =
             let interruption =
                 SyscallInterruption.interruptionOf
                     (SimulatedUnixPlatform.flavour system.Machine.UnixPlatform)
-                    ParkedSyscall.SigSuspend
+                    (ParkedSyscall.SigSuspend : ParkedSyscall<'Address>)
                     delivery
 
             Ok (
@@ -1668,15 +1708,16 @@ module UnixSignal =
             )
         | Ok (SyscallInterruption.Suspension.Sleeps signals) ->
             Ok (
-                SigsuspendOutcome.WouldBlock (WakeCondition.ofPark ParkedSyscall.SigSuspend),
+                SigsuspendOutcome.WouldBlock (WakeCondition.ofPark (ParkedSyscall.SigSuspend : ParkedSyscall<'Address>)),
                 Parking.parkWaiting thread ParkedSyscall.SigSuspend (UnixSystemState.withSignals signals system)
             )
 
     /// `finishSigsuspend`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFinishSigsuspend<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinishSigsuspend<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SigsuspendOutcome * UnixSystem<'Thread, 'Handler>, SigsuspendRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SigsuspendOutcome * UnixSystem<'Thread, 'Handler, 'Address>, SigsuspendRefusal>
         =
         Entry.call
             "UnixSignal.finishSigsuspend"
@@ -1699,10 +1740,11 @@ module UnixSignal =
     ///
     /// Refuses as `sigsuspend` does, changing nothing. Fails loudly if `caller` is
     /// not parked in one of these calls, or has not been woken from it.
-    let finishSigsuspend<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let finishSigsuspend<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SigsuspendOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SigsuspendOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryFinishSigsuspend caller system
         |> Refusal.orRaise "UnixSignal.finishSigsuspend" SigsuspendRefusal.kind SigsuspendRefusal.describe

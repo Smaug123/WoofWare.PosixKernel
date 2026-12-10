@@ -39,8 +39,8 @@ module TestStreamReaderGone =
 
     let private withSigPipe
         (disposition : SignalDisposition<string>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         system
         |> Lone.mapProc (fun proc ->
@@ -55,7 +55,7 @@ module TestStreamReaderGone =
         (platform : SimulatedUnixPlatform)
         (gone : Set<int>)
         (disposition : SignalDisposition<string>)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         UnixSystem.initial platform
         |> Launched.boot (launch gone) 0 (CpuId 0)
@@ -78,7 +78,7 @@ module TestStreamReaderGone =
             SignalDisposition.Catch (SignalCatch.ofHandler "on SIGPIPE")
         ]
 
-    let private assertSound (context : string) (system : UnixSystem<int, string>) : unit =
+    let private assertSound (context : string) (system : UnixSystem<int, string, unit>) : unit =
         match UnixSystem.checkInvariants system with
         | [] -> ()
         | defects -> failwith $"%s{context}: %A{defects}"
@@ -110,7 +110,7 @@ module TestStreamReaderGone =
                         WriteOutcomes.admitThenWriteDeliveringAs
                             (Callers.thread thread system)
                             fd
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             bytes
                             system
                     with
@@ -249,7 +249,7 @@ module TestStreamReaderGone =
                 )
 
             let actual =
-                WriteOutcomes.admitThenWrite (Lone.leader system) 1 UserBuffer.Mapped (payload 0 5) system
+                WriteOutcomes.admitThenWrite (Lone.leader system) 1 (UserBuffer.Mapped ()) (payload 0 5) system
 
             match SimulatedUnixPlatform.flavour platform, actual with
             | SimulatedUnixFlavour.Darwin,
@@ -306,7 +306,7 @@ module TestStreamReaderGone =
             for fd in [ 1 ; 99 ] do
                 let admit =
                     Assert.Throws<System.InvalidOperationException> (fun () ->
-                        UnixReadWrite.tryWrite (Callers.thread 7 system) fd UserBuffer.Mapped 1UL system
+                        UnixReadWrite.tryWrite (Callers.thread 7 system) fd (UserBuffer.Mapped ()) 1UL system
                         |> ignore
                     )
 
@@ -316,7 +316,7 @@ module TestStreamReaderGone =
                 let write =
                     Assert.Throws<System.InvalidOperationException> (fun () ->
                         WriteOutcomes.writeBytes 7 fd (payload 0 1) system
-                        |> ignore<Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int>, WriteRefusal>>
+                        |> ignore<Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>>
                     )
 
                 write.Message
@@ -336,7 +336,9 @@ module TestStreamReaderGone =
                     |> Launched.boot (launch (Set.singleton 1)) 0 (CpuId 0)
                     |> withSigPipe disposition
 
-                match WriteOutcomes.admitThenWrite (Lone.leader system) 1 UserBuffer.Mapped (payload 0 5) system with
+                match
+                    WriteOutcomes.admitThenWrite (Lone.leader system) 1 (UserBuffer.Mapped ()) (payload 0 5) system
+                with
                 | Error (WriteRefusal.InitProcess _) -> ()
                 | other -> failwith $"%O{platform}, %A{disposition}: %A{other}"
 

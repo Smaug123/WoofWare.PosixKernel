@@ -63,20 +63,20 @@ module TestSocketAddressLength =
 
     /// A fresh process on `platform` whose leader is thread 0, as every call here
     /// is made by.
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         UnixSystem.initial platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private streamSocket (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private streamSocket (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
-    let private bindAt (endpoint : Ipv4Endpoint) (fd : int) (system : UnixSystem<int, string>) =
-        match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system with
+    let private bindAt (endpoint : Ipv4Endpoint) (fd : int) (system : UnixSystem<int, string, unit>) =
+        match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system with
         | Ok (BindAnswer.Bound _, system) -> system
         | other -> failwith $"binding fd %d{fd} at %O{endpoint}: %A{other}"
 
     /// A listener at loopback:`listenerPort` on `platform`, and its descriptor.
-    let private withListener (platform : SimulatedUnixPlatform) : int * UnixSystem<int, string> =
+    let private withListener (platform : SimulatedUnixPlatform) : int * UnixSystem<int, string, unit> =
         let fd, system = streamSocket (systemOn platform)
         let system = bindAt (loopback listenerPort) fd system
 
@@ -85,13 +85,13 @@ module TestSocketAddressLength =
         | other -> failwith $"listening: %A{other}"
 
     /// A new client connected to the listener, and its descriptor.
-    let private connectClient (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private connectClient (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         let fd, system = streamSocket system
 
         match
             CopyIn.connect
                 fd
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 16u
                 (CopyIn.inet (UnixSystem.platform system) (loopback listenerPort))
                 system
@@ -99,7 +99,7 @@ module TestSocketAddressLength =
         | Ok (SyscallAnswer.Completed 0L, system) -> fd, system
         | other -> failwith $"connecting a client: %A{other}"
 
-    let private queueOf (fd : int) (system : UnixSystem<int, string>) : ConnectionId list =
+    let private queueOf (fd : int) (system : UnixSystem<int, string, unit>) : ConnectionId list =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) ->
             match (UnixMachineState.socket socketId (Kernel.machine system)).Phase with
@@ -107,17 +107,17 @@ module TestSocketAddressLength =
             | phase -> failwith $"fd %d{fd} is %A{phase}, not listening"
         | other -> failwith $"fd %d{fd} names %A{other}, not a socket"
 
-    let private localAddress (fd : int) (system : UnixSystem<int, string>) : Ipv4Endpoint =
-        match UnixSocket.tryGetsockname (Callers.leader system) fd UserBuffer.Mapped 16u system with
+    let private localAddress (fd : int) (system : UnixSystem<int, string, unit>) : Ipv4Endpoint =
+        match UnixSocket.tryGetsockname (Callers.leader system) fd (UserBuffer.Mapped ()) 16u system with
         | Ok (GetSockNameAnswer.Reported (copiedOut, _)) -> CopyOut.endpoint copiedOut
         | other -> failwith $"getsockname of fd %d{fd}: %A{other}"
 
     let private admit
         (syscall : SockaddrCopySyscall)
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<unit>)
         (word : uint32)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : SockaddrCopyAdmission
         =
         match Lone.UnixSocket.tryAdmitSockaddrCopy syscall fd destination word system with
@@ -150,7 +150,7 @@ module TestSocketAddressLength =
                 let target = loopback 0us
 
                 let actual =
-                    match CopyIn.bind fd UserBuffer.Mapped word (CopyIn.inet platform target) system with
+                    match CopyIn.bind fd (UserBuffer.Mapped ()) word (CopyIn.inet platform target) system with
                     | Ok (BindAnswer.Bound _, _) -> None
                     | Ok (BindAnswer.Failed error, _) -> Some error
                     | Error refusal -> failwith $"word 0x%08x{word}: %s{BindRefusal.describe refusal}"
@@ -169,7 +169,7 @@ module TestSocketAddressLength =
                 let target = loopback listenerPort
 
                 let actual =
-                    match CopyIn.connect fd UserBuffer.Mapped word (CopyIn.inet platform target) system with
+                    match CopyIn.connect fd (UserBuffer.Mapped ()) word (CopyIn.inet platform target) system with
                     | Ok (SyscallAnswer.Completed _, _) -> None
                     | Ok (SyscallAnswer.Failed error, _) -> Some error
                     | Error refusal -> failwith $"word 0x%08x{word}: %s{ConnectRefusal.describe refusal}"
@@ -199,7 +199,7 @@ module TestSocketAddressLength =
                 let fd, system = streamSocket (systemOn platform)
                 let system = bindAt (loopback 6000us) fd system
 
-                for destination in [ UserBuffer.Mapped ; UserBuffer.Unmapped 4096UL ] do
+                for destination in [ UserBuffer.Mapped () ; UserBuffer.Unmapped 4096UL ] do
                     let expected =
                         if isLinux platform && int word < 0 then
                             GetSockNameAnswer.Failed (UnixError.EINVAL, None)
@@ -234,9 +234,9 @@ module TestSocketAddressLength =
                     if isLinux platform && int word < 0 then
                         // The buffer is never looked at, so an unmapped one
                         // answers the same (measured).
-                        [ UserBuffer.Mapped ; UserBuffer.Unmapped 4096UL ; UserBuffer.Opaque ]
+                        [ UserBuffer.Mapped () ; UserBuffer.Unmapped 4096UL ; UserBuffer.Opaque ]
                     else
-                        [ UserBuffer.Mapped ]
+                        [ UserBuffer.Mapped () ]
 
                 for destination in destinations do
                     match
@@ -355,7 +355,7 @@ module TestSocketAddressLength =
 
                 for destination in
                     [
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         UserBuffer.Opaque
                         UserBuffer.Addressless
                         UserBuffer.Unmapped 1UL
@@ -366,7 +366,7 @@ module TestSocketAddressLength =
                     | other -> failwith $"%O{platform} fd %d{fd}, %A{destination} with no length: got %A{other}"
 
             Assert.Throws<System.ArgumentException> (fun () ->
-                UnixConnection.accept (Callers.thread 0 system) listenerFd UserBuffer.Mapped None 0 system
+                UnixConnection.accept (Callers.thread 0 system) listenerFd (UserBuffer.Mapped ()) None 0 system
                 |> ignore
             )
             |> ignore
@@ -441,7 +441,7 @@ module TestSocketAddressLength =
                             match
                                 CopyIn.connect
                                     fd
-                                    UserBuffer.Mapped
+                                    (UserBuffer.Mapped ())
                                     16u
                                     (CopyIn.inet (UnixSystem.platform system) (loopback listenerPort))
                                     system
@@ -477,14 +477,26 @@ module TestSocketAddressLength =
 
             let dropped =
                 match
-                    UnixConnection.tryAccept (Callers.thread 0 system) listenerFd UserBuffer.Mapped (Some word) 0 system
+                    UnixConnection.tryAccept
+                        (Callers.thread 0 system)
+                        listenerFd
+                        (UserBuffer.Mapped ())
+                        (Some word)
+                        0
+                        system
                 with
                 | Ok (AcceptOutcome.DroppedConnection UnixError.EINVAL, after) -> after
                 | other -> failwith $"word 0x%08x{word}: expected a dropped connection, got %A{other}"
 
             let acceptedThenClosed =
                 match
-                    UnixConnection.tryAccept (Callers.thread 0 system) listenerFd UserBuffer.Mapped (Some 16u) 0 system
+                    UnixConnection.tryAccept
+                        (Callers.thread 0 system)
+                        listenerFd
+                        (UserBuffer.Mapped ())
+                        (Some 16u)
+                        0
+                        system
                 with
                 | Ok (AcceptOutcome.Accepted (acceptedFd, _), after) ->
                     match UnixDescriptor.tryClose (Callers.leader after) acceptedFd after with
@@ -531,7 +543,7 @@ module TestSocketAddressLength =
                         UnixConnection.tryAccept
                             (Callers.thread 1 system)
                             listenerFd
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             (Some word)
                             0
                             system
@@ -565,11 +577,17 @@ module TestSocketAddressLength =
                     admit syscall closedFd (UserBuffer.Unmapped 4096UL) word system
                     |> shouldEqual (SockaddrCopyAdmission.Answered UnixError.EBADF)
 
-                UnixSocket.tryGetsockname (Callers.leader system) closedFd UserBuffer.Mapped word system
+                UnixSocket.tryGetsockname (Callers.leader system) closedFd (UserBuffer.Mapped ()) word system
                 |> shouldEqual (Ok (GetSockNameAnswer.Failed (UnixError.EBADF, None)))
 
                 match
-                    UnixConnection.tryAccept (Callers.thread 0 system) closedFd UserBuffer.Mapped (Some word) 0 system
+                    UnixConnection.tryAccept
+                        (Callers.thread 0 system)
+                        closedFd
+                        (UserBuffer.Mapped ())
+                        (Some word)
+                        0
+                        system
                 with
                 | Ok (AcceptOutcome.Failed UnixError.EBADF, _) -> ()
                 | other -> failwith $"%O{platform} accept at 0x%08x{word}: %A{other}"
@@ -611,7 +629,7 @@ module TestSocketAddressLength =
                 for fd in [ 0 ; fileFd ; queueFd ] do
                     for destination in
                         [
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             UserBuffer.Unmapped 4096UL
                             UserBuffer.Opaque
                             UserBuffer.Addressless
@@ -633,7 +651,7 @@ module TestSocketAddressLength =
                                 | UserBuffer.Unmapped _ -> Ok (SockaddrCopyAdmission.Answered UnixError.EFAULT)
                                 | UserBuffer.Addressless ->
                                     Error (SockaddrCopyRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-                                | UserBuffer.Mapped
+                                | UserBuffer.Mapped _
                                 | UserBuffer.Opaque -> Ok (SockaddrCopyAdmission.Answered UnixError.ENOTSOCK)
 
                         let actual =
@@ -671,7 +689,7 @@ module TestSocketAddressLength =
                     | _ -> Error (SockaddrCopyRefusal.UnmodelledDomain (socketId, domain))
 
                 everyLength (fun word ->
-                    for destination in [ UserBuffer.Mapped ; UserBuffer.Unmapped 4096UL ] do
+                    for destination in [ UserBuffer.Mapped () ; UserBuffer.Unmapped 4096UL ] do
                         Lone.UnixSocket.tryAdmitSockaddrCopy SockaddrCopySyscall.Bind fd destination word system
                         |> shouldEqual refused
 
@@ -682,7 +700,7 @@ module TestSocketAddressLength =
                                 refused
                             elif length < 0 || length > 128 then
                                 Ok (SockaddrCopyAdmission.Answered UnixError.EINVAL)
-                            elif length > 0 && destination <> UserBuffer.Mapped then
+                            elif length > 0 && destination <> (UserBuffer.Mapped ()) then
                                 Ok (SockaddrCopyAdmission.Answered UnixError.EFAULT)
                             else
                                 refused

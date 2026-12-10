@@ -62,7 +62,7 @@ module TestAccept4FlagsMeasured =
     /// What the model says for a refusal where the probe printed an errno.
     let private refusedForLimit : string = "refused at the descriptor bound"
 
-    let private close (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private close (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Ok (_, system) -> system
         | Error refusal -> failwith $"close(%d{fd}) was refused: %A{refusal}"
@@ -70,9 +70,9 @@ module TestAccept4FlagsMeasured =
     /// The probe's `describe`: the answer, and for a new descriptor its flags,
     /// which it then closes.
     let private describe
-        (outcome : Result<AcceptOutcome * UnixSystem<int, string>, AcceptRefusal>)
-        (before : UnixSystem<int, string>)
-        : string * UnixSystem<int, string>
+        (outcome : Result<AcceptOutcome * UnixSystem<int, string, unit>, AcceptRefusal>)
+        (before : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
         =
         match outcome with
         | Error (AcceptRefusal.DescriptorLimit _) -> refusedForLimit, before
@@ -96,7 +96,12 @@ module TestAccept4FlagsMeasured =
         | Ok (other, _) -> failwith $"unexpected %A{other}"
 
     /// `accept4(fd, NULL, NULL, flags)` by the leader.
-    let private accept4 (fd : int) (flags : int) (system : UnixSystem<int, string>) : string * UnixSystem<int, string> =
+    let private accept4
+        (fd : int)
+        (flags : int)
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
+        =
         describe
             (UnixConnection.tryAccept (Callers.leader system) fd (UserBuffer.Unmapped 0UL) None flags system)
             system
@@ -105,19 +110,28 @@ module TestAccept4FlagsMeasured =
     let private accept4NegativeLength
         (fd : int)
         (flags : int)
-        (system : UnixSystem<int, string>)
-        : string * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
         =
         describe
-            (UnixConnection.tryAccept (Callers.leader system) fd UserBuffer.Mapped (Some 0xFFFFFFFFu) flags system)
+            (UnixConnection.tryAccept (Callers.leader system) fd (UserBuffer.Mapped ()) (Some 0xFFFFFFFFu) flags system)
             system
 
-    let private setNonBlocking (fd : int) (value : bool) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private setNonBlocking
+        (fd : int)
+        (value : bool)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         UnixDescriptor.setNonBlocking (Callers.leader system) fd value system |> snd
 
     /// The probe's `still_queued`: an accept through the listener made
     /// non-blocking for the call.
-    let private stillQueued (fd : int) (system : UnixSystem<int, string>) : string * UnixSystem<int, string> =
+    let private stillQueued
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
+        =
         let was =
             UnixDescriptor.isNonBlocking (Callers.leader system) fd system
             |> Option.defaultWith (fun () -> failwith $"listener %d{fd} is not open")
@@ -131,7 +145,11 @@ module TestAccept4FlagsMeasured =
         | answer -> answer, system
 
     /// A listener at `port` with one connection queued, and the client.
-    let private queuedListener (port : uint16) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private queuedListener
+        (port : uint16)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         let listener, system = FcntlWorld.listener port false system
 
         let client, system =
@@ -139,7 +157,7 @@ module TestAccept4FlagsMeasured =
 
         listener, FcntlWorld.connect client port system
 
-    let private sectionA (system : UnixSystem<int, string>) : string list * UnixSystem<int, string> =
+    let private sectionA (system : UnixSystem<int, string, unit>) : string list * UnixSystem<int, string, unit> =
         let file, system =
             FcntlWorld.openWith (FcntlWorld.opening FileAccessMode.ReadOnly) "f" system
 
@@ -153,7 +171,11 @@ module TestAccept4FlagsMeasured =
         let mutable system = system
         let mutable port = 6001us
 
-        let row (format : string) (call : UnixSystem<int, string> -> string * UnixSystem<int, string>) : string =
+        let row
+            (format : string)
+            (call : UnixSystem<int, string, unit> -> string * UnixSystem<int, string, unit>)
+            : string
+            =
             let answer, after = call system
             system <- after
             format + answer
@@ -199,14 +221,14 @@ module TestAccept4FlagsMeasured =
 
         lines, system
 
-    let private sectionB (system : UnixSystem<int, string>) : string list * UnixSystem<int, string> =
+    let private sectionB (system : UnixSystem<int, string, unit>) : string list * UnixSystem<int, string, unit> =
         let file, system =
             FcntlWorld.openWith (FcntlWorld.opening FileAccessMode.ReadOnly) "f" system
 
         let queued, system = queuedListener 7000us system
         let kept = Set.ofList [ 0 ; 1 ; 2 ; file ; queued ]
 
-        let rec fill (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let rec fill (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             match UnixDescriptor.tryDup (Callers.leader system) 0 system with
             | Ok (DescriptorAnswer.Returned _, system) -> fill system
             | Ok (other, _) -> failwith $"dup(0) while filling: %A{other}"
@@ -214,7 +236,11 @@ module TestAccept4FlagsMeasured =
 
         let mutable system = fill system
 
-        let row (format : string) (call : UnixSystem<int, string> -> string * UnixSystem<int, string>) : string =
+        let row
+            (format : string)
+            (call : UnixSystem<int, string, unit> -> string * UnixSystem<int, string, unit>)
+            : string
+            =
             let answer, after = call system
             system <- after
             format + answer
@@ -239,7 +265,7 @@ module TestAccept4FlagsMeasured =
 
         lines, system
 
-    let private sectionC (system : UnixSystem<int, string>) : string list * UnixSystem<int, string> =
+    let private sectionC (system : UnixSystem<int, string, unit>) : string list * UnixSystem<int, string, unit> =
         let words =
             [
                 0, "0"
@@ -284,7 +310,7 @@ module TestAccept4FlagsMeasured =
 
         lines, system
 
-    let private sectionD (system : UnixSystem<int, string>) : string list * UnixSystem<int, string> =
+    let private sectionD (system : UnixSystem<int, string, unit>) : string list * UnixSystem<int, string, unit> =
         let listener, system = FcntlWorld.listener 9000us false system
 
         let flags = SockNonBlock ||| SockCloseOnExec
@@ -360,12 +386,14 @@ module TestAccept4FlagsMeasured =
                 }
 
         for flags in [ SockNonBlock ; SockCloseOnExec ; 1 ; Int32.MinValue ] do
-            match UnixConnection.tryAccept (Callers.leader system) 500 UserBuffer.Mapped (Some 16u) flags system with
+            match
+                UnixConnection.tryAccept (Callers.leader system) 500 (UserBuffer.Mapped ()) (Some 16u) flags system
+            with
             | Error (AcceptRefusal.FlagsNotProvided SimulatedUnixFlavour.Darwin) -> ()
             | other -> failwith $"flags 0x%x{flags}: expected a refusal, got %A{other}"
 
             (fun () ->
-                UnixConnection.accept (Callers.leader system) 500 UserBuffer.Mapped (Some 16u) flags system
+                UnixConnection.accept (Callers.leader system) 500 (UserBuffer.Mapped ()) (Some 16u) flags system
                 |> ignore
             )
             |> shouldFail<PlatformNotSupportedException>

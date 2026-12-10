@@ -119,7 +119,7 @@ module TestMkNod =
     /// are of group 4321, which is not the caller's, and `xg/` is that group's
     /// for uid 1000 too, and root's. On Darwin every entry has the group of the
     /// probe's scratch directory, wheel, which its caller is not in.
-    let private cell (envelope : Envelope) (cwd : string) (umask : int) : UnixSystem<int, string> =
+    let private cell (envelope : Envelope) (cwd : string) (umask : int) : UnixSystem<int, string, unit> =
         let caller = InodeOwner.ofProcess envelope.Credentials
 
         let foreign =
@@ -182,7 +182,7 @@ module TestMkNod =
                         ]
                 ]
 
-        let image : UnixBootImage<int, string> = UnixSystem.initial envelope.Platform
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial envelope.Platform
 
         match UnixBootImage.tryWithFileSystem epoch owner seed image with
         | Ok image ->
@@ -210,12 +210,16 @@ module TestMkNod =
             Directory = false
         }
 
-    let private opened (p : string) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private opened (p : string) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match Answered.openPath (UnixPath.parseOrFail context p) readOnly 0 system with
         | DescriptorAnswer.Returned fd, system -> fd, system
         | other -> failwith $"%s{context}: open(%s{p}) did not open: %O{other}"
 
-    let private completed (what : string) (answer : SyscallAnswer * UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private completed
+        (what : string)
+        (answer : SyscallAnswer * UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match answer with
         | SyscallAnswer.Completed _, system -> system
         | other -> failwith $"%s{context}: %s{what} failed: %O{other}"
@@ -224,8 +228,8 @@ module TestMkNod =
     let private openExclusive
         (path : PathArgumentBytes)
         (mode : int)
-        (system : UnixSystem<int, string>)
-        : Result<DescriptorAnswer * UnixSystem<int, string>, OpenRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<DescriptorAnswer * UnixSystem<int, string, unit>, OpenRefusal>
         =
         let flags =
             match SimulatedUnixPlatform.flavour (UnixSystem.platform system) with
@@ -250,7 +254,7 @@ module TestMkNod =
 
     /// Every path under the cell `/c`, relative to it, with the inode each
     /// names, never following a link.
-    let private cellPaths (system : UnixSystem<int, string>) : Map<string, InodeNumber> =
+    let private cellPaths (system : UnixSystem<int, string, unit>) : Map<string, InodeNumber> =
         let vfs = UnixSystem.fileSystem system
 
         let rec under (prefix : string) (inode : InodeNumber) : (string * InodeNumber) seq =
@@ -284,7 +288,7 @@ module TestMkNod =
         under "" root |> Map.ofSeq
 
     /// The directory holding `inode` by `path`, a path under the cell.
-    let private holder (path : string) (system : UnixSystem<int, string>) : Inode =
+    let private holder (path : string) (system : UnixSystem<int, string, unit>) : Inode =
         let paths = cellPaths system
 
         let parent =
@@ -330,8 +334,8 @@ module TestMkNod =
     let private rendered<'Answer, 'Refusal>
         (failure : 'Answer -> UnixError option)
         (refusal : 'Refusal -> string)
-        (before : UnixSystem<int, string>)
-        (result : Result<'Answer * UnixSystem<int, string>, 'Refusal>)
+        (before : UnixSystem<int, string, unit>)
+        (result : Result<'Answer * UnixSystem<int, string, unit>, 'Refusal>)
         : string
         =
         match result with
@@ -970,7 +974,7 @@ module TestMkNod =
                 | "null" -> PathArgumentBytes.Unreadable
                 | other -> failwith $"unexpected path %s{other}"
 
-            let system : UnixSystem<int, string> =
+            let system : UnixSystem<int, string, unit> =
                 UnixSystem.initial darwin
                 |> Launched.bootWith
                     (Launched.credentials (DarwinRootFiles.credentialsOf row.[0]))

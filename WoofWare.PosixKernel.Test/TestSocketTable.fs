@@ -33,13 +33,17 @@ module TestSocketTable =
     /// resampled with replacement.
     let private genWalkSeed : Gen<int> = Gen.choose (0, System.Int32.MaxValue)
 
-    let private initialSystem : UnixSystem<int, string> =
+    let private initialSystem : UnixSystem<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     /// `close(2)`. A refusal crashes the test; an errno comes back, because that
     /// is an answer.
-    let private closeFd (fd : int) (system : UnixSystem<int, string>) : Result<UnixSystem<int, string>, UnixError> =
+    let private closeFd
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : Result<UnixSystem<int, string, unit>, UnixError>
+        =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Error refusal -> failwith $"close of fd %d{fd} refused: %s{CloseRefusal.describe refusal}"
         | Ok (SyscallAnswer.Failed error, _) -> Error error
@@ -53,8 +57,8 @@ module TestSocketTable =
     let private deliverEpollEvents
         (queueId : OpenFileDescriptionId)
         (maxCount : int)
-        (kernel : UnixSystem<int, string>)
-        : (uint64 * uint32) list * UnixSystem<int, string>
+        (kernel : UnixSystem<int, string, unit>)
+        : (uint64 * uint32) list * UnixSystem<int, string, unit>
         =
         let predicted = Lone.EpollReadyList.hasDeliverableEvent queueId kernel
         let delivered, system = Lone.EpollReadyList.drain queueId maxCount kernel
@@ -65,15 +69,19 @@ module TestSocketTable =
 
         delivered, system
 
-    let private hasDeliverableEpollEvents (queueId : OpenFileDescriptionId) (kernel : UnixSystem<int, string>) : bool =
+    let private hasDeliverableEpollEvents
+        (queueId : OpenFileDescriptionId)
+        (kernel : UnixSystem<int, string, unit>)
+        : bool
+        =
         Lone.EpollReadyList.hasDeliverableEvent queueId kernel
 
-    let private linuxReadiness (targetId : OpenFileDescriptionId) (kernel : UnixSystem<int, string>) : uint32 =
+    let private linuxReadiness (targetId : OpenFileDescriptionId) (kernel : UnixSystem<int, string, unit>) : uint32 =
         Lone.LinuxReadiness.ofDescription targetId kernel
 
     /// A process launched with no descriptors at all, and so no pipes: the base
     /// for a descriptor table built wholly by hand.
-    let private unlaunchedSystem : UnixSystem<int, string> =
+    let private unlaunchedSystem : UnixSystem<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
         |> Launched.boot Map.empty 0 (CpuId 0)
 
@@ -85,7 +93,7 @@ module TestSocketTable =
         (descriptions : (int * OpenFileDescriptionId * OpenFileTarget) list)
         (sockets : (int64 * SocketDescription) list)
         (nextSocketId : int64)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         let registry =
             FileDescriptorRegistry.Unchecked.ofParts
@@ -775,7 +783,7 @@ module TestSocketTable =
     /// A listening stream socket at loopback:`port` with the given backlog and
     /// `clients` idle stream sockets, each with a descriptor: fds 3, 4, 5, ...
     /// onto sockets 0 (the listener), 1, 2, ...
-    let private listenerAndClients (backlog : int) (port : uint16) (clients : int) : UnixSystem<int, string> =
+    let private listenerAndClients (backlog : int) (port : uint16) (clients : int) : UnixSystem<int, string, unit> =
         forge
             [
                 for i in 0..clients ->
@@ -810,8 +818,8 @@ module TestSocketTable =
         (client : SocketId)
         (nonBlocking : bool)
         (dest : Ipv4Endpoint)
-        (kernel : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (kernel : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         match
             Lone.UnixConnection.connectSocket
@@ -829,7 +837,7 @@ module TestSocketTable =
     let private connectRefused
         (client : SocketId)
         (dest : Ipv4Endpoint)
-        (kernel : UnixSystem<int, string>)
+        (kernel : UnixSystem<int, string, unit>)
         : ConnectRefusal
         =
         match
@@ -1584,7 +1592,7 @@ module TestSocketTable =
     /// One connection, held by sockets 0, 1, ... in the phases given: each a
     /// stream socket with a descriptor, bound at a port of its own. An end no
     /// phase holds has closed.
-    let private connectionHeldBy (phases : SocketPhase list) : UnixSystem<int, string> =
+    let private connectionHeldBy (phases : SocketPhase list) : UnixSystem<int, string, unit> =
         let holds (connectionEnd : ConnectionEnd) : bool =
             phases
             |> List.exists (fun phase ->
@@ -2156,7 +2164,7 @@ module TestSocketTable =
         // connecting to the listener.
         let kernel = listenerAndClients 8 5000us 2
 
-        let boundAt (socketId : int64) (kernel : UnixSystem<int, string>) =
+        let boundAt (socketId : int64) (kernel : UnixSystem<int, string, unit>) =
             Kernel.mapMachine
                 (fun machine ->
                     { machine with

@@ -45,7 +45,7 @@ module TestCallerChecks =
             /// finishing function, only those whose `world` can park a thread
             /// in the call it finishes.
             On : SimulatedUnixFlavour list
-            Make : Caller<int> -> UnixSystem<int, string> -> unit
+            Make : Caller<int> -> UnixSystem<int, string, unit> -> unit
         }
 
     /// The descriptor `world` gives a listener that thread 3 is parked in an
@@ -94,7 +94,7 @@ module TestCallerChecks =
         let root = PathArg.ofText "/"
         let file = PathArg.ofText "/f"
 
-        let running (name : string) (make : Caller<int> -> UnixSystem<int, string> -> unit) : Call =
+        let running (name : string) (make : Caller<int> -> UnixSystem<int, string, unit> -> unit) : Call =
             {
                 Name = name
                 Admits = Admits.Running
@@ -106,7 +106,7 @@ module TestCallerChecks =
             (name : string)
             (sleeper : int)
             (on : SimulatedUnixFlavour list)
-            (make : Caller<int> -> UnixSystem<int, string> -> unit)
+            (make : Caller<int> -> UnixSystem<int, string, unit> -> unit)
             : Call
             =
             {
@@ -116,7 +116,7 @@ module TestCallerChecks =
                 Make = make
             }
 
-        let returning (name : string) (make : Caller<int> -> UnixSystem<int, string> -> unit) : Call =
+        let returning (name : string) (make : Caller<int> -> UnixSystem<int, string, unit> -> unit) : Call =
             {
                 Name = name
                 Admits = Admits.Returning
@@ -124,7 +124,7 @@ module TestCallerChecks =
                 Make = make
             }
 
-        let anyThread (name : string) (make : Caller<int> -> UnixSystem<int, string> -> unit) : Call =
+        let anyThread (name : string) (make : Caller<int> -> UnixSystem<int, string, unit> -> unit) : Call =
             {
                 Name = name
                 Admits = Admits.AnyThread
@@ -132,7 +132,7 @@ module TestCallerChecks =
                 Make = make
             }
 
-        let query (name : string) (make : Caller<int> -> UnixSystem<int, string> -> unit) : Call =
+        let query (name : string) (make : Caller<int> -> UnixSystem<int, string, unit> -> unit) : Call =
             {
                 Name = name
                 Admits = Admits.Process
@@ -140,7 +140,7 @@ module TestCallerChecks =
                 Make = make
             }
 
-        let socketOption (system : UnixSystem<int, string>) : int * int =
+        let socketOption (system : UnixSystem<int, string, unit>) : int * int =
             let platform = UnixSystem.platform system
             SimulatedUnixPlatform.socketOptionLevel platform, SimulatedUnixPlatform.reuseAddressOption platform
 
@@ -154,7 +154,7 @@ module TestCallerChecks =
             running
                 "UnixCredentials.getgroups"
                 (fun caller system ->
-                    UnixCredentials.getgroups caller UserBuffer.Mapped 0 system
+                    UnixCredentials.getgroups caller (UserBuffer.Mapped ()) 0 system
                     |> ignore<GetGroupsAnswer>
                 )
             running "UnixDescriptor.dup" (fun caller system -> UnixDescriptor.dup caller 0 system |> ignore)
@@ -182,8 +182,8 @@ module TestCallerChecks =
             running
                 "UnixDescriptor.bytesAvailable"
                 (fun caller system ->
-                    UnixDescriptor.bytesAvailable caller 0 UserBuffer.Mapped system
-                    |> ignore<BytesAvailableAnswer * UnixSystem<int, string>>
+                    UnixDescriptor.bytesAvailable caller 0 (UserBuffer.Mapped ()) system
+                    |> ignore<BytesAvailableAnswer * UnixSystem<int, string, unit>>
                 )
             running
                 "UnixDescriptor.fileClone"
@@ -194,7 +194,9 @@ module TestCallerChecks =
                     UnixDescriptor.terminalAttributes caller 0 system
                     |> ignore<TerminalAttributesAnswer>
                 )
-            running "UnixPipe.pipe2" (fun caller system -> UnixPipe.pipe2 caller 0 UserBuffer.Mapped system |> ignore)
+            running
+                "UnixPipe.pipe2"
+                (fun caller system -> UnixPipe.pipe2 caller 0 (UserBuffer.Mapped ()) system |> ignore)
             finishing
                 "UnixDescriptor.flockAcquire"
                 2
@@ -204,18 +206,18 @@ module TestCallerChecks =
             running "UnixSocket.socket" (fun caller system -> UnixSocket.socket caller 2 1 0 system |> ignore)
             running
                 "UnixSocket.bind"
-                (fun caller system -> UnixSocket.bind caller 0 UserBuffer.Mapped 16u system |> ignore)
+                (fun caller system -> UnixSocket.bind caller 0 (UserBuffer.Mapped ()) 16u system |> ignore)
             running "UnixSocket.listen" (fun caller system -> UnixSocket.listen caller 0 8 system |> ignore)
             running
                 "UnixSocket.getsockname"
                 (fun caller system ->
-                    UnixSocket.getsockname caller 0 UserBuffer.Mapped 16u system
+                    UnixSocket.getsockname caller 0 (UserBuffer.Mapped ()) 16u system
                     |> ignore<GetSockNameAnswer>
                 )
             running
                 "UnixSocket.getpeername"
                 (fun caller system ->
-                    UnixSocket.getpeername caller 0 UserBuffer.Mapped 16u system
+                    UnixSocket.getpeername caller 0 (UserBuffer.Mapped ()) 16u system
                     |> ignore<GetSockNameAnswer>
                 )
             running
@@ -223,7 +225,7 @@ module TestCallerChecks =
                 (fun caller system ->
                     let level, option = socketOption system
 
-                    UnixSocket.setsockopt caller 0 level option UserBuffer.Mapped 4u system
+                    UnixSocket.setsockopt caller 0 level option (UserBuffer.Mapped ()) 4u system
                     |> ignore
                 )
             running
@@ -231,15 +233,18 @@ module TestCallerChecks =
                 (fun caller system ->
                     let level, option = socketOption system
 
-                    UnixSocket.getsockopt caller 0 level option UserBuffer.Mapped UserBuffer.Mapped system
+                    UnixSocket.getsockopt caller 0 level option (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) system
                     |> ignore
                 )
             running
                 "UnixConnection.connect"
-                (fun caller system -> UnixConnection.connect caller 0 UserBuffer.Mapped 16u system |> ignore)
+                (fun caller system -> UnixConnection.connect caller 0 (UserBuffer.Mapped ()) 16u system |> ignore)
             running
                 "UnixConnection.accept"
-                (fun caller system -> UnixConnection.accept caller 0 UserBuffer.Mapped (Some 16u) 0 system |> ignore)
+                (fun caller system ->
+                    UnixConnection.accept caller 0 (UserBuffer.Mapped ()) (Some 16u) 0 system
+                    |> ignore
+                )
             running "UnixConnection.shutdown" (fun caller system -> UnixConnection.shutdown caller 0 2 system |> ignore)
             finishing
                 "UnixConnection.finishAccept"
@@ -264,7 +269,7 @@ module TestCallerChecks =
                 )
             running
                 "UnixPoll.epollWait"
-                (fun caller system -> UnixPoll.epollWait caller 0 1 UserBuffer.Mapped 0 system |> ignore)
+                (fun caller system -> UnixPoll.epollWait caller 0 1 (UserBuffer.Mapped ()) 0 system |> ignore)
             finishing
                 "UnixPoll.finishEpollWait"
                 eventWaiter
@@ -281,7 +286,7 @@ module TestCallerChecks =
                         0
                         []
                         1
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         (TimespecArgument.Readable
                             {
                                 Seconds = 0L
@@ -300,22 +305,22 @@ module TestCallerChecks =
             // only once the caller is checked.
             running
                 "UnixReadWrite.read"
-                (fun caller system -> UnixReadWrite.read caller 0 UserBuffer.Mapped 0UL system |> ignore)
+                (fun caller system -> UnixReadWrite.read caller 0 (UserBuffer.Mapped ()) 0UL system |> ignore)
             running
                 "UnixReadWrite.recv"
-                (fun caller system -> UnixReadWrite.recv caller 0 UserBuffer.Mapped 0UL 0 system |> ignore)
+                (fun caller system -> UnixReadWrite.recv caller 0 (UserBuffer.Mapped ()) 0UL 0 system |> ignore)
             running
                 "UnixReadWrite.pread"
-                (fun caller system -> UnixReadWrite.pread caller 0 UserBuffer.Mapped 0UL 0L system |> ignore)
+                (fun caller system -> UnixReadWrite.pread caller 0 (UserBuffer.Mapped ()) 0UL 0L system |> ignore)
             running
                 "UnixReadWrite.write"
-                (fun caller system -> UnixReadWrite.write caller 1 UserBuffer.Mapped 0UL system |> ignore)
+                (fun caller system -> UnixReadWrite.write caller 1 (UserBuffer.Mapped ()) 0UL system |> ignore)
             running
                 "UnixReadWrite.send"
-                (fun caller system -> UnixReadWrite.send caller 1 UserBuffer.Mapped 0UL 0 system |> ignore)
+                (fun caller system -> UnixReadWrite.send caller 1 (UserBuffer.Mapped ()) 0UL 0 system |> ignore)
             running
                 "UnixReadWrite.pwrite"
-                (fun caller system -> UnixReadWrite.pwrite caller 1 UserBuffer.Mapped 0UL 0L system |> ignore)
+                (fun caller system -> UnixReadWrite.pwrite caller 1 (UserBuffer.Mapped ()) 0UL 0L system |> ignore)
             running
                 "UnixReadWrite.copyFileRange"
                 (fun caller system -> UnixReadWrite.copyFileRange caller 0 1 0UL 0 system |> ignore)
@@ -332,19 +337,19 @@ module TestCallerChecks =
             running
                 "UnixPathResolution.stat"
                 (fun caller system ->
-                    UnixPathResolution.stat caller SymlinkPolicy.Follow root UserBuffer.Mapped system
+                    UnixPathResolution.stat caller SymlinkPolicy.Follow root (UserBuffer.Mapped ()) system
                     |> ignore<FileStatusAnswer>
                 )
             running
                 "UnixPathResolution.fstat"
                 (fun caller system ->
-                    UnixPathResolution.fstat caller 0 UserBuffer.Mapped system
+                    UnixPathResolution.fstat caller 0 (UserBuffer.Mapped ()) system
                     |> ignore<FileStatusAnswer>
                 )
             running
                 "UnixPathResolution.fstatat"
                 (fun caller system ->
-                    UnixPathResolution.fstatat caller 0 root UserBuffer.Mapped 0 system
+                    UnixPathResolution.fstatat caller 0 root (UserBuffer.Mapped ()) 0 system
                     |> ignore<FileStatusAnswer>
                 )
             running
@@ -383,19 +388,19 @@ module TestCallerChecks =
             running
                 "UnixPathResolution.statfs"
                 (fun caller system ->
-                    UnixPathResolution.statfs caller root UserBuffer.Mapped system
+                    UnixPathResolution.statfs caller root (UserBuffer.Mapped ()) system
                     |> ignore<FileSystemStatisticsAnswer>
                 )
             running
                 "UnixPathResolution.fstatfs"
                 (fun caller system ->
-                    UnixPathResolution.fstatfs caller 0 UserBuffer.Mapped system
+                    UnixPathResolution.fstatfs caller 0 (UserBuffer.Mapped ()) system
                     |> ignore<FileSystemStatisticsAnswer>
                 )
             running
                 "UnixPathResolution.getcwd"
                 (fun caller system ->
-                    UnixPathResolution.getcwd caller UserBuffer.Mapped 4096UL system
+                    UnixPathResolution.getcwd caller (UserBuffer.Mapped ()) 4096UL system
                     |> ignore<GetCwdAnswer>
                 )
             running
@@ -411,13 +416,23 @@ module TestCallerChecks =
             running
                 "UnixCredentials.getresuid"
                 (fun caller system ->
-                    UnixCredentials.getresuid caller UserBuffer.Mapped UserBuffer.Mapped UserBuffer.Mapped system
+                    UnixCredentials.getresuid
+                        caller
+                        (UserBuffer.Mapped ())
+                        (UserBuffer.Mapped ())
+                        (UserBuffer.Mapped ())
+                        system
                     |> ignore<GetIdsAnswer<UserId>>
                 )
             running
                 "UnixCredentials.getresgid"
                 (fun caller system ->
-                    UnixCredentials.getresgid caller UserBuffer.Mapped UserBuffer.Mapped UserBuffer.Mapped system
+                    UnixCredentials.getresgid
+                        caller
+                        (UserBuffer.Mapped ())
+                        (UserBuffer.Mapped ())
+                        (UserBuffer.Mapped ())
+                        system
                     |> ignore<GetIdsAnswer<GroupId>>
                 )
             running
@@ -437,14 +452,14 @@ module TestCallerChecks =
                 (fun caller system -> UnixClock.clockGettime caller 0 system |> ignore<ClockGettimeAnswer>)
             running
                 "UnixEntropy.getRandom"
-                (fun caller system -> UnixEntropy.getRandom caller UserBuffer.Mapped 8UL 0u system |> ignore)
+                (fun caller system -> UnixEntropy.getRandom caller (UserBuffer.Mapped ()) 8UL 0u system |> ignore)
             running
                 "UnixEntropy.getEntropy"
-                (fun caller system -> UnixEntropy.getEntropy caller UserBuffer.Mapped 8UL system |> ignore)
+                (fun caller system -> UnixEntropy.getEntropy caller (UserBuffer.Mapped ()) 8UL system |> ignore)
             running
                 "UnixHostName.getHostName"
                 (fun caller system ->
-                    UnixHostName.getHostName caller UserBuffer.Mapped 256UL system
+                    UnixHostName.getHostName caller (UserBuffer.Mapped ()) 256UL system
                     |> ignore<GetHostNameAnswer>
                 )
             running
@@ -456,13 +471,13 @@ module TestCallerChecks =
             running
                 "UnixNamespace.readlink"
                 (fun caller system ->
-                    UnixNamespace.readlink caller root UserBuffer.Mapped 64 system
+                    UnixNamespace.readlink caller root (UserBuffer.Mapped ()) 64 system
                     |> ignore<ReadLinkAnswer>
                 )
             running
                 "UnixNamespace.readlinkat"
                 (fun caller system ->
-                    UnixNamespace.readlinkat caller 0 root UserBuffer.Mapped 64 system
+                    UnixNamespace.readlinkat caller 0 root (UserBuffer.Mapped ()) 64 system
                     |> ignore<ReadLinkAnswer>
                 )
             running
@@ -561,7 +576,7 @@ module TestCallerChecks =
                         // placeholder for the callers that are refused first.
                         let call = ParkedCall.tryOfThread caller system |> Option.defaultValue Syscall.Pause
 
-                        UnixWait.finish caller call system |> ignore<FinishedCall<int, string>>
+                        UnixWait.finish caller call system |> ignore<FinishedCall<int, string, unit>>
                     )
             // The thread has no handler frame, which `sigreturn` refuses only once
             // the caller is checked.
@@ -583,7 +598,7 @@ module TestCallerChecks =
                 "UnixThreadLifecycle.exitGroup"
                 (fun caller system ->
                     UnixThreadLifecycle.exitGroup caller 0 system
-                    |> ignore<EndedProcess * UnixSystem<int, string>>
+                    |> ignore<EndedProcess * UnixSystem<int, string, unit>>
                 )
             anyThread
                 "UnixScheduling.dispatch"
@@ -699,7 +714,7 @@ module TestCallerChecks =
     /// a pipe the leader made, `suspender` in a `sigsuspend` and `pauser` in a
     /// `pause`; in which `signalDebtor` and `interruptedDebtor` owe a return to
     /// user mode; and the IDs of the two processes.
-    let private world (platform : SimulatedUnixPlatform) : ProcessId * ProcessId * UnixSystem<int, string> =
+    let private world (platform : SimulatedUnixPlatform) : ProcessId * ProcessId * UnixSystem<int, string, unit> =
         let pids, machine = Machines.withThreads platform 2 11
         let own, other = pids.[0], pids.[1]
         let view = Machines.viewOf own machine
@@ -723,7 +738,7 @@ module TestCallerChecks =
                 // Both ends of a pipe are one object to `flock`, so the write
                 // end's lock waits on the read end's.
                 let reader, writer, view =
-                    match UnixPipe.pipe2 (Caller.make own 0) 0 UserBuffer.Mapped view with
+                    match UnixPipe.pipe2 (Caller.make own 0) 0 (UserBuffer.Mapped ()) view with
                     | Pipe2Answer.Created (reader, writer), view -> reader, writer, view
                     | other, _ -> failwith $"pipe2: %A{other}"
 
@@ -746,7 +761,7 @@ module TestCallerChecks =
                 CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback 8080us)
 
             let view =
-                match CopyIn.bindAs leader listener UserBuffer.Mapped 16u address view with
+                match CopyIn.bindAs leader listener (UserBuffer.Mapped ()) 16u address view with
                 | Ok (BindAnswer.Bound _, view) -> view
                 | other -> failwith $"bind of the listener: %A{other}"
 
@@ -761,7 +776,7 @@ module TestCallerChecks =
                 | DescriptorAnswer.Returned _, view -> UnixDescriptor.close leader listener view |> snd
                 | other -> failwith $"dup2 of the listener: %A{other}"
 
-            match UnixConnection.accept (Caller.make own 3) listenerFd UserBuffer.Mapped (Some 16u) 0 view with
+            match UnixConnection.accept (Caller.make own 3) listenerFd (UserBuffer.Mapped ()) (Some 16u) 0 view with
             | AcceptOutcome.WouldBlock _, view -> view
             | other -> failwith $"the accept: expected it to sleep, got %A{other}"
 
@@ -779,7 +794,7 @@ module TestCallerChecks =
             | SimulatedUnixFlavour.Linux ->
                 match UnixPoll.epollCreate1 leader 0 view with
                 | DescriptorAnswer.Returned epoll, view ->
-                    match UnixPoll.epollWait waiter epoll 1 UserBuffer.Mapped -1 view with
+                    match UnixPoll.epollWait waiter epoll 1 (UserBuffer.Mapped ()) -1 view with
                     | EpollWaitOutcome.WouldBlock _, view -> view
                     | other -> failwith $"the epoll_wait: expected it to sleep, got %A{other}"
                 | DescriptorAnswer.Failed error, _ -> failwith $"epoll_create1: %O{error}"
@@ -789,19 +804,19 @@ module TestCallerChecks =
                     | DescriptorAnswer.Returned kq, view -> kq, view
                     | DescriptorAnswer.Failed error, _ -> failwith $"kqueue: %O{error}"
 
-                match UnixKqueue.kevent waiter kq 0 [] 1 UserBuffer.Mapped TimespecArgument.Null view with
+                match UnixKqueue.kevent waiter kq 0 [] 1 (UserBuffer.Mapped ()) TimespecArgument.Null view with
                 | KeventOutcome.WouldBlock _, view -> view
                 | other -> failwith $"the kevent: expected it to sleep, got %A{other}"
 
-        let pipe (view : UnixSystem<int, string>) : int * int * UnixSystem<int, string> =
-            match UnixPipe.pipe2 (Caller.make own 0) 0 UserBuffer.Mapped view with
+        let pipe (view : UnixSystem<int, string, unit>) : int * int * UnixSystem<int, string, unit> =
+            match UnixPipe.pipe2 (Caller.make own 0) 0 (UserBuffer.Mapped ()) view with
             | Pipe2Answer.Created (reader, writer), view -> reader, writer, view
             | other, _ -> failwith $"pipe2: %A{other}"
 
         let view =
             let reader, _, view = pipe view
 
-            match UnixReadWrite.read (Caller.make own pipeReader) reader UserBuffer.Mapped 1UL view with
+            match UnixReadWrite.read (Caller.make own pipeReader) reader (UserBuffer.Mapped ()) 1UL view with
             | ReadOutcome.WouldBlock _, view -> view
             | other -> failwith $"the read: expected it to sleep, got %A{other}"
 
@@ -811,7 +826,9 @@ module TestCallerChecks =
             let _, writer, view = pipe view
             let count = 1 <<< 20
 
-            match UnixReadWrite.write (Caller.make own pipeWriter) writer UserBuffer.Mapped (uint64 count) view with
+            match
+                UnixReadWrite.write (Caller.make own pipeWriter) writer (UserBuffer.Mapped ()) (uint64 count) view
+            with
             | CallProgress.NeedsCopyIn paused ->
                 let range = PausedWrite.copyRange paused
 
@@ -845,7 +862,12 @@ module TestCallerChecks =
             let numbering = SimulatedUnixPlatform.signalNumbering platform
             let usr1 = Signal.toRawSignoUnder numbering Signal.SIGUSR1
 
-            let send (sender : Caller<int>) (target : int) (view : UnixSystem<int, string>) : UnixSystem<int, string> =
+            let send
+                (sender : Caller<int>)
+                (target : int)
+                (view : UnixSystem<int, string, unit>)
+                : UnixSystem<int, string, unit>
+                =
                 match UnixSignal.pthreadKill sender target usr1 view with
                 | ProcessFate.Continues (KillAnswer.Completed KillOutcome.ProcessRuns, view) -> view
                 | other -> failwith $"pthread_kill of %d{target}: %A{other}"

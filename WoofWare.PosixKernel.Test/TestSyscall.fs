@@ -296,11 +296,11 @@ module TestSyscall =
     let private allCases : BindingFlags = BindingFlags.Public ||| BindingFlags.NonPublic
 
     let private syscallCases : UnionCaseInfo list =
-        FSharpType.GetUnionCases (typeof<Syscall<int, string>>, allCases)
+        FSharpType.GetUnionCases (typeof<Syscall<int, string, unit>>, allCases)
         |> List.ofArray
 
     let private steppedCases : UnionCaseInfo list =
-        FSharpType.GetUnionCases (typeof<SteppedCall<int, string>>, allCases)
+        FSharpType.GetUnionCases (typeof<SteppedCall<int, string, unit>>, allCases)
         |> List.ofArray
 
     let private syscallCaseNames : string list =
@@ -374,9 +374,9 @@ module TestSyscall =
     let ``SteppedCall's cases are Syscall's, in the same order`` () : unit =
         steppedCases |> List.map (fun case -> case.Name) |> shouldEqual syscallCaseNames
 
-    /// `t` with the type `'Thread` and `'Handler` stand for in the instances
-    /// this fixture reads, `Syscall<int, string>` and
-    /// `SteppedCall<int, string>`.
+    /// `t` with the type `'Thread`, `'Handler` and `'Address` stand for in the
+    /// instances this fixture reads, `Syscall<int, string, unit>` and
+    /// `SteppedCall<int, string, unit>`.
     let private instantiate (m : MethodInfo) : MethodInfo =
         if m.IsGenericMethodDefinition then
             m.GetGenericArguments ()
@@ -384,6 +384,7 @@ module TestSyscall =
                 match parameter.Name with
                 | "Thread" -> typeof<int>
                 | "Handler" -> typeof<string>
+                | "Address" -> typeof<unit>
                 | other ->
                     failwith $"%s{m.Name} has a type parameter '%s{other}, which this fixture cannot instantiate"
             )
@@ -396,9 +397,9 @@ module TestSyscall =
     let private asFunctionTakesIt (t : Type) : Type =
         if
             t.IsGenericType
-            && t.GetGenericTypeDefinition () = typedefof<CopiedArgument<int>>
+            && t.GetGenericTypeDefinition () = typedefof<CopiedArgument<unit, int>>
         then
-            typeof<UserBuffer>
+            typeof<UserBuffer<unit>>
         else
             t
 
@@ -420,7 +421,7 @@ module TestSyscall =
                         let parameters = m.GetParameters ()
 
                         parameters.[parameters.Length - 1].ParameterType
-                        |> shouldEqual typeof<UnixSystem<int, string>>
+                        |> shouldEqual typeof<UnixSystem<int, string, unit>>
 
                         parameters.[1 .. parameters.Length - 2]
                         |> Array.map (fun (p : ParameterInfo) -> p.Name, p.ParameterType)
@@ -542,7 +543,7 @@ module TestSyscall =
 
     /// A value of `case`, each field of which `step` does not read: a reserved
     /// case's opaque value, and otherwise its type's default.
-    let private placeholder (case : UnionCaseInfo) : Syscall<int, string> =
+    let private placeholder (case : UnionCaseInfo) : Syscall<int, string, unit> =
         let fields =
             case.GetFields ()
             |> Array.map (fun (field : PropertyInfo) ->
@@ -559,13 +560,13 @@ module TestSyscall =
                     null
             )
 
-        FSharpValue.MakeUnion (case, fields, allCases) :?> Syscall<int, string>
+        FSharpValue.MakeUnion (case, fields, allCases) :?> Syscall<int, string, unit>
 
     let private platforms : SimulatedUnixPlatform list =
         [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ]
 
-    let private booted (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
-        UnixSystem.initial<int, string> platform
+    let private booted (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
+        UnixSystem.initial<int, string, unit> platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     [<Test>]

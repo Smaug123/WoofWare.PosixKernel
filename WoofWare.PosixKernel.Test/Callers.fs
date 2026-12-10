@@ -12,17 +12,17 @@ module internal Callers =
 
     /// The leader of the only process on the machine: the thread it started
     /// with.
-    let leader<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let leader<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Caller<'Thread>
         =
         Caller.make (Lone.pid system) (Lone.leader system)
 
     /// The thread `name` of the only process on the machine, whether or not it
     /// is one of the process's threads.
-    let thread<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let thread<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (name : 'Thread)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Caller<'Thread>
         =
         Caller.make (Lone.pid system) name

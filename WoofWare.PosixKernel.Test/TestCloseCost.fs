@@ -14,7 +14,7 @@ open WoofWare.PosixKernel
 [<Parallelizable(ParallelScope.All)>]
 module TestCloseCost =
 
-    let private resume (caller : Caller<int>) (system : UnixSystem<int, unit>) : UnixSystem<int, unit> =
+    let private resume (caller : Caller<int>) (system : UnixSystem<int, unit, unit>) : UnixSystem<int, unit, unit> =
         match UnixSignal.onReturnToUser caller system with
         | ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system) -> system
         | other -> failwith $"expected no signal at the return to user mode: %A{other}"
@@ -41,7 +41,7 @@ module TestCloseCost =
         (platform : SimulatedUnixPlatform)
         (target : string)
         (count : int)
-        : Caller<int> * int * UnixSystem<int, unit>
+        : Caller<int> * int * UnixSystem<int, unit, unit>
         =
         let launch = ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -65,7 +65,7 @@ module TestCloseCost =
         let fd, opened =
             match target with
             | "pipe" ->
-                match UnixPipe.pipe2 leader 0 UserBuffer.Mapped paused with
+                match UnixPipe.pipe2 leader 0 (UserBuffer.Mapped ()) paused with
                 | Pipe2Answer.Created (readFd, _), system -> readFd, resume leader system
                 | answer, _ -> failwith $"expected pipe2 to make a pipe: %A{answer}"
             | "file" ->
@@ -80,7 +80,7 @@ module TestCloseCost =
 
     /// The fewest bytes a close of `fd` by `leader` in `system` allocates, of
     /// several.
-    let private closeBytes (leader : Caller<int>) (fd : int) (system : UnixSystem<int, unit>) : int64 =
+    let private closeBytes (leader : Caller<int>) (fd : int) (system : UnixSystem<int, unit, unit>) : int64 =
         let close () : int64 =
             let before = GC.GetAllocatedBytesForCurrentThread ()
 

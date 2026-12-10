@@ -12,8 +12,8 @@ module ReuseAddress =
     let set<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (value : bool)
         (fd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : UnixSystem<'Thread, 'Handler, unit>
         =
         let platform = UnixSystem.platform system
         let level = SimulatedUnixPlatform.socketOptionLevel platform
@@ -21,14 +21,16 @@ module ReuseAddress =
         let optionLength = 4u
 
         let supplied =
-            match Lone.UnixSocket.tryAdmitSetSockOpt fd level optionName UserBuffer.Mapped optionLength system with
+            match Lone.UnixSocket.tryAdmitSetSockOpt fd level optionName (UserBuffer.Mapped ()) optionLength system with
             | Ok (SetSockOptAdmission.Transfer _) -> Some (OptionValue.ofInt (if value then 1 else 0))
             | Ok SetSockOptAdmission.NoCopy -> failwith "ReuseAddress.set: SO_REUSEADDR is always copied"
             | Ok (SetSockOptAdmission.Answered error) ->
                 failwith $"ReuseAddress.set: fd %d{fd} answered %O{error} before the value was read"
             | Error refusal -> failwith $"ReuseAddress.set: %s{SocketOptionRefusal.describe refusal}"
 
-        match Lone.UnixSocket.trySetsockoptBytes fd level optionName UserBuffer.Mapped optionLength supplied system with
+        match
+            Lone.UnixSocket.trySetsockoptBytes fd level optionName (UserBuffer.Mapped ()) optionLength supplied system
+        with
         | Ok (SetSockOptAnswer.Set, system) -> system
         | Ok (SetSockOptAnswer.Failed error, _) -> failwith $"ReuseAddress.set: fd %d{fd} answered %O{error}"
         | Error refusal -> failwith $"ReuseAddress.set: %s{SocketOptionRefusal.describe refusal}"

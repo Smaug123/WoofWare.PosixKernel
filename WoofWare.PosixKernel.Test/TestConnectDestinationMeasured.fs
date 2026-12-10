@@ -154,7 +154,7 @@ module TestConnectDestinationMeasured =
     /// The peer `getpeername(2)` reads: a stream socket's connection's far
     /// end, or a datagram socket's peer filter with a port, since one of port
     /// 0 is one it answers ENOTCONN for.
-    let private peerOf (system : UnixSystem<int, string>) (socket : SocketDescription) : Ipv4Endpoint option =
+    let private peerOf (system : UnixSystem<int, string, unit>) (socket : SocketDescription) : Ipv4Endpoint option =
         match socket.Phase with
         | SocketPhase.Established (connection, ConnectionEnd.Client)
         | SocketPhase.EstablishedPendingReport connection ->
@@ -172,7 +172,7 @@ module TestConnectDestinationMeasured =
         let peerBefore = peerOf system beforeSocket
 
         match
-            CopyIn.connect fd UserBuffer.Mapped call.Length (CopyIn.blob platform call.Family call.Endpoint) system
+            CopyIn.connect fd (UserBuffer.Mapped ()) call.Length (CopyIn.blob platform call.Family call.Endpoint) system
         with
         | Error refusal ->
             let name = UnionCaseName.ofValue refusal
@@ -335,11 +335,11 @@ module TestConnectDestinationMeasured =
                 failwith $"unparsed probe line: %s{line}"
 
             let system =
-                UnixSystem.initial<int, string> platform
+                UnixSystem.initial<int, string, unit> platform
                 |> UnixBootImage.withLocalIpv4Addresses [ Ipv4Address.loopback ; iface ] []
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-            let create (kind : SocketKind) (system : UnixSystem<int, string>) =
+            let create (kind : SocketKind) (system : UnixSystem<int, string, unit>) =
                 let protocol =
                     if kind = SocketKind.Stream then
                         SocketProtocol.Tcp
@@ -349,12 +349,12 @@ module TestConnectDestinationMeasured =
                 NewSocket.create SocketDomain.Inet kind protocol system
 
             let bindTo fd (endpoint : Ipv4Endpoint) system =
-                match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet platform endpoint) system with
+                match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform endpoint) system with
                 | Ok (BindAnswer.Bound (SocketAddress.Inet bound), system) -> bound, system
                 | other -> failwith $"%s{line}: bind answered %A{other}"
 
             let connectTo fd (endpoint : Ipv4Endpoint) system =
-                CopyIn.connect fd UserBuffer.Mapped 16u (CopyIn.inet platform endpoint) system
+                CopyIn.connect fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform endpoint) system
 
             let kind =
                 if m.Groups.["kind"].Value = "S" then

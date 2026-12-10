@@ -36,7 +36,7 @@ module TestUserBuffer =
         // shorter is taken to fit, the address being unknown here.
         let limit = 0x0000_7FFF_FFFF_F000UL
 
-        for buffer in [ UserBuffer.Mapped ; UserBuffer.Opaque ] do
+        for buffer in [ UserBuffer.Mapped () ; UserBuffer<unit>.Opaque ] do
             for length, faults in
                 [
                     0UL, false
@@ -59,16 +59,16 @@ module TestUserBuffer =
         // bytes are wanted. A screen that refused it here would turn a call
         // that transfers nothing into a crash.
         for check in both do
-            UserBufferCheck.faultsBeforeOperationFor check UserBuffer.Opaque 4096UL
+            UserBufferCheck.faultsBeforeOperationFor check UserBuffer<unit>.Opaque 4096UL
             |> shouldEqual (Ok false)
 
     [<Test>]
     let ``an addressless buffer is refused only where the platform screens`` () : unit =
         // The asymmetry that stops the two unanswerable cases being one case.
-        UserBufferCheck.faultsBeforeOperationFor screening UserBuffer.Addressless 4096UL
+        UserBufferCheck.faultsBeforeOperationFor screening UserBuffer<unit>.Addressless 4096UL
         |> shouldEqual (Error BufferRefusal.AddresslessAtScreen)
 
-        UserBufferCheck.faultsBeforeOperationFor atCopyTime UserBuffer.Addressless 4096UL
+        UserBufferCheck.faultsBeforeOperationFor atCopyTime UserBuffer<unit>.Addressless 4096UL
         |> shouldEqual (Ok false)
 
     [<Test>]
@@ -85,7 +85,7 @@ module TestUserBuffer =
             ] do
             for length in [ 0UL ; 1UL ; 4096UL ] do
                 for check in both do
-                    UserBufferCheck.faultsBeforeOperationFor check (UserBuffer.Unmapped address) length
+                    UserBufferCheck.faultsBeforeOperationFor check (UserBuffer<unit>.Unmapped address) length
                     |> shouldEqual (Ok (UserBufferCheck.faultsBeforeOperation check address length))
 
     [<Test>]
@@ -93,7 +93,7 @@ module TestUserBuffer =
         // There is no `Null` case, and this is why: to a kernel, address 0 is a
         // low address that passes the range check like any other. The screens
         // that treat null specially belong to foreign-function layers, not here.
-        UserBufferCheck.faultsBeforeOperationFor screening (UserBuffer.Unmapped 0UL) 4096UL
+        UserBufferCheck.faultsBeforeOperationFor screening (UserBuffer<unit>.Unmapped 0UL) 4096UL
         |> shouldEqual (Ok false)
 
     [<Test>]

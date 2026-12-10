@@ -50,8 +50,8 @@ module internal ForgedName =
             )
 
     /// `inVfs`, of `system`'s filesystem.
-    let ofInode<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let ofInode<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         (inode : InodeNumber)
         : ReachedThrough
         =

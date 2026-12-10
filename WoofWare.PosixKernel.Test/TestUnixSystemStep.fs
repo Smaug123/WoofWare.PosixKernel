@@ -22,13 +22,13 @@ module TestUnixSystemStep =
     let private rootInode : InodeNumber = InodeNumber 1L
 
     /// Whether the syscall `waiter` parked in on `condition` would get further now.
-    let private holds (waiter : int) (condition : WakeCondition) (system : UnixSystem<int, string>) : bool =
+    let private holds (waiter : int) (condition : WakeCondition) (system : UnixSystem<int, string, unit>) : bool =
         not (Set.isEmpty (Lone.WakeCondition.satisfied waiter condition system))
 
     /// A system with thread `name` registered, since a park is recorded against a
     /// thread, and the kernel is loudly partial in thread names it has never
     /// minted.
-    let private withThread (name : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private withThread (name : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         Threads.ensure name system
 
     /// The process's leader, which every system here is booted with, and which
@@ -46,26 +46,26 @@ module TestUnixSystemStep =
 
     /// The boot image of a simulated process on the flavour asked for, on a
     /// machine with no addresses.
-    let private imageOn (platform : SimulatedUnixPlatform) : UnixBootImage<int, string> =
+    let private imageOn (platform : SimulatedUnixPlatform) : UnixBootImage<int, string, unit> =
         UnixSystem.initial platform |> UnixBootImage.withLocalIpv4Addresses [] []
 
     /// A simulated process on the flavour asked for, before anything has
     /// happened to it.
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         imageOn platform |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
 
     let private linuxRoot : Credentials =
         Credentials.ofIds UserId.root (GroupId.parseOrFail "test" 0u) []
 
 
-    let private linux : UnixSystem<int, string> =
+    let private linux : UnixSystem<int, string, unit> =
         systemOn SimulatedUnixPlatform.linuxX64
 
-    let private darwin : UnixSystem<int, string> =
+    let private darwin : UnixSystem<int, string, unit> =
         systemOn SimulatedUnixPlatform.macOsArm64
 
     /// A system holding one five-byte regular file, and the descriptor onto it.
-    let private withOpenFile (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private withOpenFile (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         let inode, filesystem =
             match
                 GraphMutators.createFile
@@ -105,8 +105,8 @@ module TestUnixSystemStep =
     /// several of the ordering rows below vary.
     let private withFileOpenedAs
         (accessMode : FileAccessMode)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let fd, system = withOpenFile system
 
@@ -127,13 +127,13 @@ module TestUnixSystemStep =
 
         fd, Lone.withFileDescriptors registry system
 
-    let private answered (result : Result<SyscallAnswer * UnixSystem<int, string>, 'a>) : SyscallAnswer =
+    let private answered (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, 'a>) : SyscallAnswer =
         match result with
         | Ok (answer, _) -> answer
         | Error e -> failwith $"expected an answer, got a refusal: %O{e}"
 
     /// The answer, for a call whose outcome could not have been a park.
-    let private answeredOutcome (result : Result<SyscallOutcome * UnixSystem<int, string>, 'a>) : SyscallAnswer =
+    let private answeredOutcome (result : Result<SyscallOutcome * UnixSystem<int, string, unit>, 'a>) : SyscallAnswer =
         match result with
         | Ok (SyscallOutcome.Answered answer, _) -> answer
         | Ok (SyscallOutcome.WouldBlock condition, _) -> failwith $"expected an answer, got a park on %O{condition}"
@@ -144,8 +144,8 @@ module TestUnixSystemStep =
     /// holds, so that a row can be compared against the per-syscall function's
     /// own type.
     let private stepAnswered
-        (result : Result<SteppedCall<int, string>, 'a>)
-        : Result<SyscallAnswer * UnixSystem<int, string>, 'a>
+        (result : Result<SteppedCall<int, string, unit>, 'a>)
+        : Result<SyscallAnswer * UnixSystem<int, string, unit>, 'a>
         =
         match result with
         | Ok stepped ->
@@ -156,7 +156,7 @@ module TestUnixSystemStep =
 
     // -------------------------------------------------------------------- read
 
-    let private readBytes (result : Result<ReadAnswer * UnixSystem<int, string>, ReadRefusal>) : byte list =
+    let private readBytes (result : Result<ReadAnswer * UnixSystem<int, string, unit>, ReadRefusal>) : byte list =
         match result with
         | Ok (ReadAnswer.Completed bytes, _) -> List.ofSeq bytes
         | other -> failwith $"expected a completed read, got %A{other}"
@@ -168,7 +168,7 @@ module TestUnixSystemStep =
         // The seeded file is five bytes, so this is a short read: the offset
         // must land at the end rather than past it, which is what makes the
         // second read report end-of-file instead of a second short read.
-        match ReadOutcomes.read fd UserBuffer.Mapped 8UL system with
+        match ReadOutcomes.read fd (UserBuffer.Mapped ()) 8UL system with
         | Ok (ReadAnswer.Completed bytes, after) ->
             List.ofSeq bytes |> shouldEqual [ 1uy ; 2uy ; 3uy ; 4uy ; 5uy ]
 
@@ -176,7 +176,9 @@ module TestUnixSystemStep =
             | Some (OpenFileTarget.File (_, offset)) -> offset |> shouldEqual 5L
             | other -> failwith $"expected a file descriptor, got %O{other}"
 
-            ReadOutcomes.read fd UserBuffer.Mapped 8UL after |> readBytes |> shouldEqual []
+            ReadOutcomes.read fd (UserBuffer.Mapped ()) 8UL after
+            |> readBytes
+            |> shouldEqual []
         | other -> failwith $"unexpected: %O{other}"
 
     [<Test>]
@@ -189,13 +191,13 @@ module TestUnixSystemStep =
         let fd, system = withOpenFile linux
 
         let system =
-            match ReadOutcomes.read fd UserBuffer.Mapped 8UL system with
+            match ReadOutcomes.read fd (UserBuffer.Mapped ()) 8UL system with
             | Ok (_, system) -> system
             | other -> failwith $"could not exhaust the file: %A{other}"
 
         // Not `Addressless`, which never reaches the shortcut on this flavour:
         // see the row below, which is where that asymmetry is pinned.
-        for buffer in [ UserBuffer.Unmapped 0UL ; UserBuffer.Opaque ; UserBuffer.Mapped ] do
+        for buffer in [ UserBuffer.Unmapped 0UL ; UserBuffer.Opaque ; UserBuffer.Mapped () ] do
             ReadOutcomes.read fd buffer 5UL system |> readBytes |> shouldEqual []
 
     [<Test>]
@@ -205,7 +207,7 @@ module TestUnixSystemStep =
         // without first exhausting the file.
         let fd, system = withOpenFile linux
 
-        for buffer in [ UserBuffer.Unmapped 0UL ; UserBuffer.Opaque ; UserBuffer.Mapped ] do
+        for buffer in [ UserBuffer.Unmapped 0UL ; UserBuffer.Opaque ; UserBuffer.Mapped () ] do
             ReadOutcomes.read fd buffer 0UL system |> readBytes |> shouldEqual []
 
     [<Test>]
@@ -255,7 +257,7 @@ module TestUnixSystemStep =
         // Linux screens before the operation, so a wild address faults even
         // though the file has bytes to give; Darwin discovers it at the copy.
         // Either way the offset does not move.
-        let wild = UserBuffer.Unmapped System.UInt64.MaxValue
+        let wild : UserBuffer<unit> = UserBuffer.Unmapped System.UInt64.MaxValue
 
         for flavour in [ linux ; darwin ] do
             let fd, system = withOpenFile flavour
@@ -275,12 +277,12 @@ module TestUnixSystemStep =
         // separates them; with none left, Linux still faults because the screen
         // precedes the transfer window, and Darwin answers 0 because it screens
         // nothing and the shortcut is reached.
-        let wild = UserBuffer.Unmapped System.UInt64.MaxValue
+        let wild : UserBuffer<unit> = UserBuffer.Unmapped System.UInt64.MaxValue
 
-        let exhaust (flavour : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+        let exhaust (flavour : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
             let fd, system = withOpenFile flavour
 
-            match ReadOutcomes.read fd UserBuffer.Mapped 8UL system with
+            match ReadOutcomes.read fd (UserBuffer.Mapped ()) 8UL system with
             | Ok (_, system) -> fd, system
             | other -> failwith $"could not exhaust the file: %A{other}"
 
@@ -308,7 +310,7 @@ module TestUnixSystemStep =
     let private socketZero : SocketId = SocketId 0L
 
     /// A descriptor onto one unbound, unconnected INET stream socket.
-    let private withSocket (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private withSocket (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         let fd, registry =
             FileDescriptorRegistry.createSocket
                 (SimulatedUnixPlatform.flavour (UnixSystem.platform system))
@@ -326,13 +328,17 @@ module TestUnixSystemStep =
         |> Lone.withFileDescriptors registry
 
     let private notConnected
-        (system : UnixSystem<int, string>)
-        : Result<ReadAnswer * UnixSystem<int, string>, ReadRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<ReadAnswer * UnixSystem<int, string, unit>, ReadRefusal>
         =
         Ok (ReadAnswer.Failed UnixError.ENOTCONN, system)
 
     /// `withSocket`, with the socket in `phase`.
-    let private withSocketIn (phase : SocketPhase) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private withSocketIn
+        (phase : SocketPhase)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         let fd, system = withSocket system
 
         fd,
@@ -362,14 +368,14 @@ module TestUnixSystemStep =
             let refused = SocketPhase.Refused RefusalError.Pending
             let fd, system = withSocketIn refused platform
 
-            ReadOutcomes.read fd UserBuffer.Mapped 5UL system
+            ReadOutcomes.read fd (UserBuffer.Mapped ()) 5UL system
             |> shouldEqual (
                 Error (ReadRefusal.UnmodelledSocketPhase (socketZero, SocketDomain.Inet, SocketKind.Stream, refused))
             )
 
             let fd, system = withSocket platform
 
-            ReadOutcomes.read fd UserBuffer.Mapped 5UL system
+            ReadOutcomes.read fd (UserBuffer.Mapped ()) 5UL system
             |> shouldEqual (notConnected system)
 
     [<Test>]
@@ -379,7 +385,7 @@ module TestUnixSystemStep =
         // including 0 — the socket is never consulted. Darwin screens nothing,
         // so the same call reaches the socket, which answers without touching
         // the buffer: ENOTCONN for a stream socket with no peer.
-        let wild = UserBuffer.Unmapped System.UInt64.MaxValue
+        let wild : UserBuffer<unit> = UserBuffer.Unmapped System.UInt64.MaxValue
         let linuxFd, linuxSystem = withSocket linux
         let darwinFd, darwinSystem = withSocket darwin
 
@@ -400,18 +406,18 @@ module TestUnixSystemStep =
         let linuxFd, linuxSystem = withSocket linux
         let darwinFd, darwinSystem = withSocket darwin
 
-        ReadOutcomes.read linuxFd UserBuffer.Mapped 0UL linuxSystem
+        ReadOutcomes.read linuxFd (UserBuffer.Mapped ()) 0UL linuxSystem
         |> shouldEqual (Ok (ReadAnswer.Completed ImmutableArray.Empty, linuxSystem))
 
-        ReadOutcomes.read darwinFd UserBuffer.Mapped 0UL darwinSystem
+        ReadOutcomes.read darwinFd (UserBuffer.Mapped ()) 0UL darwinSystem
         |> shouldEqual (notConnected darwinSystem)
 
         // And Linux's rule really is about the length rather than the socket:
         // one byte is ENOTCONN on both.
-        ReadOutcomes.read linuxFd UserBuffer.Mapped 1UL linuxSystem
+        ReadOutcomes.read linuxFd (UserBuffer.Mapped ()) 1UL linuxSystem
         |> shouldEqual (notConnected linuxSystem)
 
-        ReadOutcomes.read darwinFd UserBuffer.Mapped 1UL darwinSystem
+        ReadOutcomes.read darwinFd (UserBuffer.Mapped ()) 1UL darwinSystem
         |> shouldEqual (notConnected darwinSystem)
 
     [<Test>]
@@ -461,14 +467,14 @@ module TestUnixSystemStep =
                     linux
                 |> Lone.withFileDescriptors registry
 
-            ReadOutcomes.read fd UserBuffer.Mapped 0UL system
+            ReadOutcomes.read fd (UserBuffer.Mapped ()) 0UL system
             |> shouldEqual (Ok (ReadAnswer.Completed ImmutableArray.Empty, system))
 
             // ...and one byte is answered by the phase: ENOTCONN with no peer,
             // a sleep on a connection with nothing to read, and a refusal with
             // an error, so the row above is about the length rather than about
             // the phase.
-            match phase, UnixReadWrite.tryRead (Callers.leader system) fd UserBuffer.Mapped 1UL system with
+            match phase, UnixReadWrite.tryRead (Callers.leader system) fd (UserBuffer.Mapped ()) 1UL system with
             | SocketPhase.Idle, answer
             | SocketPhase.Listening _, answer ->
                 answer
@@ -489,7 +495,7 @@ module TestUnixSystemStep =
         // that has no answer at all does not get one here.
         for buffer in
             [
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 UserBuffer.Unmapped 0UL
                 UserBuffer.Opaque
                 UserBuffer.Addressless
@@ -499,13 +505,13 @@ module TestUnixSystemStep =
 
     // ------------------------------------------------------------------- write
 
-    let private admitted (result : Result<WriteAdmission, WriteRefusal>) : WriteAdmission =
+    let private admitted (result : Result<WriteAdmission<unit>, WriteRefusal>) : WriteAdmission<unit> =
         match result with
         | Ok admission -> admission
         | Error refusal -> failwith $"expected an admission, got %A{refusal}"
 
     /// A descriptor onto the seeded file, opened read-only.
-    let private withReadOnlyFile (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private withReadOnlyFile (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         withFileOpenedAs FileAccessMode.ReadOnly system
 
     [<Test>]
@@ -517,12 +523,12 @@ module TestUnixSystemStep =
         for flavour in [ linux ; darwin ] do
             let fd, system = withReadOnlyFile flavour
 
-            for buffer in [ UserBuffer.Mapped ; UserBuffer.Addressless ; UserBuffer.Unmapped 0UL ] do
+            for buffer in [ UserBuffer.Mapped () ; UserBuffer.Addressless ; UserBuffer.Unmapped 0UL ] do
                 for count in [ 0UL ; 5UL ] do
                     WriteAdmissions.unchanged fd buffer count system
                     |> shouldEqual (Ok (WriteAdmission.Answered (WriteAnswer.Failed UnixError.EBADF)))
 
-            WriteAdmissions.unchanged 7 UserBuffer.Mapped 0UL system
+            WriteAdmissions.unchanged 7 (UserBuffer.Mapped ()) 0UL system
             |> shouldEqual (Ok (WriteAdmission.Answered (WriteAnswer.Failed UnixError.EBADF)))
 
     [<Test>]
@@ -530,7 +536,7 @@ module TestUnixSystemStep =
         // The pair that says the order is the order. A wild address with nothing
         // to write is EFAULT on Linux, which screens before the operation, and 0
         // on Darwin, which screens nothing and reaches the no-op.
-        let wild = UserBuffer.Unmapped System.UInt64.MaxValue
+        let wild : UserBuffer<unit> = UserBuffer.Unmapped System.UInt64.MaxValue
 
         let linuxFd, linuxSystem = withOpenFile linux
 
@@ -546,7 +552,7 @@ module TestUnixSystemStep =
     let ``a write that reaches the copy asks for exactly what was requested`` () : unit =
         let fd, system = withOpenFile linux
 
-        WriteAdmissions.unchanged fd UserBuffer.Mapped 3UL system
+        WriteAdmissions.unchanged fd (UserBuffer.Mapped ()) 3UL system
         |> admitted
         |> function
             | WriteAdmission.Transfer (3, WriteInto.File (into, _, 0L, _)) -> into |> shouldEqual fd
@@ -578,14 +584,14 @@ module TestUnixSystemStep =
 
         for buffer, count in
             [
-                UserBuffer.Mapped, 3UL
+                UserBuffer.Mapped (), 3UL
                 UserBuffer.Unmapped 0UL, 3UL
-                UserBuffer.Mapped, 0UL
+                UserBuffer.Mapped (), 0UL
             ] do
             WriteAdmissions.unchanged fd buffer count system
-            |> ignore<Result<WriteAdmission, WriteRefusal>>
+            |> ignore<Result<WriteAdmission<unit>, WriteRefusal>>
 
-        WriteAdmissions.unchanged fd UserBuffer.Mapped 3UL system
+        WriteAdmissions.unchanged fd (UserBuffer.Mapped ()) 3UL system
         |> admitted
         |> function
             | WriteAdmission.Transfer (3, WriteInto.File (into, _, 0L, _)) -> into |> shouldEqual fd
@@ -669,7 +675,7 @@ module TestUnixSystemStep =
 
     /// Whether `outcome` is a process ended by `SIGPIPE`'s default action.
     let private endedBySigPipe
-        (outcome : Result<WriteStep<'Answer, UnixSystem<int, string>, int>, WriteRefusal>)
+        (outcome : Result<WriteStep<'Answer, UnixSystem<int, string, unit>, int>, WriteRefusal>)
         : bool
         =
         match outcome with
@@ -716,10 +722,10 @@ module TestUnixSystemStep =
         let expected =
             Error (WriteRefusal.UnmodelledSocketPhase (socketId, SocketDomain.Inet, SocketKind.Stream, refused))
 
-        WriteAdmissions.unchanged fd UserBuffer.Mapped 5UL system
+        WriteAdmissions.unchanged fd (UserBuffer.Mapped ()) 5UL system
         |> shouldEqual expected
 
-        WriteAdmissions.unchanged fd UserBuffer.Mapped 0UL system
+        WriteAdmissions.unchanged fd (UserBuffer.Mapped ()) 0UL system
         |> shouldEqual expected
 
         WriteOutcomes.write fd (ImmutableArray.CreateRange [ 1uy ]) system
@@ -746,7 +752,7 @@ module TestUnixSystemStep =
                 system
 
         for count in [ 0UL ; 5UL ] do
-            Lone.UnixReadWrite.tryAdmitWrite (Lone.leader idle) fd UserBuffer.Mapped count idle
+            Lone.UnixReadWrite.tryAdmitWrite (Lone.leader idle) fd (UserBuffer.Mapped ()) count idle
             |> endedBySigPipe
             |> shouldEqual true
 
@@ -771,7 +777,7 @@ module TestUnixSystemStep =
             for phase in refusing do
                 let fd, system = withSocketIn phase platform
 
-                ReadOutcomes.read fd UserBuffer.Mapped 1UL system
+                ReadOutcomes.read fd (UserBuffer.Mapped ()) 1UL system
                 |> shouldEqual (
                     Error (ReadRefusal.UnmodelledSocketPhase (socketZero, SocketDomain.Inet, SocketKind.Stream, phase))
                 )
@@ -780,7 +786,7 @@ module TestUnixSystemStep =
                     Error (WriteRefusal.UnmodelledSocketPhase (socketZero, SocketDomain.Inet, SocketKind.Stream, phase))
 
                 for count in [ 0UL ; 1UL ] do
-                    Lone.UnixReadWrite.tryAdmitWrite (Lone.leader system) fd UserBuffer.Mapped count system
+                    Lone.UnixReadWrite.tryAdmitWrite (Lone.leader system) fd (UserBuffer.Mapped ()) count system
                     |> shouldEqual refused
 
                 WriteOutcomes.writeBytes (Lone.leader system) fd (ImmutableArray.CreateRange [ 1uy ]) system
@@ -807,7 +813,7 @@ module TestUnixSystemStep =
                 Options = SocketOptions.initial
             }
 
-        let withSocket (flavour : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+        let withSocket (flavour : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
             let fd, registry =
                 FileDescriptorRegistry.createSocket
                     (SimulatedUnixPlatform.flavour (UnixSystem.platform flavour))
@@ -824,7 +830,7 @@ module TestUnixSystemStep =
                 flavour
             |> Lone.withFileDescriptors registry
 
-        let wild = UserBuffer.Unmapped System.UInt64.MaxValue
+        let wild : UserBuffer<unit> = UserBuffer.Unmapped System.UInt64.MaxValue
         let linuxFd, linuxSystem = withSocket linux
         let darwinFd, darwinSystem = withSocket darwin
 
@@ -839,12 +845,12 @@ module TestUnixSystemStep =
     let ``a defaulted byte array is rejected rather than written`` () : unit =
         let fd, system = withOpenFile linux
 
-        match UnixReadWrite.write (Callers.leader system) fd UserBuffer.Mapped 1UL system with
+        match UnixReadWrite.write (Callers.leader system) fd (UserBuffer.Mapped ()) 1UL system with
         | CallProgress.NeedsCopyIn paused ->
             let exn =
                 Assert.Throws<System.InvalidOperationException> (fun () ->
                     UnixReadWrite.writeWithBytes Unchecked.defaultof<ImmutableArray<byte>> paused
-                    |> ignore<ProcessFate<WriteOutcome<int>, int, string> * Delivery option>
+                    |> ignore<ProcessFate<WriteOutcome<int>, int, string, unit> * Delivery option>
                 )
 
             exn.Message |> shouldContainText "ImmutableArray<byte>.Empty"
@@ -861,12 +867,12 @@ module TestUnixSystemStep =
 
     /// A descriptor onto the seeded file, opened write-only: seekable, and not
     /// open for reading, which is the pair `pread`'s tie-break needs.
-    let private withWriteOnlyFile (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private withWriteOnlyFile (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         withFileOpenedAs FileAccessMode.WriteOnly system
 
     /// A system holding one directory, and the read-only descriptor onto it that
     /// `open` would give: the only access mode a directory can have.
-    let private withOpenDirectory (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private withOpenDirectory (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         let inode, filesystem =
             match
                 GraphMutators.createDirectory
@@ -901,7 +907,7 @@ module TestUnixSystemStep =
         |> Lone.withFileDescriptors registry
 
     /// A descriptor onto an epoll instance.
-    let private withEpoll (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private withEpoll (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         let fd, registry =
             FileDescriptorRegistry.createEpoll
                 (SimulatedUnixPlatform.flavour (UnixSystem.platform system))
@@ -922,17 +928,17 @@ module TestUnixSystemStep =
             let fd, system = withOpenFile flavour
 
             let system =
-                match ReadOutcomes.read fd UserBuffer.Mapped 2UL system with
+                match ReadOutcomes.read fd (UserBuffer.Mapped ()) 2UL system with
                 | Ok (_, system) -> system
                 | other -> failwith $"could not advance the offset: %A{other}"
 
-            PReadUnchanged.pread fd UserBuffer.Mapped 2UL 0L system
+            PReadUnchanged.pread fd (UserBuffer.Mapped ()) 2UL 0L system
             |> preadBytes
             |> shouldEqual [ 1uy ; 2uy ]
 
             // Short at the end of the file, from an offset the description never
             // held.
-            PReadUnchanged.pread fd UserBuffer.Mapped 8UL 3L system
+            PReadUnchanged.pread fd (UserBuffer.Mapped ()) 8UL 3L system
             |> preadBytes
             |> shouldEqual [ 4uy ; 5uy ]
 
@@ -945,7 +951,7 @@ module TestUnixSystemStep =
         // and reaches the shortcut.
         let fd, system = withOpenFile linux
 
-        for buffer in [ UserBuffer.Unmapped 0UL ; UserBuffer.Opaque ; UserBuffer.Mapped ] do
+        for buffer in [ UserBuffer.Unmapped 0UL ; UserBuffer.Opaque ; UserBuffer.Mapped () ] do
             PReadUnchanged.pread fd buffer 5UL 100L system |> preadBytes |> shouldEqual []
             PReadUnchanged.pread fd buffer 0UL 0L system |> preadBytes |> shouldEqual []
 
@@ -986,7 +992,7 @@ module TestUnixSystemStep =
         // With bytes to move both orders fault and no input separates them; from
         // an offset past the end, Linux still faults because the screen precedes
         // the transfer window, and Darwin answers 0.
-        let wild = UserBuffer.Unmapped System.UInt64.MaxValue
+        let wild : UserBuffer<unit> = UserBuffer.Unmapped System.UInt64.MaxValue
         let fd, system = withOpenFile linux
         let darwinFd, darwinSystem = withOpenFile darwin
 
@@ -1005,14 +1011,14 @@ module TestUnixSystemStep =
 
     [<Test>]
     let ``a directory is EISDIR, behind the screen where there is one`` () : unit =
-        let wild = UserBuffer.Unmapped System.UInt64.MaxValue
+        let wild : UserBuffer<unit> = UserBuffer.Unmapped System.UInt64.MaxValue
         let fd, system = withOpenDirectory linux
         let darwinFd, darwinSystem = withOpenDirectory darwin
 
-        PReadUnchanged.pread fd UserBuffer.Mapped 5UL 0L system
+        PReadUnchanged.pread fd (UserBuffer.Mapped ()) 5UL 0L system
         |> shouldEqual (failedWith UnixError.EISDIR)
 
-        PReadUnchanged.pread darwinFd UserBuffer.Mapped 5UL 0L darwinSystem
+        PReadUnchanged.pread darwinFd (UserBuffer.Mapped ()) 5UL 0L darwinSystem
         |> shouldEqual (failedWith UnixError.EISDIR)
 
         // Measured: `pread(dir, (void*)-1, 5, 0)` is EFAULT under a screening
@@ -1033,17 +1039,17 @@ module TestUnixSystemStep =
         //   pipe read end (unseekable)        ESPIPE   ESPIPE
         //   pipe write end (also unreadable)  ESPIPE   EBADF
         //   regular file O_WRONLY (seekable)  EBADF    EBADF
-        PReadUnchanged.pread 0 UserBuffer.Mapped 5UL 0L linux
+        PReadUnchanged.pread 0 (UserBuffer.Mapped ()) 5UL 0L linux
         |> shouldEqual (failedWith UnixError.ESPIPE)
 
-        PReadUnchanged.pread 0 UserBuffer.Mapped 5UL 0L darwin
+        PReadUnchanged.pread 0 (UserBuffer.Mapped ()) 5UL 0L darwin
         |> shouldEqual (failedWith UnixError.ESPIPE)
 
         for fd in [ 1 ; 2 ] do
-            PReadUnchanged.pread fd UserBuffer.Mapped 5UL 0L linux
+            PReadUnchanged.pread fd (UserBuffer.Mapped ()) 5UL 0L linux
             |> shouldEqual (failedWith UnixError.ESPIPE)
 
-            PReadUnchanged.pread fd UserBuffer.Mapped 5UL 0L darwin
+            PReadUnchanged.pread fd (UserBuffer.Mapped ()) 5UL 0L darwin
             |> shouldEqual (failedWith UnixError.EBADF)
 
         // The third row is the control: a *seekable* descriptor that is not open
@@ -1052,7 +1058,7 @@ module TestUnixSystemStep =
         for flavour in [ linux ; darwin ] do
             let fd, system = withWriteOnlyFile flavour
 
-            PReadUnchanged.pread fd UserBuffer.Mapped 5UL 0L system
+            PReadUnchanged.pread fd (UserBuffer.Mapped ()) 5UL 0L system
             |> shouldEqual (failedWith UnixError.EBADF)
 
     [<Test>]
@@ -1061,13 +1067,13 @@ module TestUnixSystemStep =
         // `pread(queueFd, (void*)-1, 8, 0)` is ESPIPE rather than EFAULT. Driven at
         // length 0 as well, because unseekability does not have the zero-length
         // shortcut a file's transfer window does.
-        let wild = UserBuffer.Unmapped System.UInt64.MaxValue
+        let wild : UserBuffer<unit> = UserBuffer.Unmapped System.UInt64.MaxValue
 
         for flavour in [ linux ; darwin ] do
             let socketFd, socketSystem = withSocket flavour
             let queueFd, queueSystem = withEpoll flavour
 
-            for buffer in [ UserBuffer.Mapped ; wild ; UserBuffer.Opaque ; UserBuffer.Addressless ] do
+            for buffer in [ UserBuffer.Mapped () ; wild ; UserBuffer.Opaque ; UserBuffer.Addressless ] do
                 for count in [ 0UL ; 5UL ] do
                     PReadUnchanged.pread socketFd buffer count 0L socketSystem
                     |> shouldEqual (failedWith UnixError.ESPIPE)
@@ -1083,19 +1089,19 @@ module TestUnixSystemStep =
         let refused = SocketPhase.Refused RefusalError.Pending
         let fd, system = withSocketIn refused linux
 
-        ReadOutcomes.read fd UserBuffer.Mapped 5UL system
+        ReadOutcomes.read fd (UserBuffer.Mapped ()) 5UL system
         |> shouldEqual (
             Error (ReadRefusal.UnmodelledSocketPhase (socketZero, SocketDomain.Inet, SocketKind.Stream, refused))
         )
 
-        PReadUnchanged.pread fd UserBuffer.Mapped 5UL 0L system
+        PReadUnchanged.pread fd (UserBuffer.Mapped ()) 5UL 0L system
         |> shouldEqual (failedWith UnixError.ESPIPE)
 
     [<Test>]
     let ``pread of a descriptor that is not open is EBADF whatever the buffer`` () : unit =
         for buffer in
             [
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 UserBuffer.Unmapped 0UL
                 UserBuffer.Opaque
                 UserBuffer.Addressless
@@ -1128,19 +1134,19 @@ module TestUnixSystemStep =
         for flavour in [ linux ; darwin ] do
             let fd, system = withOpenFile flavour
 
-            PReadUnchanged.pread fd UserBuffer.Mapped 5UL -1L system
+            PReadUnchanged.pread fd (UserBuffer.Mapped ()) 5UL -1L system
             |> shouldEqual (failedWith UnixError.EINVAL)
 
-        PReadUnchanged.pread 7 UserBuffer.Mapped 5UL -1L linux
+        PReadUnchanged.pread 7 (UserBuffer.Mapped ()) 5UL -1L linux
         |> shouldEqual (failedWith UnixError.EINVAL)
 
-        PReadUnchanged.pread 7 UserBuffer.Mapped 5UL -1L darwin
+        PReadUnchanged.pread 7 (UserBuffer.Mapped ()) 5UL -1L darwin
         |> shouldEqual (failedWith UnixError.EBADF)
 
-        PReadUnchanged.pread 0 UserBuffer.Mapped 5UL -1L linux
+        PReadUnchanged.pread 0 (UserBuffer.Mapped ()) 5UL -1L linux
         |> shouldEqual (failedWith UnixError.EINVAL)
 
-        PReadUnchanged.pread 0 UserBuffer.Mapped 5UL -1L darwin
+        PReadUnchanged.pread 0 (UserBuffer.Mapped ()) 5UL -1L darwin
         |> shouldEqual (failedWith UnixError.ESPIPE)
 
         // The socket and the event queue are the rows that say the flag really is a
@@ -1148,38 +1154,38 @@ module TestUnixSystemStep =
         // exactly as the pipe's is, and Linux's offset check beats it too.
         let linuxSocket, linuxSocketSystem = withSocket linux
 
-        PReadUnchanged.pread linuxSocket UserBuffer.Mapped 5UL -1L linuxSocketSystem
+        PReadUnchanged.pread linuxSocket (UserBuffer.Mapped ()) 5UL -1L linuxSocketSystem
         |> shouldEqual (failedWith UnixError.EINVAL)
 
         let darwinSocket, darwinSocketSystem = withSocket darwin
 
-        PReadUnchanged.pread darwinSocket UserBuffer.Mapped 5UL -1L darwinSocketSystem
+        PReadUnchanged.pread darwinSocket (UserBuffer.Mapped ()) 5UL -1L darwinSocketSystem
         |> shouldEqual (failedWith UnixError.ESPIPE)
 
         let linuxQueue, linuxQueueSystem = withEpoll linux
 
-        PReadUnchanged.pread linuxQueue UserBuffer.Mapped 5UL -1L linuxQueueSystem
+        PReadUnchanged.pread linuxQueue (UserBuffer.Mapped ()) 5UL -1L linuxQueueSystem
         |> shouldEqual (failedWith UnixError.EINVAL)
 
         let darwinQueue, darwinQueueSystem = withEpoll darwin
 
-        PReadUnchanged.pread darwinQueue UserBuffer.Mapped 5UL -1L darwinQueueSystem
+        PReadUnchanged.pread darwinQueue (UserBuffer.Mapped ()) 5UL -1L darwinQueueSystem
         |> shouldEqual (failedWith UnixError.ESPIPE)
 
         let linuxWriteOnly, linuxSystem = withWriteOnlyFile linux
 
-        PReadUnchanged.pread linuxWriteOnly UserBuffer.Mapped 5UL -1L linuxSystem
+        PReadUnchanged.pread linuxWriteOnly (UserBuffer.Mapped ()) 5UL -1L linuxSystem
         |> shouldEqual (failedWith UnixError.EINVAL)
 
         let darwinWriteOnly, darwinSystem = withWriteOnlyFile darwin
 
-        PReadUnchanged.pread darwinWriteOnly UserBuffer.Mapped 5UL -1L darwinSystem
+        PReadUnchanged.pread darwinWriteOnly (UserBuffer.Mapped ()) 5UL -1L darwinSystem
         |> shouldEqual (failedWith UnixError.EBADF)
 
         for flavour in [ linux ; darwin ] do
             let fd, system = withOpenDirectory flavour
 
-            PReadUnchanged.pread fd UserBuffer.Mapped 5UL -1L system
+            PReadUnchanged.pread fd (UserBuffer.Mapped ()) 5UL -1L system
             |> shouldEqual (failedWith UnixError.EINVAL)
 
     [<Test>]
@@ -1218,7 +1224,7 @@ module TestUnixSystemStep =
             let fd, system = withOpenFile flavour
 
             let system =
-                match ReadOutcomes.read fd UserBuffer.Mapped 2UL system with
+                match ReadOutcomes.read fd (UserBuffer.Mapped ()) 2UL system with
                 | Ok (_, system) -> system
                 | other -> failwith $"could not advance the offset: %A{other}"
 
@@ -1295,7 +1301,7 @@ module TestUnixSystemStep =
                     socketFd, socketSystem
                     queueFd, queueSystem
                 ] do
-                Lone.UnixReadWrite.tryAdmitPWrite descriptor UserBuffer.Mapped 4UL -1L holding
+                Lone.UnixReadWrite.tryAdmitPWrite descriptor (UserBuffer.Mapped ()) 4UL -1L holding
                 |> shouldEqual (pwriteFailed UnixError.EINVAL)
 
             // And it beats the buffer screen and the no-op too, which the rows
@@ -1304,7 +1310,7 @@ module TestUnixSystemStep =
             Lone.UnixReadWrite.tryAdmitPWrite fd UserBuffer.Addressless 4UL -1L system
             |> shouldEqual (pwriteFailed UnixError.EINVAL)
 
-            Lone.UnixReadWrite.tryAdmitPWrite fd UserBuffer.Mapped 0UL -1L system
+            Lone.UnixReadWrite.tryAdmitPWrite fd (UserBuffer.Mapped ()) 0UL -1L system
             |> shouldEqual (pwriteFailed UnixError.EINVAL)
 
     [<Test>]
@@ -1317,16 +1323,16 @@ module TestUnixSystemStep =
         //   pipe read end (also unwritable)   ESPIPE   EBADF
         //   regular file O_RDONLY (seekable)  EBADF    EBADF
         for fd in [ 1 ; 2 ] do
-            Lone.UnixReadWrite.tryAdmitPWrite fd UserBuffer.Mapped 4UL 0L linux
+            Lone.UnixReadWrite.tryAdmitPWrite fd (UserBuffer.Mapped ()) 4UL 0L linux
             |> shouldEqual (pwriteFailed UnixError.ESPIPE)
 
-            Lone.UnixReadWrite.tryAdmitPWrite fd UserBuffer.Mapped 4UL 0L darwin
+            Lone.UnixReadWrite.tryAdmitPWrite fd (UserBuffer.Mapped ()) 4UL 0L darwin
             |> shouldEqual (pwriteFailed UnixError.ESPIPE)
 
-        Lone.UnixReadWrite.tryAdmitPWrite 0 UserBuffer.Mapped 4UL 0L linux
+        Lone.UnixReadWrite.tryAdmitPWrite 0 (UserBuffer.Mapped ()) 4UL 0L linux
         |> shouldEqual (pwriteFailed UnixError.ESPIPE)
 
-        Lone.UnixReadWrite.tryAdmitPWrite 0 UserBuffer.Mapped 4UL 0L darwin
+        Lone.UnixReadWrite.tryAdmitPWrite 0 (UserBuffer.Mapped ()) 4UL 0L darwin
         |> shouldEqual (pwriteFailed UnixError.EBADF)
 
         // The control that says this is about the tie rather than about
@@ -1334,13 +1340,13 @@ module TestUnixSystemStep =
         for flavour in [ linux ; darwin ] do
             let fd, system = withReadOnlyFile flavour
 
-            Lone.UnixReadWrite.tryAdmitPWrite fd UserBuffer.Mapped 4UL 0L system
+            Lone.UnixReadWrite.tryAdmitPWrite fd (UserBuffer.Mapped ()) 4UL 0L system
             |> shouldEqual (pwriteFailed UnixError.EBADF)
 
         // And seekability precedes the screen on both: measured,
         // `pwrite(pipeReadEnd, (void*)-1, 4, 0)` is ESPIPE on Linux and EBADF on
         // Darwin, not EFAULT.
-        let wild = UserBuffer.Unmapped System.UInt64.MaxValue
+        let wild : UserBuffer<unit> = UserBuffer.Unmapped System.UInt64.MaxValue
 
         Lone.UnixReadWrite.tryAdmitPWrite 0 wild 4UL 0L linux
         |> shouldEqual (pwriteFailed UnixError.ESPIPE)
@@ -1359,13 +1365,13 @@ module TestUnixSystemStep =
         // ask, and `PWriteRefusal` has no socket case at all. Measured ESPIPE on
         // a TCP, a UDP and a Unix-domain socket alike, at every buffer and every
         // length.
-        let wild = UserBuffer.Unmapped System.UInt64.MaxValue
+        let wild : UserBuffer<unit> = UserBuffer.Unmapped System.UInt64.MaxValue
 
         for flavour in [ linux ; darwin ] do
             let socketFd, socketSystem = withSocket flavour
             let queueFd, queueSystem = withEpoll flavour
 
-            for buffer in [ UserBuffer.Mapped ; wild ; UserBuffer.Opaque ; UserBuffer.Addressless ] do
+            for buffer in [ UserBuffer.Mapped () ; wild ; UserBuffer.Opaque ; UserBuffer.Addressless ] do
                 for count in [ 0UL ; 4UL ] do
                     Lone.UnixReadWrite.tryAdmitPWrite socketFd buffer count 0L socketSystem
                     |> shouldEqual (pwriteFailed UnixError.ESPIPE)
@@ -1379,13 +1385,13 @@ module TestUnixSystemStep =
         // process.
         let fd, system = withSocket linux
 
-        Lone.UnixReadWrite.tryAdmitWrite (Lone.leader system) fd UserBuffer.Mapped 4UL system
+        Lone.UnixReadWrite.tryAdmitWrite (Lone.leader system) fd (UserBuffer.Mapped ()) 4UL system
         |> endedBySigPipe
         |> shouldEqual true
 
         let queueFd, queueSystem = withEpoll linux
 
-        WriteAdmissions.unchanged queueFd UserBuffer.Mapped 4UL queueSystem
+        WriteAdmissions.unchanged queueFd (UserBuffer.Mapped ()) 4UL queueSystem
         |> shouldEqual (Ok (WriteAdmission.Answered (WriteAnswer.Failed UnixError.EINVAL)))
 
     [<Test>]
@@ -1403,7 +1409,7 @@ module TestUnixSystemStep =
             let dirFd, dirSystem = withOpenDirectory flavour
 
             for descriptor, holding in [ fd, system ; dirFd, dirSystem ] do
-                for buffer in [ UserBuffer.Mapped ; UserBuffer.Addressless ; UserBuffer.Unmapped 0UL ] do
+                for buffer in [ UserBuffer.Mapped () ; UserBuffer.Addressless ; UserBuffer.Unmapped 0UL ] do
                     for count in [ 0UL ; 4UL ] do
                         Lone.UnixReadWrite.tryAdmitPWrite descriptor buffer count 0L holding
                         |> shouldEqual (pwriteFailed UnixError.EBADF)
@@ -1413,7 +1419,7 @@ module TestUnixSystemStep =
         // A wild address with nothing to write is EFAULT on Linux, which screens
         // before the operation, and 0 on Darwin, which screens nothing and reaches
         // the no-op.
-        let wild = UserBuffer.Unmapped System.UInt64.MaxValue
+        let wild : UserBuffer<unit> = UserBuffer.Unmapped System.UInt64.MaxValue
         let fd, system = withOpenFile linux
         let darwinFd, darwinSystem = withOpenFile darwin
 
@@ -1455,7 +1461,7 @@ module TestUnixSystemStep =
     let ``a pwrite that reaches the copy asks for exactly what was requested`` () : unit =
         let fd, system = withOpenFile linux
 
-        Lone.UnixReadWrite.tryAdmitPWrite fd UserBuffer.Mapped 3UL 9L system
+        Lone.UnixReadWrite.tryAdmitPWrite fd (UserBuffer.Mapped ()) 3UL 9L system
         |> pwriteAdmitted
         |> function
             | PWriteAdmission.Transfer (3, PWriteInto.File _) -> ()
@@ -1470,14 +1476,14 @@ module TestUnixSystemStep =
 
         for buffer, count in
             [
-                UserBuffer.Mapped, 3UL
+                UserBuffer.Mapped (), 3UL
                 UserBuffer.Unmapped 0UL, 3UL
-                UserBuffer.Mapped, 0UL
+                UserBuffer.Mapped (), 0UL
             ] do
             Lone.UnixReadWrite.tryAdmitPWrite fd buffer count 0L system
             |> ignore<Result<PWriteAdmission, PWriteRefusal>>
 
-        Lone.UnixReadWrite.tryAdmitPWrite fd UserBuffer.Mapped 3UL 0L system
+        Lone.UnixReadWrite.tryAdmitPWrite fd (UserBuffer.Mapped ()) 3UL 0L system
         |> pwriteAdmitted
         |> function
             | PWriteAdmission.Transfer (3, PWriteInto.File _) -> ()
@@ -1540,12 +1546,12 @@ module TestUnixSystemStep =
     let ``a defaulted byte array is rejected rather than pwritten`` () : unit =
         let fd, system = withOpenFile linux
 
-        match UnixReadWrite.pwrite (Callers.thread 0 system) fd UserBuffer.Mapped 1UL 0L system with
+        match UnixReadWrite.pwrite (Callers.thread 0 system) fd (UserBuffer.Mapped ()) 1UL 0L system with
         | CallProgress.NeedsCopyIn paused ->
             let exn =
                 Assert.Throws<System.InvalidOperationException> (fun () ->
                     UnixReadWrite.pwriteWithBytes Unchecked.defaultof<ImmutableArray<byte>> paused
-                    |> ignore<WriteAnswer * UnixSystem<int, string>>
+                    |> ignore<WriteAnswer * UnixSystem<int, string, unit>>
                 )
 
             exn.Message |> shouldContainText "ImmutableArray<byte>.Empty"
@@ -1560,7 +1566,7 @@ module TestUnixSystemStep =
 
     /// A system holding one symbolic link, and its inode. There is no descriptor
     /// onto one — `open` resolves a link — so only `statOf` can reach it.
-    let private withSymlink (system : UnixSystem<int, string>) : InodeNumber * UnixSystem<int, string> =
+    let private withSymlink (system : UnixSystem<int, string, unit>) : InodeNumber * UnixSystem<int, string, unit> =
         let inode, filesystem =
             match
                 GraphMutators.createSymlink
@@ -1589,7 +1595,7 @@ module TestUnixSystemStep =
         let fd, system = withOpenFile linux
 
         let status =
-            UnixPathResolution.tryFstat (Callers.leader system) fd UserBuffer.Mapped system
+            UnixPathResolution.tryFstat (Callers.leader system) fd (UserBuffer.Mapped ()) system
             |> reported
 
         // `S_IFREG ||| 0o644`, composed by the library so that the two bands are
@@ -1620,7 +1626,7 @@ module TestUnixSystemStep =
         let fd, system = withOpenDirectory linux
 
         let status =
-            UnixPathResolution.tryFstat (Callers.leader system) fd UserBuffer.Mapped system
+            UnixPathResolution.tryFstat (Callers.leader system) fd (UserBuffer.Mapped ()) system
             |> reported
 
         status.Mode |> shouldEqual 0o40755
@@ -1717,14 +1723,14 @@ module TestUnixSystemStep =
         // the epoch, is a distinction no zeroed field could carry.
         let linuxFd, linuxSystem = withOpenFile linux
 
-        (UnixPathResolution.tryFstat (Callers.leader linuxSystem) linuxFd UserBuffer.Mapped linuxSystem
+        (UnixPathResolution.tryFstat (Callers.leader linuxSystem) linuxFd (UserBuffer.Mapped ()) linuxSystem
          |> reported)
             .BirthTime
         |> shouldEqual None
 
         let darwinFd, darwinSystem = withOpenFile darwin
 
-        (UnixPathResolution.tryFstat (Callers.leader darwinSystem) darwinFd UserBuffer.Mapped darwinSystem
+        (UnixPathResolution.tryFstat (Callers.leader darwinSystem) darwinFd (UserBuffer.Mapped ()) darwinSystem
          |> reported)
             .BirthTime
         |> shouldEqual (Some epoch)
@@ -1748,7 +1754,7 @@ module TestUnixSystemStep =
             |> Become.fully (Credentials.ofIds (UserId.parseOrFail "test" 41u) (GroupId.parseOrFail "test" 43u) [])
 
         let status =
-            UnixPathResolution.tryFstat (Callers.leader system) fd UserBuffer.Mapped system
+            UnixPathResolution.tryFstat (Callers.leader system) fd (UserBuffer.Mapped ()) system
             |> reported
 
         status.UserId |> shouldEqual Owners.linuxDefault.User
@@ -1779,7 +1785,7 @@ module TestUnixSystemStep =
 
     [<Test>]
     let ``fstat of a descriptor that is not open is EBADF`` () : unit =
-        UnixPathResolution.tryFstat (Callers.leader linux) 7 UserBuffer.Mapped linux
+        UnixPathResolution.tryFstat (Callers.leader linux) 7 (UserBuffer.Mapped ()) linux
         |> shouldEqual (Ok (FileStatusAnswer.Failed UnixError.EBADF))
 
     [<Test>]
@@ -1796,20 +1802,20 @@ module TestUnixSystemStep =
         // inode to answer them from, or for a launched pipe no owner or
         // timestamps. The launch table's pipes are the machine's first, in
         // descriptor order.
-        UnixPathResolution.tryFstat (Callers.leader linux) 0 UserBuffer.Mapped linux
+        UnixPathResolution.tryFstat (Callers.leader linux) 0 (UserBuffer.Mapped ()) linux
         |> shouldEqual (Error (FStatRefusal.LaunchedPipe (PipeId 0L)))
 
-        UnixPathResolution.tryFstat (Callers.leader linux) 1 UserBuffer.Mapped linux
+        UnixPathResolution.tryFstat (Callers.leader linux) 1 (UserBuffer.Mapped ()) linux
         |> shouldEqual (Error (FStatRefusal.LaunchedPipe (PipeId 1L)))
 
         let queueFd, queueSystem = withEpoll linux
 
-        UnixPathResolution.tryFstat (Callers.leader queueSystem) queueFd UserBuffer.Mapped queueSystem
+        UnixPathResolution.tryFstat (Callers.leader queueSystem) queueFd (UserBuffer.Mapped ()) queueSystem
         |> shouldEqual (Error FStatRefusal.EventQueue)
 
         let socketFd, socketSystem = withSocket linux
 
-        UnixPathResolution.tryFstat (Callers.leader socketSystem) socketFd UserBuffer.Mapped socketSystem
+        UnixPathResolution.tryFstat (Callers.leader socketSystem) socketFd (UserBuffer.Mapped ()) socketSystem
         |> shouldEqual (Error (FStatRefusal.Socket socketZero))
 
     [<Test>]
@@ -1848,8 +1854,8 @@ module TestUnixSystemStep =
     /// directory is searchable is what one of the rows below varies.
     let private withTreeUnder
         (innerPermissions : PermissionBits)
-        (system : UnixSystem<int, string>)
-        : InodeNumber * InodeNumber * InodeNumber * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : InodeNumber * InodeNumber * InodeNumber * UnixSystem<int, string, unit>
         =
         let orFail (name : string) (result : Result<InodeNumber * VirtualFileSystem, UnixError>) =
             match result with
@@ -1928,8 +1934,8 @@ module TestUnixSystemStep =
     /// The tree with every directory searchable, which is what all but one row
     /// wants.
     let private withTree
-        (system : UnixSystem<int, string>)
-        : InodeNumber * InodeNumber * InodeNumber * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : InodeNumber * InodeNumber * InodeNumber * UnixSystem<int, string, unit>
         =
         withTreeUnder (PermissionBits.parseOrFail context 0o755) system
 
@@ -1955,10 +1961,10 @@ module TestUnixSystemStep =
             (Callers.leader system)
             SymlinkPolicy.Follow
             (PathArg.ofPath (statPath "/d/inner/t"))
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             system
         |> shouldEqual (
-            UnixPathResolution.tryFstat (Callers.leader withDescriptor) fd UserBuffer.Mapped withDescriptor
+            UnixPathResolution.tryFstat (Callers.leader withDescriptor) fd (UserBuffer.Mapped ()) withDescriptor
             |> reported
             |> FileStatusAnswer.Reported
             |> Ok
@@ -1978,7 +1984,7 @@ module TestUnixSystemStep =
                     (Callers.leader system)
                     SymlinkPolicy.Follow
                     (PathArg.ofPath (statPath "/l"))
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     system
             with
             | Ok (FileStatusAnswer.Reported status) ->
@@ -1992,7 +1998,7 @@ module TestUnixSystemStep =
                     (Callers.leader system)
                     SymlinkPolicy.NoFollowFinal
                     (PathArg.ofPath (statPath "/l"))
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     system
             with
             | Ok (FileStatusAnswer.Reported status) ->
@@ -2012,7 +2018,7 @@ module TestUnixSystemStep =
             (Callers.leader system)
             SymlinkPolicy.Follow
             (PathArg.ofPath (statPath "/d/inner/nope"))
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             system
         |> shouldEqual (Ok (FileStatusAnswer.Failed UnixError.ENOENT))
 
@@ -2025,7 +2031,7 @@ module TestUnixSystemStep =
         // same for both systems below.
         let inner, target, _, system = withTree linux
 
-        let at (directory : InodeNumber) : UnixSystem<int, string> =
+        let at (directory : InodeNumber) : UnixSystem<int, string, unit> =
             system
             |> Lone.mapProc (fun proc ->
                 { proc with
@@ -2118,12 +2124,12 @@ module TestUnixSystemStep =
 
     // ------------------------------------------- mkdir / unlink / rmdir
 
-    let private completed (answer : SyscallAnswer * UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private completed (answer : SyscallAnswer * UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match answer with
         | SyscallAnswer.Completed 0L, system -> system
         | other -> failwith $"expected a success, got %A{other}"
 
-    let private failedAs (error : UnixError) (answer : SyscallAnswer * UnixSystem<int, string>) : unit =
+    let private failedAs (error : UnixError) (answer : SyscallAnswer * UnixSystem<int, string, unit>) : unit =
         match answer with
         | SyscallAnswer.Failed actual, _ -> actual |> shouldEqual error
         | other -> failwith $"expected %O{error}, got %A{other}"
@@ -2139,13 +2145,13 @@ module TestUnixSystemStep =
         // 1030 bytes: past Darwin's and within Linux's.
         let overDarwinOnly = statPath (String.replicate 343 "ab/" + "x")
 
-        let everyAnswer (path : UnixPath) (system : UnixSystem<int, string>) : UnixError list =
-            let answer (result : SyscallAnswer * UnixSystem<int, string>) : UnixError =
+        let everyAnswer (path : UnixPath) (system : UnixSystem<int, string, unit>) : UnixError list =
+            let answer (result : SyscallAnswer * UnixSystem<int, string, unit>) : UnixError =
                 match result with
                 | SyscallAnswer.Failed error, _ -> error
                 | other -> failwith $"expected a failure, got %A{other}"
 
-            let openAnswer (result : DescriptorAnswer * UnixSystem<int, string>) : UnixError =
+            let openAnswer (result : DescriptorAnswer * UnixSystem<int, string, unit>) : UnixError =
                 match result with
                 | DescriptorAnswer.Failed error, _ -> error
                 | other -> failwith $"expected a failure, got %A{other}"
@@ -2156,7 +2162,7 @@ module TestUnixSystemStep =
                         (Callers.leader system)
                         SymlinkPolicy.Follow
                         (PathArg.ofPath path)
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         system
                  with
                  | Ok (FileStatusAnswer.Failed error) -> error
@@ -2190,7 +2196,7 @@ module TestUnixSystemStep =
                     UnixNamespace.tryReadlink
                         (Callers.leader system)
                         (PathArg.ofPath path)
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         4096
                         system
                  with
@@ -2243,7 +2249,7 @@ module TestUnixSystemStep =
                         (Callers.leader system)
                         SymlinkPolicy.Follow
                         (PathArg.ofText text)
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         system
                 with
                 | Ok (FileStatusAnswer.Failed actual) -> actual |> shouldEqual expected
@@ -2272,7 +2278,7 @@ module TestUnixSystemStep =
                 (Callers.leader after)
                 SymlinkPolicy.Follow
                 (PathArg.ofPath (statPath "/d"))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 after
         with
         | Ok (FileStatusAnswer.Reported status) -> status.Mode |> shouldEqual 0o40750
@@ -2299,7 +2305,7 @@ module TestUnixSystemStep =
             (Callers.leader system)
             SymlinkPolicy.NoFollowFinal
             (PathArg.ofPath (statPath "/d/inner/gone"))
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             system
         |> shouldEqual (Ok (FileStatusAnswer.Failed UnixError.ENOENT))
 
@@ -2315,7 +2321,7 @@ module TestUnixSystemStep =
             (Callers.leader after)
             SymlinkPolicy.Follow
             (PathArg.ofPath (statPath "/d/inner/t"))
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             after
         |> shouldEqual (Ok (FileStatusAnswer.Failed UnixError.ENOENT))
 
@@ -2351,14 +2357,14 @@ module TestUnixSystemStep =
             (Callers.leader after)
             SymlinkPolicy.Follow
             (PathArg.ofPath (statPath "/d/inner/t"))
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             after
         |> shouldEqual (Ok (FileStatusAnswer.Failed UnixError.ENOENT))
 
         // ...and the inode has not.
         Lone.UnixPathResolution.statOf target after |> shouldNotEqual None
 
-        match ReadOutcomes.read fd UserBuffer.Mapped 8UL after with
+        match ReadOutcomes.read fd (UserBuffer.Mapped ()) 8UL after with
         | Ok (ReadAnswer.Completed bytes, _) -> List.ofSeq bytes |> shouldEqual [ 1uy ; 2uy ; 3uy ]
         | other -> failwith $"expected the contents, got %A{other}"
 
@@ -2385,7 +2391,7 @@ module TestUnixSystemStep =
             (Callers.leader after)
             SymlinkPolicy.Follow
             (PathArg.ofPath (statPath "/d"))
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             after
         |> shouldEqual (Ok (FileStatusAnswer.Failed UnixError.ENOENT))
 
@@ -2493,7 +2499,7 @@ module TestUnixSystemStep =
                     (Callers.leader after)
                     SymlinkPolicy.Follow
                     (PathArg.ofText "/d/inner/new")
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     after
             with
             | Ok (FileStatusAnswer.Reported _) -> ()
@@ -2503,7 +2509,7 @@ module TestUnixSystemStep =
                 (Callers.leader after)
                 SymlinkPolicy.Follow
                 (PathArg.ofText "/new")
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 after
             |> shouldEqual (Ok (FileStatusAnswer.Failed UnixError.ENOENT))
         | other -> failwith $"mkdirat(/d/inner, new) did not create: %A{other}"
@@ -2515,7 +2521,7 @@ module TestUnixSystemStep =
         // flags would answer `unlink`'s EISDIR for the directory.
         let _, _, _, system = withTree linux
 
-        let opened (path : string) (system : UnixSystem<int, string>) =
+        let opened (path : string) (system : UnixSystem<int, string, unit>) =
             match OpenOutcomes.openPath (PathArg.ofText path) 0 0 system with
             | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
             | other -> failwith $"open(%s{path}) did not open: %A{other}"
@@ -2523,7 +2529,7 @@ module TestUnixSystemStep =
         let innerFd, system = opened "/d/inner" system
         let dFd, system = opened "/d" system
 
-        let step (call : Syscall<int, string>) (system : UnixSystem<int, string>) =
+        let step (call : Syscall<int, string, unit>) (system : UnixSystem<int, string, unit>) =
             UnixSystem.tryStep (Callers.thread leaderThread system) call system
             |> stepAnswered
 
@@ -2555,7 +2561,7 @@ module TestUnixSystemStep =
                 (Callers.leader after)
                 SymlinkPolicy.Follow
                 (PathArg.ofText "/d/inner")
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 after
             |> shouldEqual (Ok (FileStatusAnswer.Failed UnixError.ENOENT))
         | other -> failwith $"unlinkat(/d, inner, AT_REMOVEDIR) did not remove: %A{other}"
@@ -2770,7 +2776,7 @@ module TestUnixSystemStep =
     let ``withProcessId refuses the forged default process ID`` () : unit =
         let apply () =
             Launched.processId Unchecked.defaultof<ProcessId> (imageOn SimulatedUnixPlatform.linuxX64)
-            |> ignore<UnixBootImage<int, string>>
+            |> ignore<UnixBootImage<int, string, unit>>
 
         let exn = Assert.Throws<System.ArgumentException> (TestDelegate apply)
 
@@ -2933,8 +2939,8 @@ module TestUnixSystemStep =
 
     /// The system a granted `flock` left behind.
     let private granted
-        (result : Result<SyscallOutcome * UnixSystem<int, string>, FLockRefusal>)
-        : UnixSystem<int, string>
+        (result : Result<SyscallOutcome * UnixSystem<int, string, unit>, FLockRefusal>)
+        : UnixSystem<int, string, unit>
         =
         match result with
         | Ok (SyscallOutcome.Answered (SyscallAnswer.Completed 0L), system) -> system
@@ -2943,8 +2949,8 @@ module TestUnixSystemStep =
     /// The condition a parked `flock` is waiting on, and the system a real
     /// kernel would have slept in.
     let private parked
-        (result : Result<SyscallOutcome * UnixSystem<int, string>, FLockRefusal>)
-        : WakeCondition * UnixSystem<int, string>
+        (result : Result<SyscallOutcome * UnixSystem<int, string, unit>, FLockRefusal>)
+        : WakeCondition * UnixSystem<int, string, unit>
         =
         match result with
         | Ok (SyscallOutcome.WouldBlock condition, system) -> condition, system
@@ -2953,7 +2959,10 @@ module TestUnixSystemStep =
     /// Two descriptors from two separate `open` calls on one file, which is what
     /// makes them contend: an `flock` lock belongs to the open file description,
     /// so a `dup` would share one lock where these hold two.
-    let private withTwoDescriptions (system : UnixSystem<int, string>) : int * int * UnixSystem<int, string> =
+    let private withTwoDescriptions
+        (system : UnixSystem<int, string, unit>)
+        : int * int * UnixSystem<int, string, unit>
+        =
         let system =
             system
             |> withThread holderThread
@@ -2981,7 +2990,11 @@ module TestUnixSystemStep =
 
     /// A third description on the file `fd` already names, so that a test can
     /// have a lock taken by something neither of the two contenders.
-    let private withAnotherDescription (fd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private withAnotherDescription
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.File (inode, _)) ->
             let another, registry =
@@ -2999,7 +3012,7 @@ module TestUnixSystemStep =
 
     /// The open file description a descriptor names, which is what a wake
     /// condition is keyed on.
-    let private descriptionOf (fd : int) (system : UnixSystem<int, string>) : OpenFileDescriptionId =
+    let private descriptionOf (fd : int) (system : UnixSystem<int, string, unit>) : OpenFileDescriptionId =
         match FileDescriptorRegistry.tryFindId fd (Lone.fileDescriptors system) with
         | Some id -> id
         | None -> failwith $"fd %d{fd} is not open"
@@ -3531,7 +3544,7 @@ module TestUnixSystemStep =
 
         UnixDescriptor.tryFlockAcquire (Callers.thread waiterThread released) released
         |> granted
-        |> ignore<UnixSystem<int, string>>
+        |> ignore<UnixSystem<int, string, unit>>
 
     [<Test>]
     let ``a resume that has become a conversion is refused under Darwin`` () : unit =
@@ -3683,7 +3696,7 @@ module TestUnixSystemStep =
 
         let root = PathArg.ofText "/"
 
-        let opens : (string * (int -> UnixSystem<int, string> -> unit)) list =
+        let opens : (string * (int -> UnixSystem<int, string, unit> -> unit)) list =
             [
                 "openPath",
                 (fun thread system ->
@@ -3738,7 +3751,7 @@ module TestUnixSystemStep =
             |> parked
 
         let connect (thread : int) : unit =
-            UnixConnection.tryConnect (Callers.thread thread parkedIn) first UserBuffer.Mapped 0u parkedIn
+            UnixConnection.tryConnect (Callers.thread thread parkedIn) first (UserBuffer.Mapped ()) 0u parkedIn
             |> ignore
 
         let parkedExn =
@@ -3754,7 +3767,9 @@ module TestUnixSystemStep =
 
         // The holder is neither, and its connect is answered: `first` is not a
         // socket.
-        match UnixConnection.tryConnect (Callers.thread holderThread parkedIn) first UserBuffer.Mapped 0u parkedIn with
+        match
+            UnixConnection.tryConnect (Callers.thread holderThread parkedIn) first (UserBuffer.Mapped ()) 0u parkedIn
+        with
         | Ok (CallProgress.Answered (SyscallOutcome.Answered (SyscallAnswer.Failed UnixError.ENOTSOCK), _)) -> ()
         | other -> failwith $"the holder's connect answered %A{other}"
 
@@ -3802,7 +3817,7 @@ module TestUnixSystemStep =
 
         UnixDescriptor.tryFlock (Callers.thread waiterThread finished) second 8 finished
         |> granted
-        |> ignore<UnixSystem<int, string>>
+        |> ignore<UnixSystem<int, string, unit>>
 
     [<Test>]
     let ``a beaten resume goes to the back of park order`` () : unit =
@@ -3900,14 +3915,14 @@ module TestUnixSystemStep =
     /// One call of each shape `step` dispatches: answered at once whatever the
     /// state, lifted from its own function's answer, one that can block, one
     /// that copies a buffer in, and one reserved.
-    let private callsOfEveryShape : Syscall<int, string> list =
+    let private callsOfEveryShape : Syscall<int, string, unit> list =
         [
             Syscall.GetProcessId
             Syscall.UMask 0o022
             Syscall.Close 2
             Syscall.Dup 0
             Syscall.FLock (0, 2)
-            Syscall.Write (1, CopiedArgument.Readable (ImmutableArray.Create<byte> 0uy), 1UL)
+            Syscall.Write (1, CopiedArgument.Readable ((), ImmutableArray.Create<byte> 0uy), 1UL)
             Syscall.Nanosleep NanosleepArguments.NanosleepArguments
         ]
 
@@ -3951,7 +3966,7 @@ module TestUnixSystemStep =
 
     /// `operation` by `thread` through `fd`, which must be answered at once: the
     /// answer.
-    let private flockAnswer (thread : int) (fd : int) (operation : int) (system : UnixSystem<int, string>) =
+    let private flockAnswer (thread : int) (fd : int) (operation : int) (system : UnixSystem<int, string, unit>) =
         match UnixDescriptor.tryFlock (Callers.thread thread system) fd operation system with
         | Ok (SyscallOutcome.Answered answer, system) -> answer, system
         | other -> failwith $"expected flock %d{operation} on fd %d{fd} to be answered, got %A{other}"
@@ -4115,7 +4130,7 @@ module TestUnixSystemStep =
 
     /// The flavour's event queue, an epoll instance or a kqueue, and the
     /// descriptor onto it.
-    let private withEventQueue (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private withEventQueue (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match SimulatedUnixPlatform.flavour (UnixSystem.platform system) with
         | SimulatedUnixFlavour.Linux ->
             match UnixPoll.tryEpollCreate1 (Callers.leader system) 0 system with
@@ -4128,7 +4143,7 @@ module TestUnixSystemStep =
             | Error refusal -> failwith $"expected a kqueue, got %A{refusal}"
 
     /// Thread 7 parked in an `epoll_wait` on the epoll instance `fd` names.
-    let private parkedInEpollWait (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private parkedInEpollWait (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let system = withThread 7 system
 
         Lone.Parking.park
@@ -4137,7 +4152,7 @@ module TestUnixSystemStep =
                 {
                     ParkedEpollWait.Epoll = descriptionOf fd system
                     MaxEvents = 8
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Deadline = None
                 })
             system
@@ -4215,7 +4230,15 @@ module TestUnixSystemStep =
 
         let parked =
             match
-                UnixKqueue.tryKevent (Callers.thread 7 system) fd 0 [] 8 UserBuffer.Mapped TimespecArgument.Null system
+                UnixKqueue.tryKevent
+                    (Callers.thread 7 system)
+                    fd
+                    0
+                    []
+                    8
+                    (UserBuffer.Mapped ())
+                    TimespecArgument.Null
+                    system
             with
             | Ok (KeventOutcome.WouldBlock _, parked) -> parked
             | other -> failwith $"expected the wait to park, got %A{other}"
@@ -4248,7 +4271,7 @@ module TestUnixSystemStep =
     /// write end — and every stored mask carries `EPOLLHUP`. So the
     /// registration below asks for *nothing at all* and the epoll instance is still
     /// deliverable, with no socket phase to arrange.
-    let private withPendingEpoll (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private withPendingEpoll (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         let stdin = 0
         let stdinId = descriptionOf stdin system
         let queueFd, system = withEventQueue system
@@ -4388,7 +4411,7 @@ module TestUnixSystemStep =
         // find a real epoll instance and answer an ordinary "not yet" instead of refusing.
         let fd, system = withEventQueue linux
 
-        let parked =
+        let parked : ParkedSyscall<unit> =
             ParkedSyscall.Flock
                 {
                     ParkedFlock.Requester = descriptionOf fd system
@@ -4411,7 +4434,7 @@ module TestUnixSystemStep =
                 {
                     ParkedEpollWait.Epoll = descriptionOf fd system
                     MaxEvents = 8
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Deadline = None
                 }
 
@@ -4446,8 +4469,8 @@ module TestUnixSystemStep =
     let private parkedInEpollWaitInOrder
         (waiters : int list)
         (fd : int)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         (system, waiters)
         ||> List.fold (fun system thread ->
@@ -4458,7 +4481,7 @@ module TestUnixSystemStep =
                     {
                         ParkedEpollWait.Epoll = descriptionOf fd system
                         MaxEvents = 8
-                        Buffer = UserBuffer.Mapped
+                        Buffer = UserBuffer.Mapped ()
                         Deadline = None
                     })
         )
@@ -4510,7 +4533,7 @@ module TestUnixSystemStep =
                     {
                         ParkedEpollWait.Epoll = descriptionOf ready system
                         MaxEvents = 8
-                        Buffer = UserBuffer.Mapped
+                        Buffer = UserBuffer.Mapped ()
                         Deadline = None
                     })
                 (ForgedPark.woken 9 parked)
@@ -4538,7 +4561,7 @@ module TestUnixSystemStep =
         let exn =
             Assert.Throws<exn> (fun () ->
                 Lone.UnixDescriptor.truncateAt ReachedThrough.Unnamed inode -1L system
-                |> ignore<Result<UnixSystem<int, string>, TruncationRefusal>>
+                |> ignore<Result<UnixSystem<int, string, unit>, TruncationRefusal>>
             )
 
         exn.Message |> shouldContainText "negative"
@@ -4551,7 +4574,7 @@ module TestUnixSystemStep =
 
     /// The tree with the current directory at `/d/inner`, whose path is eight
     /// bytes — so nine is an exact fit and eight is one byte short.
-    let private atInner (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private atInner (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let inner, _, _, system = withTree system
 
         system
@@ -4568,7 +4591,7 @@ module TestUnixSystemStep =
     /// Orphaned through this library's own `rmdir` rather than by editing the
     /// filesystem, so that the state under test is one a process could actually
     /// reach — `rmdir` is the only syscall that can orphan a directory.
-    let private atOrphan (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private atOrphan (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let system = atInner system
 
         // `/d/inner/t` first: `rmdir` refuses a directory that still has names
@@ -4585,9 +4608,9 @@ module TestUnixSystemStep =
     /// `getcwd(3)` into `destination`, of room `capacity`, by the leader of the
     /// only process in `system`.
     let private getcwdOf
-        (destination : UserBuffer)
+        (destination : UserBuffer<unit>)
         (capacity : uint64)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : Result<GetCwdAnswer, GetCwdRefusal>
         =
         UnixPathResolution.tryGetcwd (Callers.leader system) destination capacity system
@@ -4603,16 +4626,16 @@ module TestUnixSystemStep =
         for system in [ atInner linux ; atInner darwin ] do
             // Nine bytes: eight of path and the NUL. A caller sizing its buffer
             // by the path alone is one short, which is the next row.
-            UnixPathResolution.tryGetcwd (Callers.leader system) UserBuffer.Mapped 9UL system
+            UnixPathResolution.tryGetcwd (Callers.leader system) (UserBuffer.Mapped ()) 9UL system
             |> shouldEqual (Ok (GetCwdAnswer.Reported cwdBytes))
 
-            UnixPathResolution.tryGetcwd (Callers.leader system) UserBuffer.Mapped 1000UL system
+            UnixPathResolution.tryGetcwd (Callers.leader system) (UserBuffer.Mapped ()) 1000UL system
             |> shouldEqual (Ok (GetCwdAnswer.Reported cwdBytes))
 
     [<Test>]
     let ``getcwd needs room for the terminator as well as the path`` () : unit =
         for system in [ atInner linux ; atInner darwin ] do
-            UnixPathResolution.tryGetcwd (Callers.leader system) UserBuffer.Mapped 8UL system
+            UnixPathResolution.tryGetcwd (Callers.leader system) (UserBuffer.Mapped ()) 8UL system
             |> shouldEqual (Ok (GetCwdAnswer.Failed UnixError.ERANGE))
 
     [<Test>]
@@ -4622,7 +4645,7 @@ module TestUnixSystemStep =
         // orphaned system too, which is what says this guard comes first: with
         // the current directory removed, `getcwd(buf, 0)` is still EINVAL.
         for system in [ atInner linux ; atInner darwin ; atOrphan linux ; atOrphan darwin ] do
-            UnixPathResolution.tryGetcwd (Callers.leader system) UserBuffer.Mapped 0UL system
+            UnixPathResolution.tryGetcwd (Callers.leader system) (UserBuffer.Mapped ()) 0UL system
             |> shouldEqual (Ok (GetCwdAnswer.Failed UnixError.EINVAL))
 
     [<Test>]
@@ -4713,10 +4736,10 @@ module TestUnixSystemStep =
         // reaches the length comparison: measured ENOENT at every size from 1
         // up. Darwin's climbs from the root downwards and so needs two bytes
         // before it can start, which makes size 1 ERANGE there.
-        getcwdOf UserBuffer.Mapped 1UL (atOrphan linux)
+        getcwdOf (UserBuffer.Mapped ()) 1UL (atOrphan linux)
         |> shouldEqual (Ok (GetCwdAnswer.Failed UnixError.ENOENT))
 
-        getcwdOf UserBuffer.Mapped 1UL (atOrphan darwin)
+        getcwdOf (UserBuffer.Mapped ()) 1UL (atOrphan darwin)
         |> shouldEqual (Ok (GetCwdAnswer.Failed UnixError.ERANGE))
 
     [<Test>]
@@ -4729,10 +4752,10 @@ module TestUnixSystemStep =
         // `GetCwdOrphanAnswer.ShortestPathFirst` and
         // https://github.com/Smaug123/WoofWare.PawPrint/blob/6b4aeb4fce455e8c187157ce020d1058fb0821bf/docs/divergences.md
         for capacity in [ 2UL ; 3UL ; 8UL ; 64UL ; 1023UL ; 1024UL ; 1025UL ; 4096UL ] do
-            getcwdOf UserBuffer.Mapped capacity (atOrphan darwin)
+            getcwdOf (UserBuffer.Mapped ()) capacity (atOrphan darwin)
             |> shouldEqual (Ok (GetCwdAnswer.Failed UnixError.ENOENT))
 
-            getcwdOf UserBuffer.Mapped capacity (atOrphan linux)
+            getcwdOf (UserBuffer.Mapped ()) capacity (atOrphan linux)
             |> shouldEqual (Ok (GetCwdAnswer.Failed UnixError.ENOENT))
 
     [<Test>]
@@ -4761,12 +4784,12 @@ module TestUnixSystemStep =
             Directory = false
         }
 
-    let private openedFd (answer : DescriptorAnswer * UnixSystem<int, string>) : int =
+    let private openedFd (answer : DescriptorAnswer * UnixSystem<int, string, unit>) : int =
         match answer with
         | DescriptorAnswer.Returned fd, _ -> fd
         | other -> failwith $"expected a descriptor, got %O{other}"
 
-    let private openFailed (answer : DescriptorAnswer * UnixSystem<int, string>) : UnixError =
+    let private openFailed (answer : DescriptorAnswer * UnixSystem<int, string, unit>) : UnixError =
         match answer with
         | DescriptorAnswer.Failed error, _ -> error
         | other -> failwith $"expected a failure, got %O{other}"
@@ -4844,7 +4867,7 @@ module TestUnixSystemStep =
                 (Callers.leader after)
                 SymlinkPolicy.Follow
                 (PathArg.ofPath (statPath "/d/inner/gone"))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 after
             |> shouldEqual (Ok (FileStatusAnswer.Failed UnixError.ENOENT))
 
@@ -5220,7 +5243,7 @@ module TestUnixSystemStep =
                 | DescriptorAnswer.Returned fd, after -> fd, after
                 | other -> failwith $"expected a descriptor, got %O{other}"
 
-            match ReadOutcomes.read writeOnlyFd UserBuffer.Mapped 8UL afterWriteOnly with
+            match ReadOutcomes.read writeOnlyFd (UserBuffer.Mapped ()) 8UL afterWriteOnly with
             | Ok (ReadAnswer.Failed UnixError.EBADF, _) -> ()
             | other -> failwith $"a write-only descriptor should refuse read: %O{other}"
 
@@ -5229,14 +5252,18 @@ module TestUnixSystemStep =
                 | DescriptorAnswer.Returned fd, after -> fd, after
                 | other -> failwith $"expected a descriptor, got %O{other}"
 
-            match WriteAdmissions.unchanged readOnlyFd UserBuffer.Mapped 3UL afterReadOnly with
+            match WriteAdmissions.unchanged readOnlyFd (UserBuffer.Mapped ()) 3UL afterReadOnly with
             | Ok (WriteAdmission.Answered (WriteAnswer.Failed UnixError.EBADF)) -> ()
             | other -> failwith $"a read-only descriptor should refuse write: %O{other}"
 
     // ---- `opendir` / `readdir` ---------------------------------------------
 
     /// An `opendir`-style open of `path`.
-    let private openedStream (system : UnixSystem<int, string>) (path : string) : int * UnixSystem<int, string> =
+    let private openedStream
+        (system : UnixSystem<int, string, unit>)
+        (path : string)
+        : int * UnixSystem<int, string, unit>
+        =
         match DirectoryReading.openDirectory (statPath path) system with
         | Ok fd, after -> fd, after
         | Error error, _ -> failwith $"expected a directory, got %O{error}"
@@ -5245,8 +5272,8 @@ module TestUnixSystemStep =
     /// yielded them.
     let private drain
         (fd : int)
-        (system : UnixSystem<int, string>)
-        : (string * DirectoryEntryKind) list * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : (string * DirectoryEntryKind) list * UnixSystem<int, string, unit>
         =
         let records, system = DirectoryReading.drain fd system
         records |> List.map (fun record -> record.Name.ToString (), record.Kind), system
@@ -5449,7 +5476,7 @@ module TestUnixSystemStep =
             UnixNamespace.tryReadlink
                 (Callers.leader system)
                 (PathArg.ofPath (statPath "/l"))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 4096
                 system
             |> readLinkBytes
@@ -5458,7 +5485,7 @@ module TestUnixSystemStep =
             UnixNamespace.tryReadlink
                 (Callers.leader system)
                 (PathArg.ofPath (statPath "/l"))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 expected.Length
                 system
             |> readLinkBytes
@@ -5471,7 +5498,7 @@ module TestUnixSystemStep =
             UnixNamespace.tryReadlink
                 (Callers.leader system)
                 (PathArg.ofPath (statPath "/l"))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 (expected.Length - 1)
                 system
             |> readLinkBytes
@@ -5492,7 +5519,7 @@ module TestUnixSystemStep =
                 UnixNamespace.tryReadlink
                     (Callers.leader linux)
                     (PathArg.ofPath (statPath path))
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     capacity
                     linux
                 |> readLinkFailed
@@ -5514,7 +5541,7 @@ module TestUnixSystemStep =
                 UnixNamespace.tryReadlink
                     (Callers.leader darwin)
                     (PathArg.ofPath (statPath path))
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     capacity
                     darwin
                 |> readLinkFailed
@@ -5524,13 +5551,18 @@ module TestUnixSystemStep =
         UnixNamespace.tryReadlink
             (Callers.leader darwin)
             (PathArg.ofPath (statPath "/d/inner"))
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             0
             darwin
         |> readLinkFailed
         |> shouldEqual UnixError.EINVAL
 
-        UnixNamespace.tryReadlink (Callers.leader darwin) (PathArg.ofPath (statPath "/nope")) UserBuffer.Mapped 0 darwin
+        UnixNamespace.tryReadlink
+            (Callers.leader darwin)
+            (PathArg.ofPath (statPath "/nope"))
+            (UserBuffer.Mapped ())
+            0
+            darwin
         |> readLinkFailed
         |> shouldEqual UnixError.ENOENT
 
@@ -5556,7 +5588,7 @@ module TestUnixSystemStep =
             UnixNamespace.tryReadlink
                 (Callers.leader system)
                 (PathArg.ofPath (statPath "/l"))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 4
                 system
             |> readLinkBytes
@@ -5565,7 +5597,7 @@ module TestUnixSystemStep =
             UnixNamespace.tryReadlink
                 (Callers.leader system)
                 (PathArg.ofPath (statPath "/l"))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 1
                 system
             |> readLinkBytes
@@ -5607,7 +5639,7 @@ module TestUnixSystemStep =
             UnixNamespace.tryReadlink
                 (Callers.leader system)
                 (PathArg.ofPath (statPath "/wide"))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 4096
                 system
             |> readLinkBytes
@@ -5617,7 +5649,7 @@ module TestUnixSystemStep =
             UnixNamespace.tryReadlink
                 (Callers.leader system)
                 (PathArg.ofPath (statPath "/wide"))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 3
                 system
             |> readLinkBytes
@@ -5638,7 +5670,7 @@ module TestUnixSystemStep =
             UnixNamespace.tryReadlink
                 (Callers.leader system)
                 (PathArg.ofPath (statPath "/d/inner/t"))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 4096
                 system
             |> readLinkFailed
@@ -5656,7 +5688,7 @@ module TestUnixSystemStep =
             UnixNamespace.tryReadlink
                 (Callers.leader system)
                 (PathArg.ofPath (statPath "/d/inner"))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 4096
                 system
             |> readLinkFailed
@@ -5710,7 +5742,7 @@ module TestUnixSystemStep =
             UnixNamespace.tryReadlink
                 (Callers.leader system)
                 (PathArg.ofPath (statPath "/dangling"))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 4096
                 system
             |> readLinkBytes
@@ -5718,7 +5750,7 @@ module TestUnixSystemStep =
 
 
     /// A descriptor onto one INET stream socket bound to 127.0.0.1:8080.
-    let private withBoundSocket (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private withBoundSocket (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         let fd, system = withSocket system
 
         let bound =
@@ -5765,7 +5797,7 @@ module TestUnixSystemStep =
         for flavour in [ linux ; darwin ] do
             let fd, system = withSocket flavour
 
-            UnixSocket.tryGetsockname (Callers.leader system) fd UserBuffer.Mapped 16u system
+            UnixSocket.tryGetsockname (Callers.leader system) fd (UserBuffer.Mapped ()) 16u system
             |> sockNameReported
             |> shouldEqual (Ipv4Endpoint.ofParts Ipv4Address.any 0us, 16)
 
@@ -5776,7 +5808,7 @@ module TestUnixSystemStep =
         for flavour in [ linux ; darwin ] do
             let fd, system = withBoundSocket flavour
 
-            UnixSocket.tryGetsockname (Callers.leader system) fd UserBuffer.Mapped 16u system
+            UnixSocket.tryGetsockname (Callers.leader system) fd (UserBuffer.Mapped ()) 16u system
             |> sockNameReported
             |> shouldEqual (Ipv4Endpoint.ofParts Ipv4Address.loopback 8080us, 16)
 
@@ -5790,7 +5822,7 @@ module TestUnixSystemStep =
 
             for declared in [ 1u ; 2u ; 4u ; 8u ; 15u ; 16u ; 17u ; 128u ] do
                 let copiedOut, reportedLength =
-                    UnixSocket.tryGetsockname (Callers.leader system) fd UserBuffer.Mapped declared system
+                    UnixSocket.tryGetsockname (Callers.leader system) fd (UserBuffer.Mapped ()) declared system
                     |> sockNameCopied
 
                 copiedOut.Length |> shouldEqual (int (min declared 16u))
@@ -5839,7 +5871,7 @@ module TestUnixSystemStep =
                     UserBuffer.Unmapped 8UL
                     UserBuffer.Opaque
                     UserBuffer.Addressless
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                 ] do
                 let copiedOut, reportedLength =
                     UnixSocket.tryGetsockname (Callers.leader system) fd destination 0u system
@@ -5928,7 +5960,7 @@ module TestUnixSystemStep =
                     )
                     system
 
-            UnixSocket.tryGetsockname (Callers.leader system) fd UserBuffer.Mapped 16u system
+            UnixSocket.tryGetsockname (Callers.leader system) fd (UserBuffer.Mapped ()) 16u system
             |> shouldEqual (Error (GetSockNameRefusal.UnmodelledDomain (socketZero, domain)))
 
     [<Test>]
@@ -5944,7 +5976,7 @@ module TestUnixSystemStep =
     /// The tree `docs/probes/rename/walk-order.py` builds, so that the rows
     /// below are transcriptions of the two measured columns rather than
     /// readings of the implementation.
-    let private withRenameTree (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private withRenameTree (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let orFail (what : string) (result : Result<InodeNumber * VirtualFileSystem, UnixError>) =
             match result with
             | Ok pair -> pair
@@ -6034,7 +6066,7 @@ module TestUnixSystemStep =
     let private renamed
         (source : PathArgumentBytes)
         (destination : PathArgumentBytes)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : Result<unit, UnixError>
         =
         match Eager.tryRename source destination system with
@@ -6062,7 +6094,7 @@ module TestUnixSystemStep =
     /// a source-side refusal that ran first. That is what makes these rows able
     /// to see the walk order at all: a pair earning one errno either way proves
     /// nothing. See [[ordered-guards-need-a-disagreeing-input]].
-    let private againstFileParent (source : string) (system : UnixSystem<int, string>) : Result<unit, UnixError> =
+    let private againstFileParent (source : string) (system : UnixSystem<int, string, unit>) : Result<unit, UnixError> =
         renamed (arg source) (arg "f/x") (withRenameTree system)
 
     [<Test>]
@@ -6268,7 +6300,7 @@ module TestUnixSystemStep =
             (Callers.leader moved)
             SymlinkPolicy.NoFollowFinal
             (PathArg.ofPath (statPath "/f"))
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             moved
         |> shouldEqual (Ok (FileStatusAnswer.Failed UnixError.ENOENT))
 
@@ -6277,7 +6309,7 @@ module TestUnixSystemStep =
                 (Callers.leader moved)
                 SymlinkPolicy.NoFollowFinal
                 (PathArg.ofPath (statPath "/victim"))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 moved
         with
         | Ok (FileStatusAnswer.Reported _) -> ()
@@ -6353,7 +6385,7 @@ module TestUnixSystemStep =
 
     /// The same tree, with the current directory moved to `/dir/sub` — so that a
     /// rename of `/dir` moves the process's own cwd without touching its inode.
-    let private withCwdInSub (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private withCwdInSub (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let system = withRenameTree system
 
         let sub =
@@ -6397,7 +6429,7 @@ module TestUnixSystemStep =
     /// The tree with the current directory `rmdir`'d out from under the process,
     /// which is the only way to reach an orphaned directory: one that still
     /// exists, because this process is in it, but that no path reaches.
-    let private withOrphanedCwd (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private withOrphanedCwd (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let system = withRenameTree system
 
         let inode, created =
@@ -6491,7 +6523,7 @@ module TestUnixSystemStep =
         // refuse, so a caller must be told whether the kernel wants the second
         // one at all. `CallProgress.Answered` is that answer, and a caller
         // holding it has nothing to read.
-        let ended (source : PathArgumentBytes) (system : UnixSystem<int, string>) : UnixError =
+        let ended (source : PathArgumentBytes) (system : UnixSystem<int, string, unit>) : UnixError =
             match UnixNamespace.tryRename (Callers.leader system) source system with
             | Ok (CallProgress.Answered (SyscallAnswer.Failed error, _)) -> error
             | other -> failwith $"expected the source phase to end the call, got %A{other}"
@@ -6612,7 +6644,7 @@ module TestUnixSystemStep =
 
     /// The tree `docs/probes/chdir/chdir.py` builds, so the rows below are
     /// transcriptions of the two measured columns.
-    let private withChDirTree (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private withChDirTree (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let orFail (what : string) (result : Result<InodeNumber * VirtualFileSystem, UnixError>) =
             match result with
             | Ok pair -> pair
@@ -6702,7 +6734,7 @@ module TestUnixSystemStep =
     /// `getcwd` says afterwards. `Ok None` is a `chdir` that succeeded into a
     /// directory no path reaches, which the probe writes as
     /// `ok, ... getcwd failed ENOENT`.
-    let private changedTo (path : string) (system : UnixSystem<int, string>) : Result<string option, UnixError> =
+    let private changedTo (path : string) (system : UnixSystem<int, string, unit>) : Result<string option, UnixError> =
         match Answered.chdir (Callers.leader system) (PathArg.ofPath (statPath path)) system with
         | SyscallAnswer.Completed 0L, moved ->
             UnixPathResolution.currentDirectoryPath (Lone.pid moved) moved

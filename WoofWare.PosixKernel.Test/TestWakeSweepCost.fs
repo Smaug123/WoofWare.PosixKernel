@@ -18,7 +18,7 @@ module TestWakeSweepCost =
 
     let private platform : SimulatedUnixPlatform = SimulatedUnixPlatform.linuxX64
 
-    let private booted : UnixSystem<int, unit> =
+    let private booted : UnixSystem<int, unit, unit> =
         let launch = ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         UnixSystem.initial platform |> UnixBootImage.boot launch
@@ -27,29 +27,29 @@ module TestWakeSweepCost =
 
     let private leader : Caller<int> = Caller.make pid 0
 
-    let private resume (caller : Caller<int>) (system : UnixSystem<int, unit>) : UnixSystem<int, unit> =
+    let private resume (caller : Caller<int>) (system : UnixSystem<int, unit, unit>) : UnixSystem<int, unit, unit> =
         match UnixSignal.onReturnToUser caller system with
         | ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system) -> system
         | other -> failwith $"expected no signal at the return to user mode: %A{other}"
 
     /// A new pipe of the leader's: its read end, its write end, and the system.
-    let private pipe (system : UnixSystem<int, unit>) : int * int * UnixSystem<int, unit> =
-        match UnixPipe.pipe2 leader 0 UserBuffer.Mapped system with
+    let private pipe (system : UnixSystem<int, unit, unit>) : int * int * UnixSystem<int, unit, unit> =
+        match UnixPipe.pipe2 leader 0 (UserBuffer.Mapped ()) system with
         | Pipe2Answer.Created (readFd, writeFd), system -> readFd, writeFd, resume leader system
         | answer, _ -> failwith $"expected pipe2 to make a pipe: %A{answer}"
 
-    let private spawn (thread : int) (system : UnixSystem<int, unit>) : UnixSystem<int, unit> =
+    let private spawn (thread : int) (system : UnixSystem<int, unit, unit>) : UnixSystem<int, unit, unit> =
         match UnixThreadLifecycle.spawn leader thread (CpuId 0) system with
         | SpawnAnswer.Spawned _, system -> resume leader system
         | answer, _ -> failwith $"expected thread %d{thread} to start: %A{answer}"
 
     /// How thread `thread` goes to sleep on the pipe `readFd`, `writeFd` that
     /// the leader has just made for it alone.
-    type private Sleeper = int -> int -> int -> UnixSystem<int, unit> -> UnixSystem<int, unit>
+    type private Sleeper = int -> int -> int -> UnixSystem<int, unit, unit> -> UnixSystem<int, unit, unit>
 
     let private readsEmptyPipe : Sleeper =
         fun thread readFd _ system ->
-            match UnixReadWrite.read (Caller.make pid thread) readFd UserBuffer.Mapped 64UL system with
+            match UnixReadWrite.read (Caller.make pid thread) readFd (UserBuffer.Mapped ()) 64UL system with
             | ReadOutcome.WouldBlock _, system -> system
             | outcome, _ -> failwith $"expected thread %d{thread}'s read to sleep: %A{outcome}"
 
@@ -85,7 +85,7 @@ module TestWakeSweepCost =
     /// A system with `count` threads besides the leader, each asleep through
     /// `sleeper` on a pipe of its own; and then a pipe more, so that the next
     /// `UnixWait.wake` has to sweep and wakes nobody.
-    let private sleeping (sleeper : Sleeper) (count : int) : UnixSystem<int, unit> =
+    let private sleeping (sleeper : Sleeper) (count : int) : UnixSystem<int, unit, unit> =
         let asleep =
             (booted, [ 1..count ])
             ||> List.fold (fun system thread ->
@@ -101,7 +101,7 @@ module TestWakeSweepCost =
         changed
 
     /// The fewest bytes one sweep of `system` allocates, of several.
-    let private sweepBytes (system : UnixSystem<int, unit>) : int64 =
+    let private sweepBytes (system : UnixSystem<int, unit, unit>) : int64 =
         let sweep () : int64 =
             let before = GC.GetAllocatedBytesForCurrentThread ()
 
@@ -160,7 +160,7 @@ module TestWakeSweepCost =
     /// changed so that the next `UnixWait.wake` sweeps: the first sleeper's
     /// write end closed, which wakes it, if `wakeOne`, and otherwise a pipe
     /// more, which wakes nobody.
-    let private crowded (crowd : Crowd) (count : int) (wakeOne : bool) : UnixSystem<int, unit> =
+    let private crowded (crowd : Crowd) (count : int) (wakeOne : bool) : UnixSystem<int, unit, unit> =
         let crowd =
             match crowd with
             | Crowd.Processes ->
@@ -193,7 +193,7 @@ module TestWakeSweepCost =
 
     /// The fewest bytes of several that measuring `measured` of `system`
     /// allocates.
-    let private measuredBytes (measured : Measured) (system : UnixSystem<int, unit>) : int64 =
+    let private measuredBytes (measured : Measured) (system : UnixSystem<int, unit, unit>) : int64 =
         let once () : int64 =
             let before = GC.GetAllocatedBytesForCurrentThread ()
 

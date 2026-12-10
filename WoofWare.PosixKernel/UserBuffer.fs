@@ -111,8 +111,12 @@ module LinuxEpollLimits =
 /// any other and faults where any unmapped address would. Some calls give
 /// NULL a meaning of its own, such as "no address" for `sendto(2)`'s
 /// destination, and their functions say so.
+///
+/// `'Address` is the client's own name for a buffer of real storage, which
+/// this library never interprets: it only keeps it, compares it, and gives it
+/// back.
 [<RequireQualifiedAccess>]
-type UserBuffer =
+type UserBuffer<'Address> =
     /// An address naming no storage that the client can transfer bytes through.
     /// Where the kernel looks at it, the usual answer is EFAULT, at whichever
     /// step the kernel first looks, which is not necessarily the first step of
@@ -129,7 +133,11 @@ type UserBuffer =
     /// that is readable or writable only in part: a call given `Mapped` goes on
     /// as though the whole range were there, and asks the client for, or
     /// answers, every byte of the range it names.
-    | Mapped
+    ///
+    /// `address` is the client's name for the storage. A call that sleeps
+    /// keeps it for as long as it sleeps, so that the client can find the
+    /// storage again from the park alone.
+    | Mapped of address : 'Address
     /// A real user address whose bytes the client cannot produce.
     ///
     /// Not `Unmapped`: EFAULT would be a wrong answer rather than an approximate
@@ -212,7 +220,7 @@ module UserBufferCheck =
     /// against the caller's own allocation.
     let faultsBeforeOperationFor
         (check : UserBufferCheck)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (length : uint64)
         : Result<bool, BufferRefusal>
         =
@@ -222,7 +230,7 @@ module UserBufferCheck =
         // inside: a range that faults from there faults wherever the storage
         // is. Measured on Linux 6.18.5 aarch64, a count of 2^48 + 1 faults even
         // through NULL.
-        | UserBuffer.Mapped
+        | UserBuffer.Mapped _
         | UserBuffer.Opaque -> Ok (faultsBeforeOperation check 0UL length)
         | UserBuffer.Unmapped address -> Ok (faultsBeforeOperation check address length)
         | UserBuffer.Addressless ->

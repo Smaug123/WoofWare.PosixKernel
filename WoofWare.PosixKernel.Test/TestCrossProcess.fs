@@ -44,7 +44,7 @@ module TestCrossProcess =
         (platform : SimulatedUnixPlatform)
         (count : int)
         (steps : CountStep list)
-        : ProcessId list * UnixSystem<int, string> * Map<Caller<int>, OpenFileDescriptionId>
+        : ProcessId list * UnixSystem<int, string, unit> * Map<Caller<int>, OpenFileDescriptionId>
         =
         let pids, system = Machines.withThreads platform count countThreads
 
@@ -53,7 +53,7 @@ module TestCrossProcess =
         let readEnds, system =
             ((Map.empty, system), pids)
             ||> List.fold (fun (readEnds, system) pid ->
-                match UnixPipe.tryPipe2 (Caller.make pid 0) 0 UserBuffer.Mapped system with
+                match UnixPipe.tryPipe2 (Caller.make pid 0) 0 (UserBuffer.Mapped ()) system with
                 | Ok (Pipe2Answer.Created (readFd, _), system) ->
                     let id =
                         FileDescriptorRegistry.tryFindId readFd (UnixSystem.fileDescriptors pid system)
@@ -65,7 +65,7 @@ module TestCrossProcess =
 
         let pidAt (index : int) : ProcessId = pids.[index % pids.Length]
 
-        let fds (pid : ProcessId) (system : UnixSystem<int, string>) : (int * OpenFileDescriptionId) list =
+        let fds (pid : ProcessId) (system : UnixSystem<int, string, unit>) : (int * OpenFileDescriptionId) list =
             FileDescriptorRegistry.fds (UnixSystem.fileDescriptors pid system) |> Map.toList
 
         ((system, Map.empty), steps)
@@ -100,7 +100,7 @@ module TestCrossProcess =
 
                     let fd, id = candidates.[fd % candidates.Length]
 
-                    match UnixReadWrite.tryRead caller fd UserBuffer.Mapped 4UL system with
+                    match UnixReadWrite.tryRead caller fd (UserBuffer.Mapped ()) 4UL system with
                     | Ok (ReadOutcome.WouldBlock _, system) -> system, Map.add caller id asleep
                     | other -> failwith $"read of the empty pipe at %d{fd} by %O{caller}: %A{other}"
         )
@@ -149,10 +149,10 @@ module TestCrossProcess =
 
             // The machine's open file table, which every process's registry
             // reads, rewritten through the first process's.
-            let rewritten (f : FileDescriptorRegistry -> FileDescriptorRegistry) : UnixSystem<int, string> =
+            let rewritten (f : FileDescriptorRegistry -> FileDescriptorRegistry) : UnixSystem<int, string, unit> =
                 Proc.withFileDescriptors pids.[0] (f (Proc.fileDescriptors pids.[0] system)) system
 
-            let sorted (defects : UnixSystemDefect<int> list) : UnixSystemDefect<int> list =
+            let sorted (defects : UnixSystemDefect<int, unit> list) : UnixSystemDefect<int, unit> list =
                 List.sortBy (sprintf "%A") defects
 
             for id in OpenFileTable.descriptions openFiles |> Map.keys do
@@ -235,8 +235,8 @@ module TestCrossProcess =
         (pid : ProcessId)
         (kq : int)
         (room : int)
-        (machine : UnixSystem<int, string>)
-        : Kevent list * UnixSystem<int, string>
+        (machine : UnixSystem<int, string, unit>)
+        : Kevent list * UnixSystem<int, string, unit>
         =
         Machines.inProcess
             pid
@@ -358,8 +358,8 @@ module TestCrossProcess =
         (pid : ProcessId)
         (thread : int)
         (entries : PollEntry list)
-        (machine : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (machine : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Machines.doIn
             pid
@@ -374,8 +374,8 @@ module TestCrossProcess =
     let private finishPoll
         (pid : ProcessId)
         (thread : int)
-        (machine : UnixSystem<int, string>)
-        : PollOutcome * UnixSystem<int, string>
+        (machine : UnixSystem<int, string, unit>)
+        : PollOutcome * UnixSystem<int, string, unit>
         =
         Machines.inProcess
             pid
@@ -464,14 +464,14 @@ module TestCrossProcess =
         (pid : ProcessId)
         (thread : int)
         (listener : int)
-        (machine : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (machine : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Machines.doIn
             pid
             (fun view ->
                 match
-                    UnixConnection.tryAccept (Caller.make pid thread) listener UserBuffer.Mapped (Some 16u) 0 view
+                    UnixConnection.tryAccept (Caller.make pid thread) listener (UserBuffer.Mapped ()) (Some 16u) 0 view
                 with
                 | Ok (AcceptOutcome.WouldBlock _, view) -> view
                 | other -> failwith $"accept: expected to sleep, got %A{other}"
@@ -481,8 +481,8 @@ module TestCrossProcess =
     let private finishAccept
         (pid : ProcessId)
         (thread : int)
-        (machine : UnixSystem<int, string>)
-        : AcceptOutcome * UnixSystem<int, string>
+        (machine : UnixSystem<int, string, unit>)
+        : AcceptOutcome * UnixSystem<int, string, unit>
         =
         Machines.inProcess
             pid
@@ -559,7 +559,7 @@ module TestCrossProcess =
             Machines.doIn
                 b
                 (fun view ->
-                    match UnixPoll.tryEpollWait (Caller.make b 1) epoll 4 UserBuffer.Mapped -1 view with
+                    match UnixPoll.tryEpollWait (Caller.make b 1) epoll 4 (UserBuffer.Mapped ()) -1 view with
                     | Ok (EpollWaitOutcome.WouldBlock _, view) -> view
                     | other -> failwith $"epoll_wait: expected to sleep, got %A{other}"
                 )
@@ -633,7 +633,7 @@ module TestCrossProcess =
             Machines.doIn
                 b
                 (fun view ->
-                    match UnixPoll.tryEpollWait (Caller.make b 1) epoll 4 UserBuffer.Mapped -1 view with
+                    match UnixPoll.tryEpollWait (Caller.make b 1) epoll 4 (UserBuffer.Mapped ()) -1 view with
                     | Ok (EpollWaitOutcome.WouldBlock _, view) -> view
                     | other -> failwith $"epoll_wait: expected to sleep, got %A{other}"
                 )
@@ -679,7 +679,15 @@ module TestCrossProcess =
                 b
                 (fun view ->
                     match
-                        UnixKqueue.tryKevent (Caller.make b 1) kq 0 [] 4 UserBuffer.Mapped TimespecArgument.Null view
+                        UnixKqueue.tryKevent
+                            (Caller.make b 1)
+                            kq
+                            0
+                            []
+                            4
+                            (UserBuffer.Mapped ())
+                            TimespecArgument.Null
+                            view
                     with
                     | Ok (KeventOutcome.WouldBlock _, view) -> view
                     | other -> failwith $"kevent: expected to sleep, got %A{other}"
@@ -723,7 +731,11 @@ module TestCrossProcess =
             let pids, machine = Machines.ofCount platform 2
             let a, b = pids.[0], pids.[1]
 
-            let openShared (pid : ProcessId) (view : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+            let openShared
+                (pid : ProcessId)
+                (view : UnixSystem<int, string, unit>)
+                : int * UnixSystem<int, string, unit>
+                =
                 match
                     OpenFlagWords.openPathIn
                         pid
@@ -746,7 +758,13 @@ module TestCrossProcess =
                 | Ok (DescriptorAnswer.Returned fd, view) -> fd, view
                 | other -> failwith $"open: %A{other}"
 
-            let flock (pid : ProcessId) (thread : int) (fd : int) (operation : int) (view : UnixSystem<int, string>) =
+            let flock
+                (pid : ProcessId)
+                (thread : int)
+                (fd : int)
+                (operation : int)
+                (view : UnixSystem<int, string, unit>)
+                =
                 match UnixDescriptor.tryFlock (Caller.make pid thread) fd operation view with
                 | Ok answered -> answered
                 | Error refusal -> failwith $"flock: %A{refusal}"
@@ -833,13 +851,13 @@ module TestCrossProcess =
     let private exitIn
         (pid : ProcessId)
         (status : int32)
-        (machine : UnixSystem<int, string>)
-        : Result<ProcessTermination * UnixSystem<int, string>, ProcessEndRefusal>
+        (machine : UnixSystem<int, string, unit>)
+        : Result<ProcessTermination * UnixSystem<int, string, unit>, ProcessEndRefusal>
         =
         UnixThreadLifecycle.tryExitGroup (Caller.make pid 0) status (Machines.viewOf pid machine)
         |> Result.map (fun (ended, machine) -> EndedProcess.termination ended, machine)
 
-    let private exitedOk (pid : ProcessId) (machine : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private exitedOk (pid : ProcessId) (machine : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match exitIn pid 0 machine with
         | Ok (ProcessTermination.Exited _, machine) -> machine
         | Ok (other, _) -> failwith $"exit_group: the process ended by %O{other}, not by its exit"
@@ -882,25 +900,25 @@ module TestCrossProcess =
     let private endedBy
         (ending : Ending)
         (pid : ProcessId)
-        (machine : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (machine : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let caller = Caller.make pid 0
         let numbering = SimulatedUnixPlatform.signalNumbering (UnixSystem.platform machine)
         let sigterm = Signal.toRawSignoUnder numbering Signal.SIGTERM
 
-        let ended (call : string) (fate : ProcessFate<'Outcome, int, string>) : UnixSystem<int, string> =
+        let ended (call : string) (fate : ProcessFate<'Outcome, int, string, unit>) : UnixSystem<int, string, unit> =
             match fate with
             | ProcessFate.ProcessEnded (_, machine) -> machine
             | ProcessFate.Continues (outcome, _) ->
                 failwith $"%A{ending}: %s{call} left the process running, answering %A{outcome}"
 
-        let returned (machine : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let returned (machine : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             match UnixSignal.onReturnToUser caller machine with
             | ProcessFate.Continues (ReturnToUserOutcome.Resumes None, machine) -> machine
             | other -> failwith $"%A{ending}: the return to user mode answered %A{other}"
 
-        let mask (how : SignalMaskChange) (machine : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let mask (how : SignalMaskChange) (machine : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             let set = SignalMask.ofSignals numbering (Set.singleton Signal.SIGTERM)
 
             match UnixSignal.pthreadSigmask caller (MaskHow.number numbering how) (Some set) machine with
@@ -944,14 +962,14 @@ module TestCrossProcess =
             UnixThreadLifecycle.exitThread caller 0 machine
             |> ended "the last thread's exit"
         | Ending.BrokenPipe ->
-            match UnixPipe.pipe2 caller 0 UserBuffer.Mapped machine with
+            match UnixPipe.pipe2 caller 0 (UserBuffer.Mapped ()) machine with
             | Pipe2Answer.Created (readFd, writeFd), machine ->
                 let machine =
                     match UnixDescriptor.close caller readFd machine with
                     | SyscallAnswer.Completed 0L, machine -> machine
                     | other, _ -> failwith $"close: %A{other}"
 
-                match UnixReadWrite.write caller writeFd UserBuffer.Mapped 1UL machine with
+                match UnixReadWrite.write caller writeFd (UserBuffer.Mapped ()) 1UL machine with
                 | CallProgress.Answered fate -> ended "write" fate
                 | CallProgress.NeedsCopyIn paused ->
                     match UnixReadWrite.writeWithBytes (ImmutableArray.Create 0uy) paused with
@@ -965,8 +983,8 @@ module TestCrossProcess =
         (pid : ProcessId)
         (oldFd : int)
         (newFd : int)
-        (view : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (view : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match UnixDescriptor.tryDup2 (Caller.make pid (Proc.leader pid view)) oldFd newFd view with
         | Ok (DescriptorAnswer.Returned fd, view) when fd = newFd -> KeventWorld.closeIn pid oldFd view
@@ -1015,15 +1033,17 @@ module TestCrossProcess =
         (pid : ProcessId)
         (fd : int)
         (text : string)
-        (machine : UnixSystem<int, string>)
-        : (ExternalEndpoint * byte list) * UnixSystem<int, string>
+        (machine : UnixSystem<int, string, unit>)
+        : (ExternalEndpoint * byte list) * UnixSystem<int, string, unit>
         =
         let bytes = ImmutableArray.CreateRange (System.Text.Encoding.ASCII.GetBytes text)
 
         Machines.inProcess
             pid
             (fun view ->
-                match WriteOutcomes.admitThenWriteDeliveringAs (Caller.make pid 0) fd UserBuffer.Mapped bytes view with
+                match
+                    WriteOutcomes.admitThenWriteDeliveringAs (Caller.make pid 0) fd (UserBuffer.Mapped ()) bytes view
+                with
                 | Ok (WriteStep.Returns (WriteAnswer.Completed written, view), Some delivery) when
                     int written = bytes.Length
                     ->
@@ -1059,7 +1079,7 @@ module TestCrossProcess =
             let machine = exitedOk a machine
             let bErr, machine = writeIn b 2 "b err" machine
             bErr |> shouldEqual (ExternalEndpoint (b, 2), List.ofSeq "b err"B)
-            exitedOk b machine |> ignore<UnixSystem<int, string>>
+            exitedOk b machine |> ignore<UnixSystem<int, string, unit>>
 
     [<Test>]
     let ``a process's end sends each peer its FIN in the order each flavour releases them`` () : unit =
@@ -1084,7 +1104,7 @@ module TestCrossProcess =
                 let listener, machine =
                     Machines.inProcess b (KeventWorld.listenerAtIn b 8080us) machine
 
-                let connect (target : int) (machine : UnixSystem<int, string>) =
+                let connect (target : int) (machine : UnixSystem<int, string, unit>) =
                     let client, machine = Machines.inProcess a (KeventWorld.clientIn a 8080us) machine
                     let machine = Machines.doIn a (dup2 a client target) machine
 
@@ -1151,11 +1171,13 @@ module TestCrossProcess =
                                 )
                                 machine
 
-                        let report (machine : UnixSystem<int, string>) =
+                        let report (machine : UnixSystem<int, string, unit>) =
                             Machines.inProcess
                                 b
                                 (fun view ->
-                                    match UnixPoll.tryEpollWait (Caller.make b 4) epoll 8 UserBuffer.Mapped 0 view with
+                                    match
+                                        UnixPoll.tryEpollWait (Caller.make b 4) epoll 8 (UserBuffer.Mapped ()) 0 view
+                                    with
                                     | Ok (EpollWaitOutcome.Answered events, view) -> List.map fst events, view
                                     | other -> failwith $"epoll_wait: %A{other}"
                                 )
@@ -1177,7 +1199,7 @@ module TestCrossProcess =
                                 )
                                 machine
 
-                        let report (machine : UnixSystem<int, string>) =
+                        let report (machine : UnixSystem<int, string, unit>) =
                             let events, machine = reported b kq 8 machine
                             events |> List.map (fun event -> event.UserData), machine
 
@@ -1203,7 +1225,11 @@ module TestCrossProcess =
             let a, b = pids.[0], pids.[1]
             let lockEx = 2
 
-            let openLocked (pid : ProcessId) (view : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+            let openLocked
+                (pid : ProcessId)
+                (view : UnixSystem<int, string, unit>)
+                : int * UnixSystem<int, string, unit>
+                =
                 match
                     OpenFlagWords.openPathIn
                         pid
@@ -1244,7 +1270,9 @@ module TestCrossProcess =
                     a
                     (fun view ->
                         let view =
-                            match UnixPipe.tryPipe2 (Caller.make a (Proc.leader a view)) 0 UserBuffer.Mapped view with
+                            match
+                                UnixPipe.tryPipe2 (Caller.make a (Proc.leader a view)) 0 (UserBuffer.Mapped ()) view
+                            with
                             | Ok (_, view) -> view
                             | Error refusal -> failwith $"pipe2: %A{refusal}"
 
@@ -1269,7 +1297,7 @@ module TestCrossProcess =
                     )
                     machine
 
-            let named (pid : ProcessId) (view : UnixSystem<int, string>) : Set<OpenFileDescriptionId> =
+            let named (pid : ProcessId) (view : UnixSystem<int, string, unit>) : Set<OpenFileDescriptionId> =
                 FileDescriptorRegistry.fds (UnixSystem.fileDescriptors pid view)
                 |> Map.values
                 |> Set.ofSeq
@@ -1284,7 +1312,7 @@ module TestCrossProcess =
             |> Set.ofSeq
             |> shouldEqual survivors
 
-            Machines.waking [ b, 1 ] machine |> ignore<UnixSystem<int, string>>
+            Machines.waking [ b, 1 ] machine |> ignore<UnixSystem<int, string, unit>>
 
     /// A listener's release resets each client still in its queue
     /// (`tcp-shutdown.c` section Q, docs/plans/2026-10-08-tcp-shutdown-linger),
@@ -1317,7 +1345,7 @@ module TestCrossProcess =
                 Machines.doIn
                     b
                     (fun view ->
-                        match UnixReadWrite.tryRead (Caller.make b 1) reader UserBuffer.Mapped 4096UL view with
+                        match UnixReadWrite.tryRead (Caller.make b 1) reader (UserBuffer.Mapped ()) 4096UL view with
                         | Ok (ReadOutcome.WouldBlock _, view) -> view
                         | other -> failwith $"read: expected to sleep, got %A{other}"
                     )
@@ -1361,13 +1389,13 @@ module TestCrossProcess =
                     machine
 
             // What the queue reports at once, in b's view.
-            let drain (machine : UnixSystem<int, string>) : string list * UnixSystem<int, string> =
+            let drain (machine : UnixSystem<int, string, unit>) : string list * UnixSystem<int, string, unit> =
                 Machines.inProcess
                     b
                     (fun view ->
                         match flavour with
                         | SimulatedUnixFlavour.Linux ->
-                            match UnixPoll.tryEpollWait (Caller.make b 3) queue 8 UserBuffer.Mapped 0 view with
+                            match UnixPoll.tryEpollWait (Caller.make b 3) queue 8 (UserBuffer.Mapped ()) 0 view with
                             | Ok (EpollWaitOutcome.Answered events, view) ->
                                 events |> List.map (fun (data, events) -> $"%d{data} 0x%x{events}"), view
                             | other -> failwith $"epoll_wait: %A{other}"
@@ -1528,7 +1556,7 @@ module TestCrossProcess =
                                     ||| EpollEvents.RdHup
                                     ||| EpollEvents.EdgeTriggered
 
-                                let add (fd : int) (data : char) (view : UnixSystem<int, string>) =
+                                let add (fd : int) (data : char) (view : UnixSystem<int, string, unit>) =
                                     match
                                         UnixPoll.tryEpollCtl
                                             (Caller.make parent (Proc.leader parent view))
@@ -1552,14 +1580,14 @@ module TestCrossProcess =
                         )
                         machine
 
-                let events (machine : UnixSystem<int, string>) : string list * UnixSystem<int, string> =
+                let events (machine : UnixSystem<int, string, unit>) : string list * UnixSystem<int, string, unit> =
                     Machines.inProcess
                         parent
                         (fun view ->
                             match flavour with
                             | SimulatedUnixFlavour.Linux ->
                                 match
-                                    UnixPoll.tryEpollWait (Caller.make parent 3) queue 4 UserBuffer.Mapped 0 view
+                                    UnixPoll.tryEpollWait (Caller.make parent 3) queue 4 (UserBuffer.Mapped ()) 0 view
                                 with
                                 | Ok (EpollWaitOutcome.Answered events, view) ->
                                     events |> List.map (fun (data, events) -> $"%c{char data}(0x%x{events})"), view
@@ -1851,11 +1879,11 @@ module TestCrossProcess =
         let pids, machine = Machines.ofCount SimulatedUnixPlatform.linuxX64 2
         let a = pids.[0]
 
-        let write (thread : int) (fd : int) (count : int) (view : UnixSystem<int, string>) =
+        let write (thread : int) (fd : int) (count : int) (view : UnixSystem<int, string, unit>) =
             WriteOutcomes.admitThenWriteAs
                 (Caller.make a thread)
                 fd
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 (ImmutableArray.Create<byte> (Array.zeroCreate<byte> count))
                 view
 
@@ -1863,7 +1891,7 @@ module TestCrossProcess =
             Machines.inProcess
                 a
                 (fun view ->
-                    match UnixPipe.tryPipe2 (Caller.make a (Proc.leader a view)) 0 UserBuffer.Mapped view with
+                    match UnixPipe.tryPipe2 (Caller.make a (Proc.leader a view)) 0 (UserBuffer.Mapped ()) view with
                     | Ok (Pipe2Answer.Created (reader, writer), view) -> (reader, writer), view
                     | other -> failwith $"pipe2: %A{other}"
                 )
@@ -1928,8 +1956,8 @@ module TestCrossProcess =
         (flags : int)
         (path : string)
         (mask : uint32)
-        (view : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (view : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let fd, view =
             match UnixInotify.tryInotifyInit1 (Caller.make pid (Proc.leader pid view)) flags view with
@@ -1943,16 +1971,23 @@ module TestCrossProcess =
         | other -> failwith $"inotify_add_watch(%s{path}): %A{other}"
 
     /// The bytes the instance `fd` of `pid` holds, as `FIONREAD` reports them.
-    let private queuedBytes (pid : ProcessId) (fd : int) (machine : UnixSystem<int, string>) : int =
+    let private queuedBytes (pid : ProcessId) (fd : int) (machine : UnixSystem<int, string, unit>) : int =
         let view = Machines.viewOf pid machine
 
-        match UnixDescriptor.tryBytesAvailable (Caller.make pid (Proc.leader pid view)) fd UserBuffer.Mapped view with
+        match
+            UnixDescriptor.tryBytesAvailable (Caller.make pid (Proc.leader pid view)) fd (UserBuffer.Mapped ()) view
+        with
         | Ok (BytesAvailableAnswer.Reported count, _) -> count
         | other -> failwith $"FIONREAD on %d{fd}: %A{other}"
 
     /// `open(path, O_WRONLY|O_CREAT|O_EXCL)` and its close, by the process
     /// `pid` in `view`.
-    let private create (pid : ProcessId) (path : string) (view : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private create
+        (pid : ProcessId)
+        (path : string)
+        (view : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match
             OpenFlagWords.openPathIn
                 pid
@@ -1998,7 +2033,7 @@ module TestCrossProcess =
             Machines.doIn
                 a
                 (fun view ->
-                    match UnixReadWrite.tryRead (Caller.make a 1) fd UserBuffer.Mapped 4096UL view with
+                    match UnixReadWrite.tryRead (Caller.make a 1) fd (UserBuffer.Mapped ()) 4096UL view with
                     | Ok (ReadOutcome.WouldBlock _, view) -> view
                     | other -> failwith $"read: expected to sleep, got %A{other}"
                 )

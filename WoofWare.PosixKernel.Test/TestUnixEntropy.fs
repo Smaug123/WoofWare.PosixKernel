@@ -17,19 +17,19 @@ module TestUnixEntropy =
 
     let private config : Config = Config.QuickThrowOnFailure.WithMaxTest 500
 
-    let private linux () : UnixSystem<int, string> =
+    let private linux () : UnixSystem<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private darwin () : UnixSystem<int, string> =
+    let private darwin () : UnixSystem<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.macOsArm64
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     /// Every kind of buffer, with an unmapped address at each end of the space.
-    let private bufferGen : Gen<UserBuffer> =
+    let private bufferGen : Gen<UserBuffer<unit>> =
         Gen.oneof
             [
-                Gen.constant UserBuffer.Mapped
+                Gen.constant (UserBuffer.Mapped ())
                 Gen.constant UserBuffer.Opaque
                 Gen.constant UserBuffer.Addressless
                 Gen.constant (UserBuffer.Unmapped 0UL)
@@ -62,9 +62,9 @@ module TestUnixEntropy =
     /// `system` with its pool replaced by `reference`'s, so that "nothing but
     /// the pool changed" is one equality.
     let private withPoolOf
-        (reference : UnixSystem<int, string>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (reference : UnixSystem<int, string, unit>)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Kernel.mapMachine
             (fun machine ->
@@ -91,7 +91,7 @@ module TestUnixEntropy =
                     |> Gen.filter (fun flags -> not (List.contains flags validFlags))
                 ]
 
-        let property (flags : uint32, buffer : UserBuffer, count : uint64) : unit =
+        let property (flags : uint32, buffer : UserBuffer<unit>, count : uint64) : unit =
             let system = linux ()
 
             match UnixEntropy.tryGetRandom (Callers.thread 0 system) buffer count flags system with
@@ -123,7 +123,7 @@ module TestUnixEntropy =
                                     Ok (
                                         UnixEntropy.tryGetRandom
                                             (Callers.thread thread system)
-                                            UserBuffer.Mapped
+                                            (UserBuffer.Mapped ())
                                             8UL
                                             flags
                                             system
@@ -154,7 +154,12 @@ module TestUnixEntropy =
 
             for flags in validFlags do
                 match
-                    UnixEntropy.tryGetRandom (Callers.thread 0 system) UserBuffer.Mapped (uint64 count) flags system
+                    UnixEntropy.tryGetRandom
+                        (Callers.thread 0 system)
+                        (UserBuffer.Mapped ())
+                        (uint64 count)
+                        flags
+                        system
                 with
                 | Ok (GetRandomAnswer.Completed draw, after) ->
                     Seq.toArray (EntropyDraw.bytes draw) |> shouldEqual (Seq.toArray expected)
@@ -171,7 +176,7 @@ module TestUnixEntropy =
     let ``getrandom of nothing is screened, then touches nothing`` () : unit =
         let system = linux ()
 
-        for buffer in [ UserBuffer.Mapped ; UserBuffer.Opaque ; UserBuffer.Unmapped 0UL ] do
+        for buffer in [ UserBuffer.Mapped () ; UserBuffer.Opaque ; UserBuffer.Unmapped 0UL ] do
             match UnixEntropy.tryGetRandom (Callers.thread 0 system) buffer 0UL 0u system with
             | Ok (GetRandomAnswer.Completed draw, after) ->
                 EntropyDraw.count draw |> shouldEqual 0
@@ -217,7 +222,7 @@ module TestUnixEntropy =
             let system = linux ()
             let pool = UnixSystem.entropyPool system
 
-            match UnixEntropy.tryGetRandom (Callers.thread 0 system) UserBuffer.Mapped count 0u system with
+            match UnixEntropy.tryGetRandom (Callers.thread 0 system) (UserBuffer.Mapped ()) count 0u system with
             | Ok (GetRandomAnswer.Completed draw, after) ->
                 EntropyDraw.count draw |> shouldEqual limit
 
@@ -235,7 +240,7 @@ module TestUnixEntropy =
         // At the limit itself nothing is cut short.
         let system = linux ()
 
-        match UnixEntropy.tryGetRandom (Callers.thread 0 system) UserBuffer.Mapped maxTransfer 0u system with
+        match UnixEntropy.tryGetRandom (Callers.thread 0 system) (UserBuffer.Mapped ()) maxTransfer 0u system with
         | Ok (GetRandomAnswer.Completed draw, _) -> EntropyDraw.count draw |> shouldEqual limit
         | other -> failwith $"expected the whole request, got %O{other}"
 
@@ -248,10 +253,10 @@ module TestUnixEntropy =
         // pending. A thread takes a signal deliverable to it before it makes
         // another call, so none is pending as the call is made: every byte of
         // the clamped count moves, and a fault at the copy fails it.
-        let property (count : uint64) (buffer : UserBuffer) (pending : PendingSignal) =
+        let property (count : uint64) (buffer : UserBuffer<unit>) (pending : PendingSignal) =
             let made = PendingSignal.make 0 pending (linux ())
 
-            let call (system : UnixSystem<int, string>) =
+            let call (system : UnixSystem<int, string, unit>) =
                 UnixEntropy.tryGetRandom (Callers.thread 0 system) buffer count GetRandomFlags.Insecure system
 
             if PendingSignal.transferrerHasSignal pending then
@@ -277,7 +282,7 @@ module TestUnixEntropy =
                     Gen.elements [ 4095UL ; 4096UL ; 4097UL ; 1UL <<< 31 ; UInt64.MaxValue ]
                 ]
 
-        let bufferGen = Gen.elements [ UserBuffer.Mapped ; UserBuffer.Unmapped 0UL ]
+        let bufferGen = Gen.elements [ UserBuffer.Mapped () ; UserBuffer.Unmapped 0UL ]
 
         Check.One (
             config,
@@ -286,7 +291,7 @@ module TestUnixEntropy =
 
     [<Test>]
     let ``Darwin has no getrandom`` () : unit =
-        let property (flags : uint32, buffer : UserBuffer, count : uint64) : unit =
+        let property (flags : uint32, buffer : UserBuffer<unit>, count : uint64) : unit =
             let system = darwin ()
 
             UnixEntropy.tryGetRandom (Callers.thread 0 system) buffer count flags system
@@ -309,7 +314,7 @@ module TestUnixEntropy =
             let system = darwin ()
             let expected, pool = EntropyPool.draw (int length) (UnixSystem.entropyPool system)
 
-            match UnixEntropy.tryGetEntropy (Callers.leader system) UserBuffer.Mapped (uint64 length) system with
+            match UnixEntropy.tryGetEntropy (Callers.leader system) (UserBuffer.Mapped ()) (uint64 length) system with
             | Ok (GetEntropyAnswer.Completed draw, after) ->
                 Seq.toArray (EntropyDraw.bytes draw) |> shouldEqual (Seq.toArray expected)
                 UnixSystem.entropyPool after |> shouldEqual pool
@@ -326,7 +331,7 @@ module TestUnixEntropy =
             (ArbMap.defaults |> ArbMap.generate<uint64>)
             |> Gen.filter (fun length -> length > UnixEntropy.getEntropyMaxLength)
 
-        let property (buffer : UserBuffer, length : uint64) : unit =
+        let property (buffer : UserBuffer<unit>, length : uint64) : unit =
             let system = darwin ()
 
             UnixEntropy.tryGetEntropy (Callers.leader system) buffer length system
@@ -339,7 +344,11 @@ module TestUnixEntropy =
         let system = darwin ()
 
         match
-            UnixEntropy.tryGetEntropy (Callers.leader system) UserBuffer.Mapped UnixEntropy.getEntropyMaxLength system
+            UnixEntropy.tryGetEntropy
+                (Callers.leader system)
+                (UserBuffer.Mapped ())
+                UnixEntropy.getEntropyMaxLength
+                system
         with
         | Ok (GetEntropyAnswer.Completed draw, _) ->
             uint64 (EntropyDraw.count draw) |> shouldEqual UnixEntropy.getEntropyMaxLength
@@ -353,7 +362,7 @@ module TestUnixEntropy =
 
         for buffer in
             [
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 UserBuffer.Opaque
                 UserBuffer.Addressless
                 UserBuffer.Unmapped 0UL
@@ -386,7 +395,7 @@ module TestUnixEntropy =
 
     [<Test>]
     let ``Linux has no getentropy`` () : unit =
-        let property (buffer : UserBuffer, length : uint64) : unit =
+        let property (buffer : UserBuffer<unit>, length : uint64) : unit =
             let system = linux ()
 
             UnixEntropy.tryGetEntropy (Callers.leader system) buffer length system
@@ -407,12 +416,14 @@ module TestUnixEntropy =
             let whole, _ = EntropyPool.draw 1000 (UnixSystem.entropyPool system)
             let firstRounded = (int first + 7) / 8 * 8
 
-            match UnixEntropy.tryGetRandom (Callers.thread 0 system) UserBuffer.Mapped (uint64 first) 0u system with
+            match
+                UnixEntropy.tryGetRandom (Callers.thread 0 system) (UserBuffer.Mapped ()) (uint64 first) 0u system
+            with
             | Ok (GetRandomAnswer.Completed a, afterFirst) ->
                 match
                     UnixEntropy.tryGetRandom
                         (Callers.thread 0 afterFirst)
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         (uint64 second)
                         0u
                         afterFirst

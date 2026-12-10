@@ -139,7 +139,7 @@ module internal FcntlWorld =
     /// directory holds the probe's `f` (eight bytes, the caller's, 0644), `d`
     /// (the caller's, 0755) and `foreign` (root's, 0644), with threads 1 to 3
     /// beside the leader 0.
-    let system (run : Run) : UnixSystem<int, string> =
+    let system (run : Run) : UnixSystem<int, string, unit> =
         let caller = InodeOwner.ofProcess run.Caller
 
         let root : InodeOwner =
@@ -167,7 +167,7 @@ module internal FcntlWorld =
                     )
                 ]
 
-        let image : UnixBootImage<int, string> = UnixSystem.initial run.Platform
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial run.Platform
 
         match UnixBootImage.tryWithFileSystem (UnixTimestamp.ofMillisecondsSinceEpoch 0L) root seed image with
         | Ok image ->
@@ -186,8 +186,8 @@ module internal FcntlWorld =
         (fd : int)
         (command : int)
         (argument : int)
-        (system : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         match UnixDescriptor.tryFcntl (Callers.leader system) fd command argument system with
         | Ok answered -> answered
@@ -214,13 +214,19 @@ module internal FcntlWorld =
         | DescriptorAnswer.Failed error -> $"%A{error}"
 
     /// `F_GETFL` of `fd`, as the probe prints it.
-    let statusFlags (fd : int) (system : UnixSystem<int, string>) : string = word (fst (fcntl fd GetFl 0 system))
+    let statusFlags (fd : int) (system : UnixSystem<int, string, unit>) : string = word (fst (fcntl fd GetFl 0 system))
 
     /// `F_GETFD` of `fd`, as the probe prints it.
-    let descriptorFlags (fd : int) (system : UnixSystem<int, string>) : string = word (fst (fcntl fd GetFd 0 system))
+    let descriptorFlags (fd : int) (system : UnixSystem<int, string, unit>) : string =
+        word (fst (fcntl fd GetFd 0 system))
 
     /// `open(2)` of `path` with the raw word `flags`, which must succeed.
-    let openRaw (flags : int) (path : string) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let openRaw
+        (flags : int)
+        (path : string)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         match OpenOutcomes.openPath (PathArg.ofText path) flags 0o644 system with
         | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
         | other -> failwith $"open(%s{path}, 0x%x{flags}): %A{other}"
@@ -229,8 +235,8 @@ module internal FcntlWorld =
     let openWith
         (flags : OpenFlags)
         (path : string)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         openRaw (OpenFlagWords.encode (UnixSystem.platform system) flags) path system
 
@@ -250,8 +256,8 @@ module internal FcntlWorld =
         }
 
     /// A pipe made with the raw `pipe2` word `flags`: its read and write ends.
-    let pipe (flags : int) (system : UnixSystem<int, string>) : (int * int) * UnixSystem<int, string> =
-        match UnixPipe.tryPipe2 (Callers.leader system) flags UserBuffer.Mapped system with
+    let pipe (flags : int) (system : UnixSystem<int, string, unit>) : (int * int) * UnixSystem<int, string, unit> =
+        match UnixPipe.tryPipe2 (Callers.leader system) flags (UserBuffer.Mapped ()) system with
         | Ok (Pipe2Answer.Created (r, w), system) -> (r, w), system
         | other -> failwith $"pipe2(0x%x{flags}): %A{other}"
 
@@ -263,15 +269,20 @@ module internal FcntlWorld =
     let listener
         (port : uint16)
         (nonBlocking : bool)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let fd, system =
             NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
         let system =
             match
-                CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) (loopback port)) system
+                CopyIn.bind
+                    fd
+                    (UserBuffer.Mapped ())
+                    16u
+                    (CopyIn.inet (UnixSystem.platform system) (loopback port))
+                    system
             with
             | Ok (BindAnswer.Bound _, system) -> system
             | other -> failwith $"bind: %A{other}"
@@ -288,11 +299,16 @@ module internal FcntlWorld =
 
     /// A blocking `connect` of the socket `client` to the loopback `port`,
     /// which must not be refused.
-    let connect (client : int) (port : uint16) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let connect
+        (client : int)
+        (port : uint16)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match
             CopyIn.connect
                 client
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 16u
                 (CopyIn.inet (UnixSystem.platform system) (loopback port))
                 system
@@ -307,8 +323,8 @@ module internal FcntlWorld =
         (port : uint16)
         (nonBlocking : bool)
         (flags : int)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let listenerFd, system = listener port nonBlocking system
 
@@ -318,14 +334,14 @@ module internal FcntlWorld =
         let system = connect client port system
 
         match
-            UnixConnection.tryAccept (Callers.thread 0 system) listenerFd UserBuffer.Mapped (Some 16u) flags system
+            UnixConnection.tryAccept (Callers.thread 0 system) listenerFd (UserBuffer.Mapped ()) (Some 16u) flags system
         with
         | Ok (AcceptOutcome.Accepted (fd, _), system) -> fd, system
         | other -> failwith $"accept: %A{other}"
 
     /// A fresh descriptor of the probe's kind `kind`. Fails for a kind the
     /// probe did not make on `system`'s flavour.
-    let make (kind : string) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let make (kind : string) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         let platform = UnixSystem.platform system
         let linux = SimulatedUnixPlatform.flavour platform = SimulatedUnixFlavour.Linux
 

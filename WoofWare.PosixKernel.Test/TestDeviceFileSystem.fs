@@ -63,7 +63,7 @@ module TestDeviceFileSystem =
         (configure : ProcessLaunch<int> -> ProcessLaunch<int>)
         (platform : SimulatedUnixPlatform)
         (bootTime : UnixTimestamp)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         let seed =
             Map.ofList
@@ -72,7 +72,7 @@ module TestDeviceFileSystem =
                     name "d", SeedEntry.Directory (Map.empty, PermissionBits.parseOrFail context 0o777, None)
                 ]
 
-        let image : UnixBootImage<int, string> = UnixSystem.initial platform
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
 
         match UnixBootImage.tryWithFileSystem bootTime rootOwner seed image with
         | Ok image -> Launched.bootWith configure UnixSystem.pipedStandardStreams 0 (CpuId 0) image
@@ -81,38 +81,38 @@ module TestDeviceFileSystem =
     /// A machine booted at `bootTime` whose root, owned by root as a real one
     /// is, holds a file `f` and a directory `d`, and whose process is the
     /// flavour's default unprivileged user.
-    let private bootedAt (platform : SimulatedUnixPlatform) (bootTime : UnixTimestamp) : UnixSystem<int, string> =
+    let private bootedAt (platform : SimulatedUnixPlatform) (bootTime : UnixTimestamp) : UnixSystem<int, string, unit> =
         bootedAtWith id platform bootTime
 
-    let private booted (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private booted (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         bootedAt platform (UnixTimestamp.ofSeconds 1_700_000_000L)
 
     /// `booted`, with the process root rather than the default user.
-    let private bootedAsRoot (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private bootedAsRoot (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         bootedAtWith
             (Launched.credentials (Credentials.ofIds UserId.root (GroupId.parseOrFail context 0u) []))
             platform
             (UnixTimestamp.ofSeconds 1_700_000_000L)
 
-    let private stat (path : string) (system : UnixSystem<int, string>) : Result<FileStatusAnswer, StatRefusal> =
+    let private stat (path : string) (system : UnixSystem<int, string, unit>) : Result<FileStatusAnswer, StatRefusal> =
         UnixPathResolution.tryStat
             (Callers.leader system)
             SymlinkPolicy.Follow
             (PathArg.ofText path)
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             system
 
-    let private reported (path : string) (system : UnixSystem<int, string>) : FileStatus =
+    let private reported (path : string) (system : UnixSystem<int, string, unit>) : FileStatus =
         match stat path system with
         | Ok (FileStatusAnswer.Reported status) -> status
         | other -> failwith $"stat %s{path}: expected a status, got %A{other}"
 
-    let private failed (answer : SyscallAnswer * UnixSystem<int, string>) : UnixError option =
+    let private failed (answer : SyscallAnswer * UnixSystem<int, string, unit>) : UnixError option =
         match fst answer with
         | SyscallAnswer.Failed error -> Some error
         | SyscallAnswer.Completed _ -> None
 
-    let private openFailed (answer : DescriptorAnswer * UnixSystem<int, string>) : UnixError option =
+    let private openFailed (answer : DescriptorAnswer * UnixSystem<int, string, unit>) : UnixError option =
         match fst answer with
         | DescriptorAnswer.Failed error -> Some error
         | DescriptorAnswer.Returned _ -> None
@@ -252,7 +252,7 @@ module TestDeviceFileSystem =
                     (Callers.leader system)
                     SymlinkPolicy.NoFollowFinal
                     (PathArg.ofText path)
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     system
                 |> shouldEqual (Ok (FileStatusAnswer.Reported status))
 
@@ -299,7 +299,7 @@ module TestDeviceFileSystem =
         (createdAt : UnixTimestamp)
         (bootTime : UnixTimestamp)
         (emptyDev : bool)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         let seed =
             [
@@ -309,14 +309,14 @@ module TestDeviceFileSystem =
             ]
             |> Map.ofList
 
-        let withSeed (image : UnixBootImage<int, string>) : UnixBootImage<int, string> =
+        let withSeed (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
             Launched.fileSystem createdAt rootOwner seed image
 
-        let withBootTime (image : UnixBootImage<int, string>) : UnixBootImage<int, string> =
+        let withBootTime (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
             UnixBootImage.tryWithBootTime bootTime image
             |> Configured.expectOk BootTimeRefusal.describe
 
-        let image : UnixBootImage<int, string> = UnixSystem.initial linux
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial linux
 
         let image =
             match order with
@@ -328,12 +328,12 @@ module TestDeviceFileSystem =
 
         Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
 
-    let private timesOf (inode : InodeNumber) (system : UnixSystem<int, string>) : InodeTimes =
+    let private timesOf (inode : InodeNumber) (system : UnixSystem<int, string, unit>) : InodeTimes =
         match VirtualFileSystem.tryGet inode (UnixSystem.fileSystem system) with
         | Some inode -> inode.Times
         | None -> failwith $"inode %O{inode} is not in the filesystem"
 
-    let private deviceRoot (system : UnixSystem<int, string>) : InodeNumber = (reported "/dev" system).Inode
+    let private deviceRoot (system : UnixSystem<int, string, unit>) : InodeNumber = (reported "/dev" system).Inode
 
     let private atEpoch : InodeTimes =
         {
@@ -627,7 +627,7 @@ module TestDeviceFileSystem =
             | DescriptorAnswer.Returned fd, system -> fd, system
             | other -> failwith $"opening /dev: %A{other}"
 
-        UnixPathResolution.fstatfs (Callers.leader system) fd UserBuffer.Mapped system
+        UnixPathResolution.fstatfs (Callers.leader system) fd (UserBuffer.Mapped ()) system
         |> shouldEqual expected
 
         // The root filesystem is not the device filesystem.
@@ -690,7 +690,7 @@ module TestDeviceFileSystem =
         )
 
         // Through a descriptor, the root reports what `stat` of its path does.
-        UnixPathResolution.tryFstat (Callers.leader system) fd UserBuffer.Mapped system
+        UnixPathResolution.tryFstat (Callers.leader system) fd (UserBuffer.Mapped ()) system
         |> shouldEqual (Ok (FileStatusAnswer.Reported (reported "/dev" system)))
 
     [<Test>]
@@ -799,12 +799,12 @@ module TestDeviceFileSystem =
         let unprivileged = booted linux
         let root = bootedAsRoot linux
 
-        let removal (result : Result<SyscallAnswer * UnixSystem<int, string>, RemovalRefusal>) =
+        let removal (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, RemovalRefusal>) =
             match result with
             | Ok answer -> failed answer
             | Error refusal -> failwith $"refused: %s{RemovalRefusal.describe refusal}"
 
-        let renamed (system : UnixSystem<int, string>) (destination : string) =
+        let renamed (system : UnixSystem<int, string, unit>) (destination : string) =
             match Eager.tryRename (PathArg.ofText "/dev") (PathArg.ofText destination) system with
             | Ok answer -> failed answer
             | Error refusal -> failwith $"refused: %s{RenameRefusal.describe refusal}"
@@ -981,8 +981,8 @@ module TestDeviceFileSystem =
     let private withNullHolding
         (number : DeviceNumber)
         (permissions : PermissionBits)
-        (system : UnixSystem<int, string>)
-        : InodeNumber * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : InodeNumber * UnixSystem<int, string, unit>
         =
         let inode = (reported "/dev/null" system).Inode
 
@@ -1093,7 +1093,7 @@ module TestDeviceFileSystem =
         Eager.tryAccess (PathArg.ofText "/dev/urandom") 1 system
         |> shouldEqual (Ok (SyscallAnswer.Failed UnixError.EACCES))
 
-        UnixNamespace.tryReadlink (Callers.leader system) (PathArg.ofText "/dev/null") UserBuffer.Mapped 16 system
+        UnixNamespace.tryReadlink (Callers.leader system) (PathArg.ofText "/dev/null") (UserBuffer.Mapped ()) 16 system
         |> shouldEqual (Ok (ReadLinkAnswer.Failed UnixError.EINVAL))
 
         Answered.chdir (Callers.leader system) (PathArg.ofText "/dev/null") system
@@ -1119,14 +1119,14 @@ module TestDeviceFileSystem =
             UnixSystem.checkInvariants (booted platform) |> shouldEqual []
 
             UnixSystem.checkInvariants (
-                UnixSystem.initial<int, string> platform
+                UnixSystem.initial<int, string, unit> platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             )
             |> shouldEqual []
 
     [<Test>]
     let ``a seed's empty dev is the directory the mount covers, and a populated one is refused`` () : unit =
-        let system : UnixBootImage<int, string> = UnixSystem.initial linux
+        let system : UnixBootImage<int, string, unit> = UnixSystem.initial linux
 
         let epoch = UnixTimestamp.ofSeconds 0L
 
@@ -1287,8 +1287,8 @@ module TestDeviceFileSystem =
     let private configured
         (seed : Map<DirectoryEntryName, SeedEntry>)
         (contents : Map<DirectoryEntryName, SeedEntry>)
-        (image : UnixBootImage<int, string>)
-        : UnixBootImage<int, string>
+        (image : UnixBootImage<int, string, unit>)
+        : UnixBootImage<int, string, unit>
         =
         image
         |> Launched.fileSystem UnixTimestamp.epoch rootOwner seed
@@ -1300,7 +1300,7 @@ module TestDeviceFileSystem =
     let private bootedWith
         (seed : Map<DirectoryEntryName, SeedEntry>)
         (contents : Map<DirectoryEntryName, SeedEntry>)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         UnixSystem.initial linux
         |> configured seed contents
@@ -1385,14 +1385,17 @@ module TestDeviceFileSystem =
     /// directory and `lstat`-ing each name it lists, with what those report.
     /// Each listing's dots are checked as it goes: `.` is the directory
     /// itself, and `..` its parent, but `/dev`'s own `..` is `/dev`.
-    let private findDev (system : UnixSystem<int, string>) : (string * Observed) list * UnixSystem<int, string> =
-        let observe (path : string) (kind : DirectoryEntryKind) (system : UnixSystem<int, string>) : Observed =
+    let private findDev
+        (system : UnixSystem<int, string, unit>)
+        : (string * Observed) list * UnixSystem<int, string, unit>
+        =
+        let observe (path : string) (kind : DirectoryEntryKind) (system : UnixSystem<int, string, unit>) : Observed =
             match
                 UnixPathResolution.tryStat
                     (Callers.leader system)
                     SymlinkPolicy.NoFollowFinal
                     (PathArg.ofText path)
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     system
             with
             | Ok (FileStatusAnswer.Reported status) ->
@@ -1410,8 +1413,8 @@ module TestDeviceFileSystem =
         let rec visit
             (path : string)
             (parent : InodeNumber)
-            (system : UnixSystem<int, string>)
-            : (string * Observed) list * UnixSystem<int, string>
+            (system : UnixSystem<int, string, unit>)
+            : (string * Observed) list * UnixSystem<int, string, unit>
             =
             let self = (reported path system).Inode
 
@@ -1459,7 +1462,7 @@ module TestDeviceFileSystem =
         let property (seed : Map<DirectoryEntryName, SeedEntry>, contents : Map<DirectoryEntryName, SeedEntry>) =
             let system = bootedWith seed contents
 
-            let sound (system : UnixSystem<int, string>) : unit =
+            let sound (system : UnixSystem<int, string, unit>) : unit =
                 UnixSystem.checkInvariants system |> shouldEqual []
 
                 VirtualFileSystem.checkInvariants (ObjectLifetime.pinnedInodes system) (UnixSystem.fileSystem system)
@@ -1511,7 +1514,7 @@ module TestDeviceFileSystem =
                 contents : Map<DirectoryEntryName, SeedEntry>
             )
             =
-            let image : UnixBootImage<int, string> = UnixSystem.initial linux
+            let image : UnixBootImage<int, string, unit> = UnixSystem.initial linux
 
             let devicesLast = configured seed contents image
 
@@ -1528,7 +1531,7 @@ module TestDeviceFileSystem =
                 |> Configured.expectOk DeviceFileSystemFault.describe
                 |> configured seed contents
 
-            let fileSystemOf (image : UnixBootImage<int, string>) : VirtualFileSystem =
+            let fileSystemOf (image : UnixBootImage<int, string, unit>) : VirtualFileSystem =
                 Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
                 |> UnixSystem.fileSystem
 
@@ -1555,7 +1558,7 @@ module TestDeviceFileSystem =
                 else
                     Map.add (name "Holder") (SeedEntry.directory (plant (depth - 1) Map.empty)) contents
 
-            let image : UnixBootImage<int, string> = UnixSystem.initial linux
+            let image : UnixBootImage<int, string, unit> = UnixSystem.initial linux
 
             UnixBootImage.tryWithDeviceFileSystem (plant depth contents) image
             |> Result.map ignore
@@ -1573,7 +1576,7 @@ module TestDeviceFileSystem =
             Prop.forAll (Arb.fromGen (Gen.zip3 (deviceContentsGen 1) offenderGen (Gen.choose (0, 3)))) property
         )
 
-        let image : UnixBootImage<int, string> = UnixSystem.initial linux
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial linux
         let long = name (System.String ('a', 256))
 
         UnixBootImage.tryWithDeviceFileSystem (Map.ofList [ long, SeedEntry.directory Map.empty ]) image
@@ -1604,7 +1607,7 @@ module TestDeviceFileSystem =
                     UnixTimestamp.epoch
                     rootOwner
                     (plant depth)
-                    (UnixSystem.initial<int, string> platform)
+                    (UnixSystem.initial<int, string, unit> platform)
                 |> Result.map ignore
                 |> shouldEqual (Error (FileSystemSeedFault.SeedHoldsDeviceNode (name "node")))
 
@@ -1759,7 +1762,7 @@ module TestDeviceFileSystem =
         let system = bootedWith Map.empty contents
         let second = 1_000_000_000L
 
-        let list (path : string) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let list (path : string) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             match DirectoryReading.openDirectory (UnixPath.parseOrFail context path) system with
             | Ok fd, system ->
                 let _, system = DirectoryReading.drain fd system
@@ -1769,7 +1772,8 @@ module TestDeviceFileSystem =
                 | Error refusal -> failwith $"closing %s{path}: %A{refusal}"
             | Error error, _ -> failwith $"opening %s{path}: %O{error}"
 
-        let atime (path : string) (system : UnixSystem<int, string>) : UnixTimestamp = (reported path system).AccessTime
+        let atime (path : string) (system : UnixSystem<int, string, unit>) : UnixTimestamp =
+            (reported path system).AccessTime
 
         let at (seconds : int64) = UnixTimestamp.ofSeconds seconds
 
@@ -1808,7 +1812,7 @@ module TestDeviceFileSystem =
         let before = reported "/dev/null" system
 
         let system =
-            match UnixReadWrite.tryRead (Callers.leader system) fd UserBuffer.Mapped 16UL system with
+            match UnixReadWrite.tryRead (Callers.leader system) fd (UserBuffer.Mapped ()) 16UL system with
             | Ok (ReadOutcome.Answered _, system) -> system
             | other -> failwith $"reading /dev/null: %A{other}"
 
@@ -1856,7 +1860,7 @@ module TestDeviceFileSystem =
             | Ok (SyscallAnswer.Completed 0L, system) -> system
             | other -> failwith $"utimensat /dev/net: %A{other}"
 
-        let atEnd (system : UnixSystem<int, string>) : UnixTimestamp * UnixSystem<int, string> =
+        let atEnd (system : UnixSystem<int, string, unit>) : UnixTimestamp * UnixSystem<int, string, unit> =
             match UnixNamespace.tryReadDirectoryEntry (Callers.leader system) fd system with
             | Ok (ReadDirectoryAnswer.EndOfDirectory, system) -> (reported "/dev/net" system).AccessTime, system
             | other -> failwith $"reading /dev/net at its end: %A{other}"

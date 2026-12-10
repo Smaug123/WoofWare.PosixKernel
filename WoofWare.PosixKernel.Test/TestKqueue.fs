@@ -26,35 +26,35 @@ module TestKqueue =
 
     let private config : Config = Config.QuickThrowOnFailure.WithMaxTest 300
 
-    let private darwin : UnixSystem<int, string> =
-        UnixSystem.initial<int, string> SimulatedUnixPlatform.macOsArm64
+    let private darwin : UnixSystem<int, string, unit> =
+        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> fun system -> ([ 1..4 ], system) ||> List.foldBack Threads.ensure
 
-    let private linux : UnixSystem<int, string> =
-        UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+    let private linux : UnixSystem<int, string, unit> =
+        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> Threads.ensure 1
 
     let private withRegistry
         (registry : FileDescriptorRegistry)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Lone.withFileDescriptors registry system
 
-    let private idOf (fd : int) (system : UnixSystem<int, string>) : OpenFileDescriptionId =
+    let private idOf (fd : int) (system : UnixSystem<int, string, unit>) : OpenFileDescriptionId =
         match FileDescriptorRegistry.tryFindId fd (Lone.fileDescriptors system) with
         | Some id -> id
         | None -> failwith $"fd %d{fd} names no description"
 
-    let private createKqueue (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private createKqueue (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match UnixKqueue.tryKqueue (Callers.leader system) system with
         | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
         | Ok (DescriptorAnswer.Failed error, _) -> failwith $"kqueue failed with %O{error}"
         | Error refusal -> failwith $"expected a kqueue, got %s{KqueueRefusal.describe refusal}"
 
-    let private dup (fd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private dup (fd : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match
             FileDescriptorRegistry.dup
                 (SimulatedUnixPlatform.flavour (UnixSystem.platform system))
@@ -64,12 +64,12 @@ module TestKqueue =
         | Ok (copy, registry) -> copy, withRegistry registry system
         | Error error -> failwith $"dup: %O{error}"
 
-    let private close (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private close (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Ok (SyscallAnswer.Completed 0L, closed) -> closed
         | other -> failwith $"expected the close of fd %d{fd} to succeed, got %A{other}"
 
-    let private after (nanoseconds : int64) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private after (nanoseconds : int64) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         UnixSystem.advanceClock nanoseconds system
 
     /// A wait for one event, with no changes.
@@ -77,18 +77,22 @@ module TestKqueue =
         (thread : int)
         (fd : int)
         (timeout : TimespecArgument)
-        (system : UnixSystem<int, string>)
-        : Result<KeventOutcome * UnixSystem<int, string>, KeventRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<KeventOutcome * UnixSystem<int, string, unit>, KeventRefusal>
         =
-        UnixKqueue.tryKevent (Callers.thread thread system) fd 0 [] 1 UserBuffer.Mapped timeout system
+        UnixKqueue.tryKevent (Callers.thread thread system) fd 0 [] 1 (UserBuffer.Mapped ()) timeout system
 
-    let private parks (thread : int) (fd : int) (timeout : TimespecArgument) (system : UnixSystem<int, string>) =
+    let private parks (thread : int) (fd : int) (timeout : TimespecArgument) (system : UnixSystem<int, string, unit>) =
         match waits thread fd timeout system with
         | Ok (KeventOutcome.WouldBlock condition, parked) -> condition, parked
         | other -> failwith $"expected thread %d{thread} to park, got %A{other}"
 
     /// `thread`, woken (`Woken.thread`), finishes its `kevent`.
-    let private finishes (thread : int) (system : UnixSystem<int, string>) : KeventOutcome * UnixSystem<int, string> =
+    let private finishes
+        (thread : int)
+        (system : UnixSystem<int, string, unit>)
+        : KeventOutcome * UnixSystem<int, string, unit>
+        =
         let system = Woken.thread thread system
 
         match UnixKqueue.tryFinishKevent (Callers.thread thread system) system with
@@ -99,7 +103,7 @@ module TestKqueue =
             failwith $"expected thread %d{thread}'s wait to finish, got %s{KeventRefusal.describe refusal}"
 
     /// `system` with a caught SIGUSR1 pending for `thread`.
-    let private signalled (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private signalled (thread : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         system
         |> Lone.mapProc (fun proc ->
             { proc with
@@ -246,9 +250,9 @@ module TestKqueue =
         | "1/unreadable" -> 1, []
         | other -> failwith $"unknown changelist column %s{other}"
 
-    let private eventlistOf (column : string) : UserBuffer =
+    let private eventlistOf (column : string) : UserBuffer<unit> =
         match column with
-        | "real" -> UserBuffer.Mapped
+        | "real" -> UserBuffer.Mapped ()
         | "NULL" -> UserBuffer.Unmapped 0UL
         | "unreadable" -> UserBuffer.Unmapped 8UL
         | other -> failwith $"unknown eventlist column %s{other}"
@@ -296,8 +300,8 @@ module TestKqueue =
         (errno : string)
         (slept : string)
         (outcome : KeventOutcome)
-        (before : UnixSystem<int, string>)
-        (after : UnixSystem<int, string>)
+        (before : UnixSystem<int, string, unit>)
+        (after : UnixSystem<int, string, unit>)
         (thread : int)
         : unit
         =
@@ -421,7 +425,7 @@ module TestKqueue =
     /// A kqueue a close has drained, the descriptor that survived the close onto it, and
     /// the system: thread 1 slept in `kevent` through the closed descriptor, and has
     /// finished.
-    let private drained : int * UnixSystem<int, string> =
+    let private drained : int * UnixSystem<int, string, unit> =
         let k, system = createKqueue darwin
         let d, system = dup k system
         let _, system = parks 1 k TimespecArgument.Null system
@@ -450,7 +454,7 @@ module TestKqueue =
                         nchanges
                         readable
                         (int nevents)
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         (timeoutOf timeout)
                         system
                 with
@@ -471,7 +475,7 @@ module TestKqueue =
     /// the entries echoed, or the errno that ends the call, or a refusal. None of them
     /// can change the system: an ADD names no socket, and a DELETE nothing registered.
     let private changesWithNoSocket
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         (nchanges : int)
         (changes : Kevent list)
         (room : int)
@@ -516,7 +520,7 @@ module TestKqueue =
     /// descriptor, on a kqueue in `system` that nothing has drained and that registers
     /// nothing: `None` for a call that waits.
     let private oracle
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         (nchanges : int)
         (readable : Kevent list)
         (nevents : int)
@@ -633,7 +637,7 @@ module TestKqueue =
                     nchanges
                     readable
                     nevents
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     timeout
                     system
 
@@ -667,7 +671,15 @@ module TestKqueue =
             // Even a readable change, which a kqueue would apply or refuse, is never reached.
             let readable = if nchanges > 0 then [ someChange ] else []
 
-            UnixKqueue.tryKevent (Callers.thread 1 darwin) fd nchanges readable nevents UserBuffer.Mapped timeout darwin
+            UnixKqueue.tryKevent
+                (Callers.thread 1 darwin)
+                fd
+                nchanges
+                readable
+                nevents
+                (UserBuffer.Mapped ())
+                timeout
+                darwin
             |> shouldEqual (Ok (expected, darwin))
 
         // Standard input, output and error are pipe ends; 7 and -1 are not open.
@@ -770,7 +782,7 @@ module TestKqueue =
                     Kqueue = idOf fd system
                     Fd = fd
                     MaxEvents = 1
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Deadline = None
                 }
         | other -> failwith $"expected a kevent park, got %A{other}"
@@ -1099,7 +1111,7 @@ module TestKqueue =
                     Kqueue = OpenFileDescriptionId 0L
                     Fd = 3
                     MaxEvents = 1
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Deadline = None
                 })
         |> shouldEqual SignalRestartRule.FailsWithEintr
@@ -1135,7 +1147,7 @@ module TestKqueue =
                     1
                     [ someChange ; someChange ]
                     1
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     TimespecArgument.Null
                     system
                 |> ignore
@@ -1149,7 +1161,7 @@ module TestKqueue =
         let k, system = createKqueue darwin
         let kqueue = idOf k system
 
-        let forged (park : ParkedKevent) (system : UnixSystem<int, string>) =
+        let forged (park : ParkedKevent<unit>) (system : UnixSystem<int, string, unit>) =
             UnixSystem.checkInvariants (Lone.Parking.park 1 (ParkedSyscall.Kevent park) system)
 
         let honest =
@@ -1157,7 +1169,7 @@ module TestKqueue =
                 Kqueue = kqueue
                 Fd = k
                 MaxEvents = 1
-                Buffer = UserBuffer.Mapped
+                Buffer = UserBuffer.Mapped ()
                 Deadline = None
             }
 
@@ -1274,7 +1286,7 @@ module TestKqueue =
                         if row.Groups.[1].Success then
                             UserBuffer.Unmapped (Convert.ToUInt64 (row.Groups.[1].Value, 16))
                         else
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
 
                     let nevents =
                         match row.Groups.[2].Value with

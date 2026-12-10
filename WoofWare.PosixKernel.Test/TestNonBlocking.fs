@@ -27,8 +27,8 @@ module TestNonBlocking =
 
     /// A simulated process on the flavour asked for, before anything has
     /// happened to it.
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
-        let system : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -41,7 +41,7 @@ module TestNonBlocking =
             system
 
 
-    let private linux : UnixSystem<int, string> =
+    let private linux : UnixSystem<int, string, unit> =
         systemOn SimulatedUnixPlatform.linuxX64
 
     let private platforms : SimulatedUnixPlatform list =
@@ -50,18 +50,18 @@ module TestNonBlocking =
     let private setOrFail
         (fd : int)
         (value : bool)
-        (system : UnixSystem<int, string>)
-        : SetNonBlockingAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SetNonBlockingAnswer * UnixSystem<int, string, unit>
         =
         UnixDescriptor.setNonBlocking (Callers.leader system) fd value system
 
     /// What `poll` would report for `fd` right now.
-    let private readinessOf (fd : int) (system : UnixSystem<int, string>) : uint32 =
+    let private readinessOf (fd : int) (system : UnixSystem<int, string, unit>) : uint32 =
         match FileDescriptorRegistry.tryFindId fd (Lone.fileDescriptors system) with
         | Some id -> Lone.LinuxReadiness.ofDescription id system
         | None -> failwith $"fd %d{fd} is not open"
 
-    let private set (fd : int) (value : bool) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private set (fd : int) (value : bool) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match setOrFail fd value system with
         | SetNonBlockingAnswer.Set, system -> system
         | SetNonBlockingAnswer.Failed error, _ -> failwith $"expected the flag to be set, got %O{error}"
@@ -217,7 +217,10 @@ module TestNonBlocking =
         }
 
     /// A system whose descriptors 3, 4 and 5 are `dup`s of 0, 1 and 2.
-    let private withStreamDuplicates (system : UnixSystem<int, string>) : int list * UnixSystem<int, string> =
+    let private withStreamDuplicates
+        (system : UnixSystem<int, string, unit>)
+        : int list * UnixSystem<int, string, unit>
+        =
         let fds, registry =
             [ 0 ; 1 ; 2 ]
             |> List.mapFold
@@ -306,10 +309,10 @@ module TestNonBlocking =
                 UnixDescriptor.isNonBlocking (Callers.leader after) fd after
                 |> shouldEqual (Some false)
 
-    let private bufferGen : Gen<UserBuffer> =
+    let private bufferGen : Gen<UserBuffer<unit>> =
         Gen.oneof
             [
-                Gen.constant UserBuffer.Mapped
+                Gen.constant (UserBuffer.Mapped ())
                 Gen.constant UserBuffer.Opaque
                 Gen.constant UserBuffer.Addressless
                 Gen.elements [ 0UL ; 1UL ; 0x7FFF_FFFF_F000UL ; 0xFFFF_FFFF_FFFF_F000UL ]
@@ -347,11 +350,11 @@ module TestNonBlocking =
     /// and the read changes nothing either way.
     [<Test>]
     let ``the flag changes no read of standard input`` () : unit =
-        let property (platform : SimulatedUnixPlatform, buffer : UserBuffer, count : int) : unit =
+        let property (platform : SimulatedUnixPlatform, buffer : UserBuffer<unit>, count : int) : unit =
             let clear = systemOn platform
             let flagged = set 0 true clear
 
-            let answerOf (system : UnixSystem<int, string>) =
+            let answerOf (system : UnixSystem<int, string, unit>) =
                 match ReadOutcomes.read 0 buffer (uint64 count) system with
                 | Ok (answer, after) ->
                     after |> shouldEqual system
@@ -373,9 +376,9 @@ module TestNonBlocking =
 
             for buffer, count in
                 [
-                    UserBuffer.Mapped, 16UL
+                    UserBuffer.Mapped (), 16UL
                     UserBuffer.Unmapped 0UL, 16UL
-                    UserBuffer.Mapped, 0UL
+                    UserBuffer.Mapped (), 0UL
                 ] do
                 match ReadOutcomes.read 0 buffer count flagged with
                 | Ok (ReadAnswer.Completed bytes, _) -> bytes.IsEmpty |> shouldEqual true
@@ -398,7 +401,7 @@ module TestNonBlocking =
             let flagged = set fd true clear
             let bytes = ImmutableArray.Create<byte> (Array.init count byte)
 
-            let unflag (system : UnixSystem<int, string>) =
+            let unflag (system : UnixSystem<int, string, unit>) =
                 match UnixDescriptor.setNonBlocking (Callers.leader system) fd false system with
                 | SetNonBlockingAnswer.Set, system -> system
                 | SetNonBlockingAnswer.Failed error, _ -> failwith $"could not clear the flag: %O{error}"
@@ -466,7 +469,7 @@ module TestNonBlocking =
 
     /// The flavour's event queue: an epoll instance or a kqueue, and the
     /// descriptor onto it.
-    let private withEventQueue (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private withEventQueue (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match SimulatedUnixPlatform.flavour (UnixSystem.platform system) with
         | SimulatedUnixFlavour.Linux ->
             match UnixPoll.tryEpollCreate1 (Callers.leader system) 0 system with

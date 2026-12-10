@@ -26,7 +26,7 @@ module TestFutex =
     let private address : uint64 = 0x1000UL
 
     /// One process with threads 0 to `threads - 1`.
-    let private boot (threads : int) : ProcessId * UnixSystem<int, string> =
+    let private boot (threads : int) : ProcessId * UnixSystem<int, string, unit> =
         match Machines.withThreads linux 1 threads with
         | [ pid ], system -> pid, system
         | pids, _ -> failwith $"expected one process, got %A{pids}"
@@ -46,11 +46,11 @@ module TestFutex =
         (at : uint64)
         (op : int)
         (value : int)
-        (word : CopiedArgument<uint32>)
+        (word : CopiedArgument<unit, uint32>)
         (timeout : TimespecArgument)
         (val3 : uint32)
-        (system : UnixSystem<int, string>)
-        : SyscallOutcome * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallOutcome * UnixSystem<int, string, unit>
         =
         match UnixSystem.step (Caller.make pid thread) (Syscall.Futex (at, op, value, word, timeout, val3)) system with
         | SteppedCall.Futex (outcome, system) -> outcome, system
@@ -64,10 +64,10 @@ module TestFutex =
         (at : uint64)
         (op : int)
         (value : int)
-        (word : CopiedArgument<uint32>)
+        (word : CopiedArgument<unit, uint32>)
         (timeout : TimespecArgument)
-        (system : UnixSystem<int, string>)
-        : SyscallOutcome * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallOutcome * UnixSystem<int, string, unit>
         =
         futexWith pid thread at op value word timeout 0u system
 
@@ -79,10 +79,10 @@ module TestFutex =
         (at : uint64)
         (word : uint32)
         (timeout : TimespecArgument)
-        (system : UnixSystem<int, string>)
-        : SyscallOutcome * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallOutcome * UnixSystem<int, string, unit>
         =
-        futex pid thread at UnixFutex.FutexWaitPrivate 0 (CopiedArgument.Readable word) timeout system
+        futex pid thread at UnixFutex.FutexWaitPrivate 0 (CopiedArgument.Readable ((), word)) timeout system
 
     /// `thread` waits at `address` on a word that holds what it expects, and
     /// must park.
@@ -90,8 +90,8 @@ module TestFutex =
         (pid : ProcessId)
         (thread : int)
         (timeout : TimespecArgument)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match waitOn pid thread address 0u timeout system with
         | SyscallOutcome.WouldBlock _, system -> system
@@ -103,8 +103,8 @@ module TestFutex =
         (thread : int)
         (at : uint64)
         (n : int)
-        (system : UnixSystem<int, string>)
-        : int64 * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int64 * UnixSystem<int, string, unit>
         =
         match
             futex pid thread at UnixFutex.FutexWakePrivate n CopiedArgument.Addressless TimespecArgument.Null system
@@ -116,8 +116,8 @@ module TestFutex =
     let private finish
         (pid : ProcessId)
         (thread : int)
-        (system : UnixSystem<int, string>)
-        : SyscallOutcome * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallOutcome * UnixSystem<int, string, unit>
         =
         let caller = Caller.make pid thread
 
@@ -126,7 +126,11 @@ module TestFutex =
         | other -> failwith $"finish answered %s{UnionCaseName.ofValue other}"
 
     /// The threads of `pid` that `UnixWait.wake` wakes, and the system after.
-    let private sweep (pid : ProcessId) (system : UnixSystem<int, string>) : int list * UnixSystem<int, string> =
+    let private sweep
+        (pid : ProcessId)
+        (system : UnixSystem<int, string, unit>)
+        : int list * UnixSystem<int, string, unit>
+        =
         let woken, system = UnixWait.wake system
 
         woken
@@ -134,10 +138,10 @@ module TestFutex =
         |> List.map (fun (caller, _) -> Caller.thread caller),
         system
 
-    let private usr1 (system : UnixSystem<int, string>) : int32 =
+    let private usr1 (system : UnixSystem<int, string, unit>) : int32 =
         Signal.toRawSignoUnder (SimulatedUnixPlatform.signalNumbering (UnixSystem.platform system)) Signal.SIGUSR1
 
-    let private urg (system : UnixSystem<int, string>) : int32 =
+    let private urg (system : UnixSystem<int, string, unit>) : int32 =
         Signal.toRawSignoUnder (SimulatedUnixPlatform.signalNumbering (UnixSystem.platform system)) Signal.SIGURG
 
     /// `disposition` for `signo`, installed by `pid`'s leader.
@@ -145,8 +149,8 @@ module TestFutex =
         (pid : ProcessId)
         (signo : int32)
         (disposition : SignalDisposition<string>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match UnixSignal.sigaction (Caller.make pid 0) signo (Some disposition) system with
         | SigactionAnswer.Completed _, system -> system
@@ -164,14 +168,14 @@ module TestFutex =
         (sender : int)
         (target : int)
         (signo : int32)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match UnixSignal.pthreadKill (Caller.make pid sender) target signo system with
         | ProcessFate.Continues (KillAnswer.Completed KillOutcome.ProcessRuns, system) -> system
         | other -> failwith $"pthread_kill answered %A{other}"
 
-    let private owed (pid : ProcessId) (thread : int) (system : UnixSystem<int, string>) : OwedReturn option =
+    let private owed (pid : ProcessId) (thread : int) (system : UnixSystem<int, string, unit>) : OwedReturn option =
         Proc.owedBy (Caller.make pid thread) system
 
     let private failed (error : UnixError) : SyscallOutcome =
@@ -206,12 +210,12 @@ module TestFutex =
 
     /// The probe's addresses: where each lies, what the caller's memory there
     /// is, and the value the wait expects.
-    let private probeAddress (name : string) : uint64 * CopiedArgument<uint32> * int =
+    let private probeAddress (name : string) : uint64 * CopiedArgument<unit, uint32> * int =
         match name with
-        | "match" -> address, CopiedArgument.Readable 0u, 0
-        | "mismatch" -> address, CopiedArgument.Readable 0u, 7
-        | "misaligned" -> address + 1UL, CopiedArgument.Readable 0u, 0
-        | "misaligned-mismatch" -> address + 1UL, CopiedArgument.Readable 0u, 7
+        | "match" -> address, CopiedArgument.Readable ((), 0u), 0
+        | "mismatch" -> address, CopiedArgument.Readable ((), 0u), 7
+        | "misaligned" -> address + 1UL, CopiedArgument.Readable ((), 0u), 0
+        | "misaligned-mismatch" -> address + 1UL, CopiedArgument.Readable ((), 0u), 7
         | "unmapped" -> 0x2000UL, CopiedArgument.Unmapped 0x2000UL, 0
         | "unmapped-misaligned" -> 0x2001UL, CopiedArgument.Unmapped 0x2001UL, 0
         | "null" -> 0UL, CopiedArgument.Unmapped 0UL, 0
@@ -346,7 +350,7 @@ module TestFutex =
     [<Test>]
     let ``every range row is the model's answer, under the probe's address limit`` () : unit =
         // The probe ran on an aarch64 kernel with a 48-bit user address space.
-        let configure (image : UnixBootImage<int, string>) : UnixBootImage<int, string> =
+        let configure (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
             UnixBootImage.withUserAddressLimit ObservedUserAddressLimit.Arm64FortyEightBit image
 
         let rows =
@@ -408,7 +412,7 @@ module TestFutex =
                     address
                     UnixFutex.FutexWaitPrivate
                     value
-                    (CopiedArgument.Readable word)
+                    (CopiedArgument.Readable ((), word))
                     (seconds 0L 10_000_000L)
                     system
             with
@@ -455,7 +459,7 @@ module TestFutex =
                 FutexTimeout.Until (int64 sum)
 
     /// The timeout of the futex wait `thread` of `pid` is parked in.
-    let private parkedTimeout (pid : ProcessId) (thread : int) (system : UnixSystem<int, string>) : FutexTimeout =
+    let private parkedTimeout (pid : ProcessId) (thread : int) (system : UnixSystem<int, string, unit>) : FutexTimeout =
         match Proc.parkedIn (Caller.make pid thread) system with
         | Some (ParkedSyscall.Futex wait) -> wait.FutexTimeout
         | other -> failwith $"thread %d{thread} is parked in %A{other}, not a futex wait"
@@ -656,7 +660,7 @@ module TestFutex =
     let private signalled
         (timeout : TimespecArgument)
         (disposition : SignalDisposition<string>)
-        : ProcessId * SyscallOutcome * UnixSystem<int, string>
+        : ProcessId * SyscallOutcome * UnixSystem<int, string, unit>
         =
         let pid, system = boot 2
         let system = install pid (usr1 system) disposition system
@@ -773,7 +777,7 @@ module TestFutex =
             let caller = Caller.make pid 1
 
             UnixWait.finish caller (ParkedCall.ofThread caller system) system
-            |> ignore<FinishedCall<int, string>>
+            |> ignore<FinishedCall<int, string, unit>>
         )
         |> shouldFail<UnmodelledException>
 
@@ -887,19 +891,25 @@ module TestFutex =
         (platform : SimulatedUnixPlatform)
         (op : int)
         (at : uint64)
-        (word : UserBuffer)
-        : CallProgress<PausedFutexWait<int, string>, SyscallOutcome * UnixSystem<int, string>>
+        (word : UserBuffer<unit>)
+        : CallProgress<PausedFutexWait<int, string, unit>, SyscallOutcome * UnixSystem<int, string, unit>>
         =
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         UnixFutex.futex (Callers.leader system) at op 0 word TimespecArgument.Null UnixFutex.FutexBitsetMatchAny system
 
-    let private direct (platform : SimulatedUnixPlatform) (op : int) (at : uint64) (word : UserBuffer) : unit -> unit =
+    let private direct
+        (platform : SimulatedUnixPlatform)
+        (op : int)
+        (at : uint64)
+        (word : UserBuffer<unit>)
+        : unit -> unit
+        =
         fun () ->
             directProgress platform op at word
-            |> ignore<CallProgress<PausedFutexWait<int, string>, SyscallOutcome * UnixSystem<int, string>>>
+            |> ignore<CallProgress<PausedFutexWait<int, string, unit>, SyscallOutcome * UnixSystem<int, string, unit>>>
 
     [<Test>]
     let ``Darwin has no futex`` () : unit =
@@ -911,7 +921,7 @@ module TestFutex =
                 UnixFutex.FutexWakeBitsetPrivate
                 2
             ] do
-            direct SimulatedUnixPlatform.macOsArm64 op address UserBuffer.Mapped
+            direct SimulatedUnixPlatform.macOsArm64 op address (UserBuffer.Mapped ())
             |> shouldFail<PlatformNotSupportedException>
 
     [<Test>]
@@ -944,7 +954,8 @@ module TestFutex =
                 395
                 397
             ] do
-            direct linux op address UserBuffer.Mapped |> shouldFail<UnmodelledException>
+            direct linux op address (UserBuffer.Mapped ())
+            |> shouldFail<UnmodelledException>
 
     /// The output of `docs/probes/clear-child-tid`: what Linux's thread exit
     /// does to the futex waiters on the thread's `clear_child_tid` word.
@@ -996,7 +1007,9 @@ module TestFutex =
                 | "FUTEX_WAIT_BITSET" ->
                     (line, errno) |> shouldEqual (line, "0")
                     let op = if op = "FUTEX_WAIT" then 0 else 9
-                    direct platform op address UserBuffer.Mapped |> shouldFail<UnmodelledException>
+
+                    direct platform op address (UserBuffer.Mapped ())
+                    |> shouldFail<UnmodelledException>
                 | "FUTEX_WAIT_PRIVATE"
                 | "FUTEX_WAIT_BITSET_PRIVATE" ->
                     (line, errno) |> shouldEqual (line, "ETIMEDOUT")
@@ -1026,7 +1039,7 @@ module TestFutex =
                                 address
                                 op
                                 0
-                                (CopiedArgument.Readable 0u)
+                                (CopiedArgument.Readable ((), 0u))
                                 timeout
                                 UnixFutex.FutexBitsetMatchAny
                                 system
@@ -1098,9 +1111,9 @@ module TestFutex =
     [<Test>]
     let ``a misaligned wait answers EINVAL whatever its word`` () : unit =
         // The screen comes before the word is read, so no word is consulted.
-        for word in [ UserBuffer.Opaque ; UserBuffer.Addressless ; UserBuffer.Mapped ] do
+        for word in [ UserBuffer.Opaque ; UserBuffer.Addressless ; UserBuffer.Mapped () ] do
             let system =
-                UnixSystem.initial<int, string> linux
+                UnixSystem.initial<int, string, unit> linux
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
             match
@@ -1522,8 +1535,8 @@ module TestFutex =
         (pids : ProcessId list)
         (bootNanoseconds : int64)
         (op : Op)
-        (system : UnixSystem<int, string>)
-        : RefAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : RefAnswer * UnixSystem<int, string, unit>
         =
         let label (outcome : SyscallOutcome) : string =
             match outcome with
@@ -1564,7 +1577,7 @@ module TestFutex =
                         else
                             UnixFutex.FutexWaitBitsetPrivate
 
-                    futexWith pids.[p] t addresses.[a] op 0 (CopiedArgument.Readable word) timeout bitset system
+                    futexWith pids.[p] t addresses.[a] op 0 (CopiedArgument.Readable ((), word)) timeout bitset system
 
             let outcome =
                 match outcome with
@@ -1656,7 +1669,11 @@ module TestFutex =
             RefAnswer.Each answers, system
 
     /// What the kernel holds of each thread, as the reference states it.
-    let private kernelThreads (pids : ProcessId list) (system : UnixSystem<int, string>) : Map<int * int, string> =
+    let private kernelThreads
+        (pids : ProcessId list)
+        (system : UnixSystem<int, string, unit>)
+        : Map<int * int, string>
+        =
         pids
         |> List.mapi (fun p pid ->
             UnixSystem.threads pid system

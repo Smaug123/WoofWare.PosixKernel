@@ -64,7 +64,7 @@ module TestTotalQueries =
     let ``every public reader of a bare inode answers for an inode the filesystem does not hold`` () : unit =
         for platform in [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ] do
             let vfs =
-                UnixSystem.initial<int, string> platform
+                UnixSystem.initial<int, string, unit> platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
                 |> UnixSystem.fileSystem
 
@@ -126,11 +126,11 @@ module TestTotalQueries =
             )
             : unit
             =
-            let initial : UnixSystem<int, string> =
+            let initial : UnixSystem<int, string, unit> =
                 UnixSystem.initial platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-            let socketIdOf (fd : int) (system : UnixSystem<int, string>) : SocketId =
+            let socketIdOf (fd : int) (system : UnixSystem<int, string, unit>) : SocketId =
                 match UnixSystem.descriptorTarget (Lone.pid system) fd system with
                 | Some (OpenFileTarget.Socket socketId) -> socketId
                 | other -> failwith $"descriptor %d{fd} names %A{other} rather than a socket"
@@ -173,7 +173,7 @@ module TestTotalQueries =
         =
         let property (cpu : NonNegativeInt) (unknown : int) : unit =
             // A machine with the processor the child is created on.
-            let system : UnixSystem<int, string> =
+            let system : UnixSystem<int, string, unit> =
                 UnixSystem.initial SimulatedUnixPlatform.linuxX64
                 |> UnixBootImage.tryWithProcessorCount (cpu.Get + 1)
                 |> Configured.expectOk ProcessorCountRefusal.describe

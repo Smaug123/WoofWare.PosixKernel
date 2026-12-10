@@ -66,7 +66,7 @@ module TestCredentialChange =
         (platform : SimulatedUnixPlatform)
         (coreDumps : CoreDumps)
         (credentials : Credentials)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         UnixSystem.initial platform
         |> Launched.bootWith
@@ -79,7 +79,7 @@ module TestCredentialChange =
         (platform : SimulatedUnixPlatform)
         (coreDumps : CoreDumps)
         (credentials : Credentials)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         systemOn platform coreDumps credentials
 
@@ -174,9 +174,9 @@ module TestCredentialChange =
             match
                 UnixCredentials.tryGetresuid
                     (Callers.leader after)
-                    UserBuffer.Mapped
-                    UserBuffer.Mapped
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
+                    (UserBuffer.Mapped ())
+                    (UserBuffer.Mapped ())
                     after
                 |> ok
             with
@@ -283,9 +283,9 @@ module TestCredentialChange =
             match
                 UnixCredentials.tryGetresgid
                     (Callers.leader after)
-                    UserBuffer.Mapped
-                    UserBuffer.Mapped
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
+                    (UserBuffer.Mapped ())
+                    (UserBuffer.Mapped ())
                     after
                 |> ok
             with
@@ -675,7 +675,7 @@ module TestCredentialChange =
                 ] do
                 (Assert.Throws<ArgumentException> (fun () ->
                     UnixCredentials.setgroups (Callers.leader system) 2 words system
-                    |> ignore<SyscallAnswer * UnixSystem<int, string>>
+                    |> ignore<SyscallAnswer * UnixSystem<int, string, unit>>
                 ))
                     .ParamName
                 |> shouldEqual "words"
@@ -697,12 +697,12 @@ module TestCredentialChange =
 
         let system = systemWith linux CoreDumps.Suppressed credentials
 
-        let buffers (nullAt : string) : UserBuffer * UserBuffer * UserBuffer =
+        let buffers (nullAt : string) : UserBuffer<unit> * UserBuffer<unit> * UserBuffer<unit> =
             let at (name : string) =
                 if name = nullAt then
                     UserBuffer.Unmapped 0UL
                 else
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
 
             at "real", at "effective", at "saved"
 
@@ -766,7 +766,7 @@ module TestCredentialChange =
 
         UnixCredentials.tryGetresuid
             (Callers.leader system)
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             UserBuffer.Opaque
             (UserBuffer.Unmapped 0UL)
             system
@@ -774,9 +774,9 @@ module TestCredentialChange =
 
         UnixCredentials.tryGetresgid
             (Callers.leader system)
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             UserBuffer.Addressless
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             system
         |> shouldEqual (Error (GetIdsRefusal.Buffer BufferRefusal.AddresslessAtTransfer))
 
@@ -811,17 +811,17 @@ module TestCredentialChange =
 
             UnixCredentials.tryGetresuid
                 (Callers.leader system)
-                UserBuffer.Mapped
-                UserBuffer.Mapped
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
+                (UserBuffer.Mapped ())
+                (UserBuffer.Mapped ())
                 system
             |> shouldEqual (Error (GetIdsRefusal.NoSuchCall noSuchCall))
 
             UnixCredentials.tryGetresgid
                 (Callers.leader system)
-                UserBuffer.Mapped
-                UserBuffer.Mapped
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
+                (UserBuffer.Mapped ())
+                (UserBuffer.Mapped ())
                 system
             |> shouldEqual (Error (GetIdsRefusal.NoSuchCall noSuchCall))
 
@@ -845,7 +845,7 @@ module TestCredentialChange =
                 ]
 
         let system =
-            UnixSystem.initial<int, string> linux
+            UnixSystem.initial<int, string, unit> linux
             |> Launched.fileSystem
                 UnixTimestamp.epoch
                 (InodeOwner.ofProcess (Credentials.ofIds UserId.root (gid 0u) []))
@@ -898,7 +898,7 @@ module TestCredentialChange =
                 (Callers.leader system)
                 SymlinkPolicy.Follow
                 (PathArg.ofText "/tmp/owned")
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
         with
         | Ok (FileStatusAnswer.Reported status) -> $"owner=%O{status.UserId}:%O{status.GroupId}" |> shouldEqual row.[2]
@@ -985,7 +985,7 @@ module TestCredentialChange =
 
     [<Test>]
     let ``a sequence of credential calls keeps the system sound, through step as through the primitives`` () : unit =
-        let callGen : Gen<Syscall<int, string>> =
+        let callGen : Gen<Syscall<int, string, unit>> =
             Gen.oneof
                 [
                     Gen.listOfLength 3 requestGen
@@ -1011,9 +1011,9 @@ module TestCredentialChange =
                 ]
 
         let primitive
-            (call : Syscall<int, string>)
-            (system : UnixSystem<int, string>)
-            : Result<SteppedCall<int, string>, SyscallRefusal<int>>
+            (call : Syscall<int, string, unit>)
+            (system : UnixSystem<int, string, unit>)
+            : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>
             =
             match call with
             | Syscall.SetResUid (r, e, s) ->
@@ -1030,7 +1030,7 @@ module TestCredentialChange =
                 |> Result.mapError SyscallRefusal.SetGroups
             | other -> failwith $"not a credential call: %A{other}"
 
-        let property (credentials : Credentials, calls : Syscall<int, string> list) : unit =
+        let property (credentials : Credentials, calls : Syscall<int, string, unit> list) : unit =
             let mutable system = systemWith linux CoreDumps.Suppressed credentials
 
             for call in calls do

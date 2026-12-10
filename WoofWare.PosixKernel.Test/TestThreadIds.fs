@@ -16,37 +16,45 @@ open WoofWare.PosixKernel
 [<Parallelizable(ParallelScope.All)>]
 module TestThreadIds =
 
-    let private linuxImage : UnixBootImage<int, string> =
+    let private linuxImage : UnixBootImage<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
 
-    let private darwinImage : UnixBootImage<int, string> =
+    let private darwinImage : UnixBootImage<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.macOsArm64
 
-    let private linux : UnixSystem<int, string> =
+    let private linux : UnixSystem<int, string, unit> =
         Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) linuxImage
 
-    let private darwin : UnixSystem<int, string> =
+    let private darwin : UnixSystem<int, string, unit> =
         Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) darwinImage
 
     let private pid (value : int32) : ProcessId = ProcessId.parseOrFail "test" value
 
-    let private idOf (thread : int) (system : UnixSystem<int, string>) : uint64 =
+    let private idOf (thread : int) (system : UnixSystem<int, string, unit>) : uint64 =
         OsThreadId.toUInt64 (UnixThreadState.osThreadId (Lone.thread thread system))
 
-    let private spawnOrFail (child : int) (system : UnixSystem<int, string>) : uint64 * UnixSystem<int, string> =
+    let private spawnOrFail
+        (child : int)
+        (system : UnixSystem<int, string, unit>)
+        : uint64 * UnixSystem<int, string, unit>
+        =
         match UnixThreadLifecycle.trySpawn (Callers.leader system) child (CpuId 0) system with
         | Ok (SpawnAnswer.Spawned id, system) -> OsThreadId.toUInt64 id, system
         | Ok (SpawnAnswer.Failed error, _) -> failwith $"spawning %d{child} failed with %O{error}"
         | Error refusal -> failwith $"spawning %d{child} was refused: %s{SpawnRefusal.describe refusal}"
 
-    let private exitOrFail (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private exitOrFail (thread : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixThreadLifecycle.tryExitThread (Callers.thread thread system) 0 system with
         | Ok (ProcessFate.Continues ((), system)) -> system
         | other -> failwith $"expected thread %d{thread}'s exit to leave the process running, got %A{other}"
 
     /// Spawn `child` and exit it at once, as `pthread_create` then `pthread_join`
     /// would: the id it had.
-    let private spawnAndExit (child : int) (system : UnixSystem<int, string>) : uint64 * UnixSystem<int, string> =
+    let private spawnAndExit
+        (child : int)
+        (system : UnixSystem<int, string, unit>)
+        : uint64 * UnixSystem<int, string, unit>
+        =
         let id, system = spawnOrFail child system
         id, exitOrFail child system
 
@@ -65,7 +73,7 @@ module TestThreadIds =
 
     [<Test>]
     let ``the leader is on the processor it was given`` () : unit =
-        let system : UnixSystem<string, string> =
+        let system : UnixSystem<string, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.linuxArm64
             |> UnixBootImage.tryWithProcessorCount 4
             |> Configured.expectOk ProcessorCountRefusal.describe
@@ -173,7 +181,7 @@ module TestThreadIds =
             |> UnixSystem.writePidMaxSysctl 1000
 
         // "skip first_wrap from=999 to=300"
-        let rec runToWrap (child : int) (last : uint64) (system : UnixSystem<int, string>) =
+        let rec runToWrap (child : int) (last : uint64) (system : UnixSystem<int, string, unit>) =
             let id, system = spawnAndExit child system
 
             if id < last then
@@ -205,7 +213,7 @@ module TestThreadIds =
         // the next fails with EAGAIN.
         let system = system |> UnixSystem.writePidMaxSysctl 400
 
-        let rec fill (child : int) (started : uint64 list) (system : UnixSystem<int, string>) =
+        let rec fill (child : int) (started : uint64 list) (system : UnixSystem<int, string, unit>) =
             match UnixThreadLifecycle.trySpawn (Callers.leader system) child (CpuId 0) system with
             | Ok (SpawnAnswer.Spawned id, system) -> fill (child + 1) (OsThreadId.toUInt64 id :: started) system
             | Ok (SpawnAnswer.Failed error, after) ->
@@ -285,7 +293,7 @@ module TestThreadIds =
             UnixSystem.checkInvariants after |> shouldEqual []
             after, child + 2
         )
-        |> ignore<UnixSystem<int, string> * int>
+        |> ignore<UnixSystem<int, string, unit> * int>
 
     [<Test>]
     let ``Linux: pid_max takes exactly 301 to 4194304, and 4194304 is the default`` () : unit =
@@ -298,7 +306,7 @@ module TestThreadIds =
                 |> Launched.processId (pid 8)
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
                 |> UnixSystem.writePidMaxSysctl value
-                |> ignore<UnixSystem<int, string>>
+                |> ignore<UnixSystem<int, string, unit>>
 
                 true
             with :? System.ArgumentOutOfRangeException as e when e.ParamName = "pidMax" ->
@@ -341,8 +349,10 @@ module TestThreadIds =
 
     [<Test>]
     let ``the identity setters refuse what no process could be`` () : unit =
-        let refuses (f : unit -> UnixSystem<int, string>) (text : string) : unit =
-            let exn = Assert.Throws<exn> (fun () -> f () |> ignore<UnixSystem<int, string>>)
+        let refuses (f : unit -> UnixSystem<int, string, unit>) (text : string) : unit =
+            let exn =
+                Assert.Throws<exn> (fun () -> f () |> ignore<UnixSystem<int, string, unit>>)
+
             exn.Message |> shouldContainText text
 
         // Every one of the setters is a boot-time setting, which a process that
@@ -372,7 +382,8 @@ module TestThreadIds =
             "the process ID"
 
         (Assert.Throws<System.PlatformNotSupportedException> (fun () ->
-            UnixSystem.writePidMaxSysctl 1000 darwin |> ignore<UnixSystem<int, string>>
+            UnixSystem.writePidMaxSysctl 1000 darwin
+            |> ignore<UnixSystem<int, string, unit>>
         ))
             .Message
         |> shouldContainText "no pid_max"
@@ -417,9 +428,9 @@ module TestThreadIds =
             let exn = Assert.Throws<System.InvalidOperationException> (fun () -> f ())
             exn.Message |> shouldContainText text
 
-        let spawn (parent : int) (child : int) (system : UnixSystem<int, string>) () : unit =
+        let spawn (parent : int) (child : int) (system : UnixSystem<int, string, unit>) () : unit =
             UnixThreadLifecycle.trySpawn (Callers.thread parent system) child (CpuId 0) system
-            |> ignore<Result<SpawnAnswer * UnixSystem<int, string>, SpawnRefusal<int>>>
+            |> ignore<Result<SpawnAnswer * UnixSystem<int, string, unit>, SpawnRefusal<int>>>
 
         refused (spawn 7 2 system) "names no thread"
         fails (spawn 0 1 system) "already names a thread"
@@ -454,7 +465,11 @@ module TestThreadIds =
         for system in [ linux ; darwin ] do
             let numbering = Kernel.signalNumbering system
 
-            let blocking (signals : Signal list) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+            let blocking
+                (signals : Signal list)
+                (system : UnixSystem<int, string, unit>)
+                : UnixSystem<int, string, unit>
+                =
                 match
                     UnixSignal.pthreadSigmask
                         (Callers.thread 0 system)
@@ -747,13 +762,13 @@ module TestThreadIds =
         | Setup.Linux (pidValue, _) -> idOf 0 system |> shouldEqual (uint64 pidValue)
         | Setup.Darwin first -> idOf 0 system |> shouldEqual first
 
-        let liveIds (system : UnixSystem<int, string>) : Set<uint64> =
+        let liveIds (system : UnixSystem<int, string, unit>) : Set<uint64> =
             (Lone.threadMap system)
             |> Map.toSeq
             |> Seq.map (fun (thread, _) -> idOf thread system)
             |> Set.ofSeq
 
-        let check (system : UnixSystem<int, string>) : unit =
+        let check (system : UnixSystem<int, string, unit>) : unit =
             UnixSystem.checkInvariants system |> shouldEqual []
             // Unique among live threads.
             (liveIds system).Count |> shouldEqual (Lone.threadMap system).Count
@@ -769,7 +784,10 @@ module TestThreadIds =
             | Setup.Darwin _ -> ()
 
         let step
-            ((system, model, nextName, minted, last) : UnixSystem<int, string> * Model * int * Set<uint64> * uint64)
+            (
+                (system, model, nextName, minted, last) :
+                    UnixSystem<int, string, unit> * Model * int * Set<uint64> * uint64
+            )
             (op : Op)
             =
             let live = Lone.threadMap system |> Map.keys |> List.ofSeq

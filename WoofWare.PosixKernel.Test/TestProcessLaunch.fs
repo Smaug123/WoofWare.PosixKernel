@@ -27,9 +27,9 @@ module TestProcessLaunch =
     let private launches
         (platform : SimulatedUnixPlatform)
         (launch : ProcessLaunch<int>)
-        : (ProcessId * UnixSystem<int, string>) list
+        : (ProcessId * UnixSystem<int, string, unit>) list
         =
-        let image : UnixBootImage<int, string> = UnixSystem.initial platform
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
         let first = UnixBootImage.boot launch image
         [ Lone.pid first, first ; UnixSystem.launch launch first ]
 
@@ -95,7 +95,7 @@ module TestProcessLaunch =
         (launch : ProcessLaunch<int>)
         : unit
         =
-        let image : UnixBootImage<int, string> = UnixSystem.initial platform
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
         let first = UnixBootImage.boot (create ()) image
 
         let operations : (string * (unit -> unit)) list =

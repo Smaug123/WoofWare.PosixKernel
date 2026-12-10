@@ -135,9 +135,9 @@ module TestNonBlockingAsleepMeasured =
 
     /// A system on `platform` with `sleeper` a thread, `SIGUSR1` caught with
     /// `SA_RESTART` if `restart`, and `SIGPIPE` ignored.
-    let private boot (platform : SimulatedUnixPlatform) (restart : bool) : UnixSystem<int, string> =
+    let private boot (platform : SimulatedUnixPlatform) (restart : bool) : UnixSystem<int, string, unit> =
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.spawn sleeper
 
@@ -187,8 +187,8 @@ module TestNonBlockingAsleepMeasured =
 
     let private ofWrite
         (where : string)
-        (progress : CallProgress<PausedWrite<int, string>, ProcessFate<WriteOutcome<int>, int, string>>)
-        : Step * UnixSystem<int, string>
+        (progress : CallProgress<PausedWrite<int, string, unit>, ProcessFate<WriteOutcome<int>, int, string, unit>>)
+        : Step * UnixSystem<int, string, unit>
         =
         let fate =
             match progress with
@@ -206,7 +206,7 @@ module TestNonBlockingAsleepMeasured =
         | ProcessFate.Continues (WriteOutcome.Interrupted, system) -> Step.Interrupted, system
         | other -> failwith $"%s{where}: the write came to %A{other}"
 
-    let private ofRead (where : string) (outcome : ReadOutcome, system : UnixSystem<int, string>) =
+    let private ofRead (where : string) (outcome : ReadOutcome, system : UnixSystem<int, string, unit>) =
         match outcome with
         | ReadOutcome.Answered (ReadAnswer.Completed bytes) -> Step.Answered (Ok (int64 bytes.Length)), system
         | ReadOutcome.Answered (ReadAnswer.Failed error) -> Step.Answered (Error error), system
@@ -220,10 +220,10 @@ module TestNonBlockingAsleepMeasured =
         (thread : int)
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : Step * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : Step * UnixSystem<int, string, unit>
         =
-        UnixReadWrite.write (Callers.thread thread system) fd UserBuffer.Mapped (uint64 count) system
+        UnixReadWrite.write (Callers.thread thread system) fd (UserBuffer.Mapped ()) (uint64 count) system
         |> ofWrite where
 
     /// `thread` reads up to `count` bytes through `fd`.
@@ -232,10 +232,10 @@ module TestNonBlockingAsleepMeasured =
         (thread : int)
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : Step * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : Step * UnixSystem<int, string, unit>
         =
-        UnixReadWrite.read (Callers.thread thread system) fd UserBuffer.Mapped (uint64 count) system
+        UnixReadWrite.read (Callers.thread thread system) fd (UserBuffer.Mapped ()) (uint64 count) system
         |> ofRead where
 
     /// `thread` makes the transfer's call of `count` bytes through `fd`.
@@ -245,8 +245,8 @@ module TestNonBlockingAsleepMeasured =
         (thread : int)
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : Step * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : Step * UnixSystem<int, string, unit>
         =
         if isWrite transfer then
             writeCall where thread fd count system
@@ -254,7 +254,7 @@ module TestNonBlockingAsleepMeasured =
             readCall where thread fd count system
 
     /// The woken sleeper's call, finished.
-    let private finish (where : string) (transfer : Transfer) (system : UnixSystem<int, string>) =
+    let private finish (where : string) (transfer : Transfer) (system : UnixSystem<int, string, unit>) =
         if isWrite transfer then
             UnixReadWrite.finishWrite (Callers.thread sleeper system) system
             |> ofWrite where
@@ -263,7 +263,11 @@ module TestNonBlockingAsleepMeasured =
 
     /// The sleeper returns to user mode: every handler it takes runs and
     /// returns. How many ran.
-    let rec private returnToUser (where : string) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let rec private returnToUser
+        (where : string)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         match UnixSignal.onReturnToUser (Callers.thread sleeper system) system with
         | ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system) -> 0, system
         | ProcessFate.Continues (ReturnToUserOutcome.RunHandlers (frames, None), system) ->
@@ -279,8 +283,8 @@ module TestNonBlockingAsleepMeasured =
     /// the call ends, and how many handlers ran, every one returning.
     let private returnFromInterrupted
         (where : string)
-        (system : UnixSystem<int, string>)
-        : InterruptedCall * int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : InterruptedCall * int * UnixSystem<int, string, unit>
         =
         match UnixSignal.onReturnToUser (Callers.thread sleeper system) system with
         | ProcessFate.Continues (ReturnToUserOutcome.Resumes (Some call), system) -> call, 0, system
@@ -295,10 +299,10 @@ module TestNonBlockingAsleepMeasured =
 
     /// Non-blocking writes of `chunk` bytes through `fd` by the leader until
     /// EAGAIN.
-    let private filled (where : string) (fd : int) (chunk : int) (system : UnixSystem<int, string>) =
+    let private filled (where : string) (fd : int) (chunk : int) (system : UnixSystem<int, string, unit>) =
         let _, system = UnixDescriptor.setNonBlocking (Callers.leader system) fd true system
 
-        let rec fill (system : UnixSystem<int, string>) =
+        let rec fill (system : UnixSystem<int, string, unit>) =
             match writeCall where (Lone.leader system) fd chunk system with
             | Step.Answered (Ok _), system -> fill system
             | Step.Answered (Error UnixError.EAGAIN), system -> system
@@ -308,10 +312,10 @@ module TestNonBlockingAsleepMeasured =
         UnixDescriptor.setNonBlocking (Callers.leader system) fd false system |> snd
 
     /// Non-blocking reads through `fd` by the leader until EAGAIN.
-    let private drained (where : string) (fd : int) (system : UnixSystem<int, string>) =
+    let private drained (where : string) (fd : int) (system : UnixSystem<int, string, unit>) =
         let _, system = UnixDescriptor.setNonBlocking (Callers.leader system) fd true system
 
-        let rec drain (system : UnixSystem<int, string>) =
+        let rec drain (system : UnixSystem<int, string, unit>) =
             match readCall where (Lone.leader system) fd 65536 system with
             | Step.Answered (Ok n), system when n > 0L -> drain system
             | Step.Answered (Error UnixError.EAGAIN), system -> system
@@ -321,13 +325,13 @@ module TestNonBlockingAsleepMeasured =
 
     /// The descriptor the sleeper's call is made through and the other end's,
     /// with the call's end filled as the probe fills it.
-    let private setUp (where : string) (transfer : Transfer) (system : UnixSystem<int, string>) =
+    let private setUp (where : string) (transfer : Transfer) (system : UnixSystem<int, string, unit>) =
         match transfer with
         | Transfer.PipeWriteNothingIn
         | Transfer.PipeWritePartlyIn
         | Transfer.PipeRead ->
             let readFd, writeFd, system =
-                match UnixPipe.pipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+                match UnixPipe.pipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
                 | Pipe2Answer.Created (r, w), system -> r, w, system
                 | other -> failwith $"%s{where}: pipe2 came to %A{other}"
 
@@ -362,7 +366,7 @@ module TestNonBlockingAsleepMeasured =
     /// What the other end could read, for a pipe; the probe's TCP buffers were
     /// fixed at sizes this replay does not configure, so a connection's is not
     /// compared.
-    let private heldIn (transfer : Transfer) (callFd : int) (system : UnixSystem<int, string>) : int option =
+    let private heldIn (transfer : Transfer) (callFd : int) (system : UnixSystem<int, string, unit>) : int option =
         match transfer with
         | Transfer.PipeWriteNothingIn
         | Transfer.PipeWritePartlyIn
@@ -376,7 +380,12 @@ module TestNonBlockingAsleepMeasured =
 
     /// What the other end does to unstick a sleeper, as the probe does: take
     /// what fills it, or give it a byte.
-    let private unstuck (where : string) (transfer : Transfer) (otherFd : int) (system : UnixSystem<int, string>) =
+    let private unstuck
+        (where : string)
+        (transfer : Transfer)
+        (otherFd : int)
+        (system : UnixSystem<int, string, unit>)
+        =
         if isWrite transfer then
             drained where otherFd system
         else

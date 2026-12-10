@@ -76,7 +76,7 @@ module TestRefusedConnectPortMeasured =
 
     /// A system with a listener at 127.0.0.1:`listenerPort`, whose next
     /// ephemeral port is `port`.
-    let private systemOn (platform : SimulatedUnixPlatform) (port : uint16) : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) (port : uint16) : UnixSystem<int, string, unit> =
         let low = max 1024 (int port - 50) |> uint16
         let high = min 65535 (int port + 50) |> uint16
 
@@ -90,7 +90,7 @@ module TestRefusedConnectPortMeasured =
             NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
         let system =
-            match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet platform (loopback listenerPort)) system with
+            match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform (loopback listenerPort)) system with
             | Ok (BindAnswer.Bound _, system) -> system
             | other -> failwith $"binding the listener: %A{other}"
 
@@ -107,7 +107,11 @@ module TestRefusedConnectPortMeasured =
             )
             system
 
-    let private newSocket (reuse : bool) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private newSocket
+        (reuse : bool)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         let fd, system =
             NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
@@ -116,10 +120,10 @@ module TestRefusedConnectPortMeasured =
     let private bind
         (fd : int)
         (at : Ipv4Endpoint)
-        (system : UnixSystem<int, string>)
-        : UnixError option * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixError option * UnixSystem<int, string, unit>
         =
-        match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) at) system with
+        match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) at) system with
         | Ok (BindAnswer.Bound _, system) -> None, system
         | Ok (BindAnswer.Failed error, system) -> Some error, system
         | Error refusal -> failwith $"bind %s{Ipv4Endpoint.toString at}: refused %A{refusal}"
@@ -127,22 +131,31 @@ module TestRefusedConnectPortMeasured =
     let private connect
         (fd : int)
         (destination : Ipv4Endpoint)
-        (system : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
-        match CopyIn.connect fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) destination) system with
+        match
+            CopyIn.connect fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) destination) system
+        with
         | Ok result -> result
         | Error refusal ->
             failwith $"connect %s{Ipv4Endpoint.toString destination}: refused %s{ConnectRefusal.describe refusal}"
 
     /// `getsockopt(SO_ERROR)`, as the errno's name, or `OK` for 0.
-    let private takeError (fd : int) (system : UnixSystem<int, string>) : string * UnixSystem<int, string> =
+    let private takeError (fd : int) (system : UnixSystem<int, string, unit>) : string * UnixSystem<int, string, unit> =
         let platform = UnixSystem.platform system
         let level = SimulatedUnixPlatform.socketOptionLevel platform
         let optionName = SimulatedUnixPlatform.socketErrorOption platform
 
         match
-            Lone.UnixSocket.tryGetsockoptLength fd level optionName UserBuffer.Mapped UserBuffer.Mapped (Some 4u) system
+            Lone.UnixSocket.tryGetsockoptLength
+                fd
+                level
+                optionName
+                (UserBuffer.Mapped ())
+                (UserBuffer.Mapped ())
+                (Some 4u)
+                system
         with
         | Ok (answer, system) ->
             let raw = OptionValue.readInt answer
@@ -158,8 +171,8 @@ module TestRefusedConnectPortMeasured =
             name, system
         | Error refusal -> failwith $"SO_ERROR refused: %s{SocketOptionRefusal.describe refusal}"
 
-    let private nameOf (fd : int) (system : UnixSystem<int, string>) : Ipv4Endpoint =
-        match UnixSocket.tryGetsockname (Callers.leader system) fd UserBuffer.Mapped 16u system with
+    let private nameOf (fd : int) (system : UnixSystem<int, string, unit>) : Ipv4Endpoint =
+        match UnixSocket.tryGetsockname (Callers.leader system) fd (UserBuffer.Mapped ()) 16u system with
         | Ok (GetSockNameAnswer.Reported (bytes, _)) ->
             match (SimulatedUnixPlatform.decodeInternetSockaddr (UnixSystem.platform system) bytes).Endpoint with
             | Some endpoint -> endpoint

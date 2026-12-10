@@ -35,7 +35,7 @@ module TestDispositionBeforeReturn =
 
     let private platformOf (flavour : SimulatedUnixFlavour) : SimulatedUnixPlatform = HostPlatform.platformOf flavour
 
-    let private usr1 (system : UnixSystem<int, string>) : int32 =
+    let private usr1 (system : UnixSystem<int, string, unit>) : int32 =
         Signal.toRawSignoUnder (SimulatedUnixPlatform.signalNumbering (UnixSystem.platform system)) Signal.SIGUSR1
 
     let private handler (name : string) (restart : bool) : SignalDisposition<string> =
@@ -47,8 +47,8 @@ module TestDispositionBeforeReturn =
     /// `disposition` installed for SIGUSR1 by the process's leader.
     let private install
         (disposition : SignalDisposition<string>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match UnixSignal.sigaction (Callers.leader system) (usr1 system) (Some disposition) system with
         | SigactionAnswer.Completed _, system -> system
@@ -158,27 +158,27 @@ module TestDispositionBeforeReturn =
     // ------------------------------------------------------------------
 
     /// `system` once the leader has sent the sleeper SIGUSR1.
-    let private signalled (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private signalled (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixSignal.tryPthreadKill (Callers.leader system) sleeper (usr1 system) system with
         | Ok (ProcessFate.Continues (KillAnswer.Completed KillOutcome.ProcessRuns, system)) -> system
         | other -> failwith $"pthread_kill: %A{other}"
 
-    let private pipe (system : UnixSystem<int, string>) : int * int * UnixSystem<int, string> =
-        match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+    let private pipe (system : UnixSystem<int, string, unit>) : int * int * UnixSystem<int, string, unit> =
+        match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
         | Ok (Pipe2Answer.Created (r, w), system) -> r, w, system
         | other -> failwith $"pipe2: %A{other}"
 
     /// The leader's non-blocking writes of 64 KiB through `fd` until `EAGAIN`,
     /// then of one byte until `EAGAIN`, `fd` left blocking.
-    let private fill (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private fill (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let _, system = UnixDescriptor.setNonBlocking (Callers.leader system) fd true system
 
-        let rec go (chunk : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let rec go (chunk : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             match
                 WriteOutcomes.admitThenWrite
                     0
                     fd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (ImmutableArray.Create<byte> (Array.zeroCreate<byte> chunk))
                     system
             with
@@ -191,7 +191,7 @@ module TestDispositionBeforeReturn =
 
     /// A connected loopback pair, both ends blocking: the connecting socket's
     /// descriptor, then the accepted one's.
-    let private tcpPair (system : UnixSystem<int, string>) : int * int * UnixSystem<int, string> =
+    let private tcpPair (system : UnixSystem<int, string, unit>) : int * int * UnixSystem<int, string, unit> =
         let listener, system = KeventWorld.listenerAt port system
         let client, system = KeventWorld.stream false system
 
@@ -211,8 +211,8 @@ module TestDispositionBeforeReturn =
     let private sleeps<'Answer, 'Refusal>
         (what : string)
         (isPark : 'Answer -> bool)
-        (outcome : Result<'Answer * UnixSystem<int, string>, 'Refusal>)
-        : UnixSystem<int, string>
+        (outcome : Result<'Answer * UnixSystem<int, string, unit>, 'Refusal>)
+        : UnixSystem<int, string, unit>
         =
         match outcome with
         | Ok (answer, system) when isPark answer -> system
@@ -230,10 +230,10 @@ module TestDispositionBeforeReturn =
         (flavour : SimulatedUnixFlavour)
         (call : string)
         (milliseconds : int)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
-        let s (system : UnixSystem<int, string>) = Callers.thread sleeper system
+        let s (system : UnixSystem<int, string, unit>) = Callers.thread sleeper system
 
         match flavour, call with
         | _, "pause" ->
@@ -247,14 +247,19 @@ module TestDispositionBeforeReturn =
         | _, "read" ->
             let r, _, system = pipe system
 
-            UnixReadWrite.tryRead (s system) r UserBuffer.Mapped 1UL system
+            UnixReadWrite.tryRead (s system) r (UserBuffer.Mapped ()) 1UL system
             |> sleeps "read" readParks
         | _, "write" ->
             let _, w, system = pipe system
             let system = fill w system
 
             match
-                WriteOutcomes.admitThenWrite sleeper w UserBuffer.Mapped (ImmutableArray.Create<byte> [| 7uy |]) system
+                WriteOutcomes.admitThenWrite
+                    sleeper
+                    w
+                    (UserBuffer.Mapped ())
+                    (ImmutableArray.Create<byte> [| 7uy |])
+                    system
             with
             | Ok (WriteStep.WouldBlock (_, system)) -> system
             | other -> failwith $"expected the write to sleep, got %A{other}"
@@ -303,7 +308,7 @@ module TestDispositionBeforeReturn =
                 | Ok (EpollCtlAnswer.Changed, system) -> system
                 | other -> failwith $"epoll_ctl: %A{other}"
 
-            UnixPoll.tryEpollWait (s system) epoll 1 UserBuffer.Mapped milliseconds system
+            UnixPoll.tryEpollWait (s system) epoll 1 (UserBuffer.Mapped ()) milliseconds system
             |> sleeps
                 "epoll_wait"
                 (fun outcome ->
@@ -340,7 +345,7 @@ module TestDispositionBeforeReturn =
                             Nanoseconds = int64 (milliseconds % 1000) * 1_000_000L
                         }
 
-            UnixKqueue.tryKevent (s system) kq 0 [] 1 UserBuffer.Mapped timeout system
+            UnixKqueue.tryKevent (s system) kq 0 [] 1 (UserBuffer.Mapped ()) timeout system
             |> sleeps
                 "kevent"
                 (fun outcome ->
@@ -352,7 +357,7 @@ module TestDispositionBeforeReturn =
             let flags =
                 OpenFlagWords.bitOf (UnixSystem.platform system) OpenFlagBit.Create ||| 2
 
-            let opened (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+            let opened (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
                 match OpenOutcomes.openPath (PathArg.ofText "/lock") flags 0o644 system with
                 | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
                 | other -> failwith $"open: %A{other}"
@@ -376,7 +381,7 @@ module TestDispositionBeforeReturn =
         | _, "accept" ->
             let listener, system = KeventWorld.listenerAt port system
 
-            UnixConnection.tryAccept (s system) listener UserBuffer.Mapped (Some 16u) 0 system
+            UnixConnection.tryAccept (s system) listener (UserBuffer.Mapped ()) (Some 16u) 0 system
             |> sleeps
                 "accept"
                 (fun outcome ->
@@ -387,7 +392,7 @@ module TestDispositionBeforeReturn =
         | _, "tcp-read" ->
             let client, _, system = tcpPair system
 
-            UnixReadWrite.tryRead (s system) client UserBuffer.Mapped 1UL system
+            UnixReadWrite.tryRead (s system) client (UserBuffer.Mapped ()) 1UL system
             |> sleeps "TCP read" readParks
         | _, "tcp-write" ->
             let client, _, system = tcpPair system
@@ -397,7 +402,7 @@ module TestDispositionBeforeReturn =
                 WriteOutcomes.admitThenWrite
                     sleeper
                     client
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (ImmutableArray.Create<byte> (Array.zeroCreate<byte> 1000))
                     system
             with
@@ -414,7 +419,7 @@ module TestDispositionBeforeReturn =
                 | Ok (_, system) -> system
                 | Error refusal -> failwith $"inotify_add_watch: %A{refusal}"
 
-            UnixReadWrite.tryRead (s system) fd UserBuffer.Mapped 4096UL system
+            UnixReadWrite.tryRead (s system) fd (UserBuffer.Mapped ()) 4096UL system
             |> sleeps "inotify read" readParks
         | _ -> failwith $"%O{flavour} has no call %s{call} here"
 
@@ -423,8 +428,8 @@ module TestDispositionBeforeReturn =
     let private asleepIn
         (flavour : SimulatedUnixFlavour)
         (call : string)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         asleepWithTimeoutIn flavour call -1 system
 
@@ -437,9 +442,9 @@ module TestDispositionBeforeReturn =
         (call : string)
         (restart : bool)
         (milliseconds : int)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
-        UnixSystem.initial<int, string> (platformOf flavour)
+        UnixSystem.initial<int, string, unit> (platformOf flavour)
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> Threads.spawn sleeper
         |> install (handler "h1" restart)
@@ -448,10 +453,10 @@ module TestDispositionBeforeReturn =
     /// How the woken sleeper's call finished: `Interrupted`, or asleep again.
     [<RequireQualifiedAccess>]
     type private Finished =
-        | Interrupted of UnixSystem<int, string>
+        | Interrupted of UnixSystem<int, string, unit>
         | SleepsOn
 
-    let private finish (call : string) (system : UnixSystem<int, string>) : Finished =
+    let private finish (call : string) (system : UnixSystem<int, string, unit>) : Finished =
         let s = Callers.thread sleeper system
 
         let unexpected (other : obj) : Finished =
@@ -506,7 +511,7 @@ module TestDispositionBeforeReturn =
         | _ -> failwith $"no call %s{call}"
 
     /// The sleeper's return to user mode from its interrupted call.
-    let private returned (system : UnixSystem<int, string>) : Seen =
+    let private returned (system : UnixSystem<int, string, unit>) : Seen =
         let ran (frames : HandlerFrame<int, string> list) : string option =
             match frames with
             | [] -> None
@@ -537,7 +542,7 @@ module TestDispositionBeforeReturn =
 
     /// What this library answers for `row`, with the change made in `window`.
     let private replay (window : Window) (row : Row) : Seen =
-        let change (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let change (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             match row.Change with
             | Change.Nothing -> system
             | Change.Ignore -> install SignalDisposition.Ignore system
@@ -546,7 +551,7 @@ module TestDispositionBeforeReturn =
 
         let system = asleep row.Flavour row.Call row.Restart -1 |> signalled
 
-        let finished (system : UnixSystem<int, string>) : Seen =
+        let finished (system : UnixSystem<int, string, unit>) : Seen =
             match finish row.Call system with
             | Finished.Interrupted system -> returned system
             // Nothing the sleeper takes is left, so it goes on sleeping, no
@@ -684,7 +689,7 @@ module TestDispositionBeforeReturn =
     [<Test>]
     let ``a Linux pause that restarts sleeps again when it is made again`` () : unit =
         let system =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.spawn sleeper
             |> install (handler "h1" false)
@@ -712,7 +717,11 @@ module TestDispositionBeforeReturn =
 
     /// The sleeper asleep in `call` on `flavour` with a timeout of a second,
     /// and the deadline it waits for.
-    let private asleepForASecond (flavour : SimulatedUnixFlavour) (call : string) : UnixSystem<int, string> * int64 =
+    let private asleepForASecond
+        (flavour : SimulatedUnixFlavour)
+        (call : string)
+        : UnixSystem<int, string, unit> * int64
+        =
         let system = asleep flavour call false 1000
 
         match UnixWait.deadlines system with
@@ -721,7 +730,7 @@ module TestDispositionBeforeReturn =
 
     /// `system` once SIGUSR1 has woken the sleeper and the leader has then
     /// ignored it, before the sleeper's call is finished.
-    let private wokenThenIgnored (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private wokenThenIgnored (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         signalled system |> Woken.thread sleeper |> install SignalDisposition.Ignore
 
     [<TestCaseSource(nameof flavours)>]
