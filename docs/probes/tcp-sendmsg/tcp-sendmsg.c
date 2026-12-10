@@ -58,12 +58,24 @@
 //       once the call has returned (`none`); the call interrupted by a SIGUSR1
 //       with a handler (no SA_RESTART), sent from a thread of its own, after
 //       300 ms (`signal`) or not. `part` with a signal is a call woken by the
-//       read, that takes more and sleeps again, then is interrupted. Seen: its answer, whether it slept (returned 100 ms
+//       read, that takes more and sleeps again, then is interrupted. The
+//       sender has an SO_SNDTIMEO of 10 s, and a call that runs into it (a
+//       signal that came before the call slept) ends the probe, unrecorded. Seen: its answer, whether it slept (returned 100 ms
 //       or more after it was made), and what the peer received.
 //   T8  the description's status flags (F_GETFL) before and after a sendmsg
 //       of three bytes, and after a write(2) of three, through the same
 //       descriptor: Darwin marks a description that a write has moved bytes
 //       through (FWASWRITTEN, 0x10000), which Linux has no bit for.
+//   T9  which memory a sendmsg reads once it is woken: a blocking sendmsg of
+//       iovecs of 8 MiB, 8 MiB and 1 MiB, to a peer that reads nothing for
+//       200 ms, by which time the call sleeps before reaching the third. Then
+//       the third iovec, in the array the header names, is pointed elsewhere
+//       (`redirected`), and the bytes at its old base are overwritten with
+//       0xFE, a value the pattern never holds (`current`); the peer then
+//       reads everything. Seen: the answer, and how many of the third iovec's
+//       bytes the peer received as the call found them at its entry
+//       (`copied`), as they are at the old base now (`current`), as they are
+//       at the new base, or as none of those.
 //
 // Sections may be named as arguments (`/tmp/tm T1 T4`); with none, all run.
 #define _GNU_SOURCE
@@ -580,6 +592,11 @@ static void *t7_sender(void *arg)
     t->got = sendmsg(t->s, &m, 0);
     t->e = errno;
     t->took = now_ms() - start;
+    if (t->took >= 9000) {
+        fprintf(stderr, "T7: a sendmsg of %zu bytes ran into its SO_SNDTIMEO; the signal came before it slept\n",
+                3 * t->each);
+        exit(1);
+    }
     return NULL;
 }
 
@@ -615,6 +632,8 @@ static void section_t7(void)
                 iovs[1].iov_base = payload + 3;
                 iovs[2].iov_base = payload + 10000019;
                 iovs[0].iov_len = iovs[1].iov_len = iovs[2].iov_len = each;
+                struct timeval tv = { 10, 0 };
+                setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
                 struct t7 t = { s, each, 0, 0, 0 };
                 pthread_t th;
                 pthread_create(&th, NULL, t7_sender, &t);
@@ -629,8 +648,9 @@ static void section_t7(void)
                     usleep(200000);
                     n = read_all(p, received, 1024 * 1024, 50);
                 }
-                pthread_join(th, NULL);
+                // The signaller names the sender, so it is joined first.
                 if (signal_) pthread_join(signaller, NULL);
+                pthread_join(th, NULL);
                 if (reader != 1) n += read_all(p, received + n, RECEIVED - n, 300);
                 printf("T7 reader=%s signal=%s each=%zu: answer=%s slept=%s received=%zu/%s\n", readers[reader],
                        signal_ ? "yes" : "no", each, res(t.got, t.e), t.took >= 100 ? "yes" : "no", n,
@@ -667,6 +687,58 @@ static void section_t8(void)
     close(p);
 }
 
+// ---------------------------------------------------------------- T9
+
+static void *t9_sender(void *arg)
+{
+    struct t7 *t = arg;
+    struct msghdr m;
+    memset(&m, 0, sizeof m);
+    m.msg_iov = iovs;
+    m.msg_iovlen = 3;
+    double start = now_ms();
+    t->got = sendmsg(t->s, &m, 0);
+    t->e = errno;
+    t->took = now_ms() - start;
+    return NULL;
+}
+
+static void section_t9(void)
+{
+    int s, p;
+    connection(&s, &p);
+    const size_t big = 8 * 1024 * 1024, last = 1024 * 1024;
+    const size_t old_base = 50000017, new_base = 60000023;
+    memset(iovs, 0, sizeof iovs);
+    iovs[0].iov_base = payload + 3;
+    iovs[0].iov_len = big;
+    iovs[1].iov_base = payload + 20000003;
+    iovs[1].iov_len = big;
+    iovs[2].iov_base = payload + old_base;
+    iovs[2].iov_len = last;
+    struct t7 t = { s, 0, 0, 0, 0 };
+    pthread_t th;
+    pthread_create(&th, NULL, t9_sender, &t);
+    usleep(200000);
+    iovs[2].iov_base = payload + new_base;
+    memset(payload + old_base, 0xFE, last);
+    size_t n = read_all(p, received, RECEIVED, 300);
+    pthread_join(th, NULL);
+    size_t copied = 0, current = 0, redirected = 0, other = 0;
+    for (size_t i = 0; i < last && 2 * big + i < n; i++) {
+        unsigned char b = received[2 * big + i];
+        if (b == 0xFE) current++;
+        else if (b == (unsigned char)((old_base + i) % 251)) copied++;
+        else if (b == (unsigned char)((new_base + i) % 251)) redirected++;
+        else other++;
+    }
+    for (size_t i = 0; i < last; i++) payload[old_base + i] = (unsigned char)((old_base + i) % 251);
+    printf("T9 change=both: answer=%s slept=%s received=%zu copied=%zu current=%zu redirected=%zu other=%zu\n",
+           res(t.got, t.e), t.took >= 100 ? "yes" : "no", n, copied, current, redirected, other);
+    close(s);
+    close(p);
+}
+
 static int wanted(int argc, char **argv, const char *section)
 {
     if (argc < 2) return 1;
@@ -691,5 +763,6 @@ int main(int argc, char **argv)
     if (wanted(argc, argv, "T6")) section_t6();
     if (wanted(argc, argv, "T7")) section_t7();
     if (wanted(argc, argv, "T8")) section_t8();
+    if (wanted(argc, argv, "T9")) section_t9();
     return 0;
 }

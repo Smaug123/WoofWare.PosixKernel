@@ -662,16 +662,16 @@ T6 mode=nonblock drained=65536 each=50000: answer=47488 slept=no received=47488/
 T6 mode=nonblock drained=65536 each=300000: answer=47488 slept=no received=47488/ok
 T6 mode=nonblock drained=400000 each=100: answer=300 slept=no received=300/ok
 T6 mode=nonblock drained=400000 each=50000: answer=150000 slept=no received=150000/ok
-T6 mode=nonblock drained=400000 each=300000: answer=522368 slept=no received=522368/ok
+T6 mode=nonblock drained=400000 each=300000: answer=900000 slept=no received=900000/ok
 T6 mode=dontwait drained=0 each=100: answer=-1 EAGAIN slept=no received=0/ok
 T6 mode=dontwait drained=0 each=50000: answer=-1 EAGAIN slept=no received=0/ok
 T6 mode=dontwait drained=0 each=300000: answer=-1 EAGAIN slept=no received=0/ok
-T6 mode=dontwait drained=1 each=100: answer=-1 EAGAIN slept=no received=0/ok
+T6 mode=dontwait drained=1 each=100: answer=300 slept=no received=300/ok
 T6 mode=dontwait drained=1 each=50000: answer=-1 EAGAIN slept=no received=0/ok
 T6 mode=dontwait drained=1 each=300000: answer=-1 EAGAIN slept=no received=0/ok
 T6 mode=dontwait drained=1000 each=100: answer=-1 EAGAIN slept=no received=0/ok
 T6 mode=dontwait drained=1000 each=50000: answer=-1 EAGAIN slept=no received=0/ok
-T6 mode=dontwait drained=1000 each=300000: answer=-1 EAGAIN slept=no received=0/ok
+T6 mode=dontwait drained=1000 each=300000: answer=332416 slept=no received=332416/ok
 T6 mode=dontwait drained=65536 each=100: answer=300 slept=no received=300/ok
 T6 mode=dontwait drained=65536 each=50000: answer=47488 slept=no received=47488/ok
 T6 mode=dontwait drained=65536 each=300000: answer=47488 slept=no received=47488/ok
@@ -690,6 +690,7 @@ T7 reader=all signal=yes each=4194304: answer=12582912 slept=yes received=125829
 T7 reader=all signal=yes each=16777216: answer=50331648 slept=yes received=50331648/ok
 T7 reader=part signal=no each=1000: answer=3000 slept=no received=3000/ok
 T7 reader=part signal=yes each=1000: answer=3000 slept=no received=3000/ok
-T7 reader=part signal=yes each=4194304: answer=9887199 slept=yes received=9887199/ok
-T7 reader=part signal=yes each=16777216: answer=8773988 slept=yes received=8773988/ok
+T7 reader=part signal=yes each=4194304: answer=8773988 slept=yes received=8773988/ok
+T7 reader=part signal=yes each=16777216: answer=8708505 slept=yes received=8708505/ok
 T8 call=sendmsg: answer=3 before=0x2 after=0x2 write=3 afterwrite=0x2
+T9 change=both: answer=17825792 slept=yes received=17825792 copied=0 current=1048576 redirected=0 other=0

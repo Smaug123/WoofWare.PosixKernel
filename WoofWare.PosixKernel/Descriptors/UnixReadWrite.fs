@@ -7449,7 +7449,8 @@ module UnixReadWrite =
     /// The call copied its header and its iovec array when it was made, and
     /// reads neither again: the client copies each range from the iovec the
     /// call copied then, at the base it held then, whatever the process's
-    /// memory now holds at the header or the iovec array.
+    /// memory now holds at the header or the iovec array. Both flavours were
+    /// measured to (`tcp-sendmsg.c`, T9).
     ///
     /// `caller` must be parked in a `sendmsg`, and woken (`UnixWait.wake`);
     /// this fails with `InvalidOperationException` for any other call.

@@ -116,13 +116,13 @@ module internal CopyRange =
     /// before `gathered` has the empty range at its end, and one wholly after
     /// it the empty range at its start.
     let acrossVectors (lengths : int list) (gathered : CopyRange) : ImmutableArray<CopyRange> =
-        let total = List.sum lengths
+        let total = lengths |> List.sumBy int64
 
         if
             lengths |> List.exists (fun length -> length < 0)
             || gathered.FirstByte < 0
             || gathered.ByteCount < 0
-            || gathered.FirstByte + gathered.ByteCount > total
+            || int64 gathered.FirstByte + int64 gathered.ByteCount > total
         then
             failwith
                 $"CopyRange.acrossVectors: %A{gathered} is not a range of iovecs of lengths %A{lengths} (this is a bug in this library)."

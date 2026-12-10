@@ -141,3 +141,34 @@ module TestCopyRangeAcrossVectors =
                 FirstByte = 0
                 ByteCount = 0
             }
+
+        // A range whose end is past `Int32.MaxValue`.
+        fails
+            [ System.Int32.MaxValue ]
+            {
+                FirstByte = System.Int32.MaxValue
+                ByteCount = 1
+            }
+
+    /// `SentMessage.bytesOf` given a default iovec array, which holds no
+    /// array at all, says so, as it does of one too short.
+    [<Test>]
+    let ``bytesOf refuses a default iovec array as a bug in the caller`` () : unit =
+        let ranges =
+            CopyRange.acrossVectors
+                [ 2 ]
+                {
+                    FirstByte = 0
+                    ByteCount = 2
+                }
+
+        let e =
+            Assert.Throws<System.InvalidOperationException> (fun () ->
+                SentMessage.bytesOf
+                    "test"
+                    ranges
+                    Unchecked.defaultof<System.Collections.Immutable.ImmutableArray<SentVector>>
+                |> ignore
+            )
+
+        e.Message |> shouldContainText "default ImmutableArray"

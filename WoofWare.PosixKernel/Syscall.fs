@@ -256,8 +256,8 @@ module internal SentMessage =
     /// The bytes each of `ranges` names of the iovec of `vectors` in the same
     /// place, as `UnixReadWrite.sendmsgWithBytes` takes them; or the storage
     /// of the first iovec that has bytes to copy but is not given as readable.
-    /// Fails with `InvalidOperationException` if `vectors` holds fewer iovecs
-    /// than `ranges` names, or an iovec's contents end before its range does:
+    /// Fails with `InvalidOperationException` if `vectors` is the default
+    /// `ImmutableArray` or holds fewer iovecs than `ranges` names, or an iovec's contents end before its range does:
     /// `operation` names the function the client called.
     let bytesOf
         (operation : string)
@@ -265,6 +265,10 @@ module internal SentMessage =
         (vectors : ImmutableArray<SentVector>)
         : Result<ImmutableArray<ImmutableArray<byte>>, CopiedArgument<ImmutableArray<byte>>>
         =
+        if vectors.IsDefault then
+            invalidOp
+                $"%s{operation}: the iovec array's contents (CopiedArgument.Readable) are the default ImmutableArray, whose underlying array is null. That is not an empty iovec array; pass ImmutableArray<SentVector>.Empty (this is a bug in the caller)."
+
         if vectors.Length < ranges.Length then
             invalidOp
                 $"%s{operation}: the call copies from %d{ranges.Length} iovecs, but the iovec array's contents (CopiedArgument.Readable) hold only %d{vectors.Length}. A readable iovec array holds every iovec the call copies (this is a bug in the caller)."
