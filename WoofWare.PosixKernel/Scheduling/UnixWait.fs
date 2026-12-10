@@ -966,9 +966,9 @@ module UnixWait =
     /// iovecs: `finish` hands the bytes each of
     /// `PausedSendMsgBytes.copyRanges` names of the iovec of `call`'s message
     /// in the same place to its resumption (`UnixReadWrite.sendmsgWithBytes`).
-    /// The call copied its header and iovec array when it was made, so the
-    /// client builds `call`'s message and iovec array as they were then, each
-    /// iovec's base holding what that storage holds now.
+    /// The call copied its iovec array when it was made, so the client builds
+    /// `call`'s message and iovec array as they were then, each iovec's base
+    /// holding what that storage holds now.
     /// A woken Linux `recvfrom` reads its length
     /// cell once its datagram has arrived: `finish` hands what `call`'s cell
     /// holds to its resumption (`UnixReadWrite.recvfromWithLength`). Every

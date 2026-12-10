@@ -173,11 +173,12 @@ module TestTcpSendMsgProbe =
             MessageFlag.number (SimulatedUnixPlatform.flavour (UnixSystem.platform system)) MessageFlag.DontWait
             |> Option.get
 
-        let rec go (taken : byte list) (system : World) =
+        // The chunks are kept newest first, and joined once.
+        let rec go (chunks : ImmutableArray<byte> list) (system : World) =
             match steppedBy thread (Syscall.Recv (fd, UserBuffer.Mapped, 70000UL, dontWait)) system with
             | SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length > 0 ->
-                go (taken @ List.ofSeq bytes) system
-            | SteppedCall.Recv (ReadOutcome.Answered _, system) -> taken, system
+                go (bytes :: chunks) system
+            | SteppedCall.Recv (ReadOutcome.Answered _, system) -> List.rev chunks |> Seq.concat |> List.ofSeq, system
             | other -> failwith $"recv: %A{other}"
 
         go [] system
@@ -802,37 +803,50 @@ module TestTcpSendMsgProbe =
         let now =
             CopiedArgument.Readable (messageOf (ImmutableArray.CreateRange (Seq.replicate last 0xFEuy)))
 
-        let rec finish (received : byte list) (system : World) =
+        // What the peer has received, kept as counts: in all, and of the
+        // third iovec's bytes, those as its storage now holds them and those
+        // as the call found them at its entry.
+        let tally (received : int, current : int, copied : int) (taken : byte list) =
+            taken
+            |> List.fold
+                (fun (offset, current, copied) b ->
+                    let third = offset - 2 * big
+
+                    if third < 0 then
+                        offset + 1, current, copied
+                    elif b = 0xFEuy then
+                        offset + 1, current + 1, copied
+                    elif b = byte ((oldBase + third) % 251) then
+                        offset + 1, current, copied + 1
+                    else
+                        offset + 1, current, copied
+                )
+                (received, current, copied)
+
+        let rec finish (counts : int * int * int) (system : World) =
             let taken, system = drainBy 1 p system
-            let received = received @ taken
+            let counts = tally counts taken
 
             match Lone.wake system with
             | [], _ -> failwith $"the peer took %d{taken.Length} bytes and woke nothing"
             | _, system ->
                 match UnixWait.finish (Callers.leader system) (Syscall.SendMsg (s, now, 0)) system with
                 | FinishedCall.ConnectionWrite (ProcessFate.Continues (WriteOutcome.Returns answer, system)) ->
-                    answer, received @ fst (drainBy 1 p system)
+                    answer, tally counts (fst (drainBy 1 p system))
                 | FinishedCall.ConnectionWrite (ProcessFate.Continues (WriteOutcome.WouldBlock _, system)) ->
-                    finish received system
+                    finish counts system
                 | other -> failwith $"finishing the sendmsg: %A{other}"
 
-        let answer, received = finish [] system
-        let third = received |> List.skip (2 * big)
-        let current = third |> List.filter (fun b -> b = 0xFEuy) |> List.length
-
-        let copied =
-            third
-            |> List.indexed
-            |> List.filter (fun (i, b) -> b = byte ((oldBase + i) % 251))
-            |> List.length
+        let answer, (received, current, copied) = finish (0, 0, 0) system
+        let third = max 0 (received - 2 * big)
 
         Map.ofList
             [
                 "answer", writeShown answer
-                "received", string received.Length
+                "received", string received
                 "current", string current
                 "copied", string copied
-                "other", string (third.Length - current - copied)
+                "other", string (third - current - copied)
             ]
 
     // ------------------------------------------------------------ the tests

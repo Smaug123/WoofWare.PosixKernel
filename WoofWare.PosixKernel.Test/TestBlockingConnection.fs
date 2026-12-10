@@ -2135,6 +2135,9 @@ module TestBlockingConnection =
                     "sendmsg from several iovecs: wrote"
                     "sendmsg from several iovecs: sleeps"
                     "finish sendmsg: wrote"
+                    // A sleeping sendmsg a signal ends once it has taken
+                    // some returns that count (`tcp-sendmsg.c` T7).
+                    "finish sendmsg, with the count already taken: wrote"
                 ] do
                 if coverage.Count $"%s{flavour} %s{what}" = 0 then
                     failwith $"never reached: %s{flavour} %s{what}"
@@ -3357,8 +3360,9 @@ module TestBlockingConnection =
                 UnixSystemDefect.ParkedConnectionTransferProgress (Callers.ofDefault 1, 10, 10)
             ]
 
-        // A sendmsg's iovec lengths are its count, cut: none negative, and
-        // together the count.
+        // A sendmsg's iovec lengths are its count, cut: none negative,
+        // together the count, and no more than the 1024 iovecs either
+        // flavour takes.
         let sendmsg (lengths : int list) =
             ParkedSyscall.ConnectionWrite
                 {
@@ -3373,7 +3377,7 @@ module TestBlockingConnection =
             UnixSystem.checkInvariants (ForgedPark.onAbsent 1 (sendmsg lengths) system)
             |> shouldEqual []
 
-        for lengths in [ [ 2 ] ; [] ; [ 12 ; -2 ] ; [ 4 ; 7 ] ] do
+        for lengths in [ [ 2 ] ; [] ; [ 12 ; -2 ] ; [ 4 ; 7 ] ; 10 :: List.replicate 1024 0 ] do
             UnixSystem.checkInvariants (ForgedPark.onAbsent 1 (sendmsg lengths) system)
             |> shouldEqual [ UnixSystemDefect.ParkedSendMsgLengths (Callers.ofDefault 1, 10, lengths) ]
 
