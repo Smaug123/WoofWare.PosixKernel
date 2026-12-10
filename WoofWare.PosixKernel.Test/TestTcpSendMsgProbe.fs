@@ -173,8 +173,19 @@ module TestTcpSendMsgProbe =
 
         go [] system
 
+    /// The leader returned to user mode: every handler it takes runs and
+    /// returns, as the probe's caught `SIGPIPE` does.
+    let rec private returnToUser (system : World) : World =
+        match UnixSignal.tryOnReturnToUser (Callers.leader system) system with
+        | Ok (ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system)) -> system
+        | Ok (ProcessFate.Continues (ReturnToUserOutcome.RunHandlers (frames, None), system)) ->
+            (system, frames)
+            ||> List.fold (fun system frame -> UnixSignal.sigreturn (Callers.leader system) frame.Id system)
+            |> returnToUser
+        | other -> failwith $"returning to user mode: %A{other}"
+
     /// The `sendmsg`'s answer as the probe prints it, and the `SIGPIPE`s it
-    /// raised; or the refusal.
+    /// raised, the leader having returned to user mode; or the refusal.
     let private sendmsg
         (fd : int)
         (message : CopiedArgument<SentMessage>)
@@ -189,7 +200,7 @@ module TestTcpSendMsgProbe =
         | Ok (SteppedCall.SendMsg (ProcessFate.Continues (WriteOutcome.ReturnsRaising (answer, signal), system))) when
             signal.Signal = Signal.SIGPIPE
             ->
-            Ok (writeShown answer, 1, system)
+            Ok (writeShown answer, 1, returnToUser system)
         | Ok other -> failwith $"sendmsg: %A{other}"
 
     // ------------------------------------------------------------ T1
@@ -581,6 +592,23 @@ module TestTcpSendMsgProbe =
         && row.Inputs.["header"] <> "unmapped"
         && not (failsBeforeControl platform row)
 
+    /// Whether a T1 row's call is one this kernel cannot make as the probe
+    /// made it: a Linux `sendmsg` of one `huge` iovec, which Linux screens on
+    /// its length cut to one call's worth from the iovec's own address. The
+    /// probe's payload is a 64 MiB `malloc`, which Linux places near the top
+    /// of the address space, so the range faults there; this kernel never
+    /// learns where mapped memory is, and screens it as though it began at
+    /// address 0, where the same call sends what fits. `huge-iovec.c`
+    /// measured both placements.
+    let private unplaced (platform : SimulatedUnixPlatform) (row : Row) : bool =
+        SimulatedUnixPlatform.flavour platform = SimulatedUnixFlavour.Linux
+        && row.Section = "T1"
+        && row.Inputs.["iov"] = "huge"
+        && row.Inputs.["iovlen"] = "1"
+        && row.Inputs.["header"] <> "unmapped"
+        && row.Inputs.["array"] <> "unmapped"
+        && row.Inputs.["name"] <> "unmapped"
+
     /// Whether the model must refuse the row's call rather than answer it:
     /// `MSG_OOB`, which no send models; control data, which `sendmsg`
     /// refuses where it reaches it; and a copy from an iovec that faults,
@@ -607,6 +635,14 @@ module TestTcpSendMsgProbe =
 
         if rows.IsEmpty then
             failwith $"%s{name} recorded no %s{section} rows"
+
+        // Each row set aside faulted for its payload's placement, as
+        // `unplaced` says.
+        for row in rows |> List.filter (unplaced platform) do
+            if row.Seen.["answer"] <> "-1 EFAULT" then
+                failwith $"%s{name}: a row set aside as faulting for its payload's placement did not fault: %s{row.Line}"
+
+        let rows = rows |> List.filter (unplaced platform >> not)
 
         let wrong =
             rows

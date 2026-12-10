@@ -899,6 +899,7 @@ type internal SendMsgSoFar<'Thread, 'Handler when 'Thread : comparison and 'Hand
     {
         Thread : 'Thread
         Fd : int
+        Flags : SendFlags
         Header : MessageHeader
         Name : SendMsgName
         /// The iovec array, once the call has read it.
@@ -917,6 +918,7 @@ type PausedSendMsgHeader<'Thread, 'Handler when 'Thread : comparison and 'Handle
         {
             Thread : 'Thread
             Fd : int
+            Flags : SendFlags
             System : ProcessView<'Thread, 'Handler>
         }
 
@@ -6673,15 +6675,18 @@ module UnixReadWrite =
         trySendToWithAddress copied paused
         |> Refusal.orRaise "UnixReadWrite.sendtoWithAddress" SendRefusal.kind SendRefusal.describe
 
-    /// Whether `socketId` is a socket `sendmsg` and `recvmsg` are modelled on:
-    /// an IPv4 UDP one.
-    let private carriesMessages<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    /// Whether `socketId` is a socket `sendmsg` is modelled on: an IPv4 UDP
+    /// one, or an IPv4 stream socket that is an end of a connection.
+    let private sendsMessages<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (socketId : SocketId)
         (system : ProcessView<'Thread, 'Handler>)
         : bool
         =
         let socket = UnixMachineState.socket socketId system.Machine
-        SocketTable.receivesDatagrams socket && socket.Domain = SocketDomain.Inet
+
+        socket.Domain = SocketDomain.Inet
+        && (SocketTable.receivesDatagrams socket
+            || (SocketPhase.connectionEnd socket.Phase).IsSome)
 
     /// The iovecs `vectors` as one buffer, as a send gathers them into one
     /// datagram: the storage of the first iovec holding bytes that is not
@@ -6894,56 +6899,82 @@ module UnixReadWrite =
                 Error (SendRefusal.ControlData header.MessageControlLength)
             else
 
-            let socketId = datagramSocketOf "UnixReadWrite.sendmsg" soFar.Fd system
             let buffer = gathered vectors
+            let count = oneCallsWorth system.Machine.UnixPlatform (uint64 total)
 
-            let step =
-                match soFar.Name with
-                | SendMsgName.Copied (bytes, declaredLength) ->
-                    admitSendTo socketId buffer total declaredLength bytes system
-                | SendMsgName.Absent ->
-                    socketWrite soFar.Thread socketId buffer (uint64 total) system
-                    |> Result.mapError sendRefusalOf
-                | SendMsgName.Unread ->
-                    failwith
-                        "UnixReadWrite.sendmsg: the call reached its send without reading its name (this is a bug in this library)."
+            // Each iovec's length, cut so that they total the count.
+            let lengths =
+                (count, List.ofSeq vectors)
+                ||> List.mapFold (fun left vector ->
+                    let taken = int (min vector.VectorLength (uint64 left))
+                    taken, left - taken
+                )
+                |> fst
 
-            step
-            |> Result.map (
-                progressOf
-                    "UnixReadWrite.sendmsg"
-                    (fun admission ->
-                        match admission with
-                        | WriteAdmission.Answered answer -> Choice1Of2 answer
-                        | WriteAdmission.Transfer (count, into) ->
-                            let ranges =
-                                vectors
-                                |> Seq.map (fun vector -> CopyRange.fromStart (int vector.VectorLength))
-                                |> ImmutableArray.CreateRange
-
-                            if ranges |> Seq.sumBy (fun range -> range.ByteCount) <> count then
-                                failwith
-                                    $"UnixReadWrite.sendmsg: the send copies %d{count} bytes, but its iovecs hold %d{total} (this is a bug in this library)."
-
-                            Choice2Of2 (fun system ->
-                                SendMsgCopy.Bytes
-                                    {
-                                        Call =
-                                            PausedSendMsgBytesCall.First
-                                                {
-                                                    Thread = soFar.Thread
-                                                    Call = PausedSendCall.Send into
-                                                    Range = CopyRange.fromStart count
-                                                    System = system
-                                                }
-                                        Ranges = ranges
-                                    }
-                            )
-                        | WriteAdmission.TransferThenSleep _ ->
-                            failwith
-                                "UnixReadWrite.sendmsg: a datagram send would sleep, which no UDP send does (this is a bug in this library)."
+            // The call stops for the first `taken` bytes of the iovecs,
+            // gathered; `sleeps` says whether it may then sleep for the rest.
+            let decide (sleeps : bool) (admission : WriteAdmission) =
+                let bytes (call : PausedSendCall) (taken : int) =
+                    Choice2Of2 (fun system ->
+                        SendMsgCopy.Bytes
+                            {
+                                Call =
+                                    PausedSendMsgBytesCall.First
+                                        {
+                                            Thread = soFar.Thread
+                                            Call = call
+                                            Range = CopyRange.fromStart taken
+                                            System = system
+                                        }
+                                Ranges = CopyRange.acrossVectors lengths (CopyRange.fromStart taken)
+                            }
                     )
-            )
+
+                match admission with
+                | WriteAdmission.Answered answer -> Choice1Of2 answer
+                | WriteAdmission.Transfer (taken, into) -> bytes (PausedSendCall.Send into) taken
+                | WriteAdmission.TransferThenSleep (taken, total, into) when sleeps ->
+                    bytes (PausedSendCall.SendThenSleep (total, into)) taken
+                | WriteAdmission.TransferThenSleep _ ->
+                    failwith
+                        "UnixReadWrite.sendmsg: a datagram send would sleep, which no UDP send does (this is a bug in this library)."
+
+            match sendTarget soFar.Fd soFar.Flags system with
+            | Error refusal -> Error refusal
+            | Ok (Error error) -> answered error
+            // `MSG_DONTWAIT` and `MSG_NOSIGNAL` change nothing on a UDP
+            // socket, which never waits and raises no SIGPIPE.
+            | Ok (Ok (SendTarget.Datagram socketId)) ->
+                let step =
+                    match soFar.Name with
+                    | SendMsgName.Copied (bytes, declaredLength) ->
+                        admitSendTo socketId buffer count declaredLength bytes system
+                    | SendMsgName.Absent ->
+                        socketWrite soFar.Thread socketId buffer (uint64 count) system
+                        |> Result.mapError sendRefusalOf
+                    | SendMsgName.Unread ->
+                        failwith
+                            "UnixReadWrite.sendmsg: the call reached its send without reading its name (this is a bug in this library)."
+
+                step |> Result.map (progressOf "UnixReadWrite.sendmsg" (decide false))
+            // On a connection the call is `send(2)` of the iovecs' bytes,
+            // gathered: the name it copied names nothing (`tcp-sendmsg.c`
+            // T1, on both flavours).
+            | Ok (Ok (SendTarget.Connection (descriptionId, nonBlocking, socketId, connectionId, connectionEnd))) ->
+                admitConnectionWrite
+                    soFar.Thread
+                    soFar.Fd
+                    descriptionId
+                    buffer
+                    count
+                    (TcpSendCall.SendMsg (soFar.Flags.NoSignal, lengths))
+                    nonBlocking
+                    socketId
+                    connectionId
+                    connectionEnd
+                    system
+                |> Result.mapError sendRefusalOf
+                |> Result.map (progressOf "UnixReadWrite.sendmsg" (decide true))
 
         match flavour with
         | SimulatedUnixFlavour.Linux ->
@@ -6970,7 +7001,7 @@ module UnixReadWrite =
             // (Y4).
             match socketOf soFar.Fd system with
             | Error error -> answered error
-            | Ok (_, _, socketId) when not (carriesMessages socketId system) ->
+            | Ok (_, _, socketId) when not (sendsMessages socketId system) ->
                 let socket = UnixMachineState.socket socketId system.Machine
                 Error (SendRefusal.UnmodelledSendMsg (socketId, socket.Domain, socket.Kind))
             | Ok _ ->
@@ -6997,11 +7028,9 @@ module UnixReadWrite =
         =
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
 
-        // `MSG_DONTWAIT` and `MSG_NOSIGNAL` change nothing on a UDP socket,
-        // which never waits and raises no SIGPIPE.
         match SendFlags.decode flavour flags with
         | Error unmodelled -> Error (SendRefusal.UnmodelledFlags unmodelled)
-        | Ok _ ->
+        | Ok flags ->
 
         let answered (error : UnixError) =
             Ok (CallProgress.Answered (ViewFate.Continues (WriteOutcome.Returns (WriteAnswer.Failed error), system)))
@@ -7015,6 +7044,7 @@ module UnixReadWrite =
                 ({
                     Thread = thread
                     Fd = fd
+                    Flags = flags
                     System = system
                 }
                 : PausedSendMsgHeader<'Thread, 'Handler>)
@@ -7027,7 +7057,7 @@ module UnixReadWrite =
         | SimulatedUnixFlavour.Linux ->
             match socketOf fd system with
             | Error error -> answered error
-            | Ok (_, _, socketId) when not (carriesMessages socketId system) ->
+            | Ok (_, _, socketId) when not (sendsMessages socketId system) ->
                 let socket = UnixMachineState.socket socketId system.Machine
                 Error (SendRefusal.UnmodelledSendMsg (socketId, socket.Domain, socket.Kind))
             | Ok _ -> header ()
@@ -7127,6 +7157,7 @@ module UnixReadWrite =
             {
                 Thread = paused.Thread
                 Fd = paused.Fd
+                Flags = paused.Flags
                 Header = header
                 Name = SendMsgName.Unread
                 Vectors = None
