@@ -3357,6 +3357,26 @@ module TestBlockingConnection =
                 UnixSystemDefect.ParkedConnectionTransferProgress (Callers.ofDefault 1, 10, 10)
             ]
 
+        // A sendmsg's iovec lengths are its count, cut: none negative, and
+        // together the count.
+        let sendmsg (lengths : int list) =
+            ParkedSyscall.ConnectionWrite
+                {
+                    Socket = SleepTarget.Waiting (description, client)
+                    Buffer = UserBuffer.Mapped
+                    Count = 10
+                    Written = 0
+                    Call = TcpSendCall.SendMsg (false, lengths)
+                }
+
+        for lengths in [ [ 10 ] ; [ 0 ; 4 ; 0 ; 6 ] ] do
+            UnixSystem.checkInvariants (ForgedPark.onAbsent 1 (sendmsg lengths) system)
+            |> shouldEqual []
+
+        for lengths in [ [ 2 ] ; [] ; [ 12 ; -2 ] ; [ 4 ; 7 ] ] do
+            UnixSystem.checkInvariants (ForgedPark.onAbsent 1 (sendmsg lengths) system)
+            |> shouldEqual [ UnixSystemDefect.ParkedSendMsgLengths (Callers.ofDefault 1, 10, lengths) ]
+
         // A park on stdout, a pipe, which is no connection.
         let stdout =
             FileDescriptorRegistry.tryFindId 1 (Lone.fileDescriptors system) |> Option.get

@@ -574,12 +574,12 @@ module TestTcpSendMsgProbe =
     // ------------------------------------------------------------ T6, T7, T9
 
     /// What a T6 or T7 call came to, in the terms that hold whatever room the
-    /// kernel's buffers had: what it returned (`None` for an error), whether
-    /// it slept, how many of its bytes the peer received, and whether those
-    /// were the prefix of its iovecs' bytes gathered.
+    /// kernel's buffers had: what it returned (a count, or an errno's name),
+    /// whether it slept, how many of its bytes the peer received, and whether
+    /// those were the prefix of its iovecs' bytes gathered.
     type private Sent =
         {
-            Returned : int option
+            Returned : Result<int, string>
             Slept : bool
             Received : int
             Prefix : bool
@@ -591,8 +591,8 @@ module TestTcpSendMsgProbe =
         {
             Returned =
                 match seen.["answer"] with
-                | answer when answer.StartsWith "-1 " -> None
-                | answer -> Some (int answer)
+                | answer when answer.StartsWith "-1 " -> Error (answer.Substring 3)
+                | answer -> Ok (int answer)
             Slept = seen.["slept"] = "yes"
             Received = int received.[0]
             Prefix = received.[1] = "ok"
@@ -603,22 +603,27 @@ module TestTcpSendMsgProbe =
     /// and the peer receives what it returned; it sleeps only as a Darwin
     /// `MSG_DONTWAIT` call, which Darwin makes blocking, and such a call that
     /// does not sleep sends all of it; any other sends something, or answers
-    /// `EAGAIN`.
+    /// `EAGAIN`, which is also what a sleeping one that sent nothing answers
+    /// at its `SO_SNDTIMEO`.
     let private t6Holds (flavour : SimulatedUnixFlavour) (inputs : Map<string, string>) (sent : Sent) : bool =
         let whole = 3 * int inputs.["each"]
 
         let mayBlock = flavour = SimulatedUnixFlavour.Darwin && inputs.["mode"] = "dontwait"
 
         sent.Prefix
-        && sent.Received = defaultArg sent.Returned 0
+        && (
+            match sent.Returned with
+            | Ok count -> sent.Received = count
+            | Error errno -> errno = "EAGAIN" && sent.Received = 0
+        )
         && (if sent.Slept then
                 mayBlock
             elif mayBlock then
-                sent.Returned = Some whole
+                sent.Returned = Ok whole
             else
                 match sent.Returned with
-                | Some count -> 0 < count && count <= whole
-                | None -> true)
+                | Ok count -> 0 < count && count <= whole
+                | Error _ -> true)
 
     /// The model's T6 row: the sender's buffers filled by `send` until
     /// `EAGAIN`, the peer taking `drained` of the filler (or all of it, if
@@ -704,10 +709,11 @@ module TestTcpSendMsgProbe =
         let returned, slept, system =
             match stepped (Syscall.SendMsg (s, CopiedArgument.Readable message, flags)) system with
             | SteppedCall.SendMsg (ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Completed count), system)) ->
-                Some (int count), false, system
-            | SteppedCall.SendMsg (ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Failed _), system)) ->
-                None, false, system
-            | SteppedCall.SendMsg (ProcessFate.Continues (WriteOutcome.WouldBlock _, system)) -> None, true, system
+                Ok (int count), false, system
+            | SteppedCall.SendMsg (ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Failed errno), system)) ->
+                Error $"%O{errno}", false, system
+            | SteppedCall.SendMsg (ProcessFate.Continues (WriteOutcome.WouldBlock _, system)) ->
+                Error "EAGAIN", true, system
             | other -> failwith $"sendmsg: %A{other}"
 
         let _, system = take (filler - drained) 0 system
@@ -724,7 +730,7 @@ module TestTcpSendMsgProbe =
         {
             Returned =
                 match returned, slept with
-                | None, true when not received.IsEmpty -> Some received.Length
+                | Error _, true when not received.IsEmpty -> Ok received.Length
                 | returned, _ -> returned
             Slept = slept
             Received = received.Length
@@ -735,20 +741,99 @@ module TestTcpSendMsgProbe =
 
     /// What a T7 row's `sendmsg` may come to: it sends the gathered prefix,
     /// and the peer receives what it returned; a call that does not sleep,
-    /// or whose peer reads everything, sends all of it; and a sleeping call a
-    /// signal interrupts returns what it has sent, which is some of it but
-    /// not all. `TestBlockingConnection` holds the model to the same: a
+    /// or that no signal interrupts, sends all of it; and a sleeping call a
+    /// signal interrupts returns what it has sent, which is some of it, and
+    /// not all unless its peer read everything, which may outrun the
+    /// signal. `TestBlockingConnection` holds the model to the same: a
     /// sleeping send that a signal interrupts once it has taken some
     /// returns that count.
     let private t7Holds (inputs : Map<string, string>) (sent : Sent) : bool =
         let whole = 3 * int inputs.["each"]
 
         sent.Prefix
-        && sent.Returned = Some sent.Received
-        && (if not sent.Slept || inputs.["reader"] = "all" then
-                sent.Returned = Some whole
+        && sent.Returned = Ok sent.Received
+        && (if not sent.Slept || inputs.["signal"] = "no" then
+                sent.Returned = Ok whole
+            elif inputs.["reader"] = "all" then
+                0 < sent.Received && sent.Received <= whole
             else
-                inputs.["signal"] = "yes" && 0 < sent.Received && sent.Received < whole)
+                0 < sent.Received && sent.Received < whole)
+
+    /// The model's T9 row: a blocking `sendmsg` of iovecs of 8 MiB, 8 MiB and
+    /// 1 MiB at the probe's offsets, which sleeps short of the third; that
+    /// iovec's storage then overwritten with 0xFE (where the probe also
+    /// points the iovec elsewhere, which `UnixWait.finish` says the call
+    /// never reads); then the peer, thread 1, reading, and each time the
+    /// call is woken, the call finished from its iovecs as they now are.
+    /// Seen as the probe prints it.
+    let private t9 (platform : SimulatedUnixPlatform) (_ : Map<string, string>) : Map<string, string> =
+        let system = boot platform
+        let s, p, system = pair system
+        let big = 8 * 1024 * 1024
+        let last = 1024 * 1024
+        let oldBase = 50000017
+
+        let messageOf (third : ImmutableArray<byte>) =
+            let vector (contents : ImmutableArray<byte>) =
+                {
+                    SentBase = CopiedArgument.Readable contents
+                    SentLength = uint64 contents.Length
+                }
+
+            {
+                SentName = CopiedArgument.Unmapped 0UL
+                SentNameLength = 0u
+                SentVectors =
+                    CopiedArgument.Readable (
+                        ImmutableArray.Create (vector (pattern 3 big), vector (pattern 20000003 big), vector third)
+                    )
+                SentVectorCount = 3UL
+                SentControl = CopiedArgument.Unmapped 0UL
+                SentControlLength = 0UL
+            }
+
+        let system =
+            match
+                stepped (Syscall.SendMsg (s, CopiedArgument.Readable (messageOf (pattern oldBase last)), 0)) system
+            with
+            | SteppedCall.SendMsg (ProcessFate.Continues (WriteOutcome.WouldBlock _, system)) -> system
+            | other -> failwith $"the sendmsg did not sleep: %A{other}"
+
+        let now =
+            CopiedArgument.Readable (messageOf (ImmutableArray.CreateRange (Seq.replicate last 0xFEuy)))
+
+        let rec finish (received : byte list) (system : World) =
+            let taken, system = drainBy 1 p system
+            let received = received @ taken
+
+            match Lone.wake system with
+            | [], _ -> failwith $"the peer took %d{taken.Length} bytes and woke nothing"
+            | _, system ->
+                match UnixWait.finish (Callers.leader system) (Syscall.SendMsg (s, now, 0)) system with
+                | FinishedCall.ConnectionWrite (ProcessFate.Continues (WriteOutcome.Returns answer, system)) ->
+                    answer, received @ fst (drainBy 1 p system)
+                | FinishedCall.ConnectionWrite (ProcessFate.Continues (WriteOutcome.WouldBlock _, system)) ->
+                    finish received system
+                | other -> failwith $"finishing the sendmsg: %A{other}"
+
+        let answer, received = finish [] system
+        let third = received |> List.skip (2 * big)
+        let current = third |> List.filter (fun b -> b = 0xFEuy) |> List.length
+
+        let copied =
+            third
+            |> List.indexed
+            |> List.filter (fun (i, b) -> b = byte ((oldBase + i) % 251))
+            |> List.length
+
+        Map.ofList
+            [
+                "answer", writeShown answer
+                "received", string received.Length
+                "current", string current
+                "copied", string copied
+                "other", string (third.Length - current - copied)
+            ]
 
     // ------------------------------------------------------------ the tests
 
@@ -929,7 +1014,8 @@ module TestTcpSendMsgProbe =
 
     /// A woken `sendmsg` reads its third iovec where the iovec array said it
     /// was when the call was made, and as that storage is when it reads it,
-    /// which is what `UnixReadWrite.finishSendMsg` asks the client for.
+    /// which is what `UnixReadWrite.finishSendMsg` asks the client for; and
+    /// the model, so finished, sends what the kernel did.
     [<TestCaseSource(nameof recordingNames)>]
     let ``a woken sendmsg reads its iovecs' storage as it is now, where they were when it was made``
         (name : string)
@@ -947,4 +1033,9 @@ module TestTcpSendMsgProbe =
             row.Seen.["copied"] |> shouldEqual "0"
             row.Seen.["redirected"] |> shouldEqual "0"
             row.Seen.["other"] |> shouldEqual "0"
+
+            let model = t9 recording.Platform row.Inputs
+
+            for key in [ "answer" ; "received" ; "current" ; "copied" ; "other" ] do
+                (key, model.[key]) |> shouldEqual (key, row.Seen.[key])
         | rows -> failwith $"%s{name} recorded %d{rows.Length} T9 rows, not 1"

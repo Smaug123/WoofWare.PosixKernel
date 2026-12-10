@@ -647,6 +647,11 @@ type UnixSystemDefect<'Thread> =
     /// bytes with `written` of them taken, where a sleeping write has taken at
     /// least none and fewer than all.
     | ParkedConnectionTransferProgress of thread : Caller<'Thread> * count : int * written : int
+    /// A thread is asleep in a `sendmsg` on a connection whose iovec lengths
+    /// (`TcpSendCall.SendMsg`) no call could have recorded: one is negative,
+    /// or together they are not the call's `count`, which the call cuts them
+    /// to.
+    | ParkedSendMsgLengths of thread : Caller<'Thread> * count : int * lengths : int list
     /// A thread's park records an ordinal at or above the next one to mint, so
     /// some future park would repeat it, and the two waiters' order would be
     /// unspecified.
@@ -4126,7 +4131,18 @@ module UnixSystem =
                                 )
                             ]
 
-                    progress @ connectionTarget thread write.Socket
+                    let lengths =
+                        match write.Call with
+                        | TcpSendCall.SendMsg (_, lengths) when
+                            List.exists (fun length -> length < 0) lengths
+                            || List.sumBy int64 lengths <> int64 write.Count
+                            ->
+                            [ UnixSystemDefect.ParkedSendMsgLengths (caller thread, write.Count, lengths) ]
+                        | TcpSendCall.SendMsg _
+                        | TcpSendCall.Write
+                        | TcpSendCall.Send _ -> []
+
+                    progress @ lengths @ connectionTarget thread write.Socket
             )
 
 

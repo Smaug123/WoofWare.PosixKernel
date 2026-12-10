@@ -150,6 +150,29 @@ module TestCopyRangeAcrossVectors =
                 ByteCount = 1
             }
 
+    /// A run whose gathered offsets pass `Int32.MaxValue` is still named in
+    /// each iovec's own offsets, which do not.
+    [<Test>]
+    let ``a run past Int32.MaxValue in the gathered bytes is named exactly`` () : unit =
+        CopyRange.acrossVectors
+            [ System.Int32.MaxValue ; 1 ]
+            {
+                FirstByte = System.Int32.MaxValue
+                ByteCount = 1
+            }
+        |> List.ofSeq
+        |> shouldEqual
+            [
+                {
+                    FirstByte = System.Int32.MaxValue
+                    ByteCount = 0
+                }
+                {
+                    FirstByte = 0
+                    ByteCount = 1
+                }
+            ]
+
     /// `SentMessage.bytesOf` given a default iovec array, which holds no
     /// array at all, says so, as it does of one too short.
     [<Test>]

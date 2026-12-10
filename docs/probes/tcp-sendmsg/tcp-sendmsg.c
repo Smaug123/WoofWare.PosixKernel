@@ -75,7 +75,9 @@
 //       reads everything. Seen: the answer, and how many of the third iovec's
 //       bytes the peer received as the call found them at its entry
 //       (`copied`), as they are at the old base now (`current`), as they are
-//       at the new base, or as none of those.
+//       at the new base, or as none of those. The sender has an SO_SNDTIMEO
+//       of 10 s, and a call that runs into it (the peer having taken a quiet
+//       300 ms as the end) ends the probe, unrecorded.
 //
 // Sections may be named as arguments (`/tmp/tm T1 T4`); with none, all run.
 #define _GNU_SOURCE
@@ -700,6 +702,10 @@ static void *t9_sender(void *arg)
     t->got = sendmsg(t->s, &m, 0);
     t->e = errno;
     t->took = now_ms() - start;
+    if (t->took >= 9000) {
+        fprintf(stderr, "T9: the sendmsg ran into its SO_SNDTIMEO; the peer stopped reading before it finished\n");
+        exit(1);
+    }
     return NULL;
 }
 
@@ -716,6 +722,8 @@ static void section_t9(void)
     iovs[1].iov_len = big;
     iovs[2].iov_base = payload + old_base;
     iovs[2].iov_len = last;
+    struct timeval tv = { 10, 0 };
+    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
     struct t7 t = { s, 0, 0, 0, 0 };
     pthread_t th;
     pthread_create(&th, NULL, t9_sender, &t);

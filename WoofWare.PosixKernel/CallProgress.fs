@@ -127,21 +127,24 @@ module internal CopyRange =
             failwith
                 $"CopyRange.acrossVectors: %A{gathered} is not a range of iovecs of lengths %A{lengths} (this is a bug in this library)."
 
-        let stop = gathered.FirstByte + gathered.ByteCount
+        // Gathered offsets may pass Int32.MaxValue; each iovec's own do not.
+        let stop = int64 gathered.FirstByte + int64 gathered.ByteCount
 
         lengths
         |> List.mapFold
-            (fun start length ->
-                let within (offset : int) = max 0 (min length (offset - start))
-                let first = within gathered.FirstByte
+            (fun (start : int64) length ->
+                let within (offset : int64) : int =
+                    int (max 0L (min (int64 length) (offset - start)))
+
+                let first = within (int64 gathered.FirstByte)
 
                 {
                     FirstByte = first
                     ByteCount = within stop - first
                 },
-                start + length
+                start + int64 length
             )
-            0
+            0L
         |> fst
         |> ImmutableArray.CreateRange
 
