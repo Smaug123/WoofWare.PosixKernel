@@ -152,7 +152,7 @@ module TestUnixWaitFinish =
     /// The machine, and what the sleeper's call names.
     type private World =
         {
-            System : UnixSystem<int, string>
+            System : UnixSystem<int, string, unit>
             /// The descriptor the sleeper's call was made through, until the
             /// leader closes it.
             Through : int option
@@ -166,19 +166,19 @@ module TestUnixWaitFinish =
             ReceiverPort : uint16
         }
 
-    let private usr1 (system : UnixSystem<int, string>) : int32 =
+    let private usr1 (system : UnixSystem<int, string, unit>) : int32 =
         Signal.toRawSignoUnder (SimulatedUnixPlatform.signalNumbering (UnixSystem.platform system)) Signal.SIGUSR1
 
     /// `system` after the leader's call, the leader returned to user mode.
-    let private returned (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private returned (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         ReturnsToUser.untilResumed (Callers.leader system) system
 
     /// `disposition` installed for `signal` by the leader.
     let private install
         (signal : Signal)
         (disposition : SignalDisposition<string>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let signo =
             Signal.toRawSignoUnder (SimulatedUnixPlatform.signalNumbering (UnixSystem.platform system)) signal
@@ -193,23 +193,28 @@ module TestUnixWaitFinish =
                 Restart = restart
             }
 
-    let private pipe (system : UnixSystem<int, string>) : int * int * UnixSystem<int, string> =
-        match UnixPipe.pipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+    let private pipe (system : UnixSystem<int, string, unit>) : int * int * UnixSystem<int, string, unit> =
+        match UnixPipe.pipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
         | Pipe2Answer.Created (r, w), system -> r, w, returned system
         | other, _ -> failwith $"pipe2: %A{other}"
 
-    let private nonBlocking (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private nonBlocking (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         UnixDescriptor.setNonBlocking (Callers.leader system) fd true system
         |> snd
         |> returned
 
     /// A write by the leader of `count` bytes to `fd`, whatever it answers.
-    let private leaderWrite (fd : int) (count : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private leaderWrite
+        (fd : int)
+        (count : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match
             WriteOutcomes.admitThenWrite
                 0
                 fd
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 (ImmutableArray.Create<byte> (Array.zeroCreate<byte> count))
                 system
         with
@@ -219,15 +224,15 @@ module TestUnixWaitFinish =
 
     /// The leader's writes of 64 KiB through `fd`, then of one byte, each until
     /// `EAGAIN`, `fd` left blocking.
-    let private fill (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private fill (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let system = nonBlocking fd system
 
-        let rec go (chunk : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let rec go (chunk : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             match
                 WriteOutcomes.admitThenWrite
                     0
                     fd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (ImmutableArray.Create<byte> (Array.zeroCreate<byte> chunk))
                     system
             with
@@ -243,14 +248,14 @@ module TestUnixWaitFinish =
 
     /// A read by the leader of up to 64 KiB from `fd`, which must be
     /// non-blocking, whatever it answers.
-    let private leaderRead (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-        match UnixReadWrite.read (Callers.leader system) fd UserBuffer.Mapped 65536UL system with
+    let private leaderRead (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+        match UnixReadWrite.read (Callers.leader system) fd (UserBuffer.Mapped ()) 65536UL system with
         | ReadOutcome.Answered _, system -> returned system
         | other, _ -> failwith $"the leader's read of fd %d{fd}: %A{other}"
 
     /// A connected loopback pair, made by the leader: the connecting socket's
     /// descriptor, blocking, then the accepted one's, non-blocking.
-    let private tcpPair (system : UnixSystem<int, string>) : int * int * UnixSystem<int, string> =
+    let private tcpPair (system : UnixSystem<int, string, unit>) : int * int * UnixSystem<int, string, unit> =
         let leader = Callers.leader system
         let listener, system = KeventWorld.listenerAtAs leader port system
         let client, system = KeventWorld.streamAs leader false system
@@ -265,7 +270,7 @@ module TestUnixWaitFinish =
         client, server, nonBlocking server system
 
     /// A UDP socket bound to loopback, made by the leader, and its port.
-    let private udpBound (system : UnixSystem<int, string>) : int * uint16 * UnixSystem<int, string> =
+    let private udpBound (system : UnixSystem<int, string, unit>) : int * uint16 * UnixSystem<int, string, unit> =
         let leader = Callers.leader system
 
         let fd, system =
@@ -285,21 +290,21 @@ module TestUnixWaitFinish =
             match
                 UnixSystem.step
                     leader
-                    (Syscall.Bind (fd, CopiedArgument.Readable (ImmutableArray.Create<byte> address), 16u))
+                    (Syscall.Bind (fd, CopiedArgument.Readable ((), ImmutableArray.Create<byte> address), 16u))
                     system
             with
             | SteppedCall.Bind (BindAnswer.Bound _, system) -> returned system
             | other -> failwith $"bind: %A{other}"
 
-        match UnixSystem.step leader (Syscall.GetSockName (fd, UserBuffer.Mapped, 16u)) system with
+        match UnixSystem.step leader (Syscall.GetSockName (fd, UserBuffer.Mapped (), 16u)) system with
         | SteppedCall.GetSockName (GetSockNameAnswer.Reported (copied, _)) -> fd, (CopyOut.endpoint copied).Port, system
         | other -> failwith $"getsockname: %A{other}"
 
     let private sleeps<'Answer, 'Refusal>
         (what : string)
         (isPark : 'Answer -> bool)
-        (outcome : Result<'Answer * UnixSystem<int, string>, 'Refusal>)
-        : UnixSystem<int, string>
+        (outcome : Result<'Answer * UnixSystem<int, string, unit>, 'Refusal>)
+        : UnixSystem<int, string, unit>
         =
         match outcome with
         | Ok (answer, system) when isPark answer -> system
@@ -310,16 +315,16 @@ module TestUnixWaitFinish =
         let platform = HostPlatform.platformOf case.Flavour
 
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.spawn sleeper
             |> install Signal.SIGUSR1 (handler case.Restart)
             |> install Signal.SIGPIPE SignalDisposition.Ignore
 
-        let s (system : UnixSystem<int, string>) = Callers.thread sleeper system
+        let s (system : UnixSystem<int, string, unit>) = Callers.thread sleeper system
         let milliseconds = if case.Timed then 5 else -1
 
-        let world (through : int option) (far : int option) (system : UnixSystem<int, string>) : World =
+        let world (through : int option) (far : int option) (system : UnixSystem<int, string, unit>) : World =
             {
                 System = system
                 Through = through
@@ -332,7 +337,7 @@ module TestUnixWaitFinish =
         | Sleep.PipeRead ->
             let r, w, system = pipe system
 
-            UnixReadWrite.tryRead (s system) r UserBuffer.Mapped 16UL system
+            UnixReadWrite.tryRead (s system) r (UserBuffer.Mapped ()) 16UL system
             |> sleeps
                 "read"
                 (fun outcome ->
@@ -349,7 +354,7 @@ module TestUnixWaitFinish =
                 WriteOutcomes.admitThenWrite
                     sleeper
                     w
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (ImmutableArray.Create<byte> (Array.zeroCreate<byte> 5000))
                     system
             with
@@ -398,7 +403,7 @@ module TestUnixWaitFinish =
                 | EpollCtlAnswer.Changed, system -> returned system
                 | other -> failwith $"epoll_ctl: %A{other}"
 
-            UnixPoll.tryEpollWait (s system) epoll 1 UserBuffer.Mapped milliseconds system
+            UnixPoll.tryEpollWait (s system) epoll 1 (UserBuffer.Mapped ()) milliseconds system
             |> sleeps
                 "epoll_wait"
                 (fun outcome ->
@@ -427,7 +432,7 @@ module TestUnixWaitFinish =
                 else
                     TimespecArgument.Null
 
-            UnixKqueue.tryKevent (s system) kq 0 [] 1 UserBuffer.Mapped timeout system
+            UnixKqueue.tryKevent (s system) kq 0 [] 1 (UserBuffer.Mapped ()) timeout system
             |> sleeps
                 "kevent"
                 (fun outcome ->
@@ -440,7 +445,7 @@ module TestUnixWaitFinish =
             let flags =
                 OpenFlagWords.bitOf (UnixSystem.platform system) OpenFlagBit.Create ||| 2
 
-            let opened (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+            let opened (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
                 match OpenOutcomes.openPath (PathArg.ofText "/lock") flags 0o644 system with
                 | Ok (DescriptorAnswer.Returned fd, system) -> fd, returned system
                 | other -> failwith $"open: %A{other}"
@@ -465,7 +470,7 @@ module TestUnixWaitFinish =
         | Sleep.Accept ->
             let listener, system = KeventWorld.listenerAtAs (Callers.leader system) port system
 
-            UnixConnection.tryAccept (s system) listener UserBuffer.Mapped (Some 16u) 0 system
+            UnixConnection.tryAccept (s system) listener (UserBuffer.Mapped ()) (Some 16u) 0 system
             |> sleeps
                 "accept"
                 (fun outcome ->
@@ -477,7 +482,7 @@ module TestUnixWaitFinish =
         | Sleep.ConnectionRead ->
             let client, server, system = tcpPair system
 
-            UnixReadWrite.tryRead (s system) client UserBuffer.Mapped 16UL system
+            UnixReadWrite.tryRead (s system) client (UserBuffer.Mapped ()) 16UL system
             |> sleeps
                 "TCP read"
                 (fun outcome ->
@@ -494,7 +499,7 @@ module TestUnixWaitFinish =
                 WriteOutcomes.admitThenWrite
                     sleeper
                     client
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (ImmutableArray.Create<byte> (Array.zeroCreate<byte> 5000))
                     system
             with
@@ -511,7 +516,7 @@ module TestUnixWaitFinish =
                 | Ok (_, system) -> returned system
                 | Error refusal -> failwith $"inotify_add_watch: %A{refusal}"
 
-            UnixReadWrite.tryRead (s system) fd UserBuffer.Mapped 4096UL system
+            UnixReadWrite.tryRead (s system) fd (UserBuffer.Mapped ()) 4096UL system
             |> sleeps
                 "inotify read"
                 (fun outcome ->
@@ -545,7 +550,7 @@ module TestUnixWaitFinish =
             let sender, _, system = udpBound system
 
             let asleep =
-                UnixReadWrite.tryRecv (s system) receiver UserBuffer.Mapped 16UL 0 system
+                UnixReadWrite.tryRecv (s system) receiver (UserBuffer.Mapped ()) 16UL 0 system
                 |> sleeps
                     "UDP recv"
                     (fun outcome ->
@@ -567,11 +572,11 @@ module TestUnixWaitFinish =
                     (s system)
                     (Syscall.RecvFrom (
                         receiver,
-                        UserBuffer.Mapped,
+                        UserBuffer.Mapped (),
                         16UL,
                         0,
-                        UserBuffer.Mapped,
-                        CopiedArgument.Readable 16u
+                        UserBuffer.Mapped (),
+                        CopiedArgument.Readable ((), 16u)
                     ))
                     system
             with
@@ -585,7 +590,7 @@ module TestUnixWaitFinish =
     /// interrupted, each handler it takes running and returning: the system
     /// it runs its own code in, or `None` if the return ended the process or
     /// was refused.
-    let private returnOfSleeper (system : UnixSystem<int, string>) : UnixSystem<int, string> option =
+    let private returnOfSleeper (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> option =
         let caller = Callers.thread sleeper system
 
         match UnixSignal.tryOnReturnToUser caller system with
@@ -600,7 +605,7 @@ module TestUnixWaitFinish =
     /// woken: the system after, the sleeper asleep again or returned to user
     /// mode; `system` itself if it has not been woken, or the finish was
     /// refused; or `None` if the process ended.
-    let private finishSleeper (system : UnixSystem<int, string>) : UnixSystem<int, string> option =
+    let private finishSleeper (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> option =
         let woken =
             match Lone.parkOf sleeper system with
             | Some {
@@ -614,13 +619,17 @@ module TestUnixWaitFinish =
 
         let caller = Callers.thread sleeper system
 
-        let write (fate : ProcessFate<WriteOutcome<int>, int, string>) : UnixSystem<int, string> option =
+        let write (fate : ProcessFate<WriteOutcome<int>, int, string, unit>) : UnixSystem<int, string, unit> option =
             match fate with
             | ProcessFate.Continues (WriteOutcome.WouldBlock _, system) -> Some system
             | ProcessFate.Continues (_, system) -> returnOfSleeper system
             | ProcessFate.ProcessEnded _ -> None
 
-        let answered (sleepsAgain : bool) (after : UnixSystem<int, string>) : UnixSystem<int, string> option =
+        let answered
+            (sleepsAgain : bool)
+            (after : UnixSystem<int, string, unit>)
+            : UnixSystem<int, string, unit> option
+            =
             if sleepsAgain then Some after else returnOfSleeper after
 
         match UnixWait.tryFinish caller (ParkedCall.ofThread caller system) system with
@@ -656,13 +665,13 @@ module TestUnixWaitFinish =
         let system = world.System
         let leader = Callers.leader system
 
-        let signal (system : UnixSystem<int, string>) : UnixSystem<int, string> option =
+        let signal (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> option =
             match UnixSignal.pthreadKill leader sleeper (usr1 system) system with
             | ProcessFate.Continues (KillAnswer.Completed _, system) -> Some (returned system)
             | ProcessFate.ProcessEnded _ -> None
             | ProcessFate.Continues (KillAnswer.Failed error, _) -> failwith $"pthread_kill: %O{error}"
 
-        let withSystem (system : UnixSystem<int, string>) : World option =
+        let withSystem (system : UnixSystem<int, string, unit>) : World option =
             Some
                 { world with
                     System = system
@@ -718,10 +727,10 @@ module TestUnixWaitFinish =
                             leader
                             (Syscall.SendTo (
                                 sender,
-                                CopiedArgument.Readable bytes,
+                                CopiedArgument.Readable ((), bytes),
                                 3UL,
                                 0,
-                                CopiedArgument.Readable (ImmutableArray.Create<byte> address),
+                                CopiedArgument.Readable ((), ImmutableArray.Create<byte> address),
                                 16u
                             ))
                             system
@@ -780,7 +789,7 @@ module TestUnixWaitFinish =
 
     /// `FinishOracle.agree` for every thread a wake of `system` would wake, in
     /// the system the wake answers, each label counted.
-    let private agreeForWoken (cover : string -> unit) (system : UnixSystem<int, string>) : unit =
+    let private agreeForWoken (cover : string -> unit) (system : UnixSystem<int, string, unit>) : unit =
         let _, woken = UnixWait.wake system
 
         for KeyValue (thread, state) in Lone.threadMap woken do
@@ -898,7 +907,7 @@ module TestUnixWaitFinish =
     /// A thread parked in each of the reserved calls, which nothing parks a
     /// thread in yet, as the tests of each reserved park forge one, the
     /// descriptions they hold being the standard input's.
-    let private reservedParks (system : UnixSystem<int, string>) : ParkedSyscall list =
+    let private reservedParks (system : UnixSystem<int, string, unit>) : ParkedSyscall<unit> list =
         let stdin =
             match FileDescriptorRegistry.tryFindId 0 (Lone.fileDescriptors system) with
             | Some id -> id
@@ -946,7 +955,7 @@ module TestUnixWaitFinish =
     let ``finish refuses a thread woken in a reserved call`` () : unit =
         for flavour in [ SimulatedUnixFlavour.Linux ; SimulatedUnixFlavour.Darwin ] do
             let awake =
-                UnixSystem.initial<int, string> (HostPlatform.platformOf flavour)
+                UnixSystem.initial<int, string, unit> (HostPlatform.platformOf flavour)
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
                 |> Threads.spawn sleeper
 
@@ -969,7 +978,7 @@ module TestUnixWaitFinish =
 
                 let thrown =
                     try
-                        UnixWait.finish caller call woken |> ignore<FinishedCall<int, string>>
+                        UnixWait.finish caller call woken |> ignore<FinishedCall<int, string, unit>>
                         None
                     with e ->
                         Some e

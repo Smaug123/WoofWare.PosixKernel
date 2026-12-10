@@ -223,7 +223,7 @@ module TestCloseDrainMeasured =
 
     /// TCP buffers as small as each flavour admits, as `TestBlockingConnection`
     /// has them.
-    let private small (image : UnixBootImage<int, string>) : UnixBootImage<int, string> =
+    let private small (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
         match SimulatedUnixPlatform.flavour (UnixBootImage.platform image) with
         | SimulatedUnixFlavour.Linux ->
             image
@@ -242,9 +242,9 @@ module TestCloseDrainMeasured =
     /// thread `i + 1`.
     /// `SIGPIPE` is ignored, where the probe caught it: a close that ends a
     /// pipe write raises it, and a library close cannot run a handler.
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> small
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> fun system -> ([ 0 ; 1 ; 2 ; 3 ], system) ||> List.foldBack Threads.ensure
@@ -263,7 +263,7 @@ module TestCloseDrainMeasured =
 
     let private port : uint16 = 6200us
 
-    let private connected (system : UnixSystem<int, string>) : int * int * UnixSystem<int, string> =
+    let private connected (system : UnixSystem<int, string, unit>) : int * int * UnixSystem<int, string, unit> =
         let listener, system = KeventWorld.listenerAt port system
         let client, system = KeventWorld.stream false system
 
@@ -280,23 +280,28 @@ module TestCloseDrainMeasured =
 
         client, server, system
 
-    let private nonBlocking (fd : int) (value : bool) (system : UnixSystem<int, string>) =
+    let private nonBlocking (fd : int) (value : bool) (system : UnixSystem<int, string, unit>) =
         UnixDescriptor.setNonBlocking (Callers.leader system) fd value system |> snd
 
-    let private flags (system : UnixSystem<int, string>) (flags : MessageFlag list) : int =
+    let private flags (system : UnixSystem<int, string, unit>) (flags : MessageFlag list) : int =
         MessageFlag.encode (SimulatedUnixPlatform.flavour (UnixSystem.platform system)) flags
         |> Option.get
 
     /// `fd`'s buffers full, by thread 0's sends (TCP) or writes (a pipe)
     /// through a non-blocking description of `count` bytes and then of one,
     /// until `EAGAIN`, and the description blocking again.
-    let private filled (pipe : bool) (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-        let rec fill (count : int) (system : UnixSystem<int, string>) =
+    let private filled
+        (pipe : bool)
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
+        let rec fill (count : int) (system : UnixSystem<int, string, unit>) =
             let step =
                 if pipe then
-                    WriteOutcomes.admitThenWrite 0 fd UserBuffer.Mapped (payload 1 count) system
+                    WriteOutcomes.admitThenWrite 0 fd (UserBuffer.Mapped ()) (payload 1 count) system
                 else
-                    WriteOutcomes.admitThenSend 0 fd UserBuffer.Mapped (payload 1 count) 0 system
+                    WriteOutcomes.admitThenSend 0 fd (UserBuffer.Mapped ()) (payload 1 count) 0 system
                     |> Result.mapError (fun refusal -> failwith $"send refused: %s{SendRefusal.describe refusal}")
 
             match step with
@@ -308,21 +313,21 @@ module TestCloseDrainMeasured =
         system |> nonBlocking fd true |> fill 65536 |> nonBlocking fd false
 
     /// Thread 0 reads `fd` through a non-blocking description until `EAGAIN`.
-    let private emptied (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-        let rec empty (system : UnixSystem<int, string>) =
-            match UnixReadWrite.tryRead (Callers.thread 0 system) fd UserBuffer.Mapped 65536UL system with
+    let private emptied (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+        let rec empty (system : UnixSystem<int, string, unit>) =
+            match UnixReadWrite.tryRead (Callers.thread 0 system) fd (UserBuffer.Mapped ()) 65536UL system with
             | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length > 0 -> empty system
             | Ok (ReadOutcome.Answered (ReadAnswer.Failed UnixError.EAGAIN), system) -> system
             | other -> failwith $"emptying fd %d{fd}: %A{other}"
 
         system |> nonBlocking fd true |> empty |> nonBlocking fd false
 
-    let private available (fd : int) (system : UnixSystem<int, string>) : int =
-        match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd UserBuffer.Mapped system with
+    let private available (fd : int) (system : UnixSystem<int, string, unit>) : int =
+        match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd (UserBuffer.Mapped ()) system with
         | Ok (BytesAvailableAnswer.Reported count, _) -> count
         | other -> failwith $"FIONREAD of fd %d{fd}: %A{other}"
 
-    let private markedWritten (fd : int) (system : UnixSystem<int, string>) : bool =
+    let private markedWritten (fd : int) (system : UnixSystem<int, string, unit>) : bool =
         match FileDescriptorRegistry.tryFindWithId fd (Lone.fileDescriptors system) with
         | Some (_, description) ->
             match description.Status with
@@ -332,7 +337,7 @@ module TestCloseDrainMeasured =
 
     /// The bytes still on their way from `fd`'s socket to the peer: in its
     /// send buffer, and in the peer's receive buffer.
-    let private inFlight (peer : int) (fd : int) (system : UnixSystem<int, string>) : int =
+    let private inFlight (peer : int) (fd : int) (system : UnixSystem<int, string, unit>) : int =
         let socket =
             match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
             | Some (OpenFileTarget.Socket socketId) -> socketId
@@ -352,14 +357,14 @@ module TestCloseDrainMeasured =
 
         available peer system + unsent
 
-    let private ofRead (outcome : Result<ReadOutcome * UnixSystem<int, string>, ReadRefusal>) =
+    let private ofRead (outcome : Result<ReadOutcome * UnixSystem<int, string, unit>, ReadRefusal>) =
         match outcome with
         | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), after) -> State.Count (int64 bytes.Length), after
         | Ok (ReadOutcome.Answered (ReadAnswer.Failed error), after) -> State.Failed (string<UnixError> error), after
         | Ok (ReadOutcome.WouldBlock _, after) -> State.Asleep, after
         | other -> failwith $"a read came to %A{other}"
 
-    let private ofWrite (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int>, WriteRefusal>) =
+    let private ofWrite (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>) =
         match outcome with
         | Ok (WriteStep.Returns (WriteAnswer.Completed n, after)) -> State.Count n, after
         | Ok (WriteStep.Returns (WriteAnswer.Failed error, after))
@@ -369,7 +374,7 @@ module TestCloseDrainMeasured =
         | other -> failwith $"a write came to %A{other}"
 
     /// A write's bytes: 1000 of them, or for `Big` more than the buffers hold.
-    let private bytesFor (kind : Kind) (system : UnixSystem<int, string>) : ImmutableArray<byte> =
+    let private bytesFor (kind : Kind) (system : UnixSystem<int, string, unit>) : ImmutableArray<byte> =
         match kind with
         | Kind.Big ->
             let capacity =
@@ -387,24 +392,24 @@ module TestCloseDrainMeasured =
         (kind : Kind)
         (index : int)
         (fd : int)
-        (system : UnixSystem<int, string>)
-        : State * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : State * UnixSystem<int, string, unit>
         =
         let caller = Callers.thread (index + 1) system
 
         match kind with
-        | Kind.Read -> UnixReadWrite.tryRead caller fd UserBuffer.Mapped 4096UL system |> ofRead
+        | Kind.Read -> UnixReadWrite.tryRead caller fd (UserBuffer.Mapped ()) 4096UL system |> ofRead
         | Kind.Recv ->
-            UnixReadWrite.tryRecv caller fd UserBuffer.Mapped 4096UL 0 system
+            UnixReadWrite.tryRecv caller fd (UserBuffer.Mapped ()) 4096UL 0 system
             |> Result.mapError (fun r -> failwith $"recv refused: %s{ReceiveRefusal.describe r}")
             |> ofRead
         | Kind.Peek ->
-            UnixReadWrite.tryRecv caller fd UserBuffer.Mapped 4096UL (flags system [ MessageFlag.Peek ]) system
+            UnixReadWrite.tryRecv caller fd (UserBuffer.Mapped ()) 4096UL (flags system [ MessageFlag.Peek ]) system
             |> Result.mapError (fun r -> failwith $"recv refused: %s{ReceiveRefusal.describe r}")
             |> ofRead
         | Kind.Write
         | Kind.Big ->
-            WriteOutcomes.admitThenWriteAs caller fd UserBuffer.Mapped (bytesFor kind system) system
+            WriteOutcomes.admitThenWriteAs caller fd (UserBuffer.Mapped ()) (bytesFor kind system) system
             |> ofWrite
         | Kind.Poll
         | Kind.Select -> failwith $"no row with a %A{kind} sleeper is replayed"
@@ -417,8 +422,8 @@ module TestCloseDrainMeasured =
         (sleepers : SleeperSpec list)
         (returned : int option list)
         (states : State list)
-        (system : UnixSystem<int, string>)
-        : State list * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : State list * UnixSystem<int, string, unit>
         =
         match Lone.wake system with
         | [], _ -> states, system
@@ -541,7 +546,7 @@ module TestCloseDrainMeasured =
 
                 system <- after
             | "write" ->
-                match WriteOutcomes.admitThenWrite 0 other UserBuffer.Mapped (payload 9 3) system with
+                match WriteOutcomes.admitThenWrite 0 other (UserBuffer.Mapped ()) (payload 9 3) system with
                 | Ok (WriteStep.Returns (WriteAnswer.Completed 3L, after)) -> system <- after
                 | other -> failwith (where $"the peer's write: %A{other}")
             | "fin" ->
@@ -551,7 +556,7 @@ module TestCloseDrainMeasured =
             | "room" ->
                 // The host reads until a second passes with nothing to read,
                 // so what the writers it wakes write meanwhile is read too.
-                let rec room (states : State list) (system : UnixSystem<int, string>) =
+                let rec room (states : State list) (system : UnixSystem<int, string, unit>) =
                     let settled, after =
                         settle row.Sleepers (returnedNext ()) states (emptied other system)
 
@@ -578,7 +583,7 @@ module TestCloseDrainMeasured =
                         UnixReadWrite.tryRecv
                             (Callers.thread 0 system)
                             dup
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             4096UL
                             (flags system [ MessageFlag.DontWait ])
                             system

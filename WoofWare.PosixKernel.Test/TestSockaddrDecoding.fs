@@ -107,20 +107,20 @@ module TestSockaddrDecoding =
         (platform : SimulatedUnixPlatform)
         (socket : Socket)
         (closedDescriptor : bool)
-        : int * UnixSystem<int, string>
+        : int * UnixSystem<int, string, unit>
         =
         let system =
             UnixSystem.initial platform
             |> UnixBootImage.withLocalIpv4Addresses UnixSystem.defaultLocalIpv4Addresses []
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-        let listen (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let listen (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             match UnixSocket.tryListen (Callers.leader system) fd 8 system with
             | Ok (ListenAnswer.Listening _, system) -> system
             | other -> failwith $"setUp: listen answered %O{other}"
 
-        let bindTo (fd : int) (port : uint16) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-            match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet platform (loopback port)) system with
+        let bindTo (fd : int) (port : uint16) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+            match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform (loopback port)) system with
             | Ok (BindAnswer.Bound _, system) -> system
             | other -> failwith $"setUp: bind answered %O{other}"
 
@@ -129,7 +129,7 @@ module TestSockaddrDecoding =
 
         let system = system |> bindTo listener 6000us |> listen listener
 
-        let create (kind : SocketKind) (system : UnixSystem<int, string>) =
+        let create (kind : SocketKind) (system : UnixSystem<int, string, unit>) =
             let protocol =
                 match kind with
                 | SocketKind.Datagram -> SocketProtocol.Udp
@@ -220,10 +220,10 @@ module TestSockaddrDecoding =
                     blob
         }
 
-    let private bufferGen : Gen<UserBuffer> =
+    let private bufferGen : Gen<UserBuffer<unit>> =
         Gen.frequency
             [
-                6, Gen.constant UserBuffer.Mapped
+                6, Gen.constant (UserBuffer.Mapped ())
                 1, Gen.constant (UserBuffer.Unmapped 0x1000UL)
             ]
 
@@ -232,7 +232,7 @@ module TestSockaddrDecoding =
             Platform : SimulatedUnixPlatform
             Socket : Socket
             Closed : bool
-            Buffer : UserBuffer
+            Buffer : UserBuffer<unit>
             Length : uint32
             Blob : byte[]
         }
@@ -262,7 +262,7 @@ module TestSockaddrDecoding =
         (syscall : SockaddrCopySyscall)
         (fd : int)
         (case : Case)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : ImmutableArray<byte>
         =
         CopyIn.admitted syscall fd case.Buffer case.Length case.Blob system
@@ -424,26 +424,31 @@ module TestSockaddrDecoding =
 
             for passed in [ 15 ; 17 ; 0 ] do
                 (fun () ->
-                    Lone.UnixSocket.tryBindBytes fd UserBuffer.Mapped 16u (CopyIn.prefix blob passed) system
+                    Lone.UnixSocket.tryBindBytes fd (UserBuffer.Mapped ()) 16u (CopyIn.prefix blob passed) system
                     |> ignore
                 )
                 |> shouldFail
 
                 (fun () ->
-                    Lone.UnixConnection.tryConnectBytes fd UserBuffer.Mapped 16u (CopyIn.prefix blob passed) system
+                    Lone.UnixConnection.tryConnectBytes
+                        fd
+                        (UserBuffer.Mapped ())
+                        16u
+                        (CopyIn.prefix blob passed)
+                        system
                     |> ignore
                 )
                 |> shouldFail
 
             // A call the admission answers copies nothing, so it takes nothing.
             (fun () ->
-                Lone.UnixSocket.tryBindBytes 99 UserBuffer.Mapped 16u (CopyIn.prefix blob 16) system
+                Lone.UnixSocket.tryBindBytes 99 (UserBuffer.Mapped ()) 16u (CopyIn.prefix blob 16) system
                 |> ignore
             )
             |> shouldFail
 
             (fun () ->
-                Lone.UnixSocket.tryBindBytes fd UserBuffer.Mapped 16u ImmutableArray<byte>.Empty system
+                Lone.UnixSocket.tryBindBytes fd (UserBuffer.Mapped ()) 16u ImmutableArray<byte>.Empty system
                 |> ignore
             )
             |> shouldFail

@@ -42,9 +42,9 @@ module TestSockOpt =
     let private systemWith
         (platform : SimulatedUnixPlatform)
         (phase : SocketPhase)
-        : int * int * UnixSystem<int, string>
+        : int * int * UnixSystem<int, string, unit>
         =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -88,7 +88,7 @@ module TestSockOpt =
 
         socketFd, queueFd, Lone.withFileDescriptors registry system
 
-    let private reuseFlag (system : UnixSystem<int, string>) : bool =
+    let private reuseFlag (system : UnixSystem<int, string, unit>) : bool =
         (UnixMachineState.socket (SocketId 0L) (Kernel.machine system)).ReuseAddress
 
     /// The whole `setsockopt(2)` a client makes, stopping at the copy and
@@ -97,11 +97,11 @@ module TestSockOpt =
         (fd : int)
         (level : int)
         (optionName : int)
-        (value : UserBuffer)
+        (value : UserBuffer<unit>)
         (optionLength : uint32)
         (supplied : int)
-        (system : UnixSystem<int, string>)
-        : Result<SetSockOptAnswer * UnixSystem<int, string>, SocketOptionRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<SetSockOptAnswer * UnixSystem<int, string, unit>, SocketOptionRefusal>
         =
         let contents (count : int) =
             count |> shouldEqual 4
@@ -115,11 +115,11 @@ module TestSockOpt =
         (fd : int)
         (level : int)
         (optionName : int)
-        (value : UserBuffer)
-        (length : UserBuffer)
+        (value : UserBuffer<unit>)
+        (length : UserBuffer<unit>)
         (declaredLength : uint32)
-        (system : UnixSystem<int, string>)
-        : Result<GetSockOptAnswer * UnixSystem<int, string>, SocketOptionRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<GetSockOptAnswer * UnixSystem<int, string, unit>, SocketOptionRefusal>
         =
         SockOptCalls.get fd level optionName value length declaredLength system
 
@@ -128,10 +128,10 @@ module TestSockOpt =
         (fd : int)
         (level : int)
         (optionName : int)
-        (value : UserBuffer)
-        (length : UserBuffer)
+        (value : UserBuffer<unit>)
+        (length : UserBuffer<unit>)
         (declaredLength : uint32)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : Result<GetSockOptAnswer, SocketOptionRefusal>
         =
         getWithSystem fd level optionName value length declaredLength system
@@ -176,8 +176,8 @@ module TestSockOpt =
         | EventQueue
         | Socket
 
-    let private null' : UserBuffer = UserBuffer.Unmapped 0UL
-    let private unmapped : UserBuffer = UserBuffer.Unmapped 0x1000UL
+    let private null' : UserBuffer<unit> = UserBuffer.Unmapped 0UL
+    let private unmapped : UserBuffer<unit> = UserBuffer.Unmapped 0x1000UL
 
     let private ebadf : Expect = Expect.Fails UnixError.EBADF
     let private enotsock : Expect = Expect.Fails UnixError.ENOTSOCK
@@ -185,7 +185,7 @@ module TestSockOpt =
     let private einval : Expect = Expect.Fails UnixError.EINVAL
     let private ok : Expect = Expect.Succeeds
     let private refused : Expect = Expect.Refused
-    let private real : UserBuffer = UserBuffer.Mapped
+    let private real : UserBuffer<unit> = UserBuffer.Mapped ()
 
     /// `(socklen_t)-1`.
     let private minus1 : uint32 = System.UInt32.MaxValue
@@ -195,7 +195,7 @@ module TestSockOpt =
             Label : string
             Target : Target
             Option : Option
-            Value : UserBuffer
+            Value : UserBuffer<unit>
             Length : uint32
             Linux : Expect
             Darwin : Expect
@@ -205,7 +205,7 @@ module TestSockOpt =
         (label : string)
         (target : Target)
         (option : Option)
-        (value : UserBuffer)
+        (value : UserBuffer<unit>)
         (length : uint32)
         (onLinux : Expect)
         (onDarwin : Expect)
@@ -371,10 +371,10 @@ module TestSockOpt =
                     UserBuffer.Opaque, BufferRefusal.OpaqueAtTransfer
                     UserBuffer.Addressless, BufferRefusal.AddresslessAtTransfer
                 ] do
-                Lone.UnixSocket.tryAdmitGetSockOpt socketFd level optionName UserBuffer.Mapped buffer system
+                Lone.UnixSocket.tryAdmitGetSockOpt socketFd level optionName (UserBuffer.Mapped ()) buffer system
                 |> shouldEqual (Error (SocketOptionRefusal.Buffer refusal))
 
-                Lone.UnixSocket.tryAdmitGetSockOpt closedFd level optionName UserBuffer.Mapped buffer system
+                Lone.UnixSocket.tryAdmitGetSockOpt closedFd level optionName (UserBuffer.Mapped ()) buffer system
                 |> shouldEqual (Ok (GetSockOptAdmission.Answered UnixError.EBADF))
 
             let get value declaredLength =
@@ -383,7 +383,7 @@ module TestSockOpt =
                     level
                     optionName
                     value
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (Some declaredLength)
                     system
                 |> Result.map fst
@@ -408,7 +408,7 @@ module TestSockOpt =
                     level
                     optionName
                     UserBuffer.Addressless
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     system
                 |> shouldEqual (Error (SocketOptionRefusal.Buffer BufferRefusal.AddresslessAtScreen))
 
@@ -448,7 +448,7 @@ module TestSockOpt =
                     | _ -> SetSockOptAnswer.Set
 
                 for value in [ 1 ; 0 ] do
-                    match setWith socketFd level optionName UserBuffer.Mapped 4u value system with
+                    match setWith socketFd level optionName (UserBuffer.Mapped ()) 4u value system with
                     | Ok (answer, _) ->
                         if answer <> expected then
                             failwith $"%O{platform} %A{phase} value %d{value}: expected %A{expected}, got %A{answer}"
@@ -478,7 +478,7 @@ module TestSockOpt =
             for domain in [ SocketDomain.Inet ; SocketDomain.Inet6 ; SocketDomain.Unix ] do
                 for kind in [ SocketKind.Stream ; SocketKind.Datagram ; SocketKind.SeqPacket ] do
                     for protocol in [ SocketProtocol.Default ; SocketProtocol.Tcp ; SocketProtocol.Udp ] do
-                        let system : UnixSystem<int, string> =
+                        let system : UnixSystem<int, string, unit> =
                             UnixSystem.initial platform
                             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -518,17 +518,17 @@ module TestSockOpt =
                 |> List.fold
                     (fun system value ->
                         let system =
-                            match setWith socketFd level optionName UserBuffer.Mapped 4u value system with
+                            match setWith socketFd level optionName (UserBuffer.Mapped ()) 4u value system with
                             | Ok (SetSockOptAnswer.Set, system) -> system
                             | other -> failwith $"%O{platform}: setting %d{value} answered %A{other}"
 
-                        getWith socketFd level optionName UserBuffer.Mapped UserBuffer.Mapped 4u system
+                        getWith socketFd level optionName (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) 4u system
                         |> shouldEqual (Ok (OptionValue.reported (if value = 0 then 0 else readBack platform) 4u))
 
                         system
                     )
                     system
-                |> ignore<UnixSystem<int, string>>
+                |> ignore<UnixSystem<int, string, unit>>
 
         Check.One (propertyConfig, property)
 
@@ -539,7 +539,7 @@ module TestSockOpt =
             let socketFd, _, system = systemWith platform SocketPhase.Idle
             let level, optionName = numbered platform Option.ReuseAddress
 
-            getWith socketFd level optionName UserBuffer.Mapped UserBuffer.Mapped 4u system
+            getWith socketFd level optionName (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) 4u system
             |> shouldEqual (Ok (OptionValue.reported (0) (4u)))
 
     type private GetRow =
@@ -547,8 +547,8 @@ module TestSockOpt =
             Label : string
             Target : Target
             Option : Option
-            Value : UserBuffer
-            LengthCell : UserBuffer
+            Value : UserBuffer<unit>
+            LengthCell : UserBuffer<unit>
             Length : uint32
             Linux : Expect
             Darwin : Expect
@@ -558,8 +558,8 @@ module TestSockOpt =
         (label : string)
         (target : Target)
         (option : Option)
-        (value : UserBuffer)
-        (lengthCell : UserBuffer)
+        (value : UserBuffer<unit>)
+        (lengthCell : UserBuffer<unit>)
         (length : uint32)
         (onLinux : Expect)
         (onDarwin : Expect)
@@ -643,10 +643,10 @@ module TestSockOpt =
                 let socketFd, _, system = systemWith platform SocketPhase.Idle
                 let system = ReuseAddress.set true socketFd system
                 let level, optionName = numbered platform Option.ReuseAddress
-                let value = if viaNull then null' else UserBuffer.Mapped
+                let value = if viaNull then null' else (UserBuffer.Mapped ())
 
                 let answer =
-                    getWith socketFd level optionName value UserBuffer.Mapped declaredLength system
+                    getWith socketFd level optionName value (UserBuffer.Mapped ()) declaredLength system
 
                 let negativeOnLinux =
                     SimulatedUnixPlatform.flavour platform = SimulatedUnixFlavour.Linux
@@ -688,7 +688,7 @@ module TestSockOpt =
                 let socketFd, _, system = systemWith platform phase
                 let level, optionName = numbered platform Option.ReuseAddress
 
-                getWith socketFd level optionName UserBuffer.Mapped UserBuffer.Mapped 4u system
+                getWith socketFd level optionName (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) 4u system
                 |> shouldEqual (Ok (OptionValue.reported (0) (4u)))
 
     // ------------------------------------------------------------------
@@ -707,7 +707,7 @@ module TestSockOpt =
                         socketFd
                         level
                         optionName
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         3u
                         (Some (OptionValue.ofInt 1))
                         system
@@ -718,7 +718,7 @@ module TestSockOpt =
 
             let tooLittle =
                 Assert.Throws<exn> (fun () ->
-                    Lone.UnixSocket.trySetsockoptBytes socketFd level optionName UserBuffer.Mapped 4u None system
+                    Lone.UnixSocket.trySetsockoptBytes socketFd level optionName (UserBuffer.Mapped ()) 4u None system
                     |> ignore<_>
                 )
 
@@ -730,7 +730,7 @@ module TestSockOpt =
                         socketFd
                         level
                         optionName
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         null'
                         (Some 4u)
                         system
@@ -745,8 +745,8 @@ module TestSockOpt =
                         socketFd
                         level
                         optionName
-                        UserBuffer.Mapped
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
+                        (UserBuffer.Mapped ())
                         None
                         system
                     |> ignore<_>
@@ -764,19 +764,19 @@ module TestSockOpt =
     let private bindAt
         (fd : int)
         (endpoint : Ipv4Endpoint)
-        (system : UnixSystem<int, string>)
-        : BindAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : BindAnswer * UnixSystem<int, string, unit>
         =
-        match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system with
+        match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system with
         | Ok result -> result
         | Error refusal -> failwith $"expected an answer, got a refusal: %s{BindRefusal.describe refusal}"
 
-    let private boundAt (fd : int) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string>) =
+    let private boundAt (fd : int) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string, unit>) =
         match bindAt fd endpoint system with
         | BindAnswer.Bound _, system -> system
         | BindAnswer.Failed error, _ -> failwith $"expected the bind to succeed, got %O{error}"
 
-    let private stream (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private stream (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
     let private bindsOk (answer : BindAnswer) : bool =
@@ -796,7 +796,7 @@ module TestSockOpt =
         // then the first clears the flag, and a third reuse-carrying socket
         // may no longer join them.
         for platform in platforms do
-            let system : UnixSystem<int, string> =
+            let system : UnixSystem<int, string, unit> =
                 UnixSystem.initial platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -814,7 +814,7 @@ module TestSockOpt =
         // A bound without the flag, then setting it: a reuse-carrying
         // candidate may now share the endpoint on Linux.
         for platform in platforms do
-            let system : UnixSystem<int, string> =
+            let system : UnixSystem<int, string, unit> =
                 UnixSystem.initial platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -833,7 +833,7 @@ module TestSockOpt =
         // candidate on its port: Linux reads the cleared flag and refuses,
         // Darwin keys on the candidate's flag alone and admits.
         for platform in platforms do
-            let system : UnixSystem<int, string> =
+            let system : UnixSystem<int, string, unit> =
                 UnixSystem.initial platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -855,7 +855,7 @@ module TestSockOpt =
     /// not share the endpoint in the first place.
     [<Test>]
     let ``Linux's listen reads SO_REUSEADDR as setsockopt last left it`` () : unit =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial linux
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 

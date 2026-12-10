@@ -106,10 +106,10 @@ module TestBindUidsMeasured =
 
     /// A Darwin machine of two processes, the first of `holder`'s
     /// credentials and the second of `binder`'s, and their process IDs.
-    let private machine (holder : string) (binder : string) : ProcessId * ProcessId * UnixSystem<int, string> =
+    let private machine (holder : string) (binder : string) : ProcessId * ProcessId * UnixSystem<int, string, unit> =
         let platform = SimulatedUnixPlatform.macOsArm64
 
-        let first : UnixSystem<int, string> =
+        let first : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.bootWith
                 (Launched.credentials (credentialsOf holder))
@@ -128,9 +128,9 @@ module TestBindUidsMeasured =
     /// `call`, made by the leader of `pid`, failing the test if it is refused.
     let private step
         (pid : ProcessId)
-        (call : Syscall<int, string>)
-        (system : UnixSystem<int, string>)
-        : SteppedCall<int, string>
+        (call : Syscall<int, string, unit>)
+        (system : UnixSystem<int, string, unit>)
+        : SteppedCall<int, string, unit>
         =
         match UnixSystem.tryStep (Caller.make pid 0) call system with
         | Ok stepped -> stepped
@@ -141,8 +141,8 @@ module TestBindUidsMeasured =
         (pid : ProcessId)
         (kind : SocketKind)
         (reuse : bool)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let platform = UnixSystem.platform system
 
@@ -168,7 +168,7 @@ module TestBindUidsMeasured =
                 fd,
                 SimulatedUnixPlatform.socketOptionLevel platform,
                 SimulatedUnixPlatform.reuseAddressOption platform,
-                CopiedArgument.Readable (OptionValue.ofInt 1),
+                CopiedArgument.Readable ((), OptionValue.ofInt 1),
                 4u
             )
 
@@ -181,12 +181,12 @@ module TestBindUidsMeasured =
         (pid : ProcessId)
         (fd : int)
         (endpoint : Ipv4Endpoint)
-        (system : UnixSystem<int, string>)
-        : BindAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : BindAnswer * UnixSystem<int, string, unit>
         =
         let blob = CopyIn.inetCopy (UnixSystem.platform system) endpoint
 
-        match step pid (Syscall.Bind (fd, CopiedArgument.Readable blob, uint32 blob.Length)) system with
+        match step pid (Syscall.Bind (fd, CopiedArgument.Readable ((), blob), uint32 blob.Length)) system with
         | SteppedCall.Bind (answer, system) -> answer, system
         | other -> failwith $"bind by %O{pid}: %A{Stepped.view other}"
 

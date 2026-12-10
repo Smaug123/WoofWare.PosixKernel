@@ -122,7 +122,7 @@ module TestKeventWriteData =
     // ------------------------------------------------------------------
 
     /// `KeventWorld.darwin`, booted with the send space `sendSpace`.
-    let private darwinWithSendSpace (sendSpace : int option) : UnixSystem<int, string> =
+    let private darwinWithSendSpace (sendSpace : int option) : UnixSystem<int, string, unit> =
         KeventWorld.darwinWith (
             UnixBootImage.tryWithTcpSendSpace sendSpace
             >> Configured.expectOk TcpSendSpaceRefusal.describe
@@ -130,7 +130,7 @@ module TestKeventWriteData =
 
     /// The `data` of the WRITE event registering `fd` in a new kqueue reports, under
     /// EV_CLEAR or level registration.
-    let private writeData (fd : int) (clear : bool) (system : UnixSystem<int, string>) : int64 =
+    let private writeData (fd : int) (clear : bool) (system : UnixSystem<int, string, unit>) : int64 =
         let kq, system = KeventWorld.kqueue system
 
         let flags =
@@ -147,7 +147,7 @@ module TestKeventWriteData =
 
     /// What the WRITE filter of each end of a loopback connection reports, under each
     /// registration: connecting end, then accepted end.
-    let private connectedWriteData (system : UnixSystem<int, string>) : int64 list * int64 list =
+    let private connectedWriteData (system : UnixSystem<int, string, unit>) : int64 list * int64 list =
         let listener, system = KeventWorld.listenerAt 5000us system
         let client, system = KeventWorld.client 5000us system
         let accepted, system = KeventWorld.accept listener system
@@ -159,7 +159,7 @@ module TestKeventWriteData =
 
     /// What the WRITE filter of a socket whose non-blocking connect was refused
     /// reports, under each registration.
-    let private refusedWriteData (system : UnixSystem<int, string>) : int64 list =
+    let private refusedWriteData (system : UnixSystem<int, string, unit>) : int64 list =
         let refused, system = KeventWorld.client 5001us system
 
         match FileDescriptorRegistry.tryFindTarget refused (Lone.fileDescriptors system) with
@@ -366,7 +366,7 @@ module TestKeventWriteData =
     let ``each flavour starts with its measured send space`` () : unit =
         (Kernel.machine KeventWorld.darwin).TcpSendSpace |> shouldEqual 131072
 
-        let linux = UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+        let linux = UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
 
         (Kernel.machine (Launched.boot Map.empty 0 (CpuId 0) linux)).TcpSendSpace
         |> shouldEqual 16384
@@ -382,7 +382,7 @@ module TestKeventWriteData =
 
     [<Test>]
     let ``a Darwin send space outside the admissible range is refused, naming the bound it is past`` () : unit =
-        let darwin = UnixSystem.initial<int, string> SimulatedUnixPlatform.macOsArm64
+        let darwin = UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
 
         let anywhere =
             Gen.oneof
@@ -429,11 +429,11 @@ module TestKeventWriteData =
 
     [<Test>]
     let ``a Linux send space is refused, since nothing reads it`` () : unit =
-        let linux = UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+        let linux = UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
 
         for size in [ Int32.MinValue ; 0 ; 16384 ; 131072 ; Int32.MaxValue ] do
             UnixBootImage.tryWithTcpSendSpace (Some size) linux
-            |> Result.map ignore<UnixBootImage<int, string>>
+            |> Result.map ignore<UnixBootImage<int, string, unit>>
             |> shouldEqual (Error (TcpSendSpaceRefusal.NotReadOn (SimulatedUnixFlavour.Linux, size)))
 
     [<Test>]
@@ -442,7 +442,7 @@ module TestKeventWriteData =
             socketIn SocketDomain.Inet (SocketPhase.Established (ConnectionId 0L, ConnectionEnd.Client))
 
         let linux =
-            (UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+            (UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
              |> (Launched.boot Map.empty 0 (CpuId 0))
              |> Kernel.machine)
 

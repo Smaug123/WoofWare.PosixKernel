@@ -190,7 +190,7 @@ module TestCopyRangeAcrossVectors =
                 SentMessage.bytesOf
                     "test"
                     ranges
-                    Unchecked.defaultof<System.Collections.Immutable.ImmutableArray<SentVector>>
+                    Unchecked.defaultof<System.Collections.Immutable.ImmutableArray<SentVector<unit>>>
                 |> ignore
             )
 

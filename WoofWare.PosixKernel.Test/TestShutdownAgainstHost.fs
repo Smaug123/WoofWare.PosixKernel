@@ -1936,9 +1936,9 @@ module TestShutdownAgainstHost =
 
     /// A booted system of `platform`, with thread 1 for `accept` and `SIGPIPE`
     /// ignored, as the test host and the .NET runtime ignore it.
-    let private kernelSystem (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private kernelSystem (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.ensure 1
 
@@ -1954,7 +1954,7 @@ module TestShutdownAgainstHost =
             }
         )
 
-    let private kernelClose (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private kernelClose (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Ok (SyscallAnswer.Completed 0L, system) -> system
         | other -> failwith $"closing fd %d{fd}: %A{other}"
@@ -1962,18 +1962,23 @@ module TestShutdownAgainstHost =
     let private loopback (platform : SimulatedUnixPlatform) (port : int) : byte[] =
         CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback (uint16 port))
 
-    let private kernelBind (fd : int) (port : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-        match CopyIn.bind fd UserBuffer.Mapped 16u (loopback (UnixSystem.platform system) port) system with
+    let private kernelBind
+        (fd : int)
+        (port : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
+        match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (loopback (UnixSystem.platform system) port) system with
         | Ok (BindAnswer.Bound _, system) -> system
         | other -> failwith $"bind: %A{other}"
 
-    let private kernelSocketOf (fd : int) (system : UnixSystem<int, string>) : SocketId =
+    let private kernelSocketOf (fd : int) (system : UnixSystem<int, string, unit>) : SocketId =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) -> socketId
         | other -> failwith $"fd %d{fd} names %A{other}"
 
     /// The port a socket the kernel made is bound to.
-    let private kernelPortOf (fd : int) (system : UnixSystem<int, string>) : int =
+    let private kernelPortOf (fd : int) (system : UnixSystem<int, string, unit>) : int =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) ->
             match (UnixMachineState.socket socketId (Kernel.machine system)).Ipv4Binding with
@@ -2037,12 +2042,12 @@ module TestShutdownAgainstHost =
                 | ShutdownPairShape.ListenerReuseAddress -> s
 
             let s =
-                match CopyIn.connect client UserBuffer.Mapped 16u (loopback platform port) s with
+                match CopyIn.connect client (UserBuffer.Mapped ()) 16u (loopback platform port) s with
                 | Ok (SyscallAnswer.Completed 0L, s) -> s
                 | other -> failwith $"connect: %A{other}"
 
             let server, s =
-                match UnixConnection.tryAccept (Callers.thread 1 s) listener UserBuffer.Mapped (Some 16u) 0 s with
+                match UnixConnection.tryAccept (Callers.thread 1 s) listener (UserBuffer.Mapped ()) (Some 16u) 0 s with
                 | Ok (AcceptOutcome.Accepted (accepted, _), s) -> accepted, s
                 | other -> failwith $"accept: %A{other}"
 
@@ -2052,7 +2057,7 @@ module TestShutdownAgainstHost =
             system <- s
             fds <- Map.ofList [ c, client ; p, server ]
 
-        member _.System : UnixSystem<int, string> = system
+        member _.System : UnixSystem<int, string, unit> = system
 
         member _.Fd (e : ConnectionEnd) : int =
             match Map.tryFind e fds with
@@ -2060,7 +2065,7 @@ module TestShutdownAgainstHost =
             | None -> failwith $"the %A{e} end has closed"
 
         member this.Read (e : ConnectionEnd) (count : int) : string =
-            match ReadOutcomes.read (this.Fd e) UserBuffer.Mapped (uint64 count) system with
+            match ReadOutcomes.read (this.Fd e) (UserBuffer.Mapped ()) (uint64 count) system with
             | Ok (ReadAnswer.Completed bytes, after) ->
                 system <- after
                 string bytes.Length
@@ -2072,7 +2077,7 @@ module TestShutdownAgainstHost =
         member this.WriteAnswer (e : ConnectionEnd) (count : int) : Result<int, string> =
             let bytes = ImmutableArray.Create (payload, 0, count)
 
-            match WriteOutcomes.admitThenWrite (Lone.leader system) (this.Fd e) UserBuffer.Mapped bytes system with
+            match WriteOutcomes.admitThenWrite (Lone.leader system) (this.Fd e) (UserBuffer.Mapped ()) bytes system with
             | Ok (WriteStep.Returns (WriteAnswer.Completed written, after)) ->
                 system <- after
                 Ok (int written)
@@ -2098,8 +2103,8 @@ module TestShutdownAgainstHost =
                         (this.Fd e)
                         level
                         optionName
-                        UserBuffer.Mapped
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
+                        (UserBuffer.Mapped ())
                         (Some 4u)
                         system
                 with
@@ -2159,7 +2164,13 @@ module TestShutdownAgainstHost =
                 // Darwin answers EINVAL first once both directions are shut.
                 let supplied =
                     match
-                        Lone.UnixSocket.tryAdmitSetSockOpt fd level name UserBuffer.Mapped (uint32 value.Length) system
+                        Lone.UnixSocket.tryAdmitSetSockOpt
+                            fd
+                            level
+                            name
+                            (UserBuffer.Mapped ())
+                            (uint32 value.Length)
+                            system
                     with
                     | Ok (SetSockOptAdmission.Transfer count) -> Some (ImmutableArray.Create (value, 0, count))
                     | Ok SetSockOptAdmission.NoCopy
@@ -2172,7 +2183,7 @@ module TestShutdownAgainstHost =
                         fd
                         level
                         name
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         (uint32 value.Length)
                         supplied
                         system
@@ -2190,7 +2201,9 @@ module TestShutdownAgainstHost =
                 (this :> IShutdownPair).Close e
 
             member this.Fionread e =
-                match UnixDescriptor.tryBytesAvailable (Callers.leader system) (this.Fd e) UserBuffer.Mapped system with
+                match
+                    UnixDescriptor.tryBytesAvailable (Callers.leader system) (this.Fd e) (UserBuffer.Mapped ()) system
+                with
                 | Ok (BytesAvailableAnswer.Reported count, _) -> count
                 | other -> failwith $"FIONREAD: %A{other}"
 
@@ -2245,7 +2258,7 @@ module TestShutdownAgainstHost =
                                     2
                                     changes
                                     2
-                                    UserBuffer.Mapped
+                                    (UserBuffer.Mapped ())
                                     (TimespecArgument.Readable
                                         {
                                             Seconds = 0L
@@ -2335,7 +2348,7 @@ module TestShutdownAgainstHost =
                                 changes.Length
                                 changes
                                 0
-                                UserBuffer.Mapped
+                                (UserBuffer.Mapped ())
                                 (TimespecArgument.Readable
                                     {
                                         Seconds = 0L
@@ -2359,7 +2372,7 @@ module TestShutdownAgainstHost =
 
                 match flavour with
                 | SimulatedUnixFlavour.Linux ->
-                    match UnixPoll.tryEpollWait (Callers.leader system) port 4 UserBuffer.Mapped 0 system with
+                    match UnixPoll.tryEpollWait (Callers.leader system) port 4 (UserBuffer.Mapped ()) 0 system with
                     | Ok (EpollWaitOutcome.Answered events, after) ->
                         system <- after
 
@@ -2379,7 +2392,7 @@ module TestShutdownAgainstHost =
                             0
                             []
                             4
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             (TimespecArgument.Readable
                                 {
                                     Seconds = 0L
@@ -2410,7 +2423,7 @@ module TestShutdownAgainstHost =
                     NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
                 let answer, s =
-                    match CopyIn.bind fresh UserBuffer.Mapped 16u (loopback platform port) s with
+                    match CopyIn.bind fresh (UserBuffer.Mapped ()) 16u (loopback platform port) s with
                     | Ok (BindAnswer.Bound _, s) -> "bind-ok", s
                     | Ok (BindAnswer.Failed UnixError.EADDRINUSE, s) -> "bind-EADDRINUSE", s
                     | Ok (BindAnswer.Failed error, s) -> rendered error, s
@@ -2431,7 +2444,7 @@ module TestShutdownAgainstHost =
                         (Ipv4Endpoint.ofParts (if wildcard then Ipv4Address.any else Ipv4Address.loopback) (uint16 port))
 
                 let answer, s =
-                    match CopyIn.bind fresh UserBuffer.Mapped 16u address s with
+                    match CopyIn.bind fresh (UserBuffer.Mapped ()) 16u address s with
                     | Ok (BindAnswer.Bound _, s) ->
                         match UnixSocket.tryListen (Callers.leader s) fresh 4 s with
                         | Ok (ListenAnswer.Listening _, s) -> "bind-ok listen-ok", s
@@ -2452,8 +2465,8 @@ module TestShutdownAgainstHost =
                         (this.Fd e)
                         level
                         name
-                        UserBuffer.Mapped
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
+                        (UserBuffer.Mapped ())
                         (Some 4u)
                         system
                 with
@@ -2464,7 +2477,9 @@ module TestShutdownAgainstHost =
                     failwith $"getsockopt(SO_REUSEADDR) refused: %s{SocketOptionRefusal.describe refusal}"
 
             member this.PeerName e =
-                match UnixSocket.tryGetpeername (Callers.leader system) (this.Fd e) UserBuffer.Mapped 16u system with
+                match
+                    UnixSocket.tryGetpeername (Callers.leader system) (this.Fd e) (UserBuffer.Mapped ()) 16u system
+                with
                 | Ok (GetSockNameAnswer.Reported _) -> "ok"
                 | Ok (GetSockNameAnswer.Failed (error, _)) -> $"%A{error}"
                 | Error refusal -> failwith $"getpeername refused: %s{GetSockNameRefusal.describe refusal}"
@@ -2505,7 +2520,7 @@ module TestShutdownAgainstHost =
             fd
 
         let connectAnswer (fd : int) (port : int) : string =
-            match CopyIn.connect fd UserBuffer.Mapped 16u (loopback platform port) system with
+            match CopyIn.connect fd (UserBuffer.Mapped ()) 16u (loopback platform port) system with
             | Ok (SyscallAnswer.Completed _, after) ->
                 system <- after
                 "0"
@@ -2540,7 +2555,7 @@ module TestShutdownAgainstHost =
             Datagram = fun () -> created SocketKind.Datagram SocketProtocol.Udp
             NotSocket =
                 fun () ->
-                    match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+                    match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
                     | Ok (Pipe2Answer.Created (readFd, writeFd), after) ->
                         system <- kernelClose writeFd after
                         readFd
@@ -2549,7 +2564,7 @@ module TestShutdownAgainstHost =
             // stays free, and the closed-fd rows ask about one, as the probe's do.
             NamesNothing =
                 fun () ->
-                    match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+                    match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
                     | Ok (Pipe2Answer.Created (readFd, writeFd), after) ->
                         system <- after |> kernelClose writeFd |> kernelClose readFd
                         readFd

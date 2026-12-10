@@ -34,7 +34,7 @@ module TestConnectPark =
         : unit
         =
         let property (connect : ParkedConnect) : unit =
-            let parked = ParkedSyscall.Connect connect
+            let parked : ParkedSyscall<unit> = ParkedSyscall.Connect connect
 
             WakeCondition.ofPark parked
             |> shouldEqual (WakeCondition.Primitive WakePrimitive.SignalDeliverable)
@@ -53,7 +53,7 @@ module TestConnectPark =
 
         Check.One (propertyConfig, Prop.forAll (Arb.fromGen connectGen) property)
 
-    let private boot (flavour : SimulatedUnixFlavour) : UnixSystem<int, string> =
+    let private boot (flavour : SimulatedUnixFlavour) : UnixSystem<int, string, unit> =
         UnixSystem.initial (HostPlatform.platformOf flavour)
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -101,7 +101,7 @@ module TestConnectPark =
             | WakeCondition.AnyOf (first, rest) -> primitives first @ List.collect primitives rest
 
         let property (connect : ParkedConnect) : unit =
-            WakeCondition.ofPark (ParkedSyscall.Connect connect)
+            WakeCondition.ofPark (ParkedSyscall<unit>.Connect connect)
             |> primitives
             |> List.exists (fun primitive ->
                 match primitive with

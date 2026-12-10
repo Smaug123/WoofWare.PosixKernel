@@ -130,10 +130,11 @@ module UnixThreadLifecycle =
     /// longer live, the processor it was running on, if any, is idle, its
     /// signal mask and the signals pending on it alone are gone, and so is its
     /// entry in the table.
-    let private leave<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private leave<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         let state = UnixThreadTable.get thread system.Threads
 
@@ -155,9 +156,10 @@ module UnixThreadLifecycle =
     /// and the signals pending on it alone, its thread ID, the processor it was
     /// running on, and the holds its call in flight, if any, had. The machine
     /// lets go of the process's current directory and its process ID.
-    let private leaveAll<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+    let private leaveAll<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         let gone =
             (system, Map.keys (UnixThreadTable.byName system.Threads))
@@ -178,9 +180,10 @@ module UnixThreadLifecycle =
 
     /// `dead`, a process with no thread left, with every descriptor closed, as
     /// a real kernel closes them at exit; or the refusal of a close.
-    let private closeAll<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (dead : ProcessView<'Thread, 'Handler>)
-        : Result<ProcessView<'Thread, 'Handler>, DescriptionReleaseRefusal>
+    let private closeAll<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (dead : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ProcessView<'Thread, 'Handler, 'Address>, DescriptionReleaseRefusal>
         =
         let processId = dead.ProcessId
 
@@ -203,7 +206,7 @@ module UnixThreadLifecycle =
             |> Seq.toList
 
         let released =
-            ((Ok dead : Result<ProcessView<'Thread, 'Handler>, DescriptionReleaseRefusal>), unreferenced)
+            ((Ok dead : Result<ProcessView<'Thread, 'Handler, 'Address>, DescriptionReleaseRefusal>), unreferenced)
             ||> List.fold (fun state id ->
                 match state with
                 | Error refusal -> Error refusal
@@ -224,8 +227,8 @@ module UnixThreadLifecycle =
         // run; Darwin drops them highest first, releasing each as it goes.
         let drop
             (fd : int)
-            (dead : ProcessView<'Thread, 'Handler>)
-            : ProcessView<'Thread, 'Handler> * DestroyedDescription option
+            (dead : ProcessView<'Thread, 'Handler, 'Address>)
+            : ProcessView<'Thread, 'Handler, 'Address> * DestroyedDescription option
             =
             match FileDescriptorRegistry.dropDescriptor processId fd (UnixSystemState.fileDescriptors dead) with
             | Error FileDescriptorCloseError.BadFd ->
@@ -322,10 +325,11 @@ module UnixThreadLifecycle =
     /// `close(2)` of the last descriptor onto the description does.
     ///
     /// Refuses where a close would be refused.
-    let internal tryEndProcess<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryEndProcess<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (termination : ProcessTermination)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<EndedProcess * ProcessView<'Thread, 'Handler>, ProcessEndRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<EndedProcess * ProcessView<'Thread, 'Handler, 'Address>, ProcessEndRefusal>
         =
         match closeAll (leaveAll system) with
         | Error refusal -> Error (ProcessEndRefusal.Release refusal)
@@ -339,11 +343,12 @@ module UnixThreadLifecycle =
             Ok (ended, dead)
 
     /// `tryExitThread` once `Entry` has admitted its caller.
-    let private tryExitThreadIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryExitThreadIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (status : int32)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ViewFate<unit, ProcessView<'Thread, 'Handler>>, ThreadExitRefusal<'Thread>>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ViewFate<unit, ProcessView<'Thread, 'Handler, 'Address>>, ThreadExitRefusal<'Thread>>
         =
         // Measured on Linux 6.18.5 and Darwin 27.0.0 by
         // `docs/plans/2026-08-23-posix-kernel-extraction/leader-exits-first.c`: the
@@ -371,11 +376,12 @@ module UnixThreadLifecycle =
         Ok (ViewFate.Continues ((), leave thread system))
 
     /// `exitThread`, with a refusal answered as the `Error` rather than raised.
-    let internal tryExitThread<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryExitThread<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (status : int32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<ProcessFate<unit, 'Thread, 'Handler>, ThreadExitRefusal<'Thread>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<ProcessFate<unit, 'Thread, 'Handler, 'Address>, ThreadExitRefusal<'Thread>>
         =
         Entry.call
             "UnixThreadLifecycle.exitThread"
@@ -425,11 +431,11 @@ module UnixThreadLifecycle =
     /// asleep in a syscall: each is a bug in the client.
     /// </summary>
     /// <exception cref="T:System.InvalidOperationException">The thread is blocked in a syscall, so it cannot be making another one.</exception>
-    let exitThread<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let exitThread<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (status : int32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ProcessFate<unit, 'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ProcessFate<unit, 'Thread, 'Handler, 'Address>
         =
         // What Linux does with the `clear_child_tid` word is measured by
         // docs/probes/clear-child-tid (6.18.5 aarch64), whose private-wait rows
@@ -438,12 +444,13 @@ module UnixThreadLifecycle =
         |> Refusal.orRaise "UnixThreadLifecycle.exitThread" ThreadExitRefusal.kind ThreadExitRefusal.describe
 
     /// `trySpawn` once `Entry` has admitted its caller.
-    let private trySpawnIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private trySpawnIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (parent : 'Thread)
         (child : 'Thread)
         (cpu : CpuId)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SpawnAnswer * ProcessView<'Thread, 'Handler>, SpawnRefusal<'Thread>>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SpawnAnswer * ProcessView<'Thread, 'Handler, 'Address>, SpawnRefusal<'Thread>>
         =
         if UnixThreadTable.contains child system.Threads then
             raise (
@@ -487,12 +494,13 @@ module UnixThreadLifecycle =
         )
 
     /// `spawn`, with a refusal answered as the `Error` rather than raised.
-    let internal trySpawn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySpawn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (child : 'Thread)
         (cpu : CpuId)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SpawnAnswer * UnixSystem<'Thread, 'Handler>, SpawnRefusal<'Thread>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SpawnAnswer * UnixSystem<'Thread, 'Handler, 'Address>, SpawnRefusal<'Thread>>
         =
         Entry.call
             "UnixThreadLifecycle.spawn"
@@ -521,31 +529,33 @@ module UnixThreadLifecycle =
     /// thread, and `ArgumentOutOfRangeException` if `cpu` is not one of the
     /// machine's processors (`UnixSystem.processorCount`): each is a bug in the
     /// client.
-    let spawn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let spawn<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (child : 'Thread)
         (cpu : CpuId)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SpawnAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SpawnAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         trySpawn caller child cpu system
         |> Refusal.orRaise "UnixThreadLifecycle.spawn" SpawnRefusal.kind SpawnRefusal.describe
 
     /// `tryExitGroup` once `Entry` has admitted its caller.
-    let private tryExitGroupIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryExitGroupIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (status : int32)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<EndedProcess * ProcessView<'Thread, 'Handler>, ProcessEndRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<EndedProcess * ProcessView<'Thread, 'Handler, 'Address>, ProcessEndRefusal>
         =
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
         tryEndProcess (ProcessTermination.Exited (ExitStatus.ofExitArgument flavour status)) system
 
     /// `exitGroup`, with a refusal answered as the `Error` rather than raised.
-    let internal tryExitGroup<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryExitGroup<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (status : int32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<EndedProcess * UnixSystem<'Thread, 'Handler>, ProcessEndRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<EndedProcess * UnixSystem<'Thread, 'Handler, 'Address>, ProcessEndRefusal>
         =
         Entry.call
             "UnixThreadLifecycle.exitGroup"
@@ -590,11 +600,11 @@ module UnixThreadLifecycle =
     ///
     /// Fails loudly if `caller` names no thread, or is parked in a syscall: a thread
     /// blocked in one is not making another, so either is a bug in the client.
-    let exitGroup<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let exitGroup<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (status : int32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : EndedProcess * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : EndedProcess * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryExitGroup caller status system
         |> Refusal.orRaise "UnixThreadLifecycle.exitGroup" ProcessEndRefusal.kind ProcessEndRefusal.describe
@@ -603,9 +613,10 @@ module UnixThreadLifecycle =
 /// `ProcessSignal.effect` answers it: the process runs on or stops, or the
 /// signal kills it.
 [<RequireQualifiedAccess>]
-type internal SignalEffect<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type internal SignalEffect<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     /// The process runs on, or stops, as `outcome` says, as `view`.
-    | Applied of outcome : KillOutcome * view : ProcessView<'Thread, 'Handler>
+    | Applied of outcome : KillOutcome * view : ProcessView<'Thread, 'Handler, 'Address>
     /// The signal kills the process, which ends as `termination` says, as it
     /// stood before the signal.
     | Kills of termination : ProcessTermination
@@ -616,9 +627,10 @@ type internal SignalEffect<'Thread, 'Handler when 'Thread : comparison and 'Hand
 /// What generating a signal for a process came to, as
 /// `ProcessSignal.generate` answers it.
 [<RequireQualifiedAccess>]
-type internal SignalSent<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type internal SignalSent<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     /// The process runs on or stops, or the signal ended it.
-    | Fate of ViewFate<KillOutcome, ProcessView<'Thread, 'Handler>>
+    | Fate of ViewFate<KillOutcome, ProcessView<'Thread, 'Handler, 'Address>>
     /// The signal kills the process, and its end is refused.
     | EndRefused of ProcessEndRefusal
     /// `SignalEffect.QueueFull`.
@@ -633,8 +645,8 @@ module internal ProcessSignal =
     /// its own PID namespace an init process ignores every signal it has not
     /// installed a handler for, SIGKILL included, which this library does not
     /// model, so a call that would generate a signal for it refuses first.
-    let isInit<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : ProcessView<'Thread, 'Handler>)
+    let isInit<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : bool
         =
         ProcessId.toInt32 system.Process.ProcessId = 1
@@ -656,11 +668,11 @@ module internal ProcessSignal =
     ///
     /// Fails loudly for an init process (`isInit`), which the caller refuses
     /// first.
-    let effect<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let effect<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (sender : SignalSender)
         (entry : PendingSignal<'Thread>)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SignalEffect<'Thread, 'Handler>, SignalReceiverRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SignalEffect<'Thread, 'Handler, 'Address>, SignalReceiverRefusal>
         =
         if isInit system then
             failwith
@@ -738,11 +750,11 @@ module internal ProcessSignal =
     ///
     /// Fails loudly for an init process (`isInit`), which the caller refuses
     /// first.
-    let generate<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let generate<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (sender : SignalSender)
         (entry : PendingSignal<'Thread>)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SignalSent<'Thread, 'Handler>, SignalReceiverRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SignalSent<'Thread, 'Handler, 'Address>, SignalReceiverRefusal>
         =
         match effect sender entry system with
         | Error refusal -> Error refusal

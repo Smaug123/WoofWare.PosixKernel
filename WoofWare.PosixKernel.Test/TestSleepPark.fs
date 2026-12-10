@@ -19,16 +19,16 @@ module TestSleepPark =
 
     let private int64Gen : Gen<int64> = ArbMap.defaults |> ArbMap.generate<int64>
 
-    let private destinationGen : Gen<UserBuffer> =
+    let private destinationGen : Gen<UserBuffer<unit>> =
         Gen.oneof
             [
-                Gen.constant UserBuffer.Mapped
+                Gen.constant (UserBuffer.Mapped ())
                 ArbMap.defaults |> ArbMap.generate<uint64> |> Gen.map UserBuffer.Unmapped
                 Gen.constant UserBuffer.Opaque
                 Gen.constant UserBuffer.Addressless
             ]
 
-    let private sleepGen : Gen<ParkedSleep> =
+    let private sleepGen : Gen<ParkedSleep<unit>> =
         gen {
             let! deadline = int64Gen
 
@@ -54,8 +54,8 @@ module TestSleepPark =
         ()
         : unit
         =
-        let property (sleep : ParkedSleep) : unit =
-            let parked = ParkedSyscall.Sleep sleep
+        let property (sleep : ParkedSleep<unit>) : unit =
+            let parked : ParkedSyscall<unit> = ParkedSyscall.Sleep sleep
 
             WakeCondition.ofPark parked
             |> shouldEqual (
@@ -77,7 +77,7 @@ module TestSleepPark =
 
         Check.One (propertyConfig, Prop.forAll (Arb.fromGen sleepGen) property)
 
-    let private boot (flavour : SimulatedUnixFlavour) : UnixSystem<int, string> =
+    let private boot (flavour : SimulatedUnixFlavour) : UnixSystem<int, string, unit> =
         UnixSystem.initial (HostPlatform.platformOf flavour)
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -92,7 +92,7 @@ module TestSleepPark =
                 ParkedSyscall.Sleep
                     {
                         Deadline = deadline
-                        Remainder = SleepRemainder.Reported (deadline, UserBuffer.Mapped)
+                        Remainder = SleepRemainder.Reported (deadline, UserBuffer.Mapped ())
                     }
 
             let awake = boot flavour |> Threads.ensure thread

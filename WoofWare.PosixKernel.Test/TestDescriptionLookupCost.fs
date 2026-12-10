@@ -16,17 +16,17 @@ open WoofWare.PosixKernel
 [<Parallelizable(ParallelScope.All)>]
 module TestDescriptionLookupCost =
 
-    let private resume (caller : Caller<int>) (system : UnixSystem<int, unit>) : UnixSystem<int, unit> =
+    let private resume (caller : Caller<int>) (system : UnixSystem<int, unit, unit>) : UnixSystem<int, unit, unit> =
         match UnixSignal.onReturnToUser caller system with
         | ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system) -> system
         | other -> failwith $"expected no signal at the return to user mode: %A{other}"
 
-    let private pipe (caller : Caller<int>) (system : UnixSystem<int, unit>) : int * UnixSystem<int, unit> =
-        match UnixPipe.pipe2 caller 0 UserBuffer.Mapped system with
+    let private pipe (caller : Caller<int>) (system : UnixSystem<int, unit, unit>) : int * UnixSystem<int, unit, unit> =
+        match UnixPipe.pipe2 caller 0 (UserBuffer.Mapped ()) system with
         | Pipe2Answer.Created (readFd, _), system -> readFd, resume caller system
         | answer, _ -> failwith $"expected pipe2 to make a pipe: %A{answer}"
 
-    let private epoll (caller : Caller<int>) (system : UnixSystem<int, unit>) : UnixSystem<int, unit> =
+    let private epoll (caller : Caller<int>) (system : UnixSystem<int, unit, unit>) : UnixSystem<int, unit, unit> =
         match UnixPoll.epollCreate1 caller 0 system with
         | DescriptorAnswer.Returned _, system -> resume caller system
         | DescriptorAnswer.Failed error, _ -> failwith $"expected epoll_create1 to make an instance: %O{error}"
@@ -34,7 +34,7 @@ module TestDescriptionLookupCost =
     /// A machine of one process, with its standard streams, thread 1 asleep in
     /// a read of an empty pipe of its own, and `epolls` epoll instances made
     /// after that; and the process's leader and that sleeper.
-    let private machine (epolls : int) : UnixSystem<int, unit> * Caller<int> * Caller<int> =
+    let private machine (epolls : int) : UnixSystem<int, unit, unit> * Caller<int> * Caller<int> =
         let booted =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> UnixBootImage.boot (ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0))
@@ -50,7 +50,7 @@ module TestDescriptionLookupCost =
             | answer, _ -> failwith $"expected thread 1 to start: %A{answer}"
 
         let system =
-            match UnixReadWrite.read sleeper readFd UserBuffer.Mapped 64UL system with
+            match UnixReadWrite.read sleeper readFd (UserBuffer.Mapped ()) 64UL system with
             | ReadOutcome.WouldBlock _, system -> system
             | outcome, _ -> failwith $"expected thread 1's read to sleep: %A{outcome}"
 
@@ -75,7 +75,7 @@ module TestDescriptionLookupCost =
         (name : string)
         (leader : Caller<int>)
         (sleeper : Caller<int>)
-        : UnixSystem<int, unit> -> unit
+        : UnixSystem<int, unit, unit> -> unit
         =
         let pid = Caller.processId leader
 

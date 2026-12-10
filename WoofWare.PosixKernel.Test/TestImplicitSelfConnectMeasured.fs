@@ -75,7 +75,7 @@ module TestImplicitSelfConnectMeasured =
         (platform : SimulatedUnixPlatform)
         (port : uint16)
         (listenerPort : uint16 option)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         let system =
             UnixSystem.initial platform
@@ -90,7 +90,9 @@ module TestImplicitSelfConnectMeasured =
                 NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
             let system =
-                match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet platform (loopback listenerPort)) system with
+                match
+                    CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform (loopback listenerPort)) system
+                with
                 | Ok (BindAnswer.Bound _, system) -> system
                 | other -> failwith $"binding the listener: %A{other}"
 
@@ -99,7 +101,11 @@ module TestImplicitSelfConnectMeasured =
             | other -> failwith $"listening: %A{other}"
 
     /// A new TCP socket, non-blocking if `nonBlocking`.
-    let private newSocket (nonBlocking : bool) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private newSocket
+        (nonBlocking : bool)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         let fd, system =
             NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
@@ -111,29 +117,34 @@ module TestImplicitSelfConnectMeasured =
         else
             fd, system
 
-    let private bindOrFail (fd : int) (at : Ipv4Endpoint) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-        match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) at) system with
+    let private bindOrFail
+        (fd : int)
+        (at : Ipv4Endpoint)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
+        match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) at) system with
         | Ok (BindAnswer.Bound _, system) -> system
         | other -> failwith $"bind %s{Ipv4Endpoint.toString at}: %A{other}"
 
     let private connect
         (fd : int)
         (destination : Ipv4Endpoint)
-        (system : UnixSystem<int, string>)
-        : Result<SyscallAnswer * UnixSystem<int, string>, ConnectRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<SyscallAnswer * UnixSystem<int, string, unit>, ConnectRefusal>
         =
-        CopyIn.connect fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) destination) system
+        CopyIn.connect fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) destination) system
 
     /// What `getsockname(2)` (`peer` false) or `getpeername(2)` reports, as the
     /// probe prints it: `address:port`, or the errno's name.
-    let private nameOf (peer : bool) (fd : int) (system : UnixSystem<int, string>) : string =
+    let private nameOf (peer : bool) (fd : int) (system : UnixSystem<int, string, unit>) : string =
         let call =
             if peer then
                 UnixSocket.tryGetpeername
             else
                 UnixSocket.tryGetsockname
 
-        match call (Callers.leader system) fd UserBuffer.Mapped 16u system with
+        match call (Callers.leader system) fd (UserBuffer.Mapped ()) 16u system with
         | Ok (GetSockNameAnswer.Reported (bytes, _)) ->
             match (SimulatedUnixPlatform.decodeInternetSockaddr (UnixSystem.platform system) bytes).Endpoint with
             | Some endpoint -> Ipv4Endpoint.toString endpoint
@@ -156,7 +167,7 @@ module TestImplicitSelfConnectMeasured =
     type private Replay =
         {
             Fd : int
-            System : UnixSystem<int, string>
+            System : UnixSystem<int, string, unit>
         }
 
     [<Test>]
@@ -179,7 +190,7 @@ module TestImplicitSelfConnectMeasured =
             (what : string)
             (measured : string)
             (fd : int)
-            (result : Result<SyscallAnswer * UnixSystem<int, string>, ConnectRefusal>)
+            (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, ConnectRefusal>)
             : unit
             =
             match result with
@@ -221,7 +232,7 @@ module TestImplicitSelfConnectMeasured =
                 // row goes on without it.
                 let fd, system = newSocket false rows.[row].System
 
-                match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet platform (endpoint at)) system with
+                match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform (endpoint at)) system with
                 | Ok (BindAnswer.Bound _, _) -> check row $"fresh bind %s{at}" measured "OK"
                 | Ok (BindAnswer.Failed error, _) -> check row $"fresh bind %s{at}" measured $"%A{error}"
                 | Error refusal -> failwith $"%s{row} fresh bind %s{at}: refused %A{refusal}"
@@ -346,7 +357,7 @@ module TestImplicitSelfConnectMeasured =
         let selfConnect
             (row : string)
             (port : uint16)
-            (result : Result<SyscallAnswer * UnixSystem<int, string>, ConnectRefusal>)
+            (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, ConnectRefusal>)
             : unit
             =
             let own = Ipv4Endpoint.toString (loopback port)

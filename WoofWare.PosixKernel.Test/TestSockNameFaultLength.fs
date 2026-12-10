@@ -128,7 +128,7 @@ module TestSockNameFaultLength =
         lazy (resources |> List.map measurement)
 
     /// A socket bound to loopback on `platform`, and its descriptor.
-    let private boundSocket (platform : SimulatedUnixPlatform) : int * UnixSystem<int, string> =
+    let private boundSocket (platform : SimulatedUnixPlatform) : int * UnixSystem<int, string, unit> =
         let system =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
@@ -138,7 +138,7 @@ module TestSockNameFaultLength =
 
         let endpoint = Ipv4Endpoint.ofParts Ipv4Address.loopback 6000us
 
-        match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet platform endpoint) system with
+        match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform endpoint) system with
         | Ok (BindAnswer.Bound _, system) -> fd, system
         | other -> failwith $"binding: %A{other}"
 
@@ -172,7 +172,7 @@ module TestSockNameFaultLength =
 
     /// A client connected to a listener on loopback on `platform`, and the
     /// client's descriptor.
-    let private connectedClient (platform : SimulatedUnixPlatform) : int * UnixSystem<int, string> =
+    let private connectedClient (platform : SimulatedUnixPlatform) : int * UnixSystem<int, string, unit> =
         let listener, system = boundSocket platform
 
         let system =
@@ -185,7 +185,7 @@ module TestSockNameFaultLength =
 
         let endpoint = Ipv4Endpoint.ofParts Ipv4Address.loopback 6000us
 
-        match CopyIn.connect client UserBuffer.Mapped 16u (CopyIn.inet platform endpoint) system with
+        match CopyIn.connect client (UserBuffer.Mapped ()) 16u (CopyIn.inet platform endpoint) system with
         | Ok (SyscallAnswer.Completed 0L, system) -> client, system
         | other -> failwith $"connecting: %A{other}"
 
@@ -555,7 +555,7 @@ module TestSockNameFaultLength =
             for label in recordedOptions recording.Platform do
                 let domain, level, name = optionOf recording.Platform label
 
-                let system : UnixSystem<int, string> =
+                let system : UnixSystem<int, string, unit> =
                     UnixSystem.initial recording.Platform
                     |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -564,7 +564,14 @@ module TestSockNameFaultLength =
 
                 let modelOrder (declared : uint32) : string =
                     match
-                        SockOptCalls.get fd level name (UserBuffer.Unmapped 0x1000UL) UserBuffer.Mapped declared system
+                        SockOptCalls.get
+                            fd
+                            level
+                            name
+                            (UserBuffer.Unmapped 0x1000UL)
+                            (UserBuffer.Mapped ())
+                            declared
+                            system
                     with
                     | Ok (GetSockOptAnswer.Failed (UnixError.EFAULT, Some _), _) -> "length-first"
                     | Ok (GetSockOptAnswer.Failed (UnixError.EFAULT, None), _) -> "addr-first"
@@ -684,9 +691,9 @@ module TestSockNameFaultLengthAgainstHost =
 
     let private modelCall
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<unit>)
         (declared : uint32)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : int * uint32
         =
         let platform = UnixSystem.platform system
@@ -725,7 +732,7 @@ module TestSockNameFaultLengthAgainstHost =
                     NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
                 let system =
-                    match CopyIn.bind modelFd UserBuffer.Mapped 16u address system with
+                    match CopyIn.bind modelFd (UserBuffer.Mapped ()) 16u address system with
                     | Ok (BindAnswer.Bound _, system) -> system
                     | other -> failwith $"the model's bind: %A{other}"
 

@@ -220,19 +220,23 @@ module internal AcceptFlags =
 
 /// Where an `accept` copies the peer address out to, as its two pointers say.
 [<RequireQualifiedAccess>]
-type internal AcceptDestination =
+type internal AcceptDestination<'Address> =
     /// The address pointer is NULL. Neither flavour copies an address or reads
     /// or writes the length cell then.
     | Null
     /// Any other address pointer, never NULL, and the 32-bit word the caller's
     /// length cell holds.
-    | Buffer of destination : UserBuffer * declaredLength : uint32
+    | Buffer of destination : UserBuffer<'Address> * declaredLength : uint32
 
 [<RequireQualifiedAccess>]
 module internal AcceptDestination =
     /// The destination a call names by `destination` and `declaredLength`,
     /// which is `None` exactly when `destination` is NULL.
-    let parse (destination : UserBuffer) (declaredLength : uint32 option) : Result<AcceptDestination, AcceptRefusal> =
+    let parse
+        (destination : UserBuffer<'Address>)
+        (declaredLength : uint32 option)
+        : Result<AcceptDestination<'Address>, AcceptRefusal>
+        =
         match destination, declaredLength with
         | UserBuffer.Unmapped 0UL, None -> Ok AcceptDestination.Null
         | UserBuffer.Unmapped 0UL, Some _ -> Error (AcceptRefusal.LengthContradictsDestination true)
@@ -490,18 +494,19 @@ type internal ConnectAddress =
 /// resumes the call before it does anything else to the system: anything done
 /// in between is lost (see "What every client does" in the README).
 [<NoEquality ; NoComparison>]
-type PausedConnect<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedConnect<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    =
     private
         {
             /// The thread that made the call, which the rest of it is made by.
             Thread : 'Thread
             Fd : int
-            Address : UserBuffer
+            Address : UserBuffer<'Address>
             DeclaredLength : uint32
             Range : CopyRange
             /// The system the call was made in: everything a `connect` does
             /// before the copy is a question.
-            System : ProcessView<'Thread, 'Handler>
+            System : ProcessView<'Thread, 'Handler, 'Address>
         }
 
 [<RequireQualifiedAccess>]
@@ -511,8 +516,8 @@ module PausedConnect =
     /// `declaredLength` bytes, since the kernel copies the whole declared
     /// length before it looks at any field. Never empty: a `connect` that
     /// copies nothing answers without stopping.
-    let copyRange<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (paused : PausedConnect<'Thread, 'Handler>)
+    let copyRange<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedConnect<'Thread, 'Handler, 'Address>)
         : CopyRange
         =
         paused.Range
@@ -567,13 +572,14 @@ module UnixConnection =
     /// holds the table);
     /// a `ConnectRefusal` names an unmeasured or unmodellable input, and a
     /// throw is a bug in this library or in the caller's state construction.
-    let internal connectDecoded<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal connectDecoded<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socketId : SocketId)
         (nonBlocking : bool)
         (declaredLength : uint32)
         (address : ConnectAddress)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, ConnectRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ConnectRefusal>
         =
         let family = address.Family
         let destination = address.Destination
@@ -585,7 +591,10 @@ module UnixConnection =
 
         // An IPv6 socket's connect to a native IPv6 address, which needs an
         // IPv6 transport, refused at the point the ladder would use it.
-        let nativeDestination () : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, ConnectRefusal> option =
+        let nativeDestination
+            ()
+            : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ConnectRefusal> option
+            =
             address.NativeDestination
             |> Option.map (fun destination -> Error (ConnectRefusal.Ipv6Destination (socketId, destination)))
 
@@ -593,7 +602,7 @@ module UnixConnection =
         // binds nothing on the way: measured on both, at every v4-mapped
         // address including a group one and port 0 (`docs/probes/dual-mode/`,
         // A3 and G).
-        let ipv6Only () : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, ConnectRefusal> option =
+        let ipv6Only () : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ConnectRefusal> option =
             match sock.Addressing, nativeDestination () with
             | SocketAddressing.Inet6V6Only _, None ->
                 Some (Ok (SyscallAnswer.Failed (SimulatedUnixPlatform.ipv6OnlyConnectError platform), system))
@@ -602,23 +611,30 @@ module UnixConnection =
 
         let declaredLength = int declaredLength
 
-        let fail (error : UnixError) : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, ConnectRefusal> =
+        let fail
+            (error : UnixError)
+            : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ConnectRefusal>
+            =
             Ok (SyscallAnswer.Failed error, system)
 
         let failed
             (error : UnixError)
-            (system : ProcessView<'Thread, 'Handler>)
-            : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, ConnectRefusal>
+            (system : ProcessView<'Thread, 'Handler, 'Address>)
+            : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ConnectRefusal>
             =
             Ok (SyscallAnswer.Failed error, system)
 
         let completed
-            (system : ProcessView<'Thread, 'Handler>)
-            : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, ConnectRefusal>
+            (system : ProcessView<'Thread, 'Handler, 'Address>)
+            : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ConnectRefusal>
             =
             Ok (SyscallAnswer.Completed 0L, system)
 
-        let withPhase (phase : SocketPhase) (system : ProcessView<'Thread, 'Handler>) : ProcessView<'Thread, 'Handler> =
+        let withPhase
+            (phase : SocketPhase)
+            (system : ProcessView<'Thread, 'Handler, 'Address>)
+            : ProcessView<'Thread, 'Handler, 'Address>
+            =
             { system with
                 Machine =
                     { system.Machine with
@@ -717,8 +733,8 @@ module UnixConnection =
         let ensureBoundFrom
             (current : Ipv4Binding option)
             (dest : Ipv4Endpoint)
-            (system : ProcessView<'Thread, 'Handler>)
-            : Result<Ipv4Binding * ProcessView<'Thread, 'Handler>, ConnectRefusal>
+            (system : ProcessView<'Thread, 'Handler, 'Address>)
+            : Result<Ipv4Binding * ProcessView<'Thread, 'Handler, 'Address>, ConnectRefusal>
             =
             match current with
             | Some binding when not (PortHold.isHeld binding.PortHold) ->
@@ -880,8 +896,8 @@ module UnixConnection =
 
         let ensureBound
             (dest : Ipv4Endpoint)
-            (system : ProcessView<'Thread, 'Handler>)
-            : Result<Ipv4Binding * ProcessView<'Thread, 'Handler>, ConnectRefusal>
+            (system : ProcessView<'Thread, 'Handler, 'Address>)
+            : Result<Ipv4Binding * ProcessView<'Thread, 'Handler, 'Address>, ConnectRefusal>
             =
             ensureBoundFrom sock.Ipv4Binding dest system
 
@@ -897,8 +913,8 @@ module UnixConnection =
         let overTimeWaits
             (source : Ipv4Endpoint)
             (dest : Ipv4Endpoint)
-            (system : ProcessView<'Thread, 'Handler>)
-            : Result<Result<ProcessView<'Thread, 'Handler>, UnixError>, ConnectRefusal>
+            (system : ProcessView<'Thread, 'Handler, 'Address>)
+            : Result<Result<ProcessView<'Thread, 'Handler, 'Address>, UnixError>, ConnectRefusal>
             =
             let machine = UnixMachineState.endTimeWait dest source system.Machine
 
@@ -931,8 +947,8 @@ module UnixConnection =
         // socket as it was.
         let ensureStreamBound
             (dest : Ipv4Endpoint)
-            (system : ProcessView<'Thread, 'Handler>)
-            : Result<Result<Ipv4Binding * ProcessView<'Thread, 'Handler>, UnixError>, ConnectRefusal>
+            (system : ProcessView<'Thread, 'Handler, 'Address>)
+            : Result<Result<Ipv4Binding * ProcessView<'Thread, 'Handler, 'Address>, UnixError>, ConnectRefusal>
             =
             match ensureBound dest system with
             | Ok bound -> Ok (Ok bound)
@@ -950,7 +966,7 @@ module UnixConnection =
         // per-flavour screens have let an idle stream socket through.
         let attemptStream
             (dest : Ipv4Endpoint)
-            : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, ConnectRefusal>
+            : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ConnectRefusal>
             =
             let dest = resolveWildcard dest
 
@@ -1165,8 +1181,8 @@ module UnixConnection =
                 // (`docs/probes/implicit-self-connect`), which is checked
                 // below, once that bind has chosen its port.
                 let selfTuple
-                    (system : ProcessView<'Thread, 'Handler>)
-                    : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, ConnectRefusal>
+                    (system : ProcessView<'Thread, 'Handler, 'Address>)
+                    : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ConnectRefusal>
                     =
                     match flavour with
                     | SimulatedUnixFlavour.Linux -> Error (ConnectRefusal.SimultaneousOpen (SocketAddress.Inet dest))
@@ -1504,7 +1520,7 @@ module UnixConnection =
                 // `attemptStream` does.
                 let failBound
                     (error : UnixError)
-                    : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, ConnectRefusal>
+                    : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ConnectRefusal>
                     =
                     match sock.Ipv4Binding with
                     | Some _ -> fail error
@@ -1592,7 +1608,7 @@ module UnixConnection =
             // `127.0.0.1:5556` reads back `0.0.0.0:5556`. Measured
             // (`sockaddr-connect-ladder.c`, U, and `sockaddr-dgram-connect.c`,
             // L and D).
-            let disconnectedFirst : ProcessView<'Thread, 'Handler> =
+            let disconnectedFirst : ProcessView<'Thread, 'Handler, 'Address> =
                 match flavour, sock.Phase, sock.Ipv4Binding with
                 | SimulatedUnixFlavour.Darwin, SocketPhase.DatagramPeer _, Some binding ->
                     { system with
@@ -1708,7 +1724,7 @@ module UnixConnection =
             // (`sockaddr-dgram-connect.c`, B, D and L).
             let failPrepared
                 (error : UnixError)
-                : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, ConnectRefusal>
+                : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ConnectRefusal>
                 =
                 match flavour with
                 | SimulatedUnixFlavour.Darwin -> failed error disconnectedFirst
@@ -1952,13 +1968,14 @@ module UnixConnection =
     /// domain whose addresses this kernel does not read is refused, after
     /// Linux's rejection of a length its copy-in will not take, which comes
     /// before anything about the socket.
-    let internal connectSocket<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal connectSocket<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socketId : SocketId)
         (nonBlocking : bool)
         (declaredLength : uint32)
         (copied : ImmutableArray<byte>)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, ConnectRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ConnectRefusal>
         =
         let platform = system.Machine.UnixPlatform
 
@@ -1994,13 +2011,14 @@ module UnixConnection =
     /// said the kernel copies: the step `connectWithAddress` takes. It runs the
     /// admission again itself, and fails loudly unless `copied` is exactly what
     /// that copies.
-    let internal tryConnectBytes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryConnectBytes<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
         (copied : ImmutableArray<byte>)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, ConnectRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ConnectRefusal>
         =
         match UnixSocket.tryAdmitSockaddrCopy SockaddrCopySyscall.Connect fd destination declaredLength system with
         | Error refusal -> Error (ConnectRefusal.Copy refusal)
@@ -2048,14 +2066,15 @@ module UnixConnection =
     /// refused (`ConnectRefusal.AcceptQueueFull`), so this always answers
     /// `SyscallOutcome.Answered`. The thread is what a connect that sleeps will
     /// park.
-    let private finishConnect<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private finishConnect<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
-        (address : UserBuffer)
+        (address : UserBuffer<'Address>)
         (declaredLength : uint32)
         (copied : ImmutableArray<byte>)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallOutcome * ProcessView<'Thread, 'Handler>, ConnectRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallOutcome * ProcessView<'Thread, 'Handler, 'Address>, ConnectRefusal>
         =
         ignore<'Thread> thread
 
@@ -2063,14 +2082,18 @@ module UnixConnection =
         |> Result.map (fun (answer, system) -> SyscallOutcome.Answered answer, system)
 
     /// `tryConnect` once `Entry` has admitted its caller.
-    let private tryConnectIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryConnectIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
-        (address : UserBuffer)
+        (address : UserBuffer<'Address>)
         (declaredLength : uint32)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedConnect<'Thread, 'Handler>, SyscallOutcome * ProcessView<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedConnect<'Thread, 'Handler, 'Address>,
+                  SyscallOutcome * ProcessView<'Thread, 'Handler, 'Address>
+               >,
               ConnectRefusal
            >
         =
@@ -2096,14 +2119,18 @@ module UnixConnection =
             |> Ok
 
     /// `connect`, with a refusal answered as the `Error` rather than raised.
-    let internal tryConnect<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryConnect<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (address : UserBuffer)
+        (address : UserBuffer<'Address>)
         (declaredLength : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedConnect<'Thread, 'Handler>, SyscallOutcome * UnixSystem<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedConnect<'Thread, 'Handler, 'Address>,
+                  SyscallOutcome * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
               ConnectRefusal
            >
         =
@@ -2149,33 +2176,38 @@ module UnixConnection =
     /// that the process does not have, makes this function throw
     /// `InvalidOperationException`.
     /// </remarks>
-    let connect<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let connect<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (address : UserBuffer)
+        (address : UserBuffer<'Address>)
         (declaredLength : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedConnect<'Thread, 'Handler>, SyscallOutcome * UnixSystem<'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedConnect<'Thread, 'Handler, 'Address>,
+              SyscallOutcome * UnixSystem<'Thread, 'Handler, 'Address>
+           >
         =
         tryConnect caller fd address declaredLength system
         |> Refusal.orRaise "UnixConnection.connect" ConnectRefusal.kind ConnectRefusal.describe
 
     /// `tryConnectWithAddress` before `Entry.resume` hands back the system it
     /// answers in.
-    let private tryConnectWithAddressIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryConnectWithAddressIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (copied : ImmutableArray<byte>)
-        (paused : PausedConnect<'Thread, 'Handler>)
-        : Result<SyscallOutcome * ProcessView<'Thread, 'Handler>, ConnectRefusal>
+        (paused : PausedConnect<'Thread, 'Handler, 'Address>)
+        : Result<SyscallOutcome * ProcessView<'Thread, 'Handler, 'Address>, ConnectRefusal>
         =
         CallProgress.requirePaused "UnixConnection.connectWithAddress" "UnixConnection.connect" paused
         CopyRange.require "UnixConnection.connectWithAddress" paused.Range copied
         finishConnect paused.Thread paused.Fd paused.Address paused.DeclaredLength copied paused.System
 
     /// `connectWithAddress`, with a refusal answered as the `Error` rather than raised.
-    let internal tryConnectWithAddress<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryConnectWithAddress<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (copied : ImmutableArray<byte>)
-        (paused : PausedConnect<'Thread, 'Handler>)
-        : Result<SyscallOutcome * UnixSystem<'Thread, 'Handler>, ConnectRefusal>
+        (paused : PausedConnect<'Thread, 'Handler, 'Address>)
+        : Result<SyscallOutcome * UnixSystem<'Thread, 'Handler, 'Address>, ConnectRefusal>
         =
         Entry.resume (Shape.result Shape.withSystem) (tryConnectWithAddressIn copied paused)
 
@@ -2191,10 +2223,11 @@ module UnixConnection =
     /// `PausedConnect`).
     /// </remarks>
     /// <exception cref="T:System.InvalidOperationException">`copied` is not exactly `PausedConnect.copyRange`'s `ByteCount` long.</exception>
-    let connectWithAddress<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let connectWithAddress<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (copied : ImmutableArray<byte>)
-        (paused : PausedConnect<'Thread, 'Handler>)
-        : SyscallOutcome * UnixSystem<'Thread, 'Handler>
+        (paused : PausedConnect<'Thread, 'Handler, 'Address>)
+        : SyscallOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryConnectWithAddress copied paused
         |> Refusal.orRaise "UnixConnection.connectWithAddress" ConnectRefusal.kind ConnectRefusal.describe
@@ -2219,10 +2252,11 @@ module UnixConnection =
     /// EINVAL/EOPNOTSUPP for a socket that is not a listening stream socket, and
     /// refuses a full table, so reaching this in any other state is a bug in
     /// the caller. Internal for that reason.
-    let internal acceptConnection<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal acceptConnection<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socketId : SocketId)
-        (system : ProcessView<'Thread, 'Handler>)
-        : int * TcpConnection * ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : int * TcpConnection * ProcessView<'Thread, 'Handler, 'Address>
         =
         match
             FileDescriptorRegistry.room
@@ -2320,10 +2354,11 @@ module UnixConnection =
     /// server end at once, without a descriptor: the state `acceptConnection`
     /// followed by `close` of the accepted descriptor would leave, bar the
     /// identities those would spend.
-    let private dropConnection<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private dropConnection<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socketId : SocketId)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         let listener = UnixMachineState.socket socketId system.Machine
 
@@ -2417,13 +2452,14 @@ module UnixConnection =
     /// inherits (measured, `blocking-accept.c` section F: a flag set while the
     /// call slept was inherited). `flags` is what the call's Linux `accept4`
     /// flags asked of the new socket, which it has from the moment it exists.
-    let private handOver<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private handOver<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socketId : SocketId)
         (nonBlocking : bool)
         (flags : AcceptFlags)
-        (destination : AcceptDestination)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<AcceptOutcome * ProcessView<'Thread, 'Handler>, AcceptRefusal>
+        (destination : AcceptDestination<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<AcceptOutcome * ProcessView<'Thread, 'Handler, 'Address>, AcceptRefusal>
         =
         // A connection is there to take, which needs a descriptor below the
         // limit: at a limit of the bound, EMFILE (measured, `fcntl-dup.c`,
@@ -2444,7 +2480,7 @@ module UnixConnection =
         // `address` says.
         let take
             (address : Ipv4Endpoint -> PeerAddressCopy)
-            : Result<AcceptOutcome * ProcessView<'Thread, 'Handler>, AcceptRefusal>
+            : Result<AcceptOutcome * ProcessView<'Thread, 'Handler, 'Address>, AcceptRefusal>
             =
             let acceptedFd, connection, system = acceptConnection socketId system
 
@@ -2515,7 +2551,7 @@ module UnixConnection =
                 None
             else
                 match buffer with
-                | UserBuffer.Mapped -> None
+                | UserBuffer.Mapped _ -> None
                 | UserBuffer.Opaque -> Some (AcceptRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
                 | UserBuffer.Unmapped _ -> Some (AcceptRefusal.UnmeasuredCopyOutFault socketId)
                 | UserBuffer.Addressless ->
@@ -2534,14 +2570,15 @@ module UnixConnection =
         )
 
     /// `tryAccept` once `Entry` has admitted its caller.
-    let private tryAcceptIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryAcceptIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32 option)
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<AcceptOutcome * ProcessView<'Thread, 'Handler>, AcceptRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<AcceptOutcome * ProcessView<'Thread, 'Handler, 'Address>, AcceptRefusal>
         =
         match AcceptDestination.parse destination declaredLength with
         | Error refusal -> Error refusal
@@ -2661,14 +2698,15 @@ module UnixConnection =
         | _ :: _ -> handOver socketId description.NonBlocking acceptFlags parsedDestination system
 
     /// `accept`, with a refusal answered as the `Error` rather than raised.
-    let internal tryAccept<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryAccept<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32 option)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<AcceptOutcome * UnixSystem<'Thread, 'Handler>, AcceptRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<AcceptOutcome * UnixSystem<'Thread, 'Handler, 'Address>, AcceptRefusal>
         =
         Entry.call
             "UnixConnection.accept"
@@ -2756,14 +2794,14 @@ module UnixConnection =
     /// `flags` other than 0 throws `PlatformNotSupportedException`.
     ///
     /// The caller's thread must not already be asleep in a call.
-    let accept<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let accept<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32 option)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : AcceptOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : AcceptOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryAccept caller fd destination declaredLength flags system
         |> Refusal.orRaise "UnixConnection.accept" AcceptRefusal.kind AcceptRefusal.describe
@@ -2771,13 +2809,14 @@ module UnixConnection =
     /// Whether a thread of any process on the machine but `thread` of this one
     /// is asleep in an accept on the listener the open file description
     /// `listener` names.
-    let private anotherAsleepOn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private anotherAsleepOn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (listener : OpenFileDescriptionId)
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : bool
         =
-        let asleepOnListener (state : UnixThreadState) : bool =
+        let asleepOnListener (state : UnixThreadState<'Address>) : bool =
             match state.Parked with
             | Some {
                        State = ParkState.Asleep
@@ -2788,7 +2827,7 @@ module UnixConnection =
             | _ -> false
 
         // Only parked threads can be asleep on it, so only those are asked.
-        let anyAsleep (except : 'Thread voption) (threads : ThreadTable<'Thread>) : bool =
+        let anyAsleep (except : 'Thread voption) (threads : ThreadTable<'Thread, 'Address>) : bool =
             UnixThreadTable.parked threads
             |> Set.exists (fun name -> except <> ValueSome name && asleepOnListener (UnixThreadTable.get name threads))
 
@@ -2798,10 +2837,11 @@ module UnixConnection =
                 anyAsleep ValueNone (ProcessTable.find "UnixConnection.accept" key system.Others).Threads
             ))
 
-    let private finishAcceptHolding<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private finishAcceptHolding<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<AcceptOutcome * ProcessView<'Thread, 'Handler>, AcceptRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<AcceptOutcome * ProcessView<'Thread, 'Handler, 'Address>, AcceptRefusal>
         =
         let parked =
             UnixThreadTable.expectParked
@@ -2908,10 +2948,11 @@ module UnixConnection =
                 $"UnixConnection.finishAccept: thread %O{thread}'s accept waits on socket %O{socketId}, which is in %A{phase} rather than listening. Nothing takes a live listener out of listening, so the park was recorded on a socket that was never one (this is a bug in the caller that recorded it)."
 
     /// `tryFinishAccept` once `Entry` has admitted its caller.
-    let internal tryFinishAcceptIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinishAcceptIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<AcceptOutcome * ProcessView<'Thread, 'Handler>, AcceptRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<AcceptOutcome * ProcessView<'Thread, 'Handler, 'Address>, AcceptRefusal>
         =
         let held =
             match UnixThreadTable.parkedFor thread system.Threads with
@@ -2927,10 +2968,11 @@ module UnixConnection =
             Ok (outcome, ObjectLifetime.releaseUnreferencedUnrefusable "UnixConnection.finishAccept" held after)
 
     /// `finishAccept`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFinishAccept<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinishAccept<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<AcceptOutcome * UnixSystem<'Thread, 'Handler>, AcceptRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<AcceptOutcome * UnixSystem<'Thread, 'Handler, 'Address>, AcceptRefusal>
         =
         Entry.call
             "UnixConnection.finishAccept"
@@ -2985,20 +3027,22 @@ module UnixConnection =
     /// is pending, and leaves the queue as it is.
     ///
     /// `caller` must be asleep in an accept, and woken (`UnixWait.wake`).
-    let finishAccept<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let finishAccept<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : AcceptOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : AcceptOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryFinishAccept caller system
         |> Refusal.orRaise "UnixConnection.finishAccept" AcceptRefusal.kind AcceptRefusal.describe
 
     /// `tryShutdown` once `Entry` has admitted its caller.
-    let private tryShutdownIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryShutdownIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (how : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ShutdownAnswer * ProcessView<'Thread, 'Handler>, ShutdownRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ShutdownAnswer * ProcessView<'Thread, 'Handler, 'Address>, ShutdownRefusal>
         =
         match FileDescriptorRegistry.tryFindTarget fd (UnixSystemState.fileDescriptors system) with
         | None -> Ok (ShutdownAnswer.Failed UnixError.EBADF, system)
@@ -3038,7 +3082,7 @@ module UnixConnection =
         | None -> Ok (ShutdownAnswer.Failed UnixError.EINVAL, system)
         | Some how ->
 
-        let unconnected () : Result<ShutdownAnswer * ProcessView<'Thread, 'Handler>, ShutdownRefusal> =
+        let unconnected () : Result<ShutdownAnswer * ProcessView<'Thread, 'Handler, 'Address>, ShutdownRefusal> =
             match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
             | SimulatedUnixFlavour.Darwin -> Ok (ShutdownAnswer.Failed UnixError.ENOTCONN, system)
             | SimulatedUnixFlavour.Linux -> Error (ShutdownRefusal.LinuxUnconnected socketId)
@@ -3100,12 +3144,13 @@ module UnixConnection =
         Ok (answer, SocketWake.signalTransfer connectionId wakes system)
 
     /// `shutdown`, with a refusal answered as the `Error` rather than raised.
-    let internal tryShutdown<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryShutdown<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (how : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<ShutdownAnswer * UnixSystem<'Thread, 'Handler>, ShutdownRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<ShutdownAnswer * UnixSystem<'Thread, 'Handler, 'Address>, ShutdownRefusal>
         =
         Entry.call
             "UnixConnection.shutdown"
@@ -3143,12 +3188,12 @@ module UnixConnection =
     ///
     /// Afterwards, a sleeping read or write on either end may be able to go
     /// on; `UnixWait.wake` finds it.
-    let shutdown<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let shutdown<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (how : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ShutdownAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ShutdownAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryShutdown caller fd how system
         |> Refusal.orRaise "UnixConnection.shutdown" ShutdownRefusal.kind ShutdownRefusal.describe

@@ -40,11 +40,15 @@ module TestLoopbackAliasConnectMeasured =
         |> Array.map (fun line -> line.TrimEnd '\r')
         |> List.ofArray
 
-    let private boot (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private boot (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         UnixSystem.initial platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private create (kind : SocketKind) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private create
+        (kind : SocketKind)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         let protocol =
             match kind with
             | SocketKind.Stream -> SocketProtocol.Tcp
@@ -52,14 +56,14 @@ module TestLoopbackAliasConnectMeasured =
 
         NewSocket.create SocketDomain.Inet kind protocol system
 
-    let private bindTo (fd : int) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string>) =
-        match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system with
+    let private bindTo (fd : int) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string, unit>) =
+        match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system with
         | Ok (BindAnswer.Bound _, system) -> system
         | other -> failwith $"bind to %A{endpoint} answered %A{other}"
 
     /// A listener as the probe's letter names it: `W` at 0.0.0.0, `L` at
     /// 127.0.0.1, `N` none.
-    let private withListener (letter : char) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private withListener (letter : char) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let at =
             match letter with
             | 'W' -> Some Ipv4Address.any
@@ -82,8 +86,8 @@ module TestLoopbackAliasConnectMeasured =
     let private withClient
         (letter : char)
         (kind : SocketKind)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let fd, system = create kind system
 
@@ -106,13 +110,13 @@ module TestLoopbackAliasConnectMeasured =
     let private connectTo
         (fd : int)
         (address : Ipv4Address)
-        (system : UnixSystem<int, string>)
-        : Result<SyscallAnswer * UnixSystem<int, string>, string>
+        (system : UnixSystem<int, string, unit>)
+        : Result<SyscallAnswer * UnixSystem<int, string, unit>, string>
         =
         let blob =
             CopyIn.inet (UnixSystem.platform system) (Ipv4Endpoint.ofParts address port)
 
-        CopyIn.connect fd UserBuffer.Mapped 16u blob system
+        CopyIn.connect fd (UserBuffer.Mapped ()) 16u blob system
         |> Result.mapError (fun refusal -> $"refused:%s{UnionCaseName.ofValue refusal}")
 
     let private answerText (answer : SyscallAnswer) : string =

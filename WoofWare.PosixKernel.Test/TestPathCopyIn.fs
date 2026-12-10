@@ -41,9 +41,9 @@ module TestPathCopyIn =
         (platform : SimulatedUnixPlatform)
         (credentials : Credentials)
         (seed : Map<DirectoryEntryName, SeedEntry>)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
-        let system : UnixBootImage<int, string> = UnixSystem.initial platform
+        let system : UnixBootImage<int, string, unit> = UnixSystem.initial platform
 
         match UnixBootImage.tryWithFileSystem epoch (InodeOwner.ofProcess credentials) seed system with
         | Ok image ->
@@ -93,7 +93,7 @@ module TestPathCopyIn =
 
     /// Who ran the probe: root in the Linux container, uid 501 (group 20) on
     /// Darwin.
-    let private probeSystem (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private probeSystem (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         let credentials =
             match SimulatedUnixPlatform.flavour platform with
             | SimulatedUnixFlavour.Linux -> Owners.root
@@ -139,7 +139,7 @@ module TestPathCopyIn =
     let private modelled
         (call : string)
         (arguments : string)
-        : (PathArgumentBytes -> UnixSystem<int, string> -> UnixError option) option
+        : (PathArgumentBytes -> UnixSystem<int, string, unit> -> UnixError option) option
         =
         let opened (flags : OpenFlags) =
             Some (fun path system ->
@@ -161,7 +161,10 @@ module TestPathCopyIn =
         let wo = flags FileAccessMode.WriteOnly
 
         let answered
-            (f : PathArgumentBytes -> UnixSystem<int, string> -> Result<SyscallAnswer * UnixSystem<int, string>, 'r>)
+            (f :
+                PathArgumentBytes
+                    -> UnixSystem<int, string, unit>
+                    -> Result<SyscallAnswer * UnixSystem<int, string, unit>, 'r>)
             =
             Some (fun path system ->
                 match f path system with
@@ -169,11 +172,11 @@ module TestPathCopyIn =
                 | Error refusal -> failwith $"%s{call} %s{arguments} refused: %A{refusal}"
             )
 
-        let buffer (nullBuffer : bool) : UserBuffer =
+        let buffer (nullBuffer : bool) : UserBuffer<unit> =
             if nullBuffer then
                 UserBuffer.Unmapped 0UL
             else
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
 
         let stat (policy : SymlinkPolicy) (nullBuffer : bool) =
             Some (fun path system ->
@@ -183,7 +186,7 @@ module TestPathCopyIn =
                 | Error refusal -> failwith $"stat refused: %s{StatRefusal.describe refusal}"
             )
 
-        let readlink (destination : UserBuffer) (capacity : int) =
+        let readlink (destination : UserBuffer<unit>) (capacity : int) =
             Some (fun path system ->
                 match UnixNamespace.tryReadlink (Callers.leader system) path destination capacity system with
                 | Ok (ReadLinkAnswer.Failed error) -> Some error
@@ -270,9 +273,9 @@ module TestPathCopyIn =
         | "stat", "NULL buffer" -> stat SymlinkPolicy.Follow true
         | "lstat", "buffer" -> stat SymlinkPolicy.NoFollowFinal false
         | "lstat", "NULL buffer" -> stat SymlinkPolicy.NoFollowFinal true
-        | "readlink", "size 16" -> readlink UserBuffer.Mapped 16
-        | "readlink", "size 0" -> readlink UserBuffer.Mapped 0
-        | "readlink", "size -1" -> readlink UserBuffer.Mapped -1
+        | "readlink", "size 16" -> readlink (UserBuffer.Mapped ()) 16
+        | "readlink", "size 0" -> readlink (UserBuffer.Mapped ()) 0
+        | "readlink", "size -1" -> readlink (UserBuffer.Mapped ()) -1
         | "readlink", "NULL buffer size 16" -> readlink (UserBuffer.Unmapped 0UL) 16
         | "statfs", "buffer" -> statfs false
         | "statfs", "NULL buffer" -> statfs true
@@ -416,7 +419,7 @@ module TestPathCopyIn =
         |> Gen.bind (fun count -> Gen.listOfLength count (Gen.zip (Gen.elements names) entryGen))
         |> Gen.map (fun pairs -> pairs |> List.map (fun (n, e) -> name n, e) |> Map.ofList)
 
-    let private systemGen : Gen<UnixSystem<int, string>> =
+    let private systemGen : Gen<UnixSystem<int, string, unit>> =
         gen {
             let! platform = Gen.elements [ linuxPlatform ; darwinPlatform ]
             let! privileged = Gen.elements [ false ; true ]
@@ -470,20 +473,20 @@ module TestPathCopyIn =
     type private EntryPoint<'a when 'a : equality> =
         {
             Name : string
-            Bytes : PathArgumentBytes -> UnixSystem<int, string> -> 'a
-            Parsed : UnixPath -> UnixSystem<int, string> -> 'a
-            FailedWithoutChange : UnixError -> UnixSystem<int, string> -> 'a -> bool
+            Bytes : PathArgumentBytes -> UnixSystem<int, string, unit> -> 'a
+            Parsed : UnixPath -> UnixSystem<int, string, unit> -> 'a
+            FailedWithoutChange : UnixError -> UnixSystem<int, string, unit> -> 'a -> bool
         }
 
     let private holds (entry : EntryPoint<'a>) : unit =
-        let agrees (system : UnixSystem<int, string>, path : UnixPath) : unit =
+        let agrees (system : UnixSystem<int, string, unit>, path : UnixPath) : unit =
             let viaBytes = outcome (fun () -> entry.Bytes (PathArg.ofPath path) system)
             let reference = outcome (fun () -> entry.Parsed path system)
 
             if viaBytes <> reference then
                 failwith $"%s{entry.Name}(%O{path}): via bytes %A{viaBytes}, parsed %A{reference}"
 
-        let refuses (system : UnixSystem<int, string>, (argument : PathArgumentBytes, error : UnixError)) : unit =
+        let refuses (system : UnixSystem<int, string, unit>, (argument : PathArgumentBytes, error : UnixError)) : unit =
             match outcome (fun () -> entry.Bytes argument system) with
             | Ok answer when entry.FailedWithoutChange error system answer -> ()
             | other -> failwith $"%s{entry.Name}: expected %O{error} and no change, got %A{other}"
@@ -493,9 +496,12 @@ module TestPathCopyIn =
 
     let private changing
         (name : string)
-        (bytes : PathArgumentBytes -> UnixSystem<int, string> -> Result<SyscallAnswer * UnixSystem<int, string>, 'r>)
-        (parsed : UnixPath -> UnixSystem<int, string> -> Result<SyscallAnswer * UnixSystem<int, string>, 'r>)
-        : EntryPoint<Result<SyscallAnswer * UnixSystem<int, string>, 'r>>
+        (bytes :
+            PathArgumentBytes
+                -> UnixSystem<int, string, unit>
+                -> Result<SyscallAnswer * UnixSystem<int, string, unit>, 'r>)
+        (parsed : UnixPath -> UnixSystem<int, string, unit> -> Result<SyscallAnswer * UnixSystem<int, string, unit>, 'r>)
+        : EntryPoint<Result<SyscallAnswer * UnixSystem<int, string, unit>, 'r>>
         =
         {
             Name = name
@@ -506,9 +512,13 @@ module TestPathCopyIn =
 
     let private opening
         (name : string)
-        (bytes : PathArgumentBytes -> UnixSystem<int, string> -> Result<DescriptorAnswer * UnixSystem<int, string>, 'r>)
-        (parsed : UnixPath -> UnixSystem<int, string> -> Result<DescriptorAnswer * UnixSystem<int, string>, 'r>)
-        : EntryPoint<Result<DescriptorAnswer * UnixSystem<int, string>, 'r>>
+        (bytes :
+            PathArgumentBytes
+                -> UnixSystem<int, string, unit>
+                -> Result<DescriptorAnswer * UnixSystem<int, string, unit>, 'r>)
+        (parsed :
+            UnixPath -> UnixSystem<int, string, unit> -> Result<DescriptorAnswer * UnixSystem<int, string, unit>, 'r>)
+        : EntryPoint<Result<DescriptorAnswer * UnixSystem<int, string, unit>, 'r>>
         =
         {
             Name = name
@@ -629,14 +639,14 @@ module TestPathCopyIn =
                     Name = $"stat %A{policy}"
                     Bytes =
                         fun path system ->
-                            UnixPathResolution.tryStat (Callers.leader system) policy path UserBuffer.Mapped system
+                            UnixPathResolution.tryStat (Callers.leader system) policy path (UserBuffer.Mapped ()) system
                     Parsed =
                         fun path system ->
                             Lone.UnixPathResolution.statParsed
                                 AtDirectory.CurrentDirectory
                                 policy
                                 path
-                                UserBuffer.Mapped
+                                (UserBuffer.Mapped ())
                                 system
                     FailedWithoutChange = fun error _ answer -> answer = Ok (FileStatusAnswer.Failed error)
                 }
@@ -646,14 +656,14 @@ module TestPathCopyIn =
                 Name = "statfs"
                 Bytes =
                     fun path system ->
-                        UnixPathResolution.tryStatfs (Callers.leader system) path UserBuffer.Mapped system
-                Parsed = fun path system -> Lone.UnixPathResolution.statfsParsed path UserBuffer.Mapped system
+                        UnixPathResolution.tryStatfs (Callers.leader system) path (UserBuffer.Mapped ()) system
+                Parsed = fun path system -> Lone.UnixPathResolution.statfsParsed path (UserBuffer.Mapped ()) system
                 FailedWithoutChange = fun error _ answer -> answer = Ok (FileSystemStatisticsAnswer.Failed error)
             }
 
     [<Test>]
     let ``readlink copies its path in after its size, and then answers as before`` () : unit =
-        for destination in [ UserBuffer.Mapped ; UserBuffer.Unmapped 0UL ] do
+        for destination in [ UserBuffer.Mapped () ; UserBuffer.Unmapped 0UL ] do
             // Only sizes the flavour admits: a refused size is answered before
             // the path is copied in, which `the probe's rows` pin.
             for capacity in [ 1 ; 4 ; 64 ] do
@@ -673,7 +683,7 @@ module TestPathCopyIn =
     let ``every path-taking Syscall copies its path in`` () : unit =
         // The `step` layer hands the bytes on unchanged: an argument it cannot
         // copy in is that errno, for every case that takes a path.
-        let calls (path : PathArgumentBytes) : Syscall<int, string> list =
+        let calls (path : PathArgumentBytes) : Syscall<int, string, unit> list =
             [
                 // AT_FDCWD on Linux, as for `FAccessAt` below.
                 Syscall.MkDirAt (-100, path, 0o777)
@@ -695,8 +705,8 @@ module TestPathCopyIn =
         // The call failed with `error`, and changed nothing.
         let failedWith
             (error : UnixError)
-            (system : UnixSystem<int, string>)
-            (stepped : Result<SteppedCall<int, string>, SyscallRefusal<int>>)
+            (system : UnixSystem<int, string, unit>)
+            (stepped : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>)
             : unit
             =
             match stepped with

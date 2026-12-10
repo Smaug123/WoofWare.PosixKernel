@@ -112,7 +112,7 @@ module SyscallInterruption =
     /// under Linux) is answered as the flavour that makes it ends it. So is a
     /// signal wait (`ParkedSyscall.SignalWait`, reserved) under Darwin, where a
     /// handler does not end one: it is answered as Linux ends it.
-    let ruleOf (flavour : SimulatedUnixFlavour) (parked : ParkedSyscall) : SignalRestartRule =
+    let ruleOf (flavour : SimulatedUnixFlavour) (parked : ParkedSyscall<'Address>) : SignalRestartRule =
         // Measured on Linux 6.18.5 and Darwin 25.6.0
         // (`docs/plans/2026-08-23-posix-kernel-extraction/signal-sigaction-flags.c`),
         // each call blocked and signalled 50 ms in: `flock` and `accept` returned
@@ -206,7 +206,8 @@ module SyscallInterruption =
 
     /// What a thread in `sigsuspend` does now, its temporary mask in force.
     [<RequireQualifiedAccess>]
-    type internal Suspension<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+    type internal Suspension<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
         /// The call ends: the thread's return to user mode would make
         /// `delivery`, running a handler or applying a default that terminates
         /// the process. The signals are as the call leaves them, for that
@@ -218,18 +219,19 @@ module SyscallInterruption =
     /// What the `sigsuspend` `thread` is in does, with `signals` holding its
     /// temporary mask and the mask to restore: what the thread would take as it
     /// returned to user mode decides it.
-    let internal suspension<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal suspension<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessReading<'Thread, 'Handler>)
+        (system : ProcessReading<'Thread, 'Handler, 'Address>)
         (signals : SignalState<'Thread, 'Handler>)
-        : Result<Suspension<'Thread, 'Handler>, SigsuspendRefusal>
+        : Result<Suspension<'Thread, 'Handler, 'Address>, SigsuspendRefusal>
         =
         let threads = UnixThreadTable.byName system.Threads |> Map.keys |> Set.ofSeq
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
 
         let rec decide
             (signals : SignalState<'Thread, 'Handler>)
-            : Result<Suspension<'Thread, 'Handler>, SigsuspendRefusal>
+            : Result<Suspension<'Thread, 'Handler, 'Address>, SigsuspendRefusal>
             =
             match
                 SignalState.takeOnReturn
@@ -281,9 +283,10 @@ module SyscallInterruption =
 
     /// The handler frames `thread` would get, innermost first, were it to return
     /// to user mode now: empty when it would run no handler.
-    let private framesOnReturn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private framesOnReturn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessReading<'Thread, 'Handler>)
+        (system : ProcessReading<'Thread, 'Handler, 'Address>)
         : Result<HandlerFrame<'Thread, 'Handler> list, SyscallInterruptionRefusal>
         =
         let threads = UnixThreadTable.byName system.Threads |> Map.keys |> Set.ofSeq
@@ -313,9 +316,10 @@ module SyscallInterruption =
     /// what it would do, which the syscall's finishing call then reports. A thread
     /// in `sigsuspend` is woken also when what it could take would change the
     /// signal state, which its finishing call commits before it sleeps again.
-    let internal wakes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal wakes<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessReading<'Thread, 'Handler>)
+        (system : ProcessReading<'Thread, 'Handler, 'Address>)
         : bool
         =
         // Nothing pending is no handler to run, and every sleeping thread is
@@ -350,9 +354,10 @@ module SyscallInterruption =
     /// interrupted, returns what it has done so far rather than failing or
     /// restarting, as a write that has put bytes into a pipe does. `Error`
     /// where this library will not say what the thread takes as it returns.
-    let internal interrupts<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal interrupts<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<bool, SyscallInterruptionRefusal>
         =
         // A default that terminates the process ends the sleep as a handler
@@ -375,7 +380,11 @@ module SyscallInterruption =
     /// handler runs: the signal has been discarded, or the thread blocks it.
     /// `ofPark` asks it too, of a call a signal woke whose signal has gone by
     /// the time the call is finished.
-    let internal withoutHandler (flavour : SimulatedUnixFlavour) (parked : ParkedSyscall) : UnhandledInterruption =
+    let internal withoutHandler
+        (flavour : SimulatedUnixFlavour)
+        (parked : ParkedSyscall<'Address>)
+        : UnhandledInterruption
+        =
         // Measured on Linux 6.18.5 and Darwin 27.0.0
         // (`docs/probes/disposition-before-return`, the held `ign` rows): the
         // sleeping thread signalled with a caught signal that another thread
@@ -448,7 +457,7 @@ module SyscallInterruption =
     /// 6.18.5, `docs/probes/futex`: a word changed while the wait slept made
     /// its restart answer `EAGAIN`, after a handler under `SA_RESTART` and
     /// after a stop alike).
-    let private restartRereadsCallerMemory (parked : ParkedSyscall) : bool =
+    let private restartRereadsCallerMemory (parked : ParkedSyscall<'Address>) : bool =
         match parked with
         | ParkedSyscall.Futex _ -> true
         | ParkedSyscall.EpollWait _
@@ -501,9 +510,9 @@ module SyscallInterruption =
 
     /// The interruption of the syscall `parked` records under `flavour`, by a
     /// signal the thread's return to user mode would take as `delivery`.
-    let internal interruptionOf<'Thread, 'Handler>
+    let internal interruptionOf<'Thread, 'Handler, 'Address>
         (flavour : SimulatedUnixFlavour)
-        (parked : ParkedSyscall)
+        (parked : ParkedSyscall<'Address>)
         (delivery : SignalDelivery<'Thread, 'Handler>)
         : Interruption
         =
@@ -541,9 +550,10 @@ module SyscallInterruption =
     /// Under Linux it gives the answer, whatever signal is pending: the handlers
     /// run as the thread returns. Under Darwin a signal with a handler
     /// deliverable to the thread interrupts it.
-    let internal beforeCompleting<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal beforeCompleting<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<Completion, SyscallInterruptionRefusal>
         =
         // Measured (`signal-interrupt-requeue.c`, section D): with the sleeper
@@ -590,9 +600,10 @@ module SyscallInterruption =
     /// `thread` is asleep in as it woke the thread (`ParkState.Woken`).
     ///
     /// Fails loudly if `thread` is not parked in a syscall, and woken.
-    let internal wokenBy<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal wokenBy<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Set<WakePrimitive>
         =
         match UnixThreadTable.parkOf thread system.Threads with
@@ -621,9 +632,10 @@ module SyscallInterruption =
     /// and the handlers run as it returns.
     ///
     /// Fails loudly if `thread` is not parked in a syscall, and woken.
-    let internal ofPark<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal ofPark<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<Interruption option, SyscallInterruptionRefusal>
         =
         let park =

@@ -14,7 +14,7 @@ module TestTimeWait =
 
     let private platforms : SimulatedUnixPlatform list = Machines.platforms
 
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         UnixSystem.initial platform
         |> UnixBootImage.tryWithEphemeralPortRange (40000us, 40003us)
         |> Configured.expectOk EphemeralPortRangeRefusal.describe
@@ -23,7 +23,7 @@ module TestTimeWait =
     /// A client connected to a listener at `listenerPort` and accepted, the
     /// client closed and then the accepted socket: the client's end made its
     /// FIN first. Answers the client's port.
-    let private clientFirst (system : UnixSystem<int, string>) : uint16 * UnixSystem<int, string> =
+    let private clientFirst (system : UnixSystem<int, string, unit>) : uint16 * UnixSystem<int, string, unit> =
         let listener, system = KeventWorld.listenerAt listenerPort system
         let client, system = KeventWorld.stream false system
 
@@ -41,7 +41,9 @@ module TestTimeWait =
             | other -> failwith $"the client is %A{other}"
 
         let accepted, system =
-            match UnixConnection.tryAccept (Callers.thread 0 system) listener UserBuffer.Mapped (Some 16u) 0 system with
+            match
+                UnixConnection.tryAccept (Callers.thread 0 system) listener (UserBuffer.Mapped ()) (Some 16u) 0 system
+            with
             | Ok (AcceptOutcome.Accepted (accepted, _), system) -> accepted, system
             | other -> failwith $"accept: %A{other}"
 
@@ -51,13 +53,13 @@ module TestTimeWait =
     let private bindAnswer
         (reuse : bool)
         (endpoint : Ipv4Endpoint)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : Result<BindAnswer, BindRefusal>
         =
         let fd, system = KeventWorld.stream false system
         let system = if reuse then ReuseAddress.set true fd system else system
 
-        CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system
+        CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system
         |> Result.map fst
 
     /// `docs/probes/time-wait`, rows B: once both sockets have closed, the
@@ -82,7 +84,7 @@ module TestTimeWait =
         let clientPort = 40100us
         let listener, system = KeventWorld.listenerAt listenerPort system
 
-        let boundClient (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+        let boundClient (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
             let fd, system = KeventWorld.stream false system
             let system = ReuseAddress.set true fd system
             let system = KeventWorld.bind fd clientPort system
@@ -93,8 +95,10 @@ module TestTimeWait =
 
         // The first connection: its server closes over a byte it never read,
         // which resets the client.
-        let accept (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
-            match UnixConnection.tryAccept (Callers.thread 0 system) listener UserBuffer.Mapped (Some 16u) 0 system with
+        let accept (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
+            match
+                UnixConnection.tryAccept (Callers.thread 0 system) listener (UserBuffer.Mapped ()) (Some 16u) 0 system
+            with
             | Ok (AcceptOutcome.Accepted (accepted, _), system) -> accepted, system
             | other -> failwith $"accept: %A{other}"
 
@@ -130,8 +134,8 @@ module TestTimeWait =
     let private withTimeWait
         (timeWait : TcpTimeWait)
         (key : Ipv4Endpoint * Ipv4Endpoint)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Kernel.mapMachine
             (fun machine ->
@@ -151,22 +155,32 @@ module TestTimeWait =
             EnteredAt = enteredAt
         }
 
-    let private advanced (nanoseconds : int64) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private advanced
+        (nanoseconds : int64)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         UnixSystem.advanceClock nanoseconds system
 
-    let private acceptOn (listener : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
-        match UnixConnection.tryAccept (Callers.thread 0 system) listener UserBuffer.Mapped (Some 16u) 0 system with
+    let private acceptOn
+        (listener : int)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
+        match
+            UnixConnection.tryAccept (Callers.thread 0 system) listener (UserBuffer.Mapped ()) (Some 16u) 0 system
+        with
         | Ok (AcceptOutcome.Accepted (accepted, _), system) -> accepted, system
         | other -> failwith $"accept: %A{other}"
 
-    let private shutWrite (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private shutWrite (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixConnection.tryShutdown (Callers.leader system) fd 1 system with
         | Ok (ShutdownAnswer.Shut, system) -> system
         | other -> failwith $"shutdown: %A{other}"
 
     /// A client connected to a listener at `listenerPort`, and the socket
     /// that accepted it.
-    let private connected (system : UnixSystem<int, string>) : int * int * UnixSystem<int, string> =
+    let private connected (system : UnixSystem<int, string, unit>) : int * int * UnixSystem<int, string, unit> =
         let listener, system = KeventWorld.listenerAt listenerPort system
         let client, system = KeventWorld.stream false system
 
@@ -259,7 +273,7 @@ module TestTimeWait =
 
         let connection = (Kernel.machine system).Connections |> Map.keys |> Seq.exactlyOne
 
-        let stamped (stamp : int64 option) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let stamped (stamp : int64 option) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             Kernel.mapMachine
                 (fun machine ->
                     { machine with
@@ -384,7 +398,7 @@ module TestTimeWait =
             offLoopback
         |> shouldEqual (Ok TimeWaitTakeover.AddressInUse)
 
-    let private lingerZero (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private lingerZero (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let platform = UnixSystem.platform system
         let level = SimulatedUnixPlatform.socketOptionLevel platform
 
@@ -396,7 +410,14 @@ module TestTimeWait =
         let value = OptionValue.ofLinger 1 0
 
         match
-            Lone.UnixSocket.trySetsockoptBytes fd level name UserBuffer.Mapped (uint32 value.Length) (Some value) system
+            Lone.UnixSocket.trySetsockoptBytes
+                fd
+                level
+                name
+                (UserBuffer.Mapped ())
+                (uint32 value.Length)
+                (Some value)
+                system
         with
         | Ok (SetSockOptAnswer.Set, system) -> system
         | other -> failwith $"SO_LINGER on fd %d{fd}: %A{other}"
@@ -506,7 +527,7 @@ module TestTimeWait =
         let wildcard = Ipv4Endpoint.ofParts Ipv4Address.any clientPort
 
         let system =
-            match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet platform wildcard) system with
+            match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform wildcard) system with
             | Ok (BindAnswer.Bound _, system) -> system
             | other -> failwith $"bind: %A{other}"
 
@@ -544,12 +565,12 @@ module TestTimeWait =
                 )
 
             let system =
-                match Lone.UnixSocket.trySetsockoptBytes fd level name UserBuffer.Mapped 4u off system with
+                match Lone.UnixSocket.trySetsockoptBytes fd level name (UserBuffer.Mapped ()) 4u off system with
                 | Ok (SetSockOptAnswer.Set, system) -> system
                 | other -> failwith $"IPV6_V6ONLY: %A{other}"
 
             match
-                CopyIn.bind fd UserBuffer.Mapped 28u (CopyIn.inet6Mapped platform (loopbackAt port)) system,
+                CopyIn.bind fd (UserBuffer.Mapped ()) 28u (CopyIn.inet6Mapped platform (loopbackAt port)) system,
                 after < 30_000_000_000L
             with
             | Ok (BindAnswer.Failed UnixError.EADDRINUSE, _), true -> ()

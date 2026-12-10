@@ -36,14 +36,19 @@ module TestCallProgress =
             SimulatedUnixPlatform.macOsArm64
         ]
 
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         UnixSystem.initial platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     let private payload (count : int) : ImmutableArray<byte> =
         ImmutableArray.Create<byte> (Array.init count (fun i -> byte (i % 251)))
 
-    let private nonBlocking (fd : int) (value : bool) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private nonBlocking
+        (fd : int)
+        (value : bool)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         snd (UnixDescriptor.setNonBlocking (Callers.leader system) fd value system)
 
     /// A pipe on `platform`, `prefill` bytes into it as far as it takes them
@@ -53,12 +58,12 @@ module TestCallProgress =
         (platform : SimulatedUnixPlatform)
         (prefill : int)
         (writeNonBlocking : bool)
-        : int * UnixSystem<int, string>
+        : int * UnixSystem<int, string, unit>
         =
         let writeFd, system =
             let system = systemOn platform
 
-            match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+            match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
             | Ok (Pipe2Answer.Created (_, writeFd), system) -> writeFd, system
             | other -> failwith $"pipe2 did not make a pipe: %A{other}"
 
@@ -67,7 +72,7 @@ module TestCallProgress =
                 WriteOutcomes.admitThenWrite
                     0
                     writeFd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (payload prefill)
                     (nonBlocking writeFd true system)
             with
@@ -99,7 +104,9 @@ module TestCallProgress =
             =
             let writeFd, system = pipeWith platform prefill writeNonBlocking
 
-            match UnixReadWrite.write (Callers.thread 0 system) writeFd UserBuffer.Mapped (uint64 count) system with
+            match
+                UnixReadWrite.write (Callers.thread 0 system) writeFd (UserBuffer.Mapped ()) (uint64 count) system
+            with
             | CallProgress.Answered _ -> cover Reached.Answered
             | CallProgress.NeedsCopyIn paused ->
                 let range = PausedWrite.copyRange paused
@@ -132,7 +139,7 @@ module TestCallProgress =
                 | first, second -> failwith $"a write into a pipe ended the process: %A{first}, %A{second}"
 
             // And the whole write, against the internal steps it is made of.
-            WriteOutcomes.admitThenWrite 0 writeFd UserBuffer.Mapped (payload count) system
+            WriteOutcomes.admitThenWrite 0 writeFd (UserBuffer.Mapped ()) (payload count) system
             |> ignore
 
         let coverage =
@@ -141,7 +148,7 @@ module TestCallProgress =
         for reached in [ Reached.Answered ; Reached.PausedWhole ; Reached.PausedShort ] do
             (coverage.Count reached >= 20) |> shouldEqual true
 
-    let private socketOn (platform : SimulatedUnixPlatform) : int * UnixSystem<int, string> =
+    let private socketOn (platform : SimulatedUnixPlatform) : int * UnixSystem<int, string, unit> =
         let system = systemOn platform
 
         // AF_INET and SOCK_STREAM are 2 and 1 under both flavours.
@@ -153,7 +160,7 @@ module TestCallProgress =
     let ``a bind that copies no bytes of its sockaddr answers without stopping`` () : unit =
         let fd, system = socketOn SimulatedUnixPlatform.linuxX64
 
-        match UnixSocket.bind (Callers.leader system) fd UserBuffer.Mapped 0u system with
+        match UnixSocket.bind (Callers.leader system) fd (UserBuffer.Mapped ()) 0u system with
         | CallProgress.Answered (BindAnswer.Failed _, after) -> (after = system) |> shouldEqual true
         | other -> failwith $"a bind of a zero-length sockaddr answered %A{other}"
 
@@ -161,7 +168,7 @@ module TestCallProgress =
     let ``a bind resumed with other than the bytes it asked for fails loudly`` () : unit =
         let fd, system = socketOn SimulatedUnixPlatform.linuxX64
 
-        match UnixSocket.bind (Callers.leader system) fd UserBuffer.Mapped 16u system with
+        match UnixSocket.bind (Callers.leader system) fd (UserBuffer.Mapped ()) 16u system with
         | CallProgress.NeedsCopyIn paused ->
             let range = PausedBind.copyRange paused
 
@@ -188,48 +195,50 @@ module TestCallProgress =
         [
             "UnixPathResolution.accessWithPath",
             fun () ->
-                UnixPathResolution.accessWithPath path Unchecked.defaultof<PausedAccess<int, string>>
+                UnixPathResolution.accessWithPath path Unchecked.defaultof<PausedAccess<int, string, unit>>
                 |> ignore<SyscallAnswer>
             "UnixInotify.inotifyAddWatchWithPath",
             fun () ->
-                UnixInotify.inotifyAddWatchWithPath path Unchecked.defaultof<PausedInotifyAddWatch<int, string>>
-                |> ignore<SyscallAnswer * UnixSystem<int, string>>
+                UnixInotify.inotifyAddWatchWithPath path Unchecked.defaultof<PausedInotifyAddWatch<int, string, unit>>
+                |> ignore<SyscallAnswer * UnixSystem<int, string, unit>>
             "UnixNamespace.renameWithDestination",
             fun () ->
-                UnixNamespace.renameWithDestination path Unchecked.defaultof<PausedRename<int, string>>
-                |> ignore<SyscallAnswer * UnixSystem<int, string>>
+                UnixNamespace.renameWithDestination path Unchecked.defaultof<PausedRename<int, string, unit>>
+                |> ignore<SyscallAnswer * UnixSystem<int, string, unit>>
             "UnixNamespace.cloneFileWithSource",
             fun () ->
-                UnixNamespace.cloneFileWithSource path Unchecked.defaultof<PausedCloneFileSource<int, string>>
-                |> ignore<CallProgress<PausedCloneFile<int, string>, SyscallAnswer * UnixSystem<int, string>>>
+                UnixNamespace.cloneFileWithSource path Unchecked.defaultof<PausedCloneFileSource<int, string, unit>>
+                |> ignore<
+                    CallProgress<PausedCloneFile<int, string, unit>, SyscallAnswer * UnixSystem<int, string, unit>>
+                    >
             "UnixNamespace.cloneFileWithDestination",
             fun () ->
-                UnixNamespace.cloneFileWithDestination path Unchecked.defaultof<PausedCloneFile<int, string>>
-                |> ignore<SyscallAnswer * UnixSystem<int, string>>
+                UnixNamespace.cloneFileWithDestination path Unchecked.defaultof<PausedCloneFile<int, string, unit>>
+                |> ignore<SyscallAnswer * UnixSystem<int, string, unit>>
             "UnixNamespace.symlinkWithPath",
             fun () ->
-                UnixNamespace.symlinkWithPath path Unchecked.defaultof<PausedSymlink<int, string>>
-                |> ignore<SyscallAnswer * UnixSystem<int, string>>
+                UnixNamespace.symlinkWithPath path Unchecked.defaultof<PausedSymlink<int, string, unit>>
+                |> ignore<SyscallAnswer * UnixSystem<int, string, unit>>
             "UnixNamespace.linkWithDestination",
             fun () ->
-                UnixNamespace.linkWithDestination path Unchecked.defaultof<PausedLink<int, string>>
-                |> ignore<SyscallAnswer * UnixSystem<int, string>>
+                UnixNamespace.linkWithDestination path Unchecked.defaultof<PausedLink<int, string, unit>>
+                |> ignore<SyscallAnswer * UnixSystem<int, string, unit>>
             "UnixFutex.futexWithWord",
             fun () ->
-                UnixFutex.futexWithWord 0u Unchecked.defaultof<PausedFutexWait<int, string>>
-                |> ignore<SyscallOutcome * UnixSystem<int, string>>
+                UnixFutex.futexWithWord 0u Unchecked.defaultof<PausedFutexWait<int, string, unit>>
+                |> ignore<SyscallOutcome * UnixSystem<int, string, unit>>
             "UnixReadWrite.writeWithBytes",
             fun () ->
-                UnixReadWrite.writeWithBytes bytes Unchecked.defaultof<PausedWrite<int, string>>
-                |> ignore<ProcessFate<WriteOutcome<int>, int, string> * Delivery option>
+                UnixReadWrite.writeWithBytes bytes Unchecked.defaultof<PausedWrite<int, string, unit>>
+                |> ignore<ProcessFate<WriteOutcome<int>, int, string, unit> * Delivery option>
             "UnixReadWrite.sendWithBytes",
             fun () ->
-                UnixReadWrite.sendWithBytes bytes Unchecked.defaultof<PausedSend<int, string>>
-                |> ignore<ProcessFate<WriteOutcome<int>, int, string>>
+                UnixReadWrite.sendWithBytes bytes Unchecked.defaultof<PausedSend<int, string, unit>>
+                |> ignore<ProcessFate<WriteOutcome<int>, int, string, unit>>
             "UnixReadWrite.sendtoWithAddress",
             fun () ->
-                UnixReadWrite.sendtoWithAddress bytes Unchecked.defaultof<PausedSendToAddress<int, string>>
-                |> ignore<CallProgress<PausedSend<int, string>, ProcessFate<WriteOutcome<int>, int, string>>>
+                UnixReadWrite.sendtoWithAddress bytes Unchecked.defaultof<PausedSendToAddress<int, string, unit>>
+                |> ignore<CallProgress<PausedSend<int, string, unit>, ProcessFate<WriteOutcome<int>, int, string, unit>>>
             "UnixReadWrite.sendmsgWithHeader",
             fun () ->
                 UnixReadWrite.sendmsgWithHeader
@@ -241,50 +250,58 @@ module TestCallProgress =
                         MessageControl = UserBuffer.Unmapped 0UL
                         MessageControlLength = 0UL
                     }
-                    Unchecked.defaultof<PausedSendMsgHeader<int, string>>
-                |> ignore<CallProgress<SendMsgCopy<int, string>, ProcessFate<WriteOutcome<int>, int, string>>>
+                    Unchecked.defaultof<PausedSendMsgHeader<int, string, unit>>
+                |> ignore<
+                    CallProgress<SendMsgCopy<int, string, unit>, ProcessFate<WriteOutcome<int>, int, string, unit>>
+                    >
             "UnixReadWrite.sendmsgWithName",
             fun () ->
-                UnixReadWrite.sendmsgWithName bytes Unchecked.defaultof<PausedSendMsgName<int, string>>
-                |> ignore<CallProgress<SendMsgCopy<int, string>, ProcessFate<WriteOutcome<int>, int, string>>>
+                UnixReadWrite.sendmsgWithName bytes Unchecked.defaultof<PausedSendMsgName<int, string, unit>>
+                |> ignore<
+                    CallProgress<SendMsgCopy<int, string, unit>, ProcessFate<WriteOutcome<int>, int, string, unit>>
+                    >
             "UnixReadWrite.sendmsgWithVectors",
             fun () ->
                 UnixReadWrite.sendmsgWithVectors
                     ImmutableArray.Empty
-                    Unchecked.defaultof<PausedSendMsgVectors<int, string>>
-                |> ignore<CallProgress<SendMsgCopy<int, string>, ProcessFate<WriteOutcome<int>, int, string>>>
+                    Unchecked.defaultof<PausedSendMsgVectors<int, string, unit>>
+                |> ignore<
+                    CallProgress<SendMsgCopy<int, string, unit>, ProcessFate<WriteOutcome<int>, int, string, unit>>
+                    >
             "UnixReadWrite.sendmsgWithBytes",
             fun () ->
-                UnixReadWrite.sendmsgWithBytes ImmutableArray.Empty Unchecked.defaultof<PausedSendMsgBytes<int, string>>
-                |> ignore<ProcessFate<WriteOutcome<int>, int, string>>
+                UnixReadWrite.sendmsgWithBytes
+                    ImmutableArray.Empty
+                    Unchecked.defaultof<PausedSendMsgBytes<int, string, unit>>
+                |> ignore<ProcessFate<WriteOutcome<int>, int, string, unit>>
             "UnixReadWrite.recvfromWithLength",
             fun () ->
-                UnixReadWrite.recvfromWithLength 16u Unchecked.defaultof<PausedRecvFrom<int, string>>
-                |> ignore<RecvFromOutcome * UnixSystem<int, string>>
+                UnixReadWrite.recvfromWithLength 16u Unchecked.defaultof<PausedRecvFrom<int, string, unit>>
+                |> ignore<RecvFromOutcome * UnixSystem<int, string, unit>>
             "UnixReadWrite.pwriteWithBytes",
             fun () ->
-                UnixReadWrite.pwriteWithBytes bytes Unchecked.defaultof<PausedPWrite<int, string>>
-                |> ignore<WriteAnswer * UnixSystem<int, string>>
+                UnixReadWrite.pwriteWithBytes bytes Unchecked.defaultof<PausedPWrite<int, string, unit>>
+                |> ignore<WriteAnswer * UnixSystem<int, string, unit>>
             "UnixSocket.bindWithAddress",
             fun () ->
-                UnixSocket.bindWithAddress bytes Unchecked.defaultof<PausedBind<int, string>>
-                |> ignore<BindAnswer * UnixSystem<int, string>>
+                UnixSocket.bindWithAddress bytes Unchecked.defaultof<PausedBind<int, string, unit>>
+                |> ignore<BindAnswer * UnixSystem<int, string, unit>>
             "UnixSocket.setsockoptWithValue",
             fun () ->
-                UnixSocket.setsockoptWithValue bytes Unchecked.defaultof<PausedSetSockOpt<int, string>>
-                |> ignore<SetSockOptAnswer * UnixSystem<int, string>>
+                UnixSocket.setsockoptWithValue bytes Unchecked.defaultof<PausedSetSockOpt<int, string, unit>>
+                |> ignore<SetSockOptAnswer * UnixSystem<int, string, unit>>
             "UnixSocket.getsockoptWithLength",
             fun () ->
-                UnixSocket.getsockoptWithLength 4u Unchecked.defaultof<PausedGetSockOpt<int, string>>
-                |> ignore<GetSockOptAnswer * UnixSystem<int, string>>
+                UnixSocket.getsockoptWithLength 4u Unchecked.defaultof<PausedGetSockOpt<int, string, unit>>
+                |> ignore<GetSockOptAnswer * UnixSystem<int, string, unit>>
             "UnixConnection.connectWithAddress",
             fun () ->
-                UnixConnection.connectWithAddress bytes Unchecked.defaultof<PausedConnect<int, string>>
-                |> ignore<SyscallOutcome * UnixSystem<int, string>>
+                UnixConnection.connectWithAddress bytes Unchecked.defaultof<PausedConnect<int, string, unit>>
+                |> ignore<SyscallOutcome * UnixSystem<int, string, unit>>
             "UnixPoll.pollWithEntries",
             fun () ->
-                UnixPoll.pollWithEntries [] Unchecked.defaultof<PausedPoll<int, string>>
-                |> ignore<PollOutcome * UnixSystem<int, string>>
+                UnixPoll.pollWithEntries [] Unchecked.defaultof<PausedPoll<int, string, unit>>
+                |> ignore<PollOutcome * UnixSystem<int, string, unit>>
         ]
 
     let private resumeOfNullCases () : TestCaseData seq =
@@ -350,7 +367,7 @@ module TestCallProgress =
                 (SimulatedUnixPlatform.socketOptionLevel platform)
                 (SimulatedUnixPlatform.reuseAddressOption platform)
                 (UserBuffer.Unmapped 0UL)
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
         with
         | CallProgress.Answered _ -> ()

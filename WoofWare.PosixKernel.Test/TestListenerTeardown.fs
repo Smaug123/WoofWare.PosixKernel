@@ -53,12 +53,12 @@ module TestListenerTeardown =
         |> Array.toList
 
     /// A booted system of `platform`, with threads 1 to 4.
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
-        UnixSystem.initial<int, string> platform
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
+        UnixSystem.initial<int, string, unit> platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> fun system -> ([ 1..4 ], system) ||> List.foldBack Threads.ensure
 
-    let private socketOf (fd : int) (system : UnixSystem<int, string>) : SocketId =
+    let private socketOf (fd : int) (system : UnixSystem<int, string, unit>) : SocketId =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) -> socketId
         | other -> failwith $"fd %d{fd} names %A{other}"
@@ -69,8 +69,8 @@ module TestListenerTeardown =
         (fd : int)
         (onOff : int)
         (seconds : int)
-        (system : UnixSystem<int, string>)
-        : Result<SetSockOptAnswer * UnixSystem<int, string>, SocketOptionRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<SetSockOptAnswer * UnixSystem<int, string, unit>, SocketOptionRefusal>
         =
         let platform = UnixSystem.platform system
         let level = SimulatedUnixPlatform.socketOptionLevel platform
@@ -83,15 +83,17 @@ module TestListenerTeardown =
         let value = OptionValue.ofLinger onOff seconds
 
         let supplied =
-            match Lone.UnixSocket.tryAdmitSetSockOpt fd level name UserBuffer.Mapped (uint32 value.Length) system with
+            match
+                Lone.UnixSocket.tryAdmitSetSockOpt fd level name (UserBuffer.Mapped ()) (uint32 value.Length) system
+            with
             | Ok (SetSockOptAdmission.Transfer count) -> Some (ImmutableArray.Create (value, 0, count))
             | Ok SetSockOptAdmission.NoCopy
             | Ok (SetSockOptAdmission.Answered _)
             | Error _ -> None
 
-        Lone.UnixSocket.trySetsockoptBytes fd level name UserBuffer.Mapped (uint32 value.Length) supplied system
+        Lone.UnixSocket.trySetsockoptBytes fd level name (UserBuffer.Mapped ()) (uint32 value.Length) supplied system
 
-    let private lingerZero (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private lingerZero (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match setLinger fd 1 0 system with
         | Ok (SetSockOptAnswer.Set, system) -> system
         | other -> failwith $"setting SO_LINGER {{1, 0}} on fd %d{fd}: %A{other}"
@@ -109,12 +111,12 @@ module TestListenerTeardown =
         | Ok count -> $"%d{count}"
         | Error error -> $"-1 %s{errnoName error}"
 
-    let private listenerAt (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private listenerAt (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         KeventWorld.listenerAt port system
 
     /// A blocking socket connected to the listener at `port` by a blocking
     /// connect, as the probe's `connect_to` makes one.
-    let private connectTo (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private connectTo (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         let fd, system = KeventWorld.stream false system
 
         match KeventWorld.connect fd port system with
@@ -122,18 +124,23 @@ module TestListenerTeardown =
         | other, _ -> failwith $"connect: %A{other}"
 
     /// The probe's `do_read`: a read of 4096 bytes.
-    let private read (fd : int) (system : UnixSystem<int, string>) : string * UnixSystem<int, string> =
-        match ReadOutcomes.read fd UserBuffer.Mapped 4096UL system with
+    let private read (fd : int) (system : UnixSystem<int, string, unit>) : string * UnixSystem<int, string, unit> =
+        match ReadOutcomes.read fd (UserBuffer.Mapped ()) 4096UL system with
         | Ok (ReadAnswer.Completed bytes, system) -> answer (Ok (int64 bytes.Length)), system
         | Ok (ReadAnswer.Failed error, system) -> answer (Error error), system
         | other -> failwith $"a read through fd %d{fd}: %A{other}"
 
     /// The probe's `do_write`: a write of `count` bytes, marked `+SIGPIPE` if
     /// it raised the signal.
-    let private write (fd : int) (count : int) (system : UnixSystem<int, string>) : string * UnixSystem<int, string> =
+    let private write
+        (fd : int)
+        (count : int)
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
+        =
         let bytes = ImmutableArray.Create<byte> (Array.zeroCreate<byte> count)
 
-        match WriteOutcomes.admitThenWrite (Lone.leader system) fd UserBuffer.Mapped bytes system with
+        match WriteOutcomes.admitThenWrite (Lone.leader system) fd (UserBuffer.Mapped ()) bytes system with
         | Ok (WriteStep.Returns (WriteAnswer.Completed written, system)) -> answer (Ok written), system
         | Ok (WriteStep.Returns (WriteAnswer.Failed error, system)) -> answer (Error error), system
         | Ok (WriteStep.ReturnsRaising (WriteAnswer.Failed error, entry, system)) when entry.Signal = Signal.SIGPIPE ->
@@ -141,7 +148,11 @@ module TestListenerTeardown =
         | other -> failwith $"a write of %d{count} through fd %d{fd}: %A{other}"
 
     /// The probe's `do_soerr`: what `getsockopt(SO_ERROR)` read.
-    let private socketError (fd : int) (system : UnixSystem<int, string>) : string * UnixSystem<int, string> =
+    let private socketError
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
+        =
         match KeventWorld.readSocketError fd system with
         | GetSockOptAnswer.Reported (OptionValue.Int 0), system -> "0", system
         | GetSockOptAnswer.Reported (OptionValue.Int raw), system ->
@@ -154,13 +165,13 @@ module TestListenerTeardown =
 
     /// The probe's `bind_free`: whether a fresh socket binds the loopback
     /// endpoint at `port`.
-    let private bindFree (port : uint16) (system : UnixSystem<int, string>) : string =
+    let private bindFree (port : uint16) (system : UnixSystem<int, string, unit>) : string =
         let fresh, system = KeventWorld.stream false system
 
         match
             CopyIn.bind
                 fresh
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 16u
                 (CopyIn.inet (UnixSystem.platform system) (KeventWorld.loopback port))
                 system
@@ -173,7 +184,7 @@ module TestListenerTeardown =
     /// Linux); a fresh epoll instance's first report for the same (Linux), or
     /// a fresh kqueue's `EVFILT_READ` and `EVFILT_WRITE` (Darwin); then
     /// `FIONREAD`. What it creates is closed again.
-    let private readiness (fd : int) (system : UnixSystem<int, string>) : string * UnixSystem<int, string> =
+    let private readiness (fd : int) (system : UnixSystem<int, string, unit>) : string * UnixSystem<int, string, unit> =
         let flavour = SimulatedUnixPlatform.flavour (UnixSystem.platform system)
 
         let events =
@@ -229,7 +240,7 @@ module TestListenerTeardown =
                     | other -> failwith $"epoll_ctl: %A{other}"
 
                 let reported, system =
-                    match UnixPoll.tryEpollWait (Callers.thread 1 system) epoll 1 UserBuffer.Mapped 0 system with
+                    match UnixPoll.tryEpollWait (Callers.thread 1 system) epoll 1 (UserBuffer.Mapped ()) 0 system with
                     | Ok (EpollWaitOutcome.Answered [], system) -> 0u, system
                     | Ok (EpollWaitOutcome.Answered [ _, events ], system) -> events, system
                     | other -> failwith $"epoll_wait: %A{other}"
@@ -269,7 +280,7 @@ module TestListenerTeardown =
                 $"kq-read=%s{read} kq-write=%s{write}", KeventWorld.close kq system
 
         let readable =
-            match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd UserBuffer.Mapped system with
+            match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd (UserBuffer.Mapped ()) system with
             | Ok (BytesAvailableAnswer.Reported count, _) -> count
             | other -> failwith $"FIONREAD: %A{other}"
 
@@ -439,8 +450,8 @@ module TestListenerTeardown =
                         | other -> failwith $"epoll_ctl: %A{other}"
                     )
 
-                let wait (system : UnixSystem<int, string>) =
-                    match UnixPoll.tryEpollWait (Callers.thread 1 system) epoll 8 UserBuffer.Mapped 0 system with
+                let wait (system : UnixSystem<int, string, unit>) =
+                    match UnixPoll.tryEpollWait (Callers.thread 1 system) epoll 8 (UserBuffer.Mapped ()) 0 system with
                     | Ok (EpollWaitOutcome.Answered events, system) -> events, system
                     | other -> failwith $"epoll_wait: %A{other}"
 
@@ -465,7 +476,7 @@ module TestListenerTeardown =
                             system
                     )
 
-                let wait (system : UnixSystem<int, string>) =
+                let wait (system : UnixSystem<int, string, unit>) =
                     match KeventWorld.apply kq [] 8 system with
                     | KeventOutcome.Answered events, system -> events, system
                     | other, _ -> failwith $"kevent: %A{other}"
@@ -577,7 +588,9 @@ module TestListenerTeardown =
         let bound = bindFree clientPort system
 
         let accepted, system =
-            match UnixConnection.tryAccept (Callers.thread 1 system) listener UserBuffer.Mapped (Some 16u) 0 system with
+            match
+                UnixConnection.tryAccept (Callers.thread 1 system) listener (UserBuffer.Mapped ()) (Some 16u) 0 system
+            with
             | Ok (AcceptOutcome.Accepted (fd, _), system) -> fd, system
             | other -> failwith $"%s{row}: the accept answered %A{other}"
 
@@ -589,7 +602,7 @@ module TestListenerTeardown =
         let soerr, system = socketError accepted system
 
         let peer =
-            match UnixSocket.tryGetpeername (Callers.leader system) accepted UserBuffer.Mapped 16u system with
+            match UnixSocket.tryGetpeername (Callers.leader system) accepted (UserBuffer.Mapped ()) 16u system with
             | Ok (GetSockNameAnswer.Reported _) -> "ok"
             | Ok (GetSockNameAnswer.Failed (error, _)) -> $"%A{error}"
             | Error refusal -> failwith $"getpeername refused: %s{GetSockNameRefusal.describe refusal}"
@@ -651,7 +664,7 @@ module TestListenerTeardown =
 
         CopyIn.connect
             client
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             16u
             (CopyIn.inet SimulatedUnixPlatform.linuxX64 (KeventWorld.loopback port))
             system

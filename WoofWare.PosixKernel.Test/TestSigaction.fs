@@ -22,7 +22,7 @@ module TestSigaction =
 
     let private leader : int = 0
 
-    let private systemOn (flavour : SimulatedUnixFlavour) : UnixSystem<int, string> =
+    let private systemOn (flavour : SimulatedUnixFlavour) : UnixSystem<int, string, unit> =
         UnixSystem.initial (HostPlatform.platformOf flavour)
         |> Launched.boot UnixSystem.pipedStandardStreams leader (CpuId 0)
 
@@ -37,8 +37,8 @@ module TestSigaction =
         (entry : Entry)
         (signo : int)
         (action : SignalDisposition<string> option)
-        (system : UnixSystem<int, string>)
-        : SigactionAnswer<string> * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SigactionAnswer<string> * UnixSystem<int, string, unit>
         =
         match entry with
         | Entry.CLibrary -> UnixSignal.sigaction (Callers.leader system) signo action system
@@ -110,7 +110,7 @@ module TestSigaction =
 
     /// One call of the probe's sequence, as the probe prints it: `EINVAL`, or
     /// the old action reported.
-    let private describe (answer : SigactionAnswer<string> * UnixSystem<int, string>) : string =
+    let private describe (answer : SigactionAnswer<string> * UnixSystem<int, string, unit>) : string =
         match answer with
         | SigactionAnswer.Failed errno, _ -> $"%O{errno}"
         | SigactionAnswer.Completed SignalDisposition.Default, _ -> "DFL"
@@ -424,7 +424,7 @@ module TestSigaction =
                                     system
                                 | other -> failwith $"%O{flavour} %d{signo}: generating it answered %A{other}"
 
-                            let isPending (system : UnixSystem<int, string>) : bool =
+                            let isPending (system : UnixSystem<int, string, unit>) : bool =
                                 SignalState.pending (Lone.proc system).Signals
                                 |> List.exists (fun entry -> entry.Signal = signal)
 

@@ -15,9 +15,9 @@ module internal ReferenceWake =
 
     /// The threads of `asleep` that `system` wakes, in the order they parked,
     /// each with the primitives of its wake condition which hold.
-    let wakes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let wakes<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (asleep : Set<Caller<'Thread>>)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : (Caller<'Thread> * Set<WakePrimitive>) list
         =
         let machine = Kernel.machine system
@@ -104,9 +104,9 @@ module internal ReferenceWake =
 
     /// Every deadline the parks of `asleep` are waiting for, in nanoseconds
     /// since boot, with a repeat for each park that waits for it.
-    let deadlines<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let deadlines<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (asleep : Set<Caller<'Thread>>)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : int64 list
         =
         asleep

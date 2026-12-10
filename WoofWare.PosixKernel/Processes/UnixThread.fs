@@ -28,7 +28,7 @@ type CpuId =
 /// the real syscall holds a file reference: the fd the wait was called through
 /// is never consulted again, and the instance lives at least as long as the
 /// wait (`ParkedSyscall.descriptions`).
-type ParkedEpollWait =
+type ParkedEpollWait<'Address> =
     {
         /// <summary>
         /// The open file description of the epoll instance being waited on.
@@ -40,7 +40,7 @@ type ParkedEpollWait =
         MaxEvents : int
         /// The buffer the call was given to copy events out to, as the client
         /// classified it when the call was entered.
-        Buffer : UserBuffer
+        Buffer : UserBuffer<'Address>
         /// The instant, in nanoseconds since boot, at which the wait stops and
         /// returns no events; or `None` for a wait that lasts until an event is
         /// deliverable.
@@ -49,7 +49,7 @@ type ParkedEpollWait =
 
 /// One thread's in-flight `kevent(2)` wait on a kqueue: the state the call
 /// captured when it was entered.
-type ParkedKevent =
+type ParkedKevent<'Address> =
     {
         /// The open file description of the kqueue being waited on.
         ///
@@ -67,7 +67,7 @@ type ParkedKevent =
         MaxEvents : int
         /// The eventlist the call was given to copy events out to, as the
         /// client classified it when the call was entered.
-        Buffer : UserBuffer
+        Buffer : UserBuffer<'Address>
         /// The instant, in nanoseconds since boot, at which the wait stops and
         /// returns no events; or `None` for a wait with a null timeout.
         Deadline : int64 option
@@ -207,7 +207,7 @@ module SleepTarget =
 /// One thread's in-flight blocking `accept(2)`: the listening socket it waits on
 /// for a connection, and where the connection's peer address goes when one
 /// arrives.
-type ParkedAccept =
+type ParkedAccept<'Address> =
     {
         /// The open file description of the listening socket the call was made
         /// through, and the descriptor it was made through; or the listening
@@ -218,7 +218,7 @@ type ParkedAccept =
         Listener : SleepTarget<SocketId>
         /// Where the peer address is to be copied out to, as the client
         /// classified it when the call was entered.
-        Destination : UserBuffer
+        Destination : UserBuffer<'Address>
         /// How many bytes of the peer address the process's length cell allows
         /// to be written: the 32-bit word in the cell, which Linux reads as an
         /// `int` and Darwin as a `socklen_t` (see `UnixConnection.accept`).
@@ -241,7 +241,7 @@ type ParkedAccept =
 
 /// One thread's in-flight blocking `read(2)` of a pipe that held nothing while a
 /// write end was open.
-type ParkedPipeRead =
+type ParkedPipeRead<'Address> =
     {
         /// The open file description of the pipe's read end the call was made
         /// through, and the descriptor it was made through; or the pipe, once a
@@ -251,7 +251,7 @@ type ParkedPipeRead =
         /// when the call was entered. Nothing is copied before the call sleeps,
         /// so a buffer naming no storage faults only once there is something to
         /// copy.
-        Buffer : UserBuffer
+        Buffer : UserBuffer<'Address>
         /// The most bytes the call takes: its count, after the platform's limit
         /// on one call's transfer. Never zero, since a read of nothing returns
         /// at once.
@@ -266,7 +266,7 @@ type ParkedPipeRead =
 /// the write goes on, including any the process wrote into it while the call
 /// slept. The function that finishes the write asks the client for those
 /// bytes then (see `UnixReadWrite.finishWrite`).
-type ParkedPipeWrite =
+type ParkedPipeWrite<'Address> =
     {
         /// The open file description of the pipe's write end the call was made
         /// through, and the descriptor it was made through; or the pipe, once a
@@ -274,7 +274,7 @@ type ParkedPipeWrite =
         Writer : SleepTarget<PipeId>
         /// Where the bytes come from, as the client classified it when the call
         /// was entered.
-        Buffer : UserBuffer
+        Buffer : UserBuffer<'Address>
         /// How many bytes the call writes in all: its count, after the
         /// platform's limit on one call's transfer.
         Count : int
@@ -303,7 +303,7 @@ type TcpSendCall =
 
 /// One thread's in-flight blocking `read(2)` or `recv(2)` of a connected stream
 /// socket that had nothing to answer: no bytes, no FIN and no reset.
-type ParkedConnectionRead =
+type ParkedConnectionRead<'Address> =
     {
         /// The open file description of the socket the call was made through,
         /// and the descriptor it was made through; or the socket, once a close
@@ -311,7 +311,7 @@ type ParkedConnectionRead =
         Socket : SleepTarget<SocketId>
         /// Where the bytes are to be copied out to, as the client classified it
         /// when the call was entered. Nothing is copied before the call sleeps.
-        Buffer : UserBuffer
+        Buffer : UserBuffer<'Address>
         /// The most bytes the call takes: its count, after the platform's limit
         /// on one call's transfer. Zero only for a Linux `recv(2)`, which
         /// sleeps until there is something to answer even when it asks for
@@ -327,7 +327,7 @@ type ParkedConnectionRead =
 ///
 /// Holds no bytes, like `ParkedPipeWrite`: the function that finishes the
 /// write asks the client for the next bytes as room appears.
-type ParkedConnectionWrite =
+type ParkedConnectionWrite<'Address> =
     {
         /// The open file description of the socket the call was made through,
         /// and the descriptor it was made through; or the socket, once a close
@@ -336,7 +336,7 @@ type ParkedConnectionWrite =
         /// Where the bytes come from, as the client classified it when the call
         /// was entered: for a `sendmsg`, the first of its iovecs holding bytes
         /// that is not real storage, or real storage if every one is.
-        Buffer : UserBuffer
+        Buffer : UserBuffer<'Address>
         /// How many bytes the call writes in all: its count, after the
         /// platform's limit on one call's transfer.
         Count : int
@@ -352,7 +352,7 @@ type ParkedConnectionWrite =
 /// `nanosleep(2)` or a relative `clock_nanosleep(2)` writes its `rem` argument.
 /// Fixed when the call is made.
 [<RequireQualifiedAccess>]
-type SleepRemainder =
+type SleepRemainder<'Address> =
     /// Nothing is written: the call was made with a null `rem`, or is a
     /// `clock_nanosleep` with `TIMER_ABSTIME`, which never writes it.
     | Unreported
@@ -370,13 +370,13 @@ type SleepRemainder =
     /// entered. Under Linux the kernel writes it, and an interrupted call whose
     /// `destination` it cannot write fails with `EFAULT` instead of `EINTR`.
     /// Under Darwin the C library writes it, so the kernel does not consult it.
-    | Reported of until : int64 * destination : UserBuffer
+    | Reported of until : int64 * destination : UserBuffer<'Address>
 
 /// One thread's in-flight `nanosleep(2)` or `clock_nanosleep(2)`: the state the
 /// call fixed when it was entered.
 ///
 /// Reserved: nothing parks a thread in a sleep yet (`ParkedSyscall.Sleep`).
-type ParkedSleep =
+type ParkedSleep<'Address> =
     {
         /// The instant, in nanoseconds since boot on the machine's virtual
         /// clock, at which the sleep runs its course and the call returns 0. A
@@ -384,7 +384,7 @@ type ParkedSleep =
         /// boot ends there, as Linux saturates its deadline at `KTIME_MAX`.
         Deadline : int64
         /// What an interrupted call reports of the time it had left.
-        Remainder : SleepRemainder
+        Remainder : SleepRemainder<'Address>
     }
 
 /// One thread's in-flight blocking `open(2)` or `openat(2)` of one end of a
@@ -413,7 +413,7 @@ type ParkedFifoOpen =
 
 /// One thread's in-flight blocking `read(2)` of an inotify instance that held no
 /// record.
-type ParkedInotifyRead =
+type ParkedInotifyRead<'Address> =
     {
         /// The open file description of the instance the call was made
         /// through, which it holds while it sleeps. A close of every descriptor
@@ -424,7 +424,7 @@ type ParkedInotifyRead =
         /// it when the call was entered. Nothing is copied before the call
         /// sleeps, so a buffer naming no storage faults only once there is a
         /// record to copy.
-        Buffer : UserBuffer
+        Buffer : UserBuffer<'Address>
         /// The most bytes the call takes: its count, after the platform's
         /// limit on one call's transfer. May be 0, or less than the record the
         /// call wakes to, which it then answers `EINVAL` for.
@@ -457,7 +457,7 @@ type ParkedSelect =
 ///
 /// Reserved: nothing parks a thread in a signal wait yet
 /// (`ParkedSyscall.SignalWait`).
-type ParkedSignalWait =
+type ParkedSignalWait<'Address> =
     {
         /// The signals the call takes, from the set its caller passed. They
         /// need not be blocked: on both flavours the call takes an awaited
@@ -476,13 +476,13 @@ type ParkedSignalWait =
         /// is null, which both kernels test for, and then write nothing. On
         /// both flavours a destination the kernel cannot write fails the call
         /// with `EFAULT`, and the signal is taken all the same.
-        Destination : UserBuffer option
+        Destination : UserBuffer<'Address> option
     }
 
 /// Which receiving call a `ParkedDatagramReceive` is, with what of its
 /// arguments it still needs once it is woken.
 [<RequireQualifiedAccess>]
-type internal ParkedDatagramReceiveCall =
+type internal ParkedDatagramReceiveCall<'Address> =
     /// `read(2)`.
     | Read
     /// `recv(2)`, peeking or not.
@@ -495,8 +495,8 @@ type internal ParkedDatagramReceiveCall =
     | ReceiveFrom of
         peek : bool *
         truncate : bool *
-        source : UserBuffer *
-        sourceLength : UserBuffer *
+        source : UserBuffer<'Address> *
+        sourceLength : UserBuffer<'Address> *
         lengthRead : uint32 option
 
 /// One thread's in-flight blocking receive on a UDP socket that had nothing
@@ -504,7 +504,7 @@ type internal ParkedDatagramReceiveCall =
 ///
 /// Its representation is internal, so a later version may change what it
 /// holds without breaking a client; a client builds none.
-type ParkedDatagramReceive =
+type ParkedDatagramReceive<'Address> =
     internal
         {
             /// The open file description of the socket the call was made
@@ -514,11 +514,11 @@ type ParkedDatagramReceive =
             Socket : SleepTarget<SocketId>
             /// Where the datagram's bytes are to be copied out to, as the
             /// client classified it when the call was entered.
-            Buffer : UserBuffer
+            Buffer : UserBuffer<'Address>
             /// The most bytes the call takes: its count, as at most one call's
             /// worth.
             Count : int
-            Call : ParkedDatagramReceiveCall
+            Call : ParkedDatagramReceiveCall<'Address>
             /// Under Linux, whether a datagram or the ICMP error arriving at
             /// the socket has chosen this call as the one sleeper it wakes
             /// (`WakePrimitive.DatagramReceivable`). Never under Darwin.
@@ -638,11 +638,11 @@ type ParkedFutex =
 /// of the call's family (see "Sleeping and waking" in the README).
 /// </remarks>
 [<RequireQualifiedAccess>]
-type ParkedSyscall =
+type ParkedSyscall<'Address> =
     /// A blocking `epoll_wait(2)`.
-    | EpollWait of ParkedEpollWait
+    | EpollWait of ParkedEpollWait<'Address>
     /// A blocking `kevent(2)` wait on a kqueue.
-    | Kevent of ParkedKevent
+    | Kevent of ParkedKevent<'Address>
     /// A blocking `flock(2)` acquisition.
     | Flock of ParkedFlock
     /// A blocking Linux `poll(2)`.
@@ -650,15 +650,15 @@ type ParkedSyscall =
     /// A blocking Darwin `poll(2)`.
     | KqueuePoll of ParkedKqueuePoll
     /// A blocking `accept(2)`.
-    | Accept of ParkedAccept
+    | Accept of ParkedAccept<'Address>
     /// A blocking `read(2)` of a pipe.
-    | PipeRead of ParkedPipeRead
+    | PipeRead of ParkedPipeRead<'Address>
     /// A blocking `write(2)` to a pipe.
-    | PipeWrite of ParkedPipeWrite
+    | PipeWrite of ParkedPipeWrite<'Address>
     /// A blocking `read(2)` or `recv(2)` of a connected stream socket.
-    | ConnectionRead of ParkedConnectionRead
+    | ConnectionRead of ParkedConnectionRead<'Address>
     /// A blocking `write(2)` or `send(2)` to a connected stream socket.
-    | ConnectionWrite of ParkedConnectionWrite
+    | ConnectionWrite of ParkedConnectionWrite<'Address>
     /// `sigsuspend(2)`, or `pause(2)`, which is `sigsuspend` with the mask the
     /// thread already has (`UnixSignal.pause`). Carries nothing: the temporary
     /// mask is the thread's mask while it sleeps, and the mask the call replaced
@@ -671,7 +671,7 @@ type ParkedSyscall =
     /// Reserved: nothing parks a thread in it yet, and no finishing call answers
     /// one. `UnixSystem.checkInvariants` reports a thread parked in it as a
     /// defect.
-    | Sleep of ParkedSleep
+    | Sleep of ParkedSleep<'Address>
     /// A blocking `open(2)` or `openat(2)` of one end of a FIFO, waiting for
     /// the other end to be opened or for a signal with a handler. Holds the
     /// open file description it made (`ParkedFifoOpen.Opener`).
@@ -682,7 +682,7 @@ type ParkedSyscall =
     | FifoOpen of ParkedFifoOpen
     /// A blocking `read(2)` of an inotify instance, waiting for a record or for
     /// a signal with a handler. Holds the instance (`ParkedInotifyRead.Instance`).
-    | InotifyRead of ParkedInotifyRead
+    | InotifyRead of ParkedInotifyRead<'Address>
     /// `select(2)` or `pselect(2)`, waiting for a descriptor in one of its sets
     /// to be ready, for its deadline, or for a signal with a handler.
     ///
@@ -698,7 +698,7 @@ type ParkedSyscall =
     /// Reserved: nothing parks a thread in it yet, and no finishing call answers
     /// one. `UnixSystem.checkInvariants` reports a thread parked in it as a
     /// defect.
-    | SignalWait of ParkedSignalWait
+    | SignalWait of ParkedSignalWait<'Address>
     /// A blocking receive on a UDP socket, connected or not, through
     /// `read(2)`, `recv(2)` or `recvfrom(2)`: it sleeps until a datagram or
     /// the ICMP error arrives, on both flavours, or a signal with a handler
@@ -707,7 +707,7 @@ type ParkedSyscall =
     ///
     /// A Unix-domain datagram socket's receive, and `recvmsg(2)`, park no
     /// thread yet.
-    | DatagramReceive of ParkedDatagramReceive
+    | DatagramReceive of ParkedDatagramReceive<'Address>
     /// A blocking send of a datagram on a Unix-domain socket, which under Linux
     /// sleeps while the receiver's queue or the sender's own buffer is full. A
     /// UDP send never sleeps, and a Darwin Unix-domain send that has no room
@@ -745,7 +745,7 @@ module ParkedSyscall =
     ///
     /// A Linux `poll` holds every description it watches, as Linux's holds each
     /// file whose wait queue it sleeps on; a Darwin one holds none.
-    let descriptions (parked : ParkedSyscall) : OpenFileDescriptionId list =
+    let descriptions (parked : ParkedSyscall<'Address>) : OpenFileDescriptionId list =
         match parked with
         | ParkedSyscall.EpollWait wait -> [ wait.Epoll ]
         | ParkedSyscall.Kevent wait -> [ wait.Kqueue ]
@@ -821,10 +821,10 @@ type ParkState =
 
 /// One thread's park: the syscall it is blocked in, where the park stands in the
 /// order parks were made in, and whether the thread has been woken.
-type ThreadPark =
+type ThreadPark<'Address> =
     {
         /// The syscall the thread is blocked in, with the state it was entered with.
-        Syscall : ParkedSyscall
+        Syscall : ParkedSyscall<'Address>
         /// When the thread parked, relative to every other park.
         ///
         /// A re-park (a woken waiter that finds its condition gone and sleeps
@@ -854,7 +854,7 @@ type ThreadPark =
 /// The per-thread errno is *not* here. On a real Unix errno lives in libc, not
 /// in the kernel: the kernel returns an error code and the syscall wrapper
 /// stores it, so the slot belongs to the client.
-type UnixThreadState =
+type UnixThreadState<'Address> =
     internal
         {
             /// The simulated logical processor this thread last ran on, or, before
@@ -896,7 +896,7 @@ type UnixThreadState =
             /// Every payload holds kernel objects by *identity*, never by descriptor
             /// number: a sleeping thread keeps the object rather than the number, and
             /// descriptor numbers are reused as soon as they are free.
-            Parked : ThreadPark option
+            Parked : ThreadPark<'Address> option
             /// Why the thread must return to user mode before it makes another
             /// call, if it must: a signal interrupted its last call, or a signal
             /// is deliverable to it. `UnixSignal.onReturnToUser` clears it. Never
@@ -917,22 +917,22 @@ module UnixThreadState =
     /// The logical processor `thread` last ran on, or, before the client first
     /// dispatched it (`UnixScheduling.dispatch`), the one its creator named.
     /// Whether it is running there now is `UnixScheduling.runningOn`'s answer.
-    let cpu (thread : UnixThreadState) : CpuId = thread.Cpu
+    let cpu (thread : UnixThreadState<'Address>) : CpuId = thread.Cpu
 
     /// The OS thread ID `thread` reports, as `gettid(2)` does: fixed when the
     /// thread is created, and held by no other live thread on the machine.
-    let osThreadId (thread : UnixThreadState) : OsThreadId = thread.OsThreadId
+    let osThreadId (thread : UnixThreadState<'Address>) : OsThreadId = thread.OsThreadId
 
     /// The syscall `thread` is blocked in, and where that park stands in park
     /// order, if it is blocked in one. The park holds kernel objects by
     /// identity, never by descriptor number: a sleeping thread keeps the object
     /// rather than the number, and descriptor numbers are reused as soon as
     /// they are free.
-    let park (thread : UnixThreadState) : ThreadPark option = thread.Parked
+    let park (thread : UnixThreadState<'Address>) : ThreadPark<'Address> option = thread.Parked
 
     /// The syscall `thread` is blocked in, if it is blocked in one: `park`
     /// without its place in park order.
-    let parkedIn (thread : UnixThreadState) : ParkedSyscall option =
+    let parkedIn (thread : UnixThreadState<'Address>) : ParkedSyscall<'Address> option =
         thread.Parked |> Option.map (fun park -> park.Syscall)
 
 /// The threads one process owns, by whatever a client uses to name one, with
@@ -942,11 +942,11 @@ module UnixThreadState =
 /// `UnixThreadTable`, which keep the names of the parked threads with every
 /// change to a thread, are the only way to change one; a sweep of the sleeping
 /// threads (`UnixWait.wake`) reads those names rather than every thread.
-type internal ThreadTable<'Thread when 'Thread : comparison> =
+type internal ThreadTable<'Thread, 'Address when 'Thread : comparison> =
     private
         {
             /// Every thread of the process, by its name.
-            ByName : Map<'Thread, UnixThreadState>
+            ByName : Map<'Thread, UnixThreadState<'Address>>
             /// The names of the threads in `ByName` whose `Parked` is `Some`,
             /// and of no others.
             ParkedNames : Set<'Thread>
@@ -960,27 +960,33 @@ type internal ThreadTable<'Thread when 'Thread : comparison> =
 module UnixThreadTable =
 
     /// A process's threads before it has any.
-    let internal empty<'Thread when 'Thread : comparison> : ThreadTable<'Thread> =
+    let internal empty<'Thread, 'Address when 'Thread : comparison> : ThreadTable<'Thread, 'Address> =
         {
             ByName = Map.empty
             ParkedNames = Set.empty
         }
 
     /// Every thread of `table`, by its name.
-    let internal byName<'Thread when 'Thread : comparison>
-        (table : ThreadTable<'Thread>)
-        : Map<'Thread, UnixThreadState>
+    let internal byName<'Thread, 'Address when 'Thread : comparison>
+        (table : ThreadTable<'Thread, 'Address>)
+        : Map<'Thread, UnixThreadState<'Address>>
         =
         table.ByName
 
     /// The names of the threads of `table` that are parked in a syscall, asleep
     /// or woken.
-    let internal parked<'Thread when 'Thread : comparison> (table : ThreadTable<'Thread>) : Set<'Thread> =
+    let internal parked<'Thread, 'Address when 'Thread : comparison>
+        (table : ThreadTable<'Thread, 'Address>)
+        : Set<'Thread>
+        =
         table.ParkedNames
 
     /// The names of the threads of `threads` that are parked in a syscall,
     /// found by asking every thread.
-    let private parkedOf<'Thread when 'Thread : comparison> (threads : Map<'Thread, UnixThreadState>) : Set<'Thread> =
+    let private parkedOf<'Thread, 'Address when 'Thread : comparison>
+        (threads : Map<'Thread, UnixThreadState<'Address>>)
+        : Set<'Thread>
+        =
         (Set.empty, threads)
         ||> Map.fold (fun parked name state ->
             match state.Parked with
@@ -989,9 +995,9 @@ module UnixThreadTable =
         )
 
     /// The table of exactly the threads `threads` holds.
-    let internal ofMap<'Thread when 'Thread : comparison>
-        (threads : Map<'Thread, UnixThreadState>)
-        : ThreadTable<'Thread>
+    let internal ofMap<'Thread, 'Address when 'Thread : comparison>
+        (threads : Map<'Thread, UnixThreadState<'Address>>)
+        : ThreadTable<'Thread, 'Address>
         =
         {
             ByName = threads
@@ -1000,17 +1006,20 @@ module UnixThreadTable =
 
     /// Whether the names `table` keeps of its parked threads are those a scan
     /// of every thread finds.
-    let internal parkedNamesFresh<'Thread when 'Thread : comparison> (table : ThreadTable<'Thread>) : bool =
+    let internal parkedNamesFresh<'Thread, 'Address when 'Thread : comparison>
+        (table : ThreadTable<'Thread, 'Address>)
+        : bool
+        =
         parkedOf table.ByName = table.ParkedNames
 
     /// `table` with `name`'s thread as `state`, and `name` among the parked
     /// threads' names exactly if `state` is parked: the one way a thread is
     /// written.
-    let private put<'Thread when 'Thread : comparison>
+    let private put<'Thread, 'Address when 'Thread : comparison>
         (name : 'Thread)
-        (state : UnixThreadState)
-        (table : ThreadTable<'Thread>)
-        : ThreadTable<'Thread>
+        (state : UnixThreadState<'Address>)
+        (table : ThreadTable<'Thread, 'Address>)
+        : ThreadTable<'Thread, 'Address>
         =
         let parkedNames =
             match state.Parked with
@@ -1030,10 +1039,10 @@ module UnixThreadTable =
     /// Fails loudly if the thread is parked: a thread leaves its park before it
     /// leaves the table, since its park holds descriptions only the park's end
     /// lets go of (`UnixParkState.unpark`).
-    let internal remove<'Thread when 'Thread : comparison>
+    let internal remove<'Thread, 'Address when 'Thread : comparison>
         (name : 'Thread)
-        (table : ThreadTable<'Thread>)
-        : ThreadTable<'Thread>
+        (table : ThreadTable<'Thread, 'Address>)
+        : ThreadTable<'Thread, 'Address>
         =
         match Map.tryFind name table.ByName with
         | None -> table
@@ -1049,15 +1058,19 @@ module UnixThreadTable =
             }
 
     /// The thread `name` is, or `None` if `table` has no thread by that name.
-    let internal tryFind<'Thread when 'Thread : comparison>
+    let internal tryFind<'Thread, 'Address when 'Thread : comparison>
         (name : 'Thread)
-        (table : ThreadTable<'Thread>)
-        : UnixThreadState option
+        (table : ThreadTable<'Thread, 'Address>)
+        : UnixThreadState<'Address> option
         =
         Map.tryFind name table.ByName
 
     /// Whether `table` has a thread named `name`.
-    let internal contains<'Thread when 'Thread : comparison> (name : 'Thread) (table : ThreadTable<'Thread>) : bool =
+    let internal contains<'Thread, 'Address when 'Thread : comparison>
+        (name : 'Thread)
+        (table : ThreadTable<'Thread, 'Address>)
+        : bool
+        =
         Map.containsKey name table.ByName
 
     /// The thread `name` is.
@@ -1065,14 +1078,14 @@ module UnixThreadTable =
     /// Total, and loudly partial rather than an option: every thread is added
     /// when it is created and removed only when it exits, so a name that
     /// resolves to nothing is a client bug rather than anything a process did.
-    let internal get<'Thread when 'Thread : comparison>
+    let internal get<'Thread, 'Address when 'Thread : comparison>
         (name : 'Thread)
-        (threads : ThreadTable<'Thread>)
-        : UnixThreadState
+        (threads : ThreadTable<'Thread, 'Address>)
+        : UnixThreadState<'Address>
         =
         // `TryGetValue` rather than `Map.tryFind`, whose option a client that asks once per
         // instruction (`UnixScheduling.dispatch`) would allocate every time.
-        let mutable thread = Unchecked.defaultof<UnixThreadState>
+        let mutable thread = Unchecked.defaultof<UnixThreadState<'Address>>
 
         if threads.ByName.TryGetValue (name, &thread) then
             thread
@@ -1084,12 +1097,12 @@ module UnixThreadTable =
     ///
     /// Internal so that the only routes by which a thread enters the table are
     /// a process's launch and `UnixThreadLifecycle.spawn`, which mint its id.
-    let internal add<'Thread when 'Thread : comparison>
+    let internal add<'Thread, 'Address when 'Thread : comparison>
         (name : 'Thread)
         (cpu : CpuId)
         (osThreadId : OsThreadId)
-        (threads : ThreadTable<'Thread>)
-        : ThreadTable<'Thread>
+        (threads : ThreadTable<'Thread, 'Address>)
+        : ThreadTable<'Thread, 'Address>
         =
         if Map.containsKey name threads.ByName then
             failwith
@@ -1108,33 +1121,33 @@ module UnixThreadTable =
     /// The syscall `name` is blocked in, if any. Fails loudly, as `get` does,
     /// for a name that is not a thread; a client reads `UnixThreadState.parkedIn`
     /// of the state it looked up instead.
-    let internal parkedFor<'Thread when 'Thread : comparison>
+    let internal parkedFor<'Thread, 'Address when 'Thread : comparison>
         (name : 'Thread)
-        (threads : ThreadTable<'Thread>)
-        : ParkedSyscall option
+        (threads : ThreadTable<'Thread, 'Address>)
+        : ParkedSyscall<'Address> option
         =
         UnixThreadState.parkedIn (get name threads)
 
     /// The park `name` is in, with its place in park order, if it is parked.
-    let internal parkOf<'Thread when 'Thread : comparison>
+    let internal parkOf<'Thread, 'Address when 'Thread : comparison>
         (name : 'Thread)
-        (threads : ThreadTable<'Thread>)
-        : ThreadPark option
+        (threads : ThreadTable<'Thread, 'Address>)
+        : ThreadPark<'Address> option
         =
         (get name threads).Parked
 
     /// The thread `name` is, failing with `InvalidOperationException` unless it
     /// is one of `threads`: `operation` names the function the client called,
     /// which only one of the process's threads may call.
-    let internal requireThread<'Thread when 'Thread : comparison>
+    let internal requireThread<'Thread, 'Address when 'Thread : comparison>
         (operation : string)
         (name : 'Thread)
-        (threads : ThreadTable<'Thread>)
-        : UnixThreadState
+        (threads : ThreadTable<'Thread, 'Address>)
+        : UnixThreadState<'Address>
         =
         // `TryGetValue` rather than `Map.tryFind`, as in `get`: every read and
         // write asks this.
-        let mutable thread = Unchecked.defaultof<UnixThreadState>
+        let mutable thread = Unchecked.defaultof<UnixThreadState<'Address>>
 
         if not (threads.ByName.TryGetValue (name, &thread)) then
             invalidOp
@@ -1148,10 +1161,10 @@ module UnixThreadTable =
     /// blocks in one syscall at a time, and a call it is asleep in is finished,
     /// not made again; and a thread runs its own code, which is what makes a
     /// call, only once it has returned to user mode.
-    let internal requireIssuer<'Thread when 'Thread : comparison>
+    let internal requireIssuer<'Thread, 'Address when 'Thread : comparison>
         (operation : string)
         (name : 'Thread)
-        (threads : ThreadTable<'Thread>)
+        (threads : ThreadTable<'Thread, 'Address>)
         : unit
         =
         let thread = requireThread operation name threads
@@ -1172,10 +1185,10 @@ module UnixThreadTable =
     /// in no syscall, as a thread returning to user mode must be: `operation`
     /// names the function the client called. A thread asleep in a syscall
     /// returns to user mode only once the syscall has answered.
-    let internal requireReturning<'Thread when 'Thread : comparison>
+    let internal requireReturning<'Thread, 'Address when 'Thread : comparison>
         (operation : string)
         (name : 'Thread)
-        (threads : ThreadTable<'Thread>)
+        (threads : ThreadTable<'Thread, 'Address>)
         : unit
         =
         match (requireThread operation name threads).Parked with
@@ -1188,11 +1201,11 @@ module UnixThreadTable =
     /// unless it is a thread parked in one: `operation` names the finishing
     /// function the client called, which only a thread whose call answered
     /// `WouldBlock` may call.
-    let internal requireParked<'Thread when 'Thread : comparison>
+    let internal requireParked<'Thread, 'Address when 'Thread : comparison>
         (operation : string)
         (name : 'Thread)
-        (threads : ThreadTable<'Thread>)
-        : ParkedSyscall
+        (threads : ThreadTable<'Thread, 'Address>)
+        : ParkedSyscall<'Address>
         =
         match (requireThread operation name threads).Parked with
         | None ->
@@ -1204,10 +1217,10 @@ module UnixThreadTable =
     /// in a syscall that `UnixWait.wake` has woken, as the thread whose call a
     /// finishing function finishes must be: `operation` names the finishing
     /// function the client called.
-    let internal requireWoken<'Thread when 'Thread : comparison>
+    let internal requireWoken<'Thread, 'Address when 'Thread : comparison>
         (operation : string)
         (name : 'Thread)
-        (threads : ThreadTable<'Thread>)
+        (threads : ThreadTable<'Thread, 'Address>)
         : unit
         =
         match (requireThread operation name threads).Parked with
@@ -1228,11 +1241,11 @@ module UnixThreadTable =
     /// `InvalidOperationException` as `requireParked` does, or if `choose`
     /// answers `None` for that syscall: `operation` names the finishing function
     /// the client called.
-    let internal expectParked<'Thread, 'Expected when 'Thread : comparison>
+    let internal expectParked<'Thread, 'Expected, 'Address when 'Thread : comparison>
         (operation : string)
-        (choose : ParkedSyscall -> 'Expected option)
+        (choose : ParkedSyscall<'Address> -> 'Expected option)
         (name : 'Thread)
-        (threads : ThreadTable<'Thread>)
+        (threads : ThreadTable<'Thread, 'Address>)
         : 'Expected
         =
         let parked = requireParked operation name threads
@@ -1269,11 +1282,11 @@ module UnixThreadTable =
     /// The table alone: it moves no hold on an open file description. Internal
     /// so that `Parking.park`, which mints the ordinal, and `UnixParkState`,
     /// which moves the holds, are the ways a park is written.
-    let internal withPark<'Thread when 'Thread : comparison>
+    let internal withPark<'Thread, 'Address when 'Thread : comparison>
         (name : 'Thread)
-        (park : ThreadPark)
-        (threads : ThreadTable<'Thread>)
-        : ThreadTable<'Thread>
+        (park : ThreadPark<'Address>)
+        (threads : ThreadTable<'Thread, 'Address>)
+        : ThreadTable<'Thread, 'Address>
         =
         let existing = get name threads
 
@@ -1284,7 +1297,7 @@ module UnixThreadTable =
         | None -> ()
 
         // Which syscall a park is of, and nothing else about it.
-        let kind (parked : ParkedSyscall) : int =
+        let kind (parked : ParkedSyscall<'Address>) : int =
             match parked with
             | ParkedSyscall.EpollWait _ -> 0
             | ParkedSyscall.Flock _ -> 1
@@ -1347,11 +1360,11 @@ module UnixThreadTable =
     ///
     /// Fails loudly unless `name` is parked and asleep, and if `fired` is
     /// empty: a thread is woken for something.
-    let internal markWoken<'Thread when 'Thread : comparison>
+    let internal markWoken<'Thread, 'Address when 'Thread : comparison>
         (name : 'Thread)
         (fired : Set<WakePrimitive>)
-        (threads : ThreadTable<'Thread>)
-        : ThreadTable<'Thread>
+        (threads : ThreadTable<'Thread, 'Address>)
+        : ThreadTable<'Thread, 'Address>
         =
         let existing = get name threads
 
@@ -1382,9 +1395,9 @@ module UnixThreadTable =
 
     /// What `name` owes before it makes another call, if anything: see
     /// `UnixThreadState.Owes`.
-    let internal owedBy<'Thread when 'Thread : comparison>
+    let internal owedBy<'Thread, 'Address when 'Thread : comparison>
         (name : 'Thread)
-        (threads : ThreadTable<'Thread>)
+        (threads : ThreadTable<'Thread, 'Address>)
         : OwedReturn option
         =
         (get name threads).Owes
@@ -1395,11 +1408,11 @@ module UnixThreadTable =
     /// Fails loudly if `name` is parked, or already owes a return: a thread
     /// owes one only once its call has answered, and the return clears it
     /// before the thread can make another.
-    let internal owe<'Thread when 'Thread : comparison>
+    let internal owe<'Thread, 'Address when 'Thread : comparison>
         (name : 'Thread)
         (owed : OwedReturn)
-        (threads : ThreadTable<'Thread>)
-        : ThreadTable<'Thread>
+        (threads : ThreadTable<'Thread, 'Address>)
+        : ThreadTable<'Thread, 'Address>
         =
         let existing = get name threads
 
@@ -1419,10 +1432,10 @@ module UnixThreadTable =
                 threads
 
     /// Record that `name` has returned to user mode: it owes nothing.
-    let internal settle<'Thread when 'Thread : comparison>
+    let internal settle<'Thread, 'Address when 'Thread : comparison>
         (name : 'Thread)
-        (threads : ThreadTable<'Thread>)
-        : ThreadTable<'Thread>
+        (threads : ThreadTable<'Thread, 'Address>)
+        : ThreadTable<'Thread, 'Address>
         =
         let existing = get name threads
 
@@ -1442,10 +1455,10 @@ module UnixThreadTable =
     /// table, where `UnixSystem.checkInvariants` reports them
     /// (`HoldCountMismatch`). `UnixParkState.unpark` ends a park and lets go of
     /// its holds.
-    let internal unpark<'Thread when 'Thread : comparison>
+    let internal unpark<'Thread, 'Address when 'Thread : comparison>
         (name : 'Thread)
-        (threads : ThreadTable<'Thread>)
-        : ThreadTable<'Thread>
+        (threads : ThreadTable<'Thread, 'Address>)
+        : ThreadTable<'Thread, 'Address>
         =
         let existing = get name threads
 
@@ -1457,11 +1470,11 @@ module UnixThreadTable =
             threads
 
     /// Record that `name` last ran on `cpu`: see `UnixThreadState.Cpu`.
-    let internal withCpu<'Thread when 'Thread : comparison>
+    let internal withCpu<'Thread, 'Address when 'Thread : comparison>
         (name : 'Thread)
         (cpu : CpuId)
-        (threads : ThreadTable<'Thread>)
-        : ThreadTable<'Thread>
+        (threads : ThreadTable<'Thread, 'Address>)
+        : ThreadTable<'Thread, 'Address>
         =
         let existing = get name threads
 
@@ -1478,9 +1491,9 @@ module UnixThreadTable =
     ///
     /// Answers both sets rather than raising, so the client reports them in its
     /// own vocabulary: this library has no opinion on what a defect is called.
-    let reconcile<'Thread when 'Thread : comparison>
+    let reconcile<'Thread, 'Address when 'Thread : comparison>
         (live : Set<'Thread>)
-        (threads : Map<'Thread, UnixThreadState>)
+        (threads : Map<'Thread, UnixThreadState<'Address>>)
         : 'Thread list * 'Thread list
         =
         let named = threads |> Map.toList |> List.map fst |> Set.ofList

@@ -7,8 +7,9 @@ open System.Collections.Immutable
 /// case, and gives either what it found there or, where it found nothing to
 /// read, the reason, with the same meanings as `UserBuffer`'s cases.
 [<RequireQualifiedAccess>]
-type CopiedArgument<'T> =
-    /// The pointer names real storage, and `contents` is what it held.
+type CopiedArgument<'Address, 'T> =
+    /// The pointer names real storage, `address` is the client's name for it
+    /// (as `UserBuffer.Mapped` holds it), and `contents` is what it held.
     ///
     /// For a buffer of bytes, `contents` starts at the pointer the process
     /// passed, never partway into the buffer, and holds at least as many bytes
@@ -23,7 +24,7 @@ type CopiedArgument<'T> =
     /// into `contents` (see `CopyRange.FirstByte`). Contents that end before
     /// the bytes the call copies make `UnixSystem.step` and `UnixWait.finish`
     /// throw `InvalidOperationException`.
-    | Readable of contents : 'T
+    | Readable of address : 'Address * contents : 'T
     /// As `UserBuffer.Unmapped`: an address naming no storage. A NULL pointer
     /// is `Unmapped 0UL`.
     | Unmapped of address : uint64
@@ -40,9 +41,9 @@ module internal CopiedArgument =
 
     /// The `UserBuffer` a call's own function takes for `argument`: where the
     /// caller's memory is, without what it held.
-    let userBuffer<'T> (argument : CopiedArgument<'T>) : UserBuffer =
+    let userBuffer<'Address, 'T> (argument : CopiedArgument<'Address, 'T>) : UserBuffer<'Address> =
         match argument with
-        | CopiedArgument.Readable _ -> UserBuffer.Mapped
+        | CopiedArgument.Readable (address, _) -> UserBuffer.Mapped address
         | CopiedArgument.Unmapped address -> UserBuffer.Unmapped address
         | CopiedArgument.Opaque -> UserBuffer.Opaque
         | CopiedArgument.Addressless -> UserBuffer.Addressless
@@ -67,18 +68,18 @@ module internal CopiedArgument =
     /// call. A call stops at its copy only from storage it was told is
     /// readable, so one that stops for any other argument is a bug in this
     /// library.
-    let private through<'T, 'Copied, 'Paused, 'Answer, 'Refusal>
+    let private through<'T, 'Copied, 'Paused, 'Answer, 'Refusal, 'Address>
         (operation : string)
         (read : 'Paused -> 'T -> 'Copied)
         (resume : 'Copied -> 'Paused -> Result<'Answer, 'Refusal>)
-        (argument : CopiedArgument<'T>)
-        (call : UserBuffer -> Result<CallProgress<'Paused, 'Answer>, 'Refusal>)
+        (argument : CopiedArgument<'Address, 'T>)
+        (call : UserBuffer<'Address> -> Result<CallProgress<'Paused, 'Answer>, 'Refusal>)
         : Result<'Answer, 'Refusal>
         =
         call (userBuffer argument)
         |> CallProgress.resumeWith (fun paused ->
             match argument with
-            | CopiedArgument.Readable contents -> resume (read paused contents) paused
+            | CopiedArgument.Readable (_, contents) -> resume (read paused contents) paused
             | CopiedArgument.Unmapped _
             | CopiedArgument.Opaque
             | CopiedArgument.Addressless ->
@@ -93,12 +94,12 @@ module internal CopiedArgument =
     ///
     /// Fails with `InvalidOperationException` if the contents end before that
     /// range does: `operation` names the function the client called.
-    let copyBytes<'Paused, 'Answer, 'Refusal>
+    let copyBytes<'Paused, 'Answer, 'Refusal, 'Address>
         (operation : string)
         (copyRange : 'Paused -> CopyRange)
         (resume : ImmutableArray<byte> -> 'Paused -> Result<'Answer, 'Refusal>)
-        (argument : CopiedArgument<ImmutableArray<byte>>)
-        (call : UserBuffer -> Result<CallProgress<'Paused, 'Answer>, 'Refusal>)
+        (argument : CopiedArgument<'Address, ImmutableArray<byte>>)
+        (call : UserBuffer<'Address> -> Result<CallProgress<'Paused, 'Answer>, 'Refusal>)
         : Result<'Answer, 'Refusal>
         =
         through operation (fun paused contents -> slice operation (copyRange paused) contents) resume argument call
@@ -106,11 +107,11 @@ module internal CopiedArgument =
     /// A call that reads one value in from the cell `argument`, such as
     /// `getsockopt`'s `socklen_t`: `call` made with the `UserBuffer` `argument`
     /// is, and, if it stops at the read, `resume` of the value the cell held.
-    let copyValue<'T, 'Paused, 'Answer, 'Refusal>
+    let copyValue<'T, 'Paused, 'Answer, 'Refusal, 'Address>
         (operation : string)
         (resume : 'T -> 'Paused -> Result<'Answer, 'Refusal>)
-        (argument : CopiedArgument<'T>)
-        (call : UserBuffer -> Result<CallProgress<'Paused, 'Answer>, 'Refusal>)
+        (argument : CopiedArgument<'Address, 'T>)
+        (call : UserBuffer<'Address> -> Result<CallProgress<'Paused, 'Answer>, 'Refusal>)
         : Result<'Answer, 'Refusal>
         =
         through operation (fun _ value -> value) resume argument call
@@ -200,11 +201,11 @@ type RecvMsgArguments =
 /// A `struct iovec` a `sendmsg(2)` sends from, with the bytes its storage
 /// held: what `SentMessage.SentVectors` holds.
 [<NoComparison>]
-type SentVector =
+type SentVector<'Address> =
     {
         /// `iov_base`, and the bytes there: of real storage, at least
         /// `SentLength` of them, or as many as the call copies.
-        SentBase : CopiedArgument<ImmutableArray<byte>>
+        SentBase : CopiedArgument<'Address, ImmutableArray<byte>>
         /// `iov_len`, a `size_t`.
         SentLength : uint64
     }
@@ -213,21 +214,21 @@ type SentVector =
 /// pointers names held: what `Syscall.SendMsg` holds. Each count is as
 /// `MessageHeader` holds it, the raw bits of the flavour's field.
 [<NoComparison>]
-type SentMessage =
+type SentMessage<'Address> =
     {
         /// `msg_name`, and the bytes of the name there. A NULL one is
         /// `CopiedArgument.Unmapped 0UL`.
-        SentName : CopiedArgument<ImmutableArray<byte>>
+        SentName : CopiedArgument<'Address, ImmutableArray<byte>>
         /// `msg_namelen`, a `socklen_t`.
         SentNameLength : uint32
         /// `msg_iov`, and the iovecs there: of real storage, at least as many
         /// as the call copies, which is `SentVectorCount` where it copies any.
-        SentVectors : CopiedArgument<ImmutableArray<SentVector>>
+        SentVectors : CopiedArgument<'Address, ImmutableArray<SentVector<'Address>>>
         /// `msg_iovlen`, as `MessageHeader.MessageVectorCount` holds it.
         SentVectorCount : uint64
         /// `msg_control`, and the bytes there. A NULL one is
         /// `CopiedArgument.Unmapped 0UL`.
-        SentControl : CopiedArgument<ImmutableArray<byte>>
+        SentControl : CopiedArgument<'Address, ImmutableArray<byte>>
         /// `msg_controllen`, as `MessageHeader.MessageControlLength` holds it.
         SentControlLength : uint64
     }
@@ -236,7 +237,7 @@ type SentMessage =
 module internal SentMessage =
     /// The header `message` is, as `UnixReadWrite.sendmsgWithHeader` takes
     /// it: where each pointer goes, without what it held.
-    let header (message : SentMessage) : MessageHeader =
+    let header (message : SentMessage<'Address>) : MessageHeader<'Address> =
         {
             MessageName = CopiedArgument.userBuffer message.SentName
             MessageNameLength = message.SentNameLength
@@ -247,7 +248,7 @@ module internal SentMessage =
         }
 
     /// The iovec `vector` is, as `UnixReadWrite.sendmsgWithVectors` takes it.
-    let vector (vector : SentVector) : IoVector =
+    let vector (vector : SentVector<'Address>) : IoVector<'Address> =
         {
             VectorBase = CopiedArgument.userBuffer vector.SentBase
             VectorLength = vector.SentLength
@@ -262,12 +263,12 @@ module internal SentMessage =
     let bytesOf
         (operation : string)
         (ranges : ImmutableArray<CopyRange>)
-        (vectors : ImmutableArray<SentVector>)
-        : Result<ImmutableArray<ImmutableArray<byte>>, CopiedArgument<ImmutableArray<byte>>>
+        (vectors : ImmutableArray<SentVector<'Address>>)
+        : Result<ImmutableArray<ImmutableArray<byte>>, CopiedArgument<'Address, ImmutableArray<byte>>>
         =
         if vectors.IsDefault then
             invalidOp
-                $"%s{operation}: the iovec array's contents (CopiedArgument.Readable) are the default ImmutableArray, whose underlying array is null. That is not an empty iovec array; pass ImmutableArray<SentVector>.Empty (this is a bug in the caller)."
+                $"%s{operation}: the iovec array's contents (CopiedArgument.Readable) are the default ImmutableArray, whose underlying array is null. That is not an empty iovec array; pass ImmutableArray<SentVector<_>>.Empty (this is a bug in the caller)."
 
         if vectors.Length < ranges.Length then
             invalidOp
@@ -285,7 +286,7 @@ module internal SentMessage =
             else
 
             match vectors.[index].SentBase with
-            | CopiedArgument.Readable contents ->
+            | CopiedArgument.Readable (_, contents) ->
                 sliced (index + 1) (CopiedArgument.slice operation range contents :: taken)
             | unreadable -> Error unreadable
 
@@ -321,7 +322,7 @@ module internal SentMessage =
 /// arguments' types have internal representations, and nothing in this
 /// version makes one.
 [<RequireQualifiedAccess ; NoComparison>]
-type Syscall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     /// `dup(2)`, as `UnixDescriptor.dup` makes it.
     | Dup of fd : int
     /// `dup2(2)`, as `UnixDescriptor.dup2` makes it.
@@ -347,7 +348,7 @@ type Syscall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality
     | Close of fd : int
     /// `ioctl(fd, FIONREAD, destination)`, as `UnixDescriptor.bytesAvailable`
     /// makes it.
-    | BytesAvailable of fd : int * destination : UserBuffer
+    | BytesAvailable of fd : int * destination : UserBuffer<'Address>
     /// `ioctl(destination, FICLONE, source)`, as `UnixDescriptor.fileClone`
     /// makes it.
     | FileClone of destination : int * source : int
@@ -358,14 +359,14 @@ type Syscall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality
     /// `getegid(2)`, as `UnixCredentials.getegid` makes it.
     | GetEffectiveGroupId
     /// `getgroups(2)`, as `UnixCredentials.getgroups` makes it.
-    | GetGroups of size : int * destination : UserBuffer
+    | GetGroups of size : int * destination : UserBuffer<'Address>
     /// `stat(2)` or `lstat(2)`, as `UnixPathResolution.stat` makes it:
     /// `policy` says which.
-    | Stat of policy : SymlinkPolicy * path : PathArgumentBytes * destination : UserBuffer
+    | Stat of policy : SymlinkPolicy * path : PathArgumentBytes * destination : UserBuffer<'Address>
     /// `fstat(2)`, as `UnixPathResolution.fstat` makes it.
-    | FStat of fd : int * destination : UserBuffer
+    | FStat of fd : int * destination : UserBuffer<'Address>
     /// `fstatat(2)`, as `UnixPathResolution.fstatat` makes it.
-    | FStatAt of dirfd : int * path : PathArgumentBytes * destination : UserBuffer * flags : int
+    | FStatAt of dirfd : int * path : PathArgumentBytes * destination : UserBuffer<'Address> * flags : int
     /// `chmod(2)`, as `UnixPathResolution.chmod` makes it.
     | ChMod of path : PathArgumentBytes * mode : int
     /// `fchmod(2)`, as `UnixPathResolution.fchmod` makes it. `mode` is raw.
@@ -394,11 +395,11 @@ type Syscall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality
     /// null `path` and no flags.
     | UTimensAt of dirfd : int * path : NullablePathArgument * times : TimesArgument * flags : int
     /// `statfs(2)`, as `UnixPathResolution.statfs` makes it.
-    | StatFs of path : PathArgumentBytes * destination : UserBuffer
+    | StatFs of path : PathArgumentBytes * destination : UserBuffer<'Address>
     /// `fstatfs(2)`, as `UnixPathResolution.fstatfs` makes it.
-    | FStatFs of fd : int * destination : UserBuffer
+    | FStatFs of fd : int * destination : UserBuffer<'Address>
     /// `getcwd(3)`, as `UnixPathResolution.getcwd` makes it.
-    | GetCwd of destination : UserBuffer * capacity : uint64
+    | GetCwd of destination : UserBuffer<'Address> * capacity : uint64
     /// `chdir(2)`, as `UnixPathResolution.chdir` makes it.
     | ChDir of path : PathArgumentBytes
     /// `access(2)`, as `UnixPathResolution.access` makes it, then
@@ -415,9 +416,9 @@ type Syscall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality
     /// `openat(2)`, as `UnixNamespace.openat` makes it.
     | OpenAt of dirfd : int * path : PathArgumentBytes * flags : int * mode : int
     /// `readlink(2)`, as `UnixNamespace.readlink` makes it.
-    | ReadLink of path : PathArgumentBytes * destination : UserBuffer * capacity : int
+    | ReadLink of path : PathArgumentBytes * destination : UserBuffer<'Address> * capacity : int
     /// `readlinkat(2)`, as `UnixNamespace.readlinkat` makes it.
-    | ReadLinkAt of dirfd : int * path : PathArgumentBytes * destination : UserBuffer * capacity : int
+    | ReadLinkAt of dirfd : int * path : PathArgumentBytes * destination : UserBuffer<'Address> * capacity : int
     /// One entry of `getdents(2)` or `getdirentries(2)`, as
     /// `UnixNamespace.readDirectoryEntry` makes it.
     | ReadDirectoryEntry of fd : int
@@ -471,9 +472,9 @@ type Syscall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality
         newpath : PathArgumentBytes *
         flags : int
     /// `read(2)`, as `UnixReadWrite.read` makes it.
-    | Read of fd : int * buffer : UserBuffer * count : uint64
+    | Read of fd : int * buffer : UserBuffer<'Address> * count : uint64
     /// `recv(2)`, as `UnixReadWrite.recv` makes it.
-    | Recv of fd : int * buffer : UserBuffer * count : uint64 * flags : int
+    | Recv of fd : int * buffer : UserBuffer<'Address> * count : uint64 * flags : int
     /// `recvfrom(2)`, as `UnixReadWrite.recvfrom` makes it, then
     /// `UnixReadWrite.recvfromWithLength` of `sourceLength`, the `socklen_t`
     /// in the length cell, if the call reads the cell. A NULL `source` is
@@ -494,82 +495,87 @@ type Syscall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality
     /// with `finishRecvFrom`.
     | RecvFrom of
         fd : int *
-        buffer : UserBuffer *
+        buffer : UserBuffer<'Address> *
         count : uint64 *
         flags : int *
-        source : UserBuffer *
-        sourceLength : CopiedArgument<uint32>
+        source : UserBuffer<'Address> *
+        sourceLength : CopiedArgument<'Address, uint32>
     /// `recvmsg(2)`. Reserved: see `RecvMsgArguments`.
     | RecvMsg of arguments : RecvMsgArguments
     /// `pread(2)`, as `UnixReadWrite.pread` makes it.
-    | PRead of fd : int * buffer : UserBuffer * count : uint64 * offset : int64
+    | PRead of fd : int * buffer : UserBuffer<'Address> * count : uint64 * offset : int64
     /// `write(2)`, as `UnixReadWrite.write` makes it, then
     /// `UnixReadWrite.writeWithBytes` of the bytes of `buffer` it copies.
-    | Write of fd : int * buffer : CopiedArgument<ImmutableArray<byte>> * count : uint64
+    | Write of fd : int * buffer : CopiedArgument<'Address, ImmutableArray<byte>> * count : uint64
     /// `send(2)`, as `UnixReadWrite.send` makes it, then
     /// `UnixReadWrite.sendWithBytes` of the bytes of `buffer` it copies.
-    | Send of fd : int * buffer : CopiedArgument<ImmutableArray<byte>> * count : uint64 * flags : int
+    | Send of fd : int * buffer : CopiedArgument<'Address, ImmutableArray<byte>> * count : uint64 * flags : int
     /// `sendto(2)`, as `UnixReadWrite.sendto` makes it, then
     /// `UnixReadWrite.sendtoWithAddress` of the bytes of `destination` it
     /// copies and `UnixReadWrite.sendWithBytes` of the bytes of `buffer`. A
     /// NULL `destination` is `CopiedArgument.Unmapped 0UL`.
     | SendTo of
         fd : int *
-        buffer : CopiedArgument<ImmutableArray<byte>> *
+        buffer : CopiedArgument<'Address, ImmutableArray<byte>> *
         count : uint64 *
         flags : int *
-        destination : CopiedArgument<ImmutableArray<byte>> *
+        destination : CopiedArgument<'Address, ImmutableArray<byte>> *
         declaredLength : uint32
     /// `sendmsg(2)`, as `UnixReadWrite.sendmsg` makes it, then each of
     /// `UnixReadWrite.sendmsgWithHeader`, `sendmsgWithName`,
     /// `sendmsgWithVectors` and `sendmsgWithBytes` of what `message` says the
     /// caller's memory held, where the call copies it. A NULL `message` is
     /// `CopiedArgument.Unmapped 0UL`.
-    | SendMsg of fd : int * message : CopiedArgument<SentMessage> * flags : int
+    | SendMsg of fd : int * message : CopiedArgument<'Address, SentMessage<'Address>> * flags : int
     /// `pwrite(2)`, as `UnixReadWrite.pwrite` makes it, then
     /// `UnixReadWrite.pwriteWithBytes` of the bytes of `buffer` it copies.
-    | PWrite of fd : int * buffer : CopiedArgument<ImmutableArray<byte>> * count : uint64 * offset : int64
+    | PWrite of fd : int * buffer : CopiedArgument<'Address, ImmutableArray<byte>> * count : uint64 * offset : int64
     /// `copy_file_range(2)` at both descriptions' own offsets, as
     /// `UnixReadWrite.copyFileRange` makes it. `length` is the `size_t` asked
     /// for and `flags` is raw, since any flag is refused.
     | CopyFileRange of inFd : int * outFd : int * length : uint64 * flags : int
     /// `pipe2(2)`, and `pipe(2)` as `pipe2` with no flags, as
     /// `UnixPipe.pipe2` makes it.
-    | Pipe2 of destination : UserBuffer * flags : int
+    | Pipe2 of destination : UserBuffer<'Address> * flags : int
     /// `socket(2)`, as `UnixSocket.socket` makes it.
     | Socket of domain : int * socketType : int * protocol : int
     /// `bind(2)`, as `UnixSocket.bind` makes it, then
     /// `UnixSocket.bindWithAddress` of the bytes of `address` it copies.
-    | Bind of fd : int * address : CopiedArgument<ImmutableArray<byte>> * declaredLength : uint32
+    | Bind of fd : int * address : CopiedArgument<'Address, ImmutableArray<byte>> * declaredLength : uint32
     /// `connect(2)`, as `UnixConnection.connect` makes it, then
     /// `UnixConnection.connectWithAddress` of the bytes of `address` it
     /// copies.
-    | Connect of fd : int * address : CopiedArgument<ImmutableArray<byte>> * declaredLength : uint32
+    | Connect of fd : int * address : CopiedArgument<'Address, ImmutableArray<byte>> * declaredLength : uint32
     /// `listen(2)`, as `UnixSocket.listen` makes it.
     | Listen of fd : int * backlog : int
     /// `accept(2)`, as `UnixConnection.accept` makes it.
-    | Accept of fd : int * destination : UserBuffer * declaredLength : uint32 option * flags : int
+    | Accept of fd : int * destination : UserBuffer<'Address> * declaredLength : uint32 option * flags : int
     /// `shutdown(2)`, as `UnixConnection.shutdown` makes it.
     | Shutdown of fd : int * how : int
     /// `getsockname(2)`, as `UnixSocket.getsockname` makes it.
-    | GetSockName of fd : int * destination : UserBuffer * declaredLength : uint32
+    | GetSockName of fd : int * destination : UserBuffer<'Address> * declaredLength : uint32
     /// `getpeername(2)`, as `UnixSocket.getpeername` makes it.
-    | GetPeerName of fd : int * destination : UserBuffer * declaredLength : uint32
+    | GetPeerName of fd : int * destination : UserBuffer<'Address> * declaredLength : uint32
     /// `setsockopt(2)`, as `UnixSocket.setsockopt` makes it, then
     /// `UnixSocket.setsockoptWithValue` of the bytes of `value` it copies.
     | SetSockOpt of
         fd : int *
         level : int *
         optionName : int *
-        value : CopiedArgument<ImmutableArray<byte>> *
+        value : CopiedArgument<'Address, ImmutableArray<byte>> *
         optionLength : uint32
     /// `getsockopt(2)`, as `UnixSocket.getsockopt` makes it, then
     /// `UnixSocket.getsockoptWithLength` of the `socklen_t` the length cell
     /// holds.
-    | GetSockOpt of fd : int * level : int * optionName : int * value : UserBuffer * length : CopiedArgument<uint32>
+    | GetSockOpt of
+        fd : int *
+        level : int *
+        optionName : int *
+        value : UserBuffer<'Address> *
+        length : CopiedArgument<'Address, uint32>
     /// `poll(2)`, as `UnixPoll.poll` makes it, then `UnixPoll.pollWithEntries`
     /// of the first `nfds` entries the array holds.
-    | Poll of fds : CopiedArgument<PollEntry list> * nfds : uint32 * milliseconds : int
+    | Poll of fds : CopiedArgument<'Address, PollEntry list> * nfds : uint32 * milliseconds : int
     /// `select(2)`. Reserved: see `SelectArguments`.
     | Select of arguments : SelectArguments
     /// `pselect(2)`. Reserved: see `PSelectArguments`.
@@ -579,7 +585,7 @@ type Syscall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality
     /// `epoll_ctl(2)`, as `UnixPoll.epollCtl` makes it.
     | EpollCtl of epfd : int * op : int * fd : int * event : EpollEventArgument
     /// `epoll_wait(2)`, as `UnixPoll.epollWait` makes it.
-    | EpollWait of epfd : int * buffer : UserBuffer * maxEvents : int * milliseconds : int
+    | EpollWait of epfd : int * buffer : UserBuffer<'Address> * maxEvents : int * milliseconds : int
     /// Darwin's `kqueue(2)`, as `UnixKqueue.kqueue` makes it.
     | Kqueue
     /// Darwin's `kevent(2)`, as `UnixKqueue.kevent` makes it.
@@ -587,7 +593,7 @@ type Syscall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality
         kq : int *
         changes : Kevent list *
         nchanges : int *
-        eventlist : UserBuffer *
+        eventlist : UserBuffer<'Address> *
         nevents : int *
         timeout : TimespecArgument
     /// `inotify_init1(2)`, as `UnixInotify.inotifyInit1` makes it. `flags` is
@@ -640,9 +646,9 @@ type Syscall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality
     /// `clock_nanosleep(2)`. Reserved: see `ClockNanosleepArguments`.
     | ClockNanosleep of arguments : ClockNanosleepArguments
     /// Linux's `getrandom(2)`, as `UnixEntropy.getRandom` makes it.
-    | GetRandom of buffer : UserBuffer * count : uint64 * flags : uint32
+    | GetRandom of buffer : UserBuffer<'Address> * count : uint64 * flags : uint32
     /// Darwin's `getentropy(2)`, as `UnixEntropy.getEntropy` makes it.
-    | GetEntropy of buffer : UserBuffer * length : uint64
+    | GetEntropy of buffer : UserBuffer<'Address> * length : uint64
     /// `getpid(2)`, as `UnixSystem.processId` makes it.
     | GetProcessId
     /// `umask(2)`, as `UnixSystem.umask` makes it. `mask` is raw: which of its
@@ -650,9 +656,9 @@ type Syscall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality
     /// flavour.
     | UMask of mask : int
     /// `getresuid(2)`, as `UnixCredentials.getresuid` makes it.
-    | GetResUid of real : UserBuffer * effective : UserBuffer * saved : UserBuffer
+    | GetResUid of real : UserBuffer<'Address> * effective : UserBuffer<'Address> * saved : UserBuffer<'Address>
     /// `getresgid(2)`, as `UnixCredentials.getresgid` makes it.
-    | GetResGid of real : UserBuffer * effective : UserBuffer * saved : UserBuffer
+    | GetResGid of real : UserBuffer<'Address> * effective : UserBuffer<'Address> * saved : UserBuffer<'Address>
     /// `setresuid(3)`, as `UnixCredentials.setresuid` makes it. `None` is
     /// `(uid_t)-1`: leave that ID as it is.
     | SetResUid of real : UserId option * effective : UserId option * saved : UserId option
@@ -681,12 +687,12 @@ type Syscall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality
         address : uint64 *
         op : int *
         value : int *
-        word : CopiedArgument<uint32> *
+        word : CopiedArgument<'Address, uint32> *
         timeout : TimespecArgument *
         val3 : uint32
     /// `gethostname(3)` into a buffer of `capacity` bytes, as
     /// `UnixHostName.getHostName` makes it.
-    | GetHostName of destination : UserBuffer * capacity : uint64
+    | GetHostName of destination : UserBuffer<'Address> * capacity : uint64
 
 /// What `UnixSystem.step` answers for a `Syscall.Nanosleep`: what
 /// `SteppedCall.Nanosleep` holds.
@@ -695,7 +701,8 @@ type Syscall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality
 /// holds without breaking a client; a client builds none. Nothing in this
 /// version makes one: see `Syscall.Nanosleep`.
 [<NoEquality ; NoComparison>]
-type SteppedNanosleep<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type SteppedNanosleep<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     // What it holds is the design of the sleep (`docs/design/nanosleep-options.md`).
     internal | SteppedNanosleep
 
@@ -706,7 +713,8 @@ type SteppedNanosleep<'Thread, 'Handler when 'Thread : comparison and 'Handler :
 /// holds without breaking a client; a client builds none. Nothing in this
 /// version makes one: see `Syscall.ClockNanosleep`.
 [<NoEquality ; NoComparison>]
-type SteppedClockNanosleep<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type SteppedClockNanosleep<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     // What it holds is the design of the sleep (`docs/design/nanosleep-options.md`).
     internal | SteppedClockNanosleep
 
@@ -717,7 +725,8 @@ type SteppedClockNanosleep<'Thread, 'Handler when 'Thread : comparison and 'Hand
 /// holds without breaking a client; a client builds none. Nothing in this
 /// version makes one: see `Syscall.Select`.
 [<NoEquality ; NoComparison>]
-type SteppedSelect<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type SteppedSelect<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    =
     // What it holds is the design of the select (`docs/design/select-park-options.md`).
     internal | SteppedSelect
 
@@ -728,7 +737,8 @@ type SteppedSelect<'Thread, 'Handler when 'Thread : comparison and 'Handler : eq
 /// holds without breaking a client; a client builds none. Nothing in this
 /// version makes one: see `Syscall.PSelect`.
 [<NoEquality ; NoComparison>]
-type SteppedPSelect<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type SteppedPSelect<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     // What it holds is the design of the select (`docs/design/select-park-options.md`).
     internal | SteppedPSelect
 
@@ -739,7 +749,8 @@ type SteppedPSelect<'Thread, 'Handler when 'Thread : comparison and 'Handler : e
 /// holds without breaking a client; a client builds none. Nothing in this
 /// version makes one: see `Syscall.SigWait`.
 [<NoEquality ; NoComparison>]
-type SteppedSigWait<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type SteppedSigWait<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     // What it holds is the design of the signal wait (`docs/design/sigwait-options.md`).
     internal | SteppedSigWait
 
@@ -750,7 +761,8 @@ type SteppedSigWait<'Thread, 'Handler when 'Thread : comparison and 'Handler : e
 /// holds without breaking a client; a client builds none. Nothing in this
 /// version makes one: see `Syscall.SigWaitInfo`.
 [<NoEquality ; NoComparison>]
-type SteppedSigWaitInfo<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type SteppedSigWaitInfo<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     // What it holds is the design of the signal wait (`docs/design/sigwait-options.md`).
     internal | SteppedSigWaitInfo
 
@@ -761,7 +773,8 @@ type SteppedSigWaitInfo<'Thread, 'Handler when 'Thread : comparison and 'Handler
 /// holds without breaking a client; a client builds none. Nothing in this
 /// version makes one: see `Syscall.SigTimedWait`.
 [<NoEquality ; NoComparison>]
-type SteppedSigTimedWait<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type SteppedSigTimedWait<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     // What it holds is the design of the signal wait (`docs/design/sigwait-options.md`).
     internal | SteppedSigTimedWait
 
@@ -772,7 +785,8 @@ type SteppedSigTimedWait<'Thread, 'Handler when 'Thread : comparison and 'Handle
 /// holds without breaking a client; a client builds none. Nothing in this
 /// version makes one: see `Syscall.RecvMsg`.
 [<NoEquality ; NoComparison>]
-type SteppedRecvMsg<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type SteppedRecvMsg<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     // What it holds is the design of the datagram data path
     // (`docs/design/datagram-park-options.md`).
     internal | SteppedRecvMsg
@@ -798,29 +812,30 @@ type SteppedRecvMsg<'Thread, 'Handler when 'Thread : comparison and 'Handler : e
 /// internal, and nothing in this version makes one.
 [<RequireQualifiedAccess>]
 [<NoEquality ; NoComparison>]
-type SteppedCall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type SteppedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    =
     /// What `UnixDescriptor.dup` answers.
-    | Dup of answer : DescriptorAnswer * system : UnixSystem<'Thread, 'Handler>
+    | Dup of answer : DescriptorAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixDescriptor.dup2` answers.
-    | Dup2 of answer : DescriptorAnswer * system : UnixSystem<'Thread, 'Handler>
+    | Dup2 of answer : DescriptorAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixDescriptor.dup3` answers.
-    | Dup3 of answer : DescriptorAnswer * system : UnixSystem<'Thread, 'Handler>
+    | Dup3 of answer : DescriptorAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixDescriptor.fcntl` answers.
-    | Fcntl of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | Fcntl of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixDescriptor.lseek` answers.
-    | LSeek of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | LSeek of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixDescriptor.flock` answers.
-    | FLock of outcome : SyscallOutcome * system : UnixSystem<'Thread, 'Handler>
+    | FLock of outcome : SyscallOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixDescriptor.ftruncate` answers.
-    | FTruncate of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | FTruncate of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixDescriptor.posixFadvise` answers.
     | PosixFAdvise of answer : FileAdviceAnswer
     /// What `UnixDescriptor.close` answers.
-    | Close of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | Close of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixDescriptor.bytesAvailable` answers.
-    | BytesAvailable of answer : BytesAvailableAnswer * system : UnixSystem<'Thread, 'Handler>
+    | BytesAvailable of answer : BytesAvailableAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixDescriptor.fileClone` answers.
-    | FileClone of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | FileClone of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixDescriptor.terminalAttributes` answers.
     | TerminalAttributes of answer : TerminalAttributesAnswer
     /// What `UnixCredentials.geteuid` answers.
@@ -836,21 +851,21 @@ type SteppedCall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equa
     /// What `UnixPathResolution.fstatat` answers.
     | FStatAt of answer : FileStatusAnswer
     /// What `UnixPathResolution.chmod` answers.
-    | ChMod of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | ChMod of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixPathResolution.fchmod` answers.
-    | FChMod of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | FChMod of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixPathResolution.fchmodat` answers.
-    | FChModAt of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | FChModAt of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixPathResolution.chown` answers.
-    | ChOwn of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | ChOwn of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixPathResolution.lchown` answers.
-    | LChOwn of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | LChOwn of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixPathResolution.fchown` answers.
-    | FChOwn of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | FChOwn of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixPathResolution.fchownat` answers.
-    | FChOwnAt of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | FChOwnAt of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixPathResolution.utimensat` answers.
-    | UTimensAt of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | UTimensAt of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixPathResolution.statfs` answers.
     | StatFs of answer : FileSystemStatisticsAnswer
     /// What `UnixPathResolution.fstatfs` answers.
@@ -858,7 +873,7 @@ type SteppedCall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equa
     /// What `UnixPathResolution.getcwd` answers.
     | GetCwd of answer : GetCwdAnswer
     /// What `UnixPathResolution.chdir` answers.
-    | ChDir of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | ChDir of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixPathResolution.access` answers, or
     /// `UnixPathResolution.accessWithPath` after it.
     | Access of answer : SyscallAnswer
@@ -866,196 +881,196 @@ type SteppedCall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equa
     /// `UnixPathResolution.accessWithPath` after it.
     | FAccessAt of answer : SyscallAnswer
     /// What `UnixNamespace.openPath` answers.
-    | Open of outcome : OpenOutcome * system : UnixSystem<'Thread, 'Handler>
+    | Open of outcome : OpenOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixNamespace.openat` answers.
-    | OpenAt of outcome : OpenOutcome * system : UnixSystem<'Thread, 'Handler>
+    | OpenAt of outcome : OpenOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixNamespace.readlink` answers.
     | ReadLink of answer : ReadLinkAnswer
     /// What `UnixNamespace.readlinkat` answers.
     | ReadLinkAt of answer : ReadLinkAnswer
     /// What `UnixNamespace.readDirectoryEntry` answers.
-    | ReadDirectoryEntry of answer : ReadDirectoryAnswer * system : UnixSystem<'Thread, 'Handler>
+    | ReadDirectoryEntry of answer : ReadDirectoryAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixNamespace.mkdir` answers.
-    | MkDir of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | MkDir of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixNamespace.mkdirat` answers.
-    | MkDirAt of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | MkDirAt of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixNamespace.mknod` answers.
-    | MkNod of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | MkNod of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixNamespace.mknodat` answers.
-    | MkNodAt of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | MkNodAt of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixNamespace.unlink` answers.
-    | Unlink of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | Unlink of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixNamespace.rmdir` answers.
-    | RmDir of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | RmDir of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixNamespace.unlinkat` answers.
-    | UnlinkAt of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | UnlinkAt of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixNamespace.rename` answers, or
     /// `UnixNamespace.renameWithDestination` after it.
-    | Rename of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | Rename of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixNamespace.renameat` answers, or
     /// `UnixNamespace.renameWithDestination` after it.
-    | RenameAt of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | RenameAt of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixNamespace.cloneFile` answers, or what the resumptions after
     /// it answer.
-    | CloneFile of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | CloneFile of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixNamespace.symlink` answers, or
     /// `UnixNamespace.symlinkWithPath` after it.
-    | Symlink of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | Symlink of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixNamespace.symlinkat` answers, or
     /// `UnixNamespace.symlinkWithPath` after it.
-    | SymlinkAt of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | SymlinkAt of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixNamespace.link` answers, or
     /// `UnixNamespace.linkWithDestination` after it.
-    | Link of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | Link of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixNamespace.linkat` answers, or
     /// `UnixNamespace.linkWithDestination` after it.
-    | LinkAt of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | LinkAt of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixReadWrite.read` answers.
-    | Read of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler>
+    | Read of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixReadWrite.recv` answers.
-    | Recv of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler>
+    | Recv of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixReadWrite.recvfrom` answers, or
     /// `UnixReadWrite.recvfromWithLength` after it.
-    | RecvFrom of outcome : RecvFromOutcome * system : UnixSystem<'Thread, 'Handler>
+    | RecvFrom of outcome : RecvFromOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// A `recvmsg(2)`. Reserved: see `SteppedRecvMsg`.
-    | RecvMsg of stepped : SteppedRecvMsg<'Thread, 'Handler>
+    | RecvMsg of stepped : SteppedRecvMsg<'Thread, 'Handler, 'Address>
     /// What `UnixReadWrite.pread` answers.
-    | PRead of answer : ReadAnswer * system : UnixSystem<'Thread, 'Handler>
+    | PRead of answer : ReadAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixReadWrite.writeWithBytes` answers after `UnixReadWrite.write`,
     /// or what `write` answers, beside no delivery, if it ended before its copy.
-    | Write of fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler> * delivered : Delivery option
+    | Write of fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address> * delivered : Delivery option
     /// What `UnixReadWrite.send` answers, or `UnixReadWrite.sendWithBytes`
     /// after it.
-    | Send of fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>
+    | Send of fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
     /// What `UnixReadWrite.sendWithBytes` answers after
     /// `UnixReadWrite.sendtoWithAddress`, or either of them or
     /// `UnixReadWrite.sendto` answers first.
-    | SendTo of fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>
+    | SendTo of fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
     /// What `UnixReadWrite.sendmsg` answers, or any of the functions that
     /// resume it after it.
-    | SendMsg of fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>
+    | SendMsg of fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
     /// What `UnixReadWrite.pwrite` answers, or `UnixReadWrite.pwriteWithBytes`
     /// after it.
-    | PWrite of answer : WriteAnswer * system : UnixSystem<'Thread, 'Handler>
+    | PWrite of answer : WriteAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixReadWrite.copyFileRange` answers.
-    | CopyFileRange of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | CopyFileRange of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixPipe.pipe2` answers.
-    | Pipe2 of answer : Pipe2Answer * system : UnixSystem<'Thread, 'Handler>
+    | Pipe2 of answer : Pipe2Answer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixSocket.socket` answers.
-    | Socket of answer : DescriptorAnswer * system : UnixSystem<'Thread, 'Handler>
+    | Socket of answer : DescriptorAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixSocket.bind` answers, or `UnixSocket.bindWithAddress` after
     /// it.
-    | Bind of answer : BindAnswer * system : UnixSystem<'Thread, 'Handler>
+    | Bind of answer : BindAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixConnection.connect` answers, or
     /// `UnixConnection.connectWithAddress` after it.
-    | Connect of outcome : SyscallOutcome * system : UnixSystem<'Thread, 'Handler>
+    | Connect of outcome : SyscallOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixSocket.listen` answers.
-    | Listen of answer : ListenAnswer * system : UnixSystem<'Thread, 'Handler>
+    | Listen of answer : ListenAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixConnection.accept` answers.
-    | Accept of outcome : AcceptOutcome * system : UnixSystem<'Thread, 'Handler>
+    | Accept of outcome : AcceptOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixConnection.shutdown` answers.
-    | Shutdown of answer : ShutdownAnswer * system : UnixSystem<'Thread, 'Handler>
+    | Shutdown of answer : ShutdownAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixSocket.getsockname` answers.
     | GetSockName of answer : GetSockNameAnswer
     /// What `UnixSocket.getpeername` answers.
     | GetPeerName of answer : GetSockNameAnswer
     /// What `UnixSocket.setsockopt` answers, or
     /// `UnixSocket.setsockoptWithValue` after it.
-    | SetSockOpt of answer : SetSockOptAnswer * system : UnixSystem<'Thread, 'Handler>
+    | SetSockOpt of answer : SetSockOptAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixSocket.getsockopt` answers, or
     /// `UnixSocket.getsockoptWithLength` after it.
-    | GetSockOpt of answer : GetSockOptAnswer * system : UnixSystem<'Thread, 'Handler>
+    | GetSockOpt of answer : GetSockOptAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixPoll.poll` answers.
-    | Poll of outcome : PollOutcome * system : UnixSystem<'Thread, 'Handler>
+    | Poll of outcome : PollOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// A `select(2)`. Reserved: see `SteppedSelect`.
-    | Select of stepped : SteppedSelect<'Thread, 'Handler>
+    | Select of stepped : SteppedSelect<'Thread, 'Handler, 'Address>
     /// A `pselect(2)`. Reserved: see `SteppedPSelect`.
-    | PSelect of stepped : SteppedPSelect<'Thread, 'Handler>
+    | PSelect of stepped : SteppedPSelect<'Thread, 'Handler, 'Address>
     /// What `UnixPoll.epollCreate1` answers.
-    | EpollCreate1 of answer : DescriptorAnswer * system : UnixSystem<'Thread, 'Handler>
+    | EpollCreate1 of answer : DescriptorAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixPoll.epollCtl` answers.
-    | EpollCtl of answer : EpollCtlAnswer * system : UnixSystem<'Thread, 'Handler>
+    | EpollCtl of answer : EpollCtlAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixPoll.epollWait` answers.
-    | EpollWait of outcome : EpollWaitOutcome * system : UnixSystem<'Thread, 'Handler>
+    | EpollWait of outcome : EpollWaitOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixKqueue.kqueue` answers.
-    | Kqueue of answer : DescriptorAnswer * system : UnixSystem<'Thread, 'Handler>
+    | Kqueue of answer : DescriptorAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixKqueue.kevent` answers.
-    | Kevent of outcome : KeventOutcome * system : UnixSystem<'Thread, 'Handler>
+    | Kevent of outcome : KeventOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixInotify.inotifyInit1` answers.
-    | InotifyInit1 of answer : DescriptorAnswer * system : UnixSystem<'Thread, 'Handler>
+    | InotifyInit1 of answer : DescriptorAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixInotify.inotifyAddWatch` answers, or
     /// `UnixInotify.inotifyAddWatchWithPath` after it.
-    | InotifyAddWatch of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | InotifyAddWatch of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixInotify.inotifyRmWatch` answers.
-    | InotifyRmWatch of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | InotifyRmWatch of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixSignal.kill` answers.
-    | Kill of fate : ProcessFate<KillAnswer, 'Thread, 'Handler>
+    | Kill of fate : ProcessFate<KillAnswer, 'Thread, 'Handler, 'Address>
     /// What `UnixSignal.pthreadKill` answers.
-    | PthreadKill of fate : ProcessFate<KillAnswer, 'Thread, 'Handler>
+    | PthreadKill of fate : ProcessFate<KillAnswer, 'Thread, 'Handler, 'Address>
     /// What `UnixSignal.sigaction` answers.
-    | SigAction of answer : SigactionAnswer<'Handler> * system : UnixSystem<'Thread, 'Handler>
+    | SigAction of answer : SigactionAnswer<'Handler> * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixSignal.sigactionSyscall` answers.
-    | SigActionSyscall of answer : SigactionAnswer<'Handler> * system : UnixSystem<'Thread, 'Handler>
+    | SigActionSyscall of answer : SigactionAnswer<'Handler> * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixSignal.pthreadSigmask` answers.
-    | PthreadSigMask of answer : SignalMaskAnswer * system : UnixSystem<'Thread, 'Handler>
+    | PthreadSigMask of answer : SignalMaskAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixSignal.sigprocmask` answers.
-    | SigProcMask of answer : SignalMaskAnswer * system : UnixSystem<'Thread, 'Handler>
+    | SigProcMask of answer : SignalMaskAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixSignal.rtSigprocmask` answers.
-    | RtSigProcMask of answer : SignalMaskAnswer * system : UnixSystem<'Thread, 'Handler>
+    | RtSigProcMask of answer : SignalMaskAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixSignal.sigpending` answers.
     | SigPending of pending : SignalMask
     /// What `UnixSignal.sigsuspend` answers.
-    | SigSuspend of outcome : SigsuspendOutcome * system : UnixSystem<'Thread, 'Handler>
+    | SigSuspend of outcome : SigsuspendOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixSignal.rtSigsuspend` answers.
-    | RtSigSuspend of outcome : SigsuspendOutcome * system : UnixSystem<'Thread, 'Handler>
+    | RtSigSuspend of outcome : SigsuspendOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixSignal.pause` answers.
-    | Pause of outcome : SigsuspendOutcome * system : UnixSystem<'Thread, 'Handler>
+    | Pause of outcome : SigsuspendOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixSignal.sigreturn` answers.
-    | SigReturn of system : UnixSystem<'Thread, 'Handler>
+    | SigReturn of system : UnixSystem<'Thread, 'Handler, 'Address>
     /// A `sigwait(3)`. Reserved: see `SteppedSigWait`.
-    | SigWait of stepped : SteppedSigWait<'Thread, 'Handler>
+    | SigWait of stepped : SteppedSigWait<'Thread, 'Handler, 'Address>
     /// A `sigwaitinfo(2)`. Reserved: see `SteppedSigWaitInfo`.
-    | SigWaitInfo of stepped : SteppedSigWaitInfo<'Thread, 'Handler>
+    | SigWaitInfo of stepped : SteppedSigWaitInfo<'Thread, 'Handler, 'Address>
     /// A `sigtimedwait(2)`. Reserved: see `SteppedSigTimedWait`.
-    | SigTimedWait of stepped : SteppedSigTimedWait<'Thread, 'Handler>
+    | SigTimedWait of stepped : SteppedSigTimedWait<'Thread, 'Handler, 'Address>
     /// What `UnixClock.clockGettime` answers.
     | ClockGetTime of answer : ClockGettimeAnswer
     /// What `UnixClock.gettimeofday` answers.
     | GetTimeOfDay of time : UnixTimestamp
     /// A `nanosleep(2)`. Reserved: see `SteppedNanosleep`.
-    | Nanosleep of stepped : SteppedNanosleep<'Thread, 'Handler>
+    | Nanosleep of stepped : SteppedNanosleep<'Thread, 'Handler, 'Address>
     /// A `clock_nanosleep(2)`. Reserved: see `SteppedClockNanosleep`.
-    | ClockNanosleep of stepped : SteppedClockNanosleep<'Thread, 'Handler>
+    | ClockNanosleep of stepped : SteppedClockNanosleep<'Thread, 'Handler, 'Address>
     /// What `UnixEntropy.getRandom` answers.
-    | GetRandom of answer : GetRandomAnswer * system : UnixSystem<'Thread, 'Handler>
+    | GetRandom of answer : GetRandomAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixEntropy.getEntropy` answers.
-    | GetEntropy of answer : GetEntropyAnswer * system : UnixSystem<'Thread, 'Handler>
+    | GetEntropy of answer : GetEntropyAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixSystem.processId` answers.
     | GetProcessId of pid : ProcessId
     /// What `UnixSystem.umask` answers: the mask `mask` replaced.
-    | UMask of previous : PermissionBits * system : UnixSystem<'Thread, 'Handler>
+    | UMask of previous : PermissionBits * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixCredentials.getresuid` answers.
     | GetResUid of answer : GetIdsAnswer<UserId>
     /// What `UnixCredentials.getresgid` answers.
     | GetResGid of answer : GetIdsAnswer<GroupId>
     /// What `UnixCredentials.setresuid` answers.
-    | SetResUid of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | SetResUid of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixCredentials.setresgid` answers.
-    | SetResGid of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | SetResGid of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixCredentials.setgroups` answers.
-    | SetGroups of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler>
+    | SetGroups of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixThreadLifecycle.spawn` answers.
-    | Spawn of answer : SpawnAnswer * system : UnixSystem<'Thread, 'Handler>
+    | Spawn of answer : SpawnAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixThreadLifecycle.exitThread` answers.
-    | ExitThread of fate : ProcessFate<unit, 'Thread, 'Handler>
+    | ExitThread of fate : ProcessFate<unit, 'Thread, 'Handler, 'Address>
     /// What `UnixThreadLifecycle.exitGroup` answers: how the process ended,
     /// and the system without it.
-    | ExitGroup of ended : EndedProcess * system : UnixSystem<'Thread, 'Handler>
+    | ExitGroup of ended : EndedProcess * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixScheduling.getcpu` answers.
     | GetCpu of answer : GetCpuAnswer
     /// What `UnixFutex.futexWithWord` answers, or `UnixFutex.futex` where the
     /// call answers before it reads the word.
-    | Futex of outcome : SyscallOutcome * system : UnixSystem<'Thread, 'Handler>
+    | Futex of outcome : SyscallOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixHostName.getHostName` answers.
     | GetHostName of answer : GetHostNameAnswer
 
@@ -1070,17 +1085,20 @@ module SteppedCall =
     ///
     /// `madeIn` must be the system in which `UnixSystem.step` made the call.
     /// Nothing checks that it is.
-    let system<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (madeIn : UnixSystem<'Thread, 'Handler>)
-        (stepped : SteppedCall<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+    let system<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (madeIn : UnixSystem<'Thread, 'Handler, 'Address>)
+        (stepped : SteppedCall<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
-        let ofFate (fate : ProcessFate<'Outcome, 'Thread, 'Handler>) : UnixSystem<'Thread, 'Handler> =
+        let ofFate
+            (fate : ProcessFate<'Outcome, 'Thread, 'Handler, 'Address>)
+            : UnixSystem<'Thread, 'Handler, 'Address>
+            =
             match fate with
             | ProcessFate.Continues (_, system)
             | ProcessFate.ProcessEnded (_, system) -> system
 
-        let reserved (name : string) : UnixSystem<'Thread, 'Handler> =
+        let reserved (name : string) : UnixSystem<'Thread, 'Handler, 'Address> =
             failwith
                 $"SteppedCall.system: SteppedCall.%s{name} is reserved, and nothing in this version makes one (this is a bug in this library)."
 

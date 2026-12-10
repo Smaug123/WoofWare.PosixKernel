@@ -69,8 +69,8 @@ module TestTransferCounts =
             SimulatedUnixPlatform.macOsArm64, None
         ]
 
-    let internal imageOn (platform : SimulatedUnixPlatform, limit : uint64 option) : UnixBootImage<int, string> =
-        let image : UnixBootImage<int, string> = UnixSystem.initial platform
+    let internal imageOn (platform : SimulatedUnixPlatform, limit : uint64 option) : UnixBootImage<int, string, unit> =
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
 
         match limit with
         | None -> image
@@ -79,7 +79,7 @@ module TestTransferCounts =
             |> UnixBootImage.tryWithUserAddressLimit limit
             |> Configured.expectOk UserAddressLimitRefusal.describe
 
-    let internal systemOn (machine : SimulatedUnixPlatform * uint64 option) : UnixSystem<int, string> =
+    let internal systemOn (machine : SimulatedUnixPlatform * uint64 option) : UnixSystem<int, string, unit> =
         imageOn machine |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
 
     let private contentOf (length : int) : byte[] =
@@ -90,8 +90,8 @@ module TestTransferCounts =
     let internal withFile
         (content : ImmutableArray<byte>)
         (position : int64)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let inode, filesystem =
             match
@@ -128,7 +128,7 @@ module TestTransferCounts =
                 )
                 system))
 
-    let internal positionOf (fd : int) (system : UnixSystem<int, string>) : int64 =
+    let internal positionOf (fd : int) (system : UnixSystem<int, string, unit>) : int64 =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.File (_, offset)) -> offset
         | other -> failwith $"expected a file descriptor, got %O{other}"
@@ -164,7 +164,7 @@ module TestTransferCounts =
     let private sharedSteps
         (platform : SimulatedUnixPlatform)
         (limit : uint64 option)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (position : int64 option)
         (count : uint64)
         : Result<uint64, Rule * Result<UnixError, BufferRefusal>>
@@ -181,7 +181,7 @@ module TestTransferCounts =
             | Some limit, UserBuffer.Unmapped address -> Ok (bigint address + bigint count > bigint limit)
             // Wherever real storage is, a range longer than the whole address
             // space does not fit.
-            | Some limit, UserBuffer.Mapped
+            | Some limit, UserBuffer.Mapped _
             | Some limit, UserBuffer.Opaque -> Ok (bigint count > bigint limit)
 
         match screen with
@@ -209,7 +209,7 @@ module TestTransferCounts =
         (limit : uint64 option)
         (content : byte[])
         (position : int64)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (count : uint64)
         : Rule * Result<ReadAnswer * int64, BufferRefusal>
         =
@@ -235,7 +235,7 @@ module TestTransferCounts =
         | UserBuffer.Unmapped _ -> Rule.FaultAtCopy, Ok (ReadAnswer.Failed UnixError.EFAULT, position)
         | UserBuffer.Opaque -> Rule.RefusedAtCopy, Error BufferRefusal.OpaqueAtTransfer
         | UserBuffer.Addressless -> Rule.RefusedAtCopy, Error BufferRefusal.AddresslessAtTransfer
-        | UserBuffer.Mapped ->
+        | UserBuffer.Mapped _ ->
             let bytes = ImmutableArray.Create (content, int position, int transfer)
             Rule.Moved (moved < count), Ok (ReadAnswer.Completed bytes, position + int64 transfer)
 
@@ -253,7 +253,7 @@ module TestTransferCounts =
         (platform : SimulatedUnixPlatform)
         (limit : uint64 option)
         (position : int64)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (count : uint64)
         : Rule * Result<Admitted, BufferRefusal>
         =
@@ -273,7 +273,7 @@ module TestTransferCounts =
         | UserBuffer.Unmapped _ -> Rule.FaultAtCopy, failed UnixError.EFAULT
         | UserBuffer.Opaque -> Rule.RefusedAtCopy, Error BufferRefusal.OpaqueAtTransfer
         | UserBuffer.Addressless -> Rule.RefusedAtCopy, Error BufferRefusal.AddresslessAtTransfer
-        | UserBuffer.Mapped -> Rule.Moved (moved < count), Ok (Admitted.Transfer (int moved))
+        | UserBuffer.Mapped _ -> Rule.Moved (moved < count), Ok (Admitted.Transfer (int moved))
 
     // ------------------------------------------------------- the generators
 
@@ -358,10 +358,10 @@ module TestTransferCounts =
                 anyUInt64
             ]
 
-    let private buffers : Gen<UserBuffer> =
+    let private buffers : Gen<UserBuffer<unit>> =
         Gen.frequency
             [
-                4, Gen.constant UserBuffer.Mapped
+                4, Gen.constant (UserBuffer.Mapped ())
                 1, Gen.constant UserBuffer.Opaque
                 1, Gen.constant UserBuffer.Addressless
                 4, addresses |> Gen.map UserBuffer.Unmapped
@@ -372,7 +372,7 @@ module TestTransferCounts =
             Platform : SimulatedUnixPlatform * uint64 option
             Content : byte[]
             Position : int64
-            Buffer : UserBuffer
+            Buffer : UserBuffer<unit>
             Count : uint64
         }
 
@@ -489,7 +489,7 @@ module TestTransferCounts =
             let unmapped =
                 match case.Buffer with
                 | UserBuffer.Unmapped _ -> true
-                | UserBuffer.Mapped
+                | UserBuffer.Mapped _
                 | UserBuffer.Opaque
                 | UserBuffer.Addressless -> false
 
@@ -638,7 +638,7 @@ module TestTransferCounts =
     let ``write and pwrite check the position themselves`` () : unit =
         let nearTop = Int64.MaxValue - 10L
 
-        let outcome (result : Result<WriteAnswer * UnixSystem<int, string>, 'refusal>) : string =
+        let outcome (result : Result<WriteAnswer * UnixSystem<int, string, unit>, 'refusal>) : string =
             match result with
             | Ok (WriteAnswer.Failed error, _) -> $"%O{error}"
             | Ok (WriteAnswer.Completed written, _) -> $"moved %d{written}"
@@ -688,7 +688,11 @@ module TestTransferCounts =
 
     let private socketId : SocketId = SocketId 0L
 
-    let private withDescriptor (kind : string) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private withDescriptor
+        (kind : string)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         let registry = Lone.fileDescriptors system
 
         let reopen (inode : InodeNumber) (mode : FileAccessMode) =
@@ -808,7 +812,7 @@ module TestTransferCounts =
         : Seen
         =
         let fd, system = withDescriptor kind (systemOn machine)
-        let buffer = UserBuffer.Mapped
+        let buffer = UserBuffer.Mapped ()
 
         match op with
         | "read" ->
@@ -991,7 +995,7 @@ module TestTransferCounts =
             let system =
                 Lone.withFileDescriptors (FileDescriptorRegistry.setDirectoryPosition fd position registry) system
 
-            match ReadOutcomes.read fd UserBuffer.Mapped count system with
+            match ReadOutcomes.read fd (UserBuffer.Mapped ()) count system with
             | Ok (ReadAnswer.Failed error, _) -> Seen.Errno error
             | Ok (ReadAnswer.Completed bytes, _) -> Seen.Moved bytes.Length
             | Ok (ReadAnswer.Drawn _, _) -> failwith "a read of a directory drew from the entropy pool"
@@ -1067,7 +1071,7 @@ module TestTransferCounts =
 
             let system = Lone.withFileDescriptors registry system
 
-            match PReadUnchanged.pread fd UserBuffer.Mapped count offset system with
+            match PReadUnchanged.pread fd (UserBuffer.Mapped ()) count offset system with
             | Ok (ReadAnswer.Failed error) -> Seen.Errno error
             | Ok (ReadAnswer.Completed bytes) -> Seen.Moved bytes.Length
             | Ok (ReadAnswer.Drawn _) -> failwith "a pread of a file drew from the entropy pool"
@@ -1121,7 +1125,7 @@ module TestTransferCounts =
                 | Error refusal -> Error refusal
 
             let actual =
-                UnixPathResolution.tryGetcwd (Callers.leader system) UserBuffer.Mapped capacity system
+                UnixPathResolution.tryGetcwd (Callers.leader system) (UserBuffer.Mapped ()) capacity system
 
             if normalise expected <> normalise actual then
                 failwith $"%A{machine} at capacity %d{capacity}: expected %A{expected}, got %A{actual}"
@@ -1158,7 +1162,7 @@ module TestTransferCountsLarge =
                 TestTransferCounts.withFile content 0L (TestTransferCounts.systemOn machine)
 
             let moved =
-                match ReadOutcomes.read fd UserBuffer.Mapped count system with
+                match ReadOutcomes.read fd (UserBuffer.Mapped ()) count system with
                 | Ok (ReadAnswer.Completed bytes, after) ->
                     TestTransferCounts.positionOf fd after |> shouldEqual (int64 bytes.Length)
                     bytes.Length
@@ -1203,7 +1207,7 @@ module TestTransferCountsLarge =
                 0L
                 (TestTransferCounts.systemOn (SimulatedUnixPlatform.linuxX64, None))
 
-        match UnixReadWrite.write (Callers.leader system) fd UserBuffer.Mapped (uint64 bytes.Length) system with
+        match UnixReadWrite.write (Callers.leader system) fd (UserBuffer.Mapped ()) (uint64 bytes.Length) system with
         | CallProgress.NeedsCopyIn paused ->
             (PausedWrite.copyRange paused).ByteCount
             |> shouldEqual (int TestTransferCounts.LinuxMaxTransfer)
@@ -1212,7 +1216,9 @@ module TestTransferCountsLarge =
             |> ignore
         | other -> failwith $"expected the write to stop at its copy, got %A{other}"
 
-        match UnixReadWrite.pwrite (Callers.thread 0 system) fd UserBuffer.Mapped (uint64 bytes.Length) 0L system with
+        match
+            UnixReadWrite.pwrite (Callers.thread 0 system) fd (UserBuffer.Mapped ()) (uint64 bytes.Length) 0L system
+        with
         | CallProgress.NeedsCopyIn paused ->
             (PausedPWrite.copyRange paused).ByteCount
             |> shouldEqual (int TestTransferCounts.LinuxMaxTransfer)
@@ -1240,7 +1246,7 @@ module TestTransferCountsLarge =
         let launch = supplying (limit + 1)
 
         for platform in [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.linuxArm64 ] do
-            let image : UnixBootImage<int, string> = UnixSystem.initial platform
+            let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
 
             let refusal =
                 match UnixBootImage.tryBoot launch image with
@@ -1268,12 +1274,12 @@ module TestTransferCountsLarge =
             |> ignore
 
         // Darwin's one call moves INT_MAX bytes, more than any array holds.
-        UnixBootImage.boot launch (UnixSystem.initial<int, string> SimulatedUnixPlatform.macOsArm64)
+        UnixBootImage.boot launch (UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64)
         |> UnixSystem.checkInvariants
         |> shouldEqual []
 
     let private launchesOneWrite (limit : int) : unit =
-        UnixBootImage.boot (supplying limit) (UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64)
+        UnixBootImage.boot (supplying limit) (UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64)
         |> UnixSystem.checkInvariants
         |> shouldEqual []
 

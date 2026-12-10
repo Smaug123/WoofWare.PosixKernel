@@ -269,12 +269,14 @@ module TestPublicSurface =
         // machine or the process a system is made of.
         functions.Length |> shouldBeGreaterThan 500
 
-        held.Contains (keyOf typedefof<UnixSystem<int, string>>) |> shouldEqual true
+        held.Contains (keyOf typedefof<UnixSystem<int, string, unit>>)
+        |> shouldEqual true
+
         held.Contains (keyOf typeof<FileDescriptorRegistry>) |> shouldEqual true
         held.Contains (keyOf typeof<DescriptorTable>) |> shouldEqual false
         held.Contains (keyOf typeof<UnixMachineState>) |> shouldEqual false
 
-        held.Contains (keyOf typedefof<UnixProcessState<int, string>>)
+        held.Contains (keyOf typedefof<UnixProcessState<int, string, unit>>)
         |> shouldEqual false
 
         functions
@@ -330,7 +332,7 @@ module TestPublicSurface =
         let library = typeof<VirtualFileSystem>.Assembly
         let signatures = signatures library
         let ended = keyOf typeof<EndedProcess>
-        let system = keyOf typedefof<UnixSystem<int, string>>
+        let system = keyOf typedefof<UnixSystem<int, string, unit>>
 
         let takesEnded =
             signatures

@@ -38,7 +38,7 @@ module TestUnixSystemInitial =
             | "darwin" -> SimulatedUnixPlatform.macOsArm64
             | other -> failwith $"unknown flavour %s{other}"
 
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -53,7 +53,7 @@ module TestUnixSystemInitial =
             | "darwin" -> SimulatedUnixPlatform.macOsArm64, EmulatedMount.Apfs ApfsMount.defaults
             | other -> failwith $"unknown flavour %s{other}"
 
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -72,7 +72,7 @@ module TestUnixSystemInitial =
     /// is carried as given.
     [<TestCaseSource(nameof platforms)>]
     let ``withSoMaxConn None takes the machine's own flavour's default`` (platform : SimulatedUnixPlatform) : unit =
-        let image : UnixBootImage<int, string> = UnixSystem.initial platform
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
 
         let flavour = SimulatedUnixPlatform.flavour platform
 
@@ -98,15 +98,15 @@ module TestUnixSystemInitial =
     let ``a forged platform is refused by the constructor`` () : unit =
         let exn =
             Assert.Throws<System.ArgumentNullException> (fun () ->
-                UnixSystem.initial<int, string> Unchecked.defaultof<SimulatedUnixPlatform>
-                |> ignore<UnixBootImage<int, string>>
+                UnixSystem.initial<int, string, unit> Unchecked.defaultof<SimulatedUnixPlatform>
+                |> ignore<UnixBootImage<int, string, unit>>
             )
 
         exn.Message |> shouldContainText "UnixSystem.initial"
 
     [<TestCaseSource(nameof platforms)>]
     let ``the platform asked for is the platform reported`` (platform : SimulatedUnixPlatform) : unit =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -123,7 +123,7 @@ module TestUnixSystemInitial =
     [<Test>]
     let ``the buffer check follows the platform's architecture`` () : unit =
         let checkOn (platform : SimulatedUnixPlatform) : UserBufferCheck =
-            (UnixSystem.initial<int, string> platform
+            (UnixSystem.initial<int, string, unit> platform
              |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
              |> UnixSystem.userBufferCheck)
 
@@ -153,7 +153,7 @@ module TestUnixSystemInitial =
             | "darwin" -> SimulatedUnixPlatform.macOsArm64
             | other -> failwith $"unknown flavour %s{other}"
 
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -174,7 +174,7 @@ module TestUnixSystemInitial =
     /// of exactly this.
     [<TestCaseSource(nameof platforms)>]
     let ``both clocks boot at zero on every flavour`` (platform : SimulatedUnixPlatform) : unit =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -190,7 +190,7 @@ module TestUnixSystemInitial =
     /// field only matters through what it makes the allocator do.
     [<TestCaseSource(nameof platforms)>]
     let ``the first ephemeral port drawn is the bottom of the range`` (platform : SimulatedUnixPlatform) : unit =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -244,7 +244,7 @@ module TestUnixSystemInitial =
         (platform : SimulatedUnixPlatform)
         : unit
         =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -258,7 +258,7 @@ module TestUnixSystemInitial =
     /// is a system at all.
     [<TestCaseSource(nameof platforms)>]
     let ``a fresh system is sound`` (platform : SimulatedUnixPlatform) : unit =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -269,7 +269,7 @@ module TestUnixSystemInitial =
     /// own, whose far end the client holds as the launch table says.
     [<TestCaseSource(nameof platforms)>]
     let ``only the standard streams are open`` (platform : SimulatedUnixPlatform) : unit =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -319,7 +319,7 @@ module TestUnixSystemInitial =
         let platform = Gen.elements platforms
 
         let property (launch : Map<int, LaunchDescriptor>, platform : SimulatedUnixPlatform) : unit =
-            let system : UnixSystem<int, string> =
+            let system : UnixSystem<int, string, unit> =
                 UnixSystem.initial platform |> (Launched.boot launch 0 (CpuId 0))
 
             let registry = Lone.fileDescriptors system
@@ -384,7 +384,7 @@ module TestUnixSystemInitial =
             let lowestFree =
                 Seq.initInfinite id |> Seq.find (fun fd -> not (Map.containsKey fd launch))
 
-            match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+            match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
             | Ok (Pipe2Answer.Created (readFd, _), _) -> readFd |> shouldEqual lowestFree
             | other -> failwith $"pipe2 did not make a pipe: %A{other}"
 
@@ -397,7 +397,7 @@ module TestUnixSystemInitial =
     let ``a launch table naming a negative descriptor is refused`` () : unit =
         let exn =
             Assert.Throws (fun () ->
-                UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+                UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
                 |> Launched.boot (Map.ofList [ -1, LaunchDescriptor.Drained ]) 0 (CpuId 0)
                 |> ignore
             )

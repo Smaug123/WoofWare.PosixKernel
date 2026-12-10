@@ -139,8 +139,9 @@ module ObjectLifetime =
     /// chain alive. Ancestors that a name still reaches are in the set too,
     /// which does no harm, because `checkInvariants` asks only about inodes
     /// that no name reaches.
-    let pinnedInodes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let pinnedInodes<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Set<InodeNumber>
         =
         // Measured on both flavours: with `a/b` and the current directory
@@ -154,10 +155,11 @@ module ObjectLifetime =
     /// Whether `graph` has `inode` and names it nowhere, it is not the root,
     /// and this system holds no reference to it: whether a real kernel would
     /// free it, `graph` being the filesystem.
-    let private freeIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private freeIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (graph : VirtualFileSystem)
         (inode : InodeNumber)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : bool
         =
         // The root is excluded explicitly rather than by the binding count,
@@ -199,10 +201,11 @@ module ObjectLifetime =
     /// directory's ".." was the last reference to. So one call collects a whole
     /// orphaned chain, and the caller passes only the inode whose reference it
     /// just dropped.
-    let rec internal forgetIfUnheld<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let rec internal forgetIfUnheld<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (inode : InodeNumber)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         let graph = system.Machine.FileSystem
 
@@ -241,11 +244,12 @@ module ObjectLifetime =
     /// One change, so that an inotify watch hears of the inode's going in
     /// Linux's order, before the `IN_DELETE` of the name (measured,
     /// `inotify-probe.c` row D rmdir-watched-dir).
-    let internal commitRemoving<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal commitRemoving<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (removed : InodeNumber)
         (mutation : VfsMutation)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         let after = VfsMutation.after mutation
 
@@ -311,10 +315,11 @@ module ObjectLifetime =
     /// with the listener. Measured on both (`tcp-shutdown.c` section Q, and
     /// `listener-reset-order.c` for the order, in
     /// docs/plans/2026-10-08-tcp-shutdown-linger).
-    let internal releaseDestroyed<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal releaseDestroyed<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (destroyedDescription : DestroyedDescription)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ProcessView<'Thread, 'Handler>, DescriptionReleaseRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ProcessView<'Thread, 'Handler, 'Address>, DescriptionReleaseRefusal>
         =
         let destroyed = destroyedDescription.Description
 
@@ -598,10 +603,11 @@ module ObjectLifetime =
     /// returned, and its park has let go of the holds it took, so that a
     /// description whose last descriptor closed while it slept goes now, as a
     /// real kernel releases the file when the call drops its reference.
-    let private releaseUnreferenced<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private releaseUnreferenced<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (descriptions : OpenFileDescriptionId list)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ProcessView<'Thread, 'Handler>, DescriptionReleaseRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ProcessView<'Thread, 'Handler, 'Address>, DescriptionReleaseRefusal>
         =
         (Ok system, List.distinct descriptions)
         ||> List.fold (fun result id ->
@@ -625,11 +631,12 @@ module ObjectLifetime =
     /// and under Darwin behind a queued FIN, where a close of the descriptor
     /// a read or write was made through ends the call, so no call holds a
     /// socket nothing names.
-    let internal releaseUnreferencedUnrefusable<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal releaseUnreferencedUnrefusable<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : string)
         (descriptions : OpenFileDescriptionId list)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         match releaseUnreferenced descriptions system with
         | Ok released -> released

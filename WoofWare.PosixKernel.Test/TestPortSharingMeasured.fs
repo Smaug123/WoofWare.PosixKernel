@@ -125,20 +125,20 @@ module TestPortSharingMeasured =
             (GroupId.parseOrFail "TestPortSharingMeasured" uid)
             []
 
-    let private describeRefusal (refusal : SyscallRefusal<int>) : string =
+    let private describeRefusal (refusal : SyscallRefusal<int, unit>) : string =
         $"refused (%s{SyscallRefusal.describe refusal})"
 
     /// `call` made by the leader of `pid`.
     let private step
         (pid : ProcessId)
-        (call : Syscall<int, string>)
-        (system : UnixSystem<int, string>)
-        : Result<SteppedCall<int, string>, SyscallRefusal<int>>
+        (call : Syscall<int, string, unit>)
+        (system : UnixSystem<int, string, unit>)
+        : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>
         =
         UnixSystem.tryStep (Caller.make pid 0) call system
 
     let private sockaddr (platform : SimulatedUnixPlatform) (address : string) (port : uint16) =
-        CopiedArgument.Readable (CopyIn.inetCopy platform (Ipv4Endpoint.ofParts (parseAddress address) port))
+        CopiedArgument.Readable ((), CopyIn.inetCopy platform (Ipv4Endpoint.ofParts (parseAddress address) port))
 
     /// A socket of `transport` made by `pid`, carrying `SO_REUSEADDR` if
     /// `flags` says so.
@@ -146,8 +146,8 @@ module TestPortSharingMeasured =
         (pid : ProcessId)
         (transport : SocketKind)
         (flags : string)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let platform = UnixSystem.platform system
 
@@ -170,7 +170,7 @@ module TestPortSharingMeasured =
                     fd,
                     SimulatedUnixPlatform.socketOptionLevel platform,
                     SimulatedUnixPlatform.reuseAddressOption platform,
-                    CopiedArgument.Readable (OptionValue.ofInt 1),
+                    CopiedArgument.Readable ((), OptionValue.ofInt 1),
                     4u
                 )
 
@@ -181,8 +181,8 @@ module TestPortSharingMeasured =
             fd, system
 
     /// What getsockname reports for `fd` of `pid`, as the probe prints it.
-    let private nameOf (pid : ProcessId) (fd : int) (system : UnixSystem<int, string>) : string =
-        match step pid (Syscall.GetSockName (fd, UserBuffer.Mapped, 16u)) system with
+    let private nameOf (pid : ProcessId) (fd : int) (system : UnixSystem<int, string, unit>) : string =
+        match step pid (Syscall.GetSockName (fd, UserBuffer.Mapped (), 16u)) system with
         | Ok (SteppedCall.GetSockName (GetSockNameAnswer.Reported (bytes, _))) ->
             match (SimulatedUnixPlatform.decodeInternetSockaddr (UnixSystem.platform system) bytes).Endpoint with
             | Some endpoint -> Ipv4Endpoint.toString endpoint
@@ -191,7 +191,7 @@ module TestPortSharingMeasured =
 
     /// The machine the row replays on, with the holder in place: the
     /// candidate's process, and the system.
-    let private arrange (platform : SimulatedUnixPlatform) (row : Row) : ProcessId * UnixSystem<int, string> =
+    let private arrange (platform : SimulatedUnixPlatform) (row : Row) : ProcessId * UnixSystem<int, string, unit> =
         let addresses =
             match SimulatedUnixPlatform.flavour platform with
             | SimulatedUnixFlavour.Linux -> UnixSystem.defaultLocalIpv4Addresses @ [ parseAddress "127.0.0.2" ]
@@ -281,7 +281,7 @@ module TestPortSharingMeasured =
                 | Error refusal -> describeRefusal refusal, system
             | "write" ->
                 let buffer =
-                    CopiedArgument.Readable (System.Collections.Immutable.ImmutableArray.Create<byte> [| 0x78uy |])
+                    CopiedArgument.Readable ((), System.Collections.Immutable.ImmutableArray.Create<byte> [| 0x78uy |])
 
                 match step pid (Syscall.Write (fd, buffer, 1UL)) system with
                 | Ok (SteppedCall.Write (ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Failed error), system),
@@ -361,7 +361,7 @@ module TestPortSharingMeasured =
                 fd,
                 SimulatedUnixPlatform.socketOptionLevel platform,
                 reusePortOption platform,
-                CopiedArgument.Readable (OptionValue.ofInt 1),
+                CopiedArgument.Readable ((), OptionValue.ofInt 1),
                 4u
             )
 

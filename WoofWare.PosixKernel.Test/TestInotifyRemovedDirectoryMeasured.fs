@@ -34,8 +34,8 @@ module TestInotifyRemovedDirectoryMeasured =
     let private octal (mode : int) : string = System.Convert.ToString (mode, 8)
 
     /// The probe's `%o` of the mode of ".", and of "..".
-    let private modeOfDot (system : UnixSystem<int, string>) : string = octal (modeOf "." system)
-    let private modeOfDotDot (system : UnixSystem<int, string>) : string = octal (modeOf ".." system)
+    let private modeOfDot (system : UnixSystem<int, string, unit>) : string = octal (modeOf "." system)
+    let private modeOfDotDot (system : UnixSystem<int, string, unit>) : string = octal (modeOf ".." system)
 
     let private expected (section : string) : (string * string) list =
         rows probe section [] |> normaliseCookies
@@ -49,8 +49,8 @@ module TestInotifyRemovedDirectoryMeasured =
         (fd : int)
         (case : string)
         (prefix : string)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let drained, system = drain fd system
         produced.Add (case, $"%s{prefix}%s{drained}")
@@ -197,7 +197,7 @@ module TestInotifyRemovedDirectoryMeasured =
         // The probe reads the mode back with `fstat(byAt)`, the current
         // directory being the root by then.
         let mode =
-            match UnixPathResolution.tryFstat (Callers.leader system) byAt UserBuffer.Mapped system with
+            match UnixPathResolution.tryFstat (Callers.leader system) byAt (UserBuffer.Mapped ()) system with
             | Ok (FileStatusAnswer.Reported status) -> status.Mode &&& 0o7777
             | other -> failwith $"fstat(%d{byAt}): %A{other}"
 

@@ -840,13 +840,13 @@ module TestFsChange =
 
     // ---------------------------------------------------------------- commit
 
-    let private booted () : UnixSystem<int, string> =
+    let private booted () : UnixSystem<int, string, unit> =
         Launched.bootWith
             id
             UnixSystem.pipedStandardStreams
             0
             (CpuId 0)
-            (UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64)
+            (UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64)
 
     [<Test>]
     let ``committing a mutation leaves its graph on the machine`` () : unit =

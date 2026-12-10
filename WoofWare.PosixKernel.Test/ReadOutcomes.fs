@@ -9,13 +9,13 @@ module internal ReadOutcomes =
 
     /// `UnixReadWrite.read` by the leader of the process `pid`, failing the
     /// test if the call sleeps.
-    let readIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let readIn<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<ReadAnswer * UnixSystem<'Thread, 'Handler>, ReadRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<ReadAnswer * UnixSystem<'Thread, 'Handler, 'Address>, ReadRefusal>
         =
         UnixReadWrite.tryRead (Caller.make pid (Proc.leader pid system)) fd buffer count system
         |> Result.map (fun (outcome, after) ->
@@ -26,11 +26,11 @@ module internal ReadOutcomes =
         )
 
     /// `readIn` the only process on the machine.
-    let read<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let read<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<ReadAnswer * UnixSystem<'Thread, 'Handler>, ReadRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<ReadAnswer * UnixSystem<'Thread, 'Handler, 'Address>, ReadRefusal>
         =
         readIn (Lone.pid system) fd buffer count system

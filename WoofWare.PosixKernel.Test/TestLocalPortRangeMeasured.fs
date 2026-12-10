@@ -62,7 +62,7 @@ module TestLocalPortRangeMeasured =
             None
 
     /// A Linux machine booted with `settings`, or the refusal.
-    let private boot (settings : Settings) : Result<UnixSystem<int, string>, string * RefusalKind> =
+    let private boot (settings : Settings) : Result<UnixSystem<int, string, unit>, string * RefusalKind> =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
         |> UnixBootImage.tryWithEphemeralPortRange settings.Range
         |> Result.mapError (fun refusal ->
@@ -202,7 +202,7 @@ module TestLocalPortRangeMeasured =
 
     /// The machine a section-B row's child ran on: the row's settings, a
     /// listener at 127.0.0.1:`listenerPort`, and a process of uid 1000.
-    let private handoutMachine (settings : Settings) : UnixSystem<int, string> =
+    let private handoutMachine (settings : Settings) : UnixSystem<int, string, unit> =
         let system =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> UnixBootImage.tryWithEphemeralPortRange settings.Range
@@ -222,7 +222,7 @@ module TestLocalPortRangeMeasured =
             match
                 CopyIn.bind
                     fd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback listenerPort))
                     system
@@ -240,15 +240,15 @@ module TestLocalPortRangeMeasured =
         | [| a ; b ; c ; d |] -> Ipv4Address ((uint32 a <<< 24) ||| (uint32 b <<< 16) ||| (uint32 c <<< 8) ||| uint32 d)
         | _ -> failwith $"not an IPv4 address: %s{text}"
 
-    let private portOf (fd : int) (system : UnixSystem<int, string>) : uint16 =
-        match UnixSocket.tryGetsockname (Callers.leader system) fd UserBuffer.Mapped 16u system with
+    let private portOf (fd : int) (system : UnixSystem<int, string, unit>) : uint16 =
+        match UnixSocket.tryGetsockname (Callers.leader system) fd (UserBuffer.Mapped ()) 16u system with
         | Ok (GetSockNameAnswer.Reported (bytes, _)) ->
             match (SimulatedUnixPlatform.decodeInternetSockaddr (UnixSystem.platform system) bytes).Endpoint with
             | Some endpoint -> endpoint.Port
             | None -> failwith $"fd %d{fd}: the reported name decodes to no endpoint"
         | other -> failwith $"getsockname on fd %d{fd}: %A{other}"
 
-    let private close (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private close (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Ok (SyscallAnswer.Completed 0L, system) -> system
         | other -> failwith $"closing fd %d{fd}: %A{other}"
@@ -256,7 +256,11 @@ module TestLocalPortRangeMeasured =
     /// What one of the child's calls answers in the model, and the port its
     /// socket then reports, as the probe prints them; and the system after
     /// it, with the socket closed.
-    let private handout (call : string) (system : UnixSystem<int, string>) : string * UnixSystem<int, string> =
+    let private handout
+        (call : string)
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
+        =
         let platform = UnixSystem.platform system
         let m = Regex.Match (call, @"^(tcp|udp) (bind|connect) (\S+):(\S+)$")
 
@@ -277,14 +281,14 @@ module TestLocalPortRangeMeasured =
             | "bind" ->
                 let endpoint = Ipv4Endpoint.ofParts address (UInt16.Parse m.Groups.[4].Value)
 
-                match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet platform endpoint) system with
+                match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform endpoint) system with
                 | Ok (BindAnswer.Bound _, system) -> "OK", system
                 | Ok (BindAnswer.Failed error, system) -> $"%A{error}", system
                 | Error refusal -> failwith $"%s{call}: refused, %s{BindRefusal.describe refusal}"
             | _ ->
                 let endpoint = Ipv4Endpoint.ofParts address listenerPort
 
-                match CopyIn.connect fd UserBuffer.Mapped 16u (CopyIn.inet platform endpoint) system with
+                match CopyIn.connect fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform endpoint) system with
                 | Ok (SyscallAnswer.Completed _, system) -> "OK", system
                 | Ok (SyscallAnswer.Failed error, system) -> $"%A{error}", system
                 | Error refusal -> failwith $"%s{call}: refused, %s{ConnectRefusal.describe refusal}"

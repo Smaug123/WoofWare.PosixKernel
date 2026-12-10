@@ -57,31 +57,31 @@ module TestStatBlocks =
     let private systemOn
         (platform : SimulatedUnixPlatform)
         (fsType : EmulatedFileSystemType)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
-        let image : UnixBootImage<int, string> = UnixSystem.initial platform
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
 
         image
         |> UnixBootImage.tryWithMount (Some (EmulatedMount.defaultOf fsType))
         |> Configured.expectOk MountRefusal.describe
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private defaultSystemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private defaultSystemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         systemOn platform (EmulatedFileSystemType.defaultFor (SimulatedUnixPlatform.flavour platform))
 
     let private payload (count : int) : ImmutableArray<byte> =
         ImmutableArray.CreateRange (Array.init count (fun i -> byte (i % 251 + 1)))
 
-    let private create (path : string) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private create (path : string) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match Answered.openPath (UnixPath.parseOrFail context path) creating 0o644 system with
         | DescriptorAnswer.Returned fd, system -> fd, system
         | DescriptorAnswer.Failed error, _ -> failwith $"creat %s{path}: %O{error}"
 
     let private applyToModel
         (fd : int)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         (op : FileAllocationOp)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         match op with
         | FileAllocationOp.Write (offset, count) ->
@@ -111,15 +111,19 @@ module TestStatBlocks =
         | Ok (FileStatusAnswer.Reported status) -> status
         | other -> failwith $"%s{what}: expected a status, got %A{other}"
 
-    let private fstatOf (fd : int) (system : UnixSystem<int, string>) : Result<FileStatusAnswer, FStatRefusal> =
-        UnixPathResolution.tryFstat (Callers.leader system) fd UserBuffer.Mapped system
+    let private fstatOf (fd : int) (system : UnixSystem<int, string, unit>) : Result<FileStatusAnswer, FStatRefusal> =
+        UnixPathResolution.tryFstat (Callers.leader system) fd (UserBuffer.Mapped ()) system
 
-    let private lstatOf (path : string) (system : UnixSystem<int, string>) : Result<FileStatusAnswer, StatRefusal> =
+    let private lstatOf
+        (path : string)
+        (system : UnixSystem<int, string, unit>)
+        : Result<FileStatusAnswer, StatRefusal>
+        =
         UnixPathResolution.tryStat
             (Callers.leader system)
             SymlinkPolicy.NoFollowFinal
             (PathArg.ofText path)
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             system
 
     // ----------------------------------------------------------- reference
@@ -158,7 +162,7 @@ module TestStatBlocks =
         | SimulatedUnixFlavour.Linux -> Some 4096L, Some (8L * int64 held.Count)
         | SimulatedUnixFlavour.Darwin -> Some 4096L, (if length = 0L then Some 0L else None)
 
-    let private modelAllocation (fd : int) (system : UnixSystem<int, string>) : int64 option * int64 option =
+    let private modelAllocation (fd : int) (system : UnixSystem<int, string, unit>) : int64 option * int64 option =
         let status = fstatOf fd system |> reported "fstat"
         status.IoBlockSize, status.AllocatedBlocks
 
@@ -501,30 +505,45 @@ module TestStatBlocks =
 
     // ---------------------------------------------------------------- pipes
 
-    let private pipeOn (system : UnixSystem<int, string>) : (int * int) * UnixSystem<int, string> =
-        match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+    let private pipeOn (system : UnixSystem<int, string, unit>) : (int * int) * UnixSystem<int, string, unit> =
+        match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
         | Ok (Pipe2Answer.Created (readFd, writeFd), system) -> (readFd, writeFd), system
         | other -> failwith $"pipe2: %A{other}"
 
-    let private writePipe (fd : int) (count : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private writePipe
+        (fd : int)
+        (count : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match
-            WriteOutcomes.admitThenWriteAs (Caller.make (Lone.pid system) 0) fd UserBuffer.Mapped (payload count) system
+            WriteOutcomes.admitThenWriteAs
+                (Caller.make (Lone.pid system) 0)
+                fd
+                (UserBuffer.Mapped ())
+                (payload count)
+                system
             |> WriteOutcomes.returned
         with
         | Ok (WriteAnswer.Completed written, system) when int written = count -> system
         | other -> failwith $"write of %d{count} to a pipe: %A{other}"
 
-    let private readPipe (fd : int) (count : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-        match UnixReadWrite.tryRead (Callers.leader system) fd UserBuffer.Mapped (uint64 count) system with
+    let private readPipe
+        (fd : int)
+        (count : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
+        match UnixReadWrite.tryRead (Callers.leader system) fd (UserBuffer.Mapped ()) (uint64 count) system with
         | Ok (ReadOutcome.Answered (ReadAnswer.Completed _), system) -> system
         | other -> failwith $"read of %d{count} from a pipe: %A{other}"
 
-    let private close (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private close (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Ok (SyscallAnswer.Completed _, system) -> system
         | other -> failwith $"close %d{fd}: %A{other}"
 
-    let private pipeFields (fd : int) (system : UnixSystem<int, string>) : int64 * int64 * int64 =
+    let private pipeFields (fd : int) (system : UnixSystem<int, string, unit>) : int64 * int64 * int64 =
         fstatOf fd system |> reported $"fstat %d{fd}" |> stated
 
     /// The probe's pipe readings the model can repeat, each with what the
@@ -707,7 +726,7 @@ module TestStatBlocks =
 
                         system
                     )
-                    |> ignore<UnixSystem<int, string>>
+                    |> ignore<UnixSystem<int, string, unit>>
                 finally
                     HostCalls.close hostFd |> ignore<int>
                     File.Delete path

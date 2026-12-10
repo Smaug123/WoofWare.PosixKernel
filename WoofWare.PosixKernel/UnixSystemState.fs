@@ -1,13 +1,14 @@
 namespace WoofWare.PosixKernel
 
 /// One process of a `UnixSystem`: its own state, its threads, and its leader.
-type internal ProcessSlot<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type internal ProcessSlot<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     {
-        Process : UnixProcessState<'Thread, 'Handler>
+        Process : UnixProcessState<'Thread, 'Handler, 'Address>
         /// The process's threads. A thread is named by the client, separately in
         /// each process: two processes may each have a thread the client calls
         /// by the same name.
-        Threads : ThreadTable<'Thread>
+        Threads : ThreadTable<'Thread, 'Address>
         /// The process's first thread, which it started with: its thread-group
         /// leader.
         ///
@@ -25,10 +26,11 @@ type internal ProcessSlot<'Thread, 'Handler when 'Thread : comparison and 'Handl
 /// `ProcessTable`, which keep those keys with every change to a slot, are the
 /// only way to change one; a sweep of the sleeping threads (`UnixWait.wake`)
 /// reads those keys rather than every process.
-type internal ProcessTable<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type internal ProcessTable<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     private
         {
-            Slots : Map<int32, ProcessSlot<'Thread, 'Handler>>
+            Slots : Map<int32, ProcessSlot<'Thread, 'Handler, 'Address>>
             /// The keys of the slots in `Slots` some thread of whose is parked
             /// (`UnixThreadTable.parked`), and of no others.
             WithParks : Set<int32>
@@ -45,44 +47,45 @@ type internal ProcessTable<'Thread, 'Handler when 'Thread : comparison and 'Hand
 module internal ProcessTable =
 
     /// No process.
-    let empty<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> : ProcessTable<'Thread, 'Handler> =
+    let empty<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        : ProcessTable<'Thread, 'Handler, 'Address> =
         {
             Slots = Map.empty
             WithParks = Set.empty
         }
 
     /// Every process's slot, by its key.
-    let slots<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (table : ProcessTable<'Thread, 'Handler>)
-        : Map<int32, ProcessSlot<'Thread, 'Handler>>
+    let slots<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (table : ProcessTable<'Thread, 'Handler, 'Address>)
+        : Map<int32, ProcessSlot<'Thread, 'Handler, 'Address>>
         =
         table.Slots
 
     /// The keys of the processes some thread of whose is parked in a syscall,
     /// asleep or woken, in increasing order.
-    let withParks<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (table : ProcessTable<'Thread, 'Handler>)
+    let withParks<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (table : ProcessTable<'Thread, 'Handler, 'Address>)
         : Set<int32>
         =
         table.WithParks
 
     /// The slot under `key`, or `None` if `table` holds none.
-    let tryFind<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let tryFind<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (key : int32)
-        (table : ProcessTable<'Thread, 'Handler>)
-        : ProcessSlot<'Thread, 'Handler> option
+        (table : ProcessTable<'Thread, 'Handler, 'Address>)
+        : ProcessSlot<'Thread, 'Handler, 'Address> option
         =
         Map.tryFind key table.Slots
 
     /// The slot under `key`, failing loudly if `table` holds none: `operation`
     /// names the function that read it, whose caller knows the key is there.
-    let find<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let find<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (operation : string)
         (key : int32)
-        (table : ProcessTable<'Thread, 'Handler>)
-        : ProcessSlot<'Thread, 'Handler>
+        (table : ProcessTable<'Thread, 'Handler, 'Address>)
+        : ProcessSlot<'Thread, 'Handler, 'Address>
         =
-        let mutable slot = Unchecked.defaultof<ProcessSlot<'Thread, 'Handler>>
+        let mutable slot = Unchecked.defaultof<ProcessSlot<'Thread, 'Handler, 'Address>>
 
         if table.Slots.TryGetValue (key, &slot) then
             slot
@@ -90,11 +93,11 @@ module internal ProcessTable =
             failwith $"%s{operation}: the kernel holds no process under %d{key} (this is a bug in this library)."
 
     /// `table` with `slot` under `key`, in place of any slot there.
-    let add<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let add<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (key : int32)
-        (slot : ProcessSlot<'Thread, 'Handler>)
-        (table : ProcessTable<'Thread, 'Handler>)
-        : ProcessTable<'Thread, 'Handler>
+        (slot : ProcessSlot<'Thread, 'Handler, 'Address>)
+        (table : ProcessTable<'Thread, 'Handler, 'Address>)
+        : ProcessTable<'Thread, 'Handler, 'Address>
         =
         let parks = not (UnixThreadTable.parked slot.Threads).IsEmpty
         let listed = Set.contains key table.WithParks
@@ -108,10 +111,10 @@ module internal ProcessTable =
         }
 
     /// `table` without a slot under `key`.
-    let remove<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let remove<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (key : int32)
-        (table : ProcessTable<'Thread, 'Handler>)
-        : ProcessTable<'Thread, 'Handler>
+        (table : ProcessTable<'Thread, 'Handler, 'Address>)
+        : ProcessTable<'Thread, 'Handler, 'Address>
         =
         {
             Slots = Map.remove key table.Slots
@@ -125,8 +128,8 @@ module internal ProcessTable =
     /// Whether the keys `table` keeps of its processes with a parked thread
     /// are those a scan of every process finds, and each process's own names
     /// of its parked threads are those a scan of its threads finds.
-    let parksFresh<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (table : ProcessTable<'Thread, 'Handler>)
+    let parksFresh<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (table : ProcessTable<'Thread, 'Handler, 'Address>)
         : bool
         =
         let withParks =
@@ -146,12 +149,13 @@ module internal ProcessTable =
 /// everything a wake condition is asked of but the clock, among it which
 /// threads sleep, and the earliest deadline any of those threads waits for.
 [<NoEquality ; NoComparison>]
-type internal RememberedSweep<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type internal RememberedSweep<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     {
         Machine : UnixMachineState
         /// Every process's state and threads, whose parks say which threads
         /// sleep.
-        Processes : ProcessTable<'Thread, 'Handler>
+        Processes : ProcessTable<'Thread, 'Handler, 'Address>
         /// The earliest `WakePrimitive.DeadlinePassed` among the wake
         /// conditions of the threads asleep in `Processes`, if any has one.
         EarliestDeadline : int64 voption
@@ -175,24 +179,28 @@ type internal RememberedSweep<'Thread, 'Handler when 'Thread : comparison and 'H
 /// differ only in what their memos remember are equal. It has no comparison,
 /// as `UnixSystem` has none.
 [<Struct ; CustomEquality ; NoComparison>]
-type internal WakeMemo<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type internal WakeMemo<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     {
-        Remembered : RememberedSweep<'Thread, 'Handler> voption
+        Remembered : RememberedSweep<'Thread, 'Handler, 'Address> voption
     }
 
-    override this.Equals (other : obj) : bool = other :? WakeMemo<'Thread, 'Handler>
+    override this.Equals (other : obj) : bool =
+        other :? WakeMemo<'Thread, 'Handler, 'Address>
 
     override this.GetHashCode () : int = 0
 
-    interface System.IEquatable<WakeMemo<'Thread, 'Handler>> with
-        member this.Equals (_ : WakeMemo<'Thread, 'Handler>) : bool = true
+    interface System.IEquatable<WakeMemo<'Thread, 'Handler, 'Address>> with
+        member this.Equals (_ : WakeMemo<'Thread, 'Handler, 'Address>) : bool = true
 
 /// The whole simulated kernel: the machine, which thread each of its
 /// processors runs, and every process on it, with its threads.
 ///
 /// Generic in what names a thread and what a signal handler is, for the same
 /// reason `SignalState` is: those are the client's identities and this library
-/// never learns them.
+/// never learns them. Generic too in what names a piece of the process's
+/// memory (`'Address`, as `UserBuffer.Mapped` holds it), which a sleeping
+/// call keeps in its park.
 ///
 /// Opaque: a client reads it through the queries in the `UnixSystem` module.
 /// Every function that changes it returns a new system, which the client keeps
@@ -201,7 +209,7 @@ type internal WakeMemo<'Thread, 'Handler when 'Thread : comparison and 'Handler 
 /// marks threads woken), `UnixScheduling.dispatch`, `UnixSystem.launch`,
 /// `UnixSystem.advanceClock` and `UnixSystem.writePidMaxSysctl`. See "What
 /// every client does" in the README.
-type UnixSystem<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type UnixSystem<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     internal
         {
             Machine : UnixMachineState
@@ -209,12 +217,12 @@ type UnixSystem<'Thread, 'Handler when 'Thread : comparison and 'Handler : equal
             /// processors runs: see `UnixSchedulingState`.
             Scheduling : UnixSchedulingState
             /// Every process on the machine.
-            Processes : ProcessTable<'Thread, 'Handler>
+            Processes : ProcessTable<'Thread, 'Handler, 'Address>
             /// The wake memo (`UnixWait.wake`), which equality ignores. Every
             /// change but a wake carries it into the kernel it makes: it
             /// compares what it read by reference, so it never answers for a
             /// kernel that differs from the one it read.
-            Sweep : WakeMemo<'Thread, 'Handler>
+            Sweep : WakeMemo<'Thread, 'Handler, 'Address>
         }
 
 /// One process's view of a `UnixSystem`, which a call's body works on: the
@@ -227,7 +235,8 @@ type UnixSystem<'Thread, 'Handler when 'Thread : comparison and 'Handler : equal
 /// without it (`ProcessView.unfocusWithout`). A view holds the rest of the
 /// kernel, so a value that holds a view, such as a call paused at a copy,
 /// holds everything its resumption needs to answer a whole kernel.
-type internal ProcessView<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type internal ProcessView<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     {
         Machine : UnixMachineState
         /// How long the machine has been up, and which thread each of its
@@ -235,16 +244,16 @@ type internal ProcessView<'Thread, 'Handler when 'Thread : comparison and 'Handl
         Scheduling : UnixSchedulingState
         /// The process this is the view of: the key its slot goes back under.
         ProcessId : ProcessId
-        Process : UnixProcessState<'Thread, 'Handler>
+        Process : UnixProcessState<'Thread, 'Handler, 'Address>
         /// The process's threads: see `ProcessSlot.Threads`.
-        Threads : ThreadTable<'Thread>
+        Threads : ThreadTable<'Thread, 'Address>
         /// The process's leader: see `ProcessSlot.Leader`.
         Leader : 'Thread
         /// Every process on the machine but this one.
-        Others : ProcessTable<'Thread, 'Handler>
+        Others : ProcessTable<'Thread, 'Handler, 'Address>
         /// The kernel's wake memo (`UnixSystem.Sweep`), which no call's body
         /// reads: held so that putting the view back puts it back too.
-        Sweep : WakeMemo<'Thread, 'Handler>
+        Sweep : WakeMemo<'Thread, 'Handler, 'Address>
     }
 
 /// Moving between a `UnixSystem` and the view of it from one of its
@@ -253,11 +262,11 @@ type internal ProcessView<'Thread, 'Handler when 'Thread : comparison and 'Handl
 module internal ProcessView =
 
     /// The view of `system` from the process `pid`, whose slot is `slot`.
-    let ofSlot<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let ofSlot<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (slot : ProcessSlot<'Thread, 'Handler>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (slot : ProcessSlot<'Thread, 'Handler, 'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         {
             Machine = system.Machine
@@ -272,9 +281,9 @@ module internal ProcessView =
 
     /// The kernel `view` is a view of, as the view has it: its machine and
     /// scheduling, and its process back among the others, under its ID.
-    let unfocus<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (view : ProcessView<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+    let unfocus<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (view : ProcessView<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         {
             Machine = view.Machine
@@ -297,9 +306,10 @@ module internal ProcessView =
     ///
     /// Fails loudly if the process still has a thread: only a process's end
     /// takes the process out of the kernel, and that ends every thread first.
-    let unfocusWithout<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (view : ProcessView<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+    let unfocusWithout<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (view : ProcessView<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         if not (UnixThreadTable.byName view.Threads).IsEmpty then
             failwith
@@ -315,9 +325,10 @@ module internal ProcessView =
     /// Whether every part of `view` is the very value `focused` holds: the
     /// same objects, not merely equal ones, but for the leader, which is the
     /// client's value and is compared for equality.
-    let internal unchangedFrom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (focused : ProcessView<'Thread, 'Handler>)
-        (view : ProcessView<'Thread, 'Handler>)
+    let internal unchangedFrom<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (focused : ProcessView<'Thread, 'Handler, 'Address>)
+        (view : ProcessView<'Thread, 'Handler, 'Address>)
         : bool
         =
         obj.ReferenceEquals (view.Machine, focused.Machine)
@@ -332,11 +343,12 @@ module internal ProcessView =
     /// call began with: `origin` itself, the same value, if `view` is
     /// unchanged from `focused` (`unchangedFrom`), so that a call that changed
     /// nothing answers the kernel it was given.
-    let unfocusFrom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (origin : UnixSystem<'Thread, 'Handler>)
-        (focused : ProcessView<'Thread, 'Handler>)
-        (view : ProcessView<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+    let unfocusFrom<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (origin : UnixSystem<'Thread, 'Handler, 'Address>)
+        (focused : ProcessView<'Thread, 'Handler, 'Address>)
+        (view : ProcessView<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         if unchangedFrom focused view then origin else unfocus view
 
@@ -348,7 +360,8 @@ module internal ProcessView =
 /// `Entry.query` makes one for a query's body (`ProcessReading.ofSlot`), and a
 /// call's body that asks such a question makes one of its view
 /// (`ProcessReading.ofView`).
-type internal ProcessReading<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type internal ProcessReading<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     {
         Machine : UnixMachineState
         /// How long the machine has been up, and which thread each of its
@@ -356,9 +369,9 @@ type internal ProcessReading<'Thread, 'Handler when 'Thread : comparison and 'Ha
         Scheduling : UnixSchedulingState
         /// The process this is the reading of.
         ProcessId : ProcessId
-        Process : UnixProcessState<'Thread, 'Handler>
+        Process : UnixProcessState<'Thread, 'Handler, 'Address>
         /// The process's threads: see `ProcessSlot.Threads`.
-        Threads : ThreadTable<'Thread>
+        Threads : ThreadTable<'Thread, 'Address>
         /// The process's leader: see `ProcessSlot.Leader`.
         Leader : 'Thread
     }
@@ -368,11 +381,11 @@ type internal ProcessReading<'Thread, 'Handler when 'Thread : comparison and 'Ha
 module internal ProcessReading =
 
     /// The reading of `system` from the process `pid`, whose slot is `slot`.
-    let ofSlot<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let ofSlot<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (slot : ProcessSlot<'Thread, 'Handler>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ProcessReading<'Thread, 'Handler>
+        (slot : ProcessSlot<'Thread, 'Handler, 'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ProcessReading<'Thread, 'Handler, 'Address>
         =
         {
             Machine = system.Machine
@@ -385,9 +398,9 @@ module internal ProcessReading =
 
     /// The reading of the kernel `view` is a view of, from its process, as the
     /// view has it.
-    let ofView<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (view : ProcessView<'Thread, 'Handler>)
-        : ProcessReading<'Thread, 'Handler>
+    let ofView<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (view : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessReading<'Thread, 'Handler, 'Address>
         =
         {
             Machine = view.Machine
@@ -400,8 +413,9 @@ module internal ProcessReading =
 
     /// The process's descriptor table, read against the machine's open file
     /// descriptions.
-    let fileDescriptors<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (reading : ProcessReading<'Thread, 'Handler>)
+    let fileDescriptors<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (reading : ProcessReading<'Thread, 'Handler, 'Address>)
         : FileDescriptorRegistry
         =
         FileDescriptorRegistry.ofTables reading.Process.FileDescriptors reading.Machine.OpenFiles
@@ -412,18 +426,20 @@ module internal ProcessReading =
 module internal UnixSystemState =
     /// The process's descriptor table, read against the machine's open file
     /// descriptions.
-    let fileDescriptors<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : ProcessView<'Thread, 'Handler>)
+    let fileDescriptors<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : FileDescriptorRegistry
         =
         FileDescriptorRegistry.ofTables system.Process.FileDescriptors system.Machine.OpenFiles
 
     /// `system` with `registry`'s descriptor table as the process's, and its open
     /// file descriptions as the machine's.
-    let withFileDescriptors<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let withFileDescriptors<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (registry : FileDescriptorRegistry)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         { system with
             Machine =
@@ -437,10 +453,11 @@ module internal UnixSystemState =
         }
 
     /// `system` with its machine's open file descriptions rewritten by `f`.
-    let mapOpenFiles<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let mapOpenFiles<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (f : OpenFileTable -> OpenFileTable)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         { system with
             Machine =
@@ -451,17 +468,19 @@ module internal UnixSystemState =
 
     /// The numbering `system`'s signals are read under: its machine's
     /// platform's.
-    let signalNumbering<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : ProcessView<'Thread, 'Handler>)
+    let signalNumbering<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : SignalNumbering
         =
         SimulatedUnixPlatform.signalNumbering system.Machine.UnixPlatform
 
     /// `system` with `signals` as its process's signal state.
-    let withSignals<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let withSignals<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (signals : SignalState<'Thread, 'Handler>)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         { system with
             Process =
@@ -478,9 +497,10 @@ module internal UnixSystemState =
 module internal OwedReturns =
     /// A signal deliverable to `thread` in `system`: see
     /// `SignalState.deliverable`.
-    let deliverable<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let deliverable<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Signal voption
         =
         SignalState.deliverable (UnixSystemState.signalNumbering system) system.Leader thread system.Process.Signals
@@ -490,10 +510,10 @@ module internal OwedReturns =
     /// thread that has exited, is parked, or owes a return already, is left
     /// as it is. A parked thread takes its signals once it leaves the park
     /// (`UnixParkState.unpark`).
-    let markIfDue<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let markIfDue<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         match UnixThreadTable.tryFind thread system.Threads with
         | Some {
@@ -507,10 +527,10 @@ module internal OwedReturns =
         | None -> system
 
     /// `system` with `thread` having returned to user mode, owing nothing.
-    let settle<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let settle<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         match UnixThreadTable.owedBy thread system.Threads with
         | None -> system
@@ -521,10 +541,11 @@ module internal OwedReturns =
 
     /// `system` with `thread`, whose return to user mode is not over, owing
     /// the rest of it.
-    let returnGoesOn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let returnGoesOn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         { system with
             Threads = UnixThreadTable.owe thread OwedReturn.SignalDue system.Threads
@@ -534,11 +555,11 @@ module internal OwedReturns =
     /// is parked no longer, owing the return to user mode that decides how the
     /// call ends, in place of the `SignalDue` its leaving the park may have
     /// marked it with.
-    let interrupt<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let interrupt<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (interruption : Interruption)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         // The return that decides how the call ends takes the signal that
         // made the thread owe it too, so the one mark stands for both.
@@ -560,12 +581,12 @@ module internal UnixParkState =
     /// those of `taken` taken: one per time a park names a description
     /// (`ParkedSyscall.descriptions`).
     let private moveHolds
-        (released : ThreadPark option)
-        (taken : ThreadPark option)
+        (released : ThreadPark<'Address> option)
+        (taken : ThreadPark<'Address> option)
         (openFiles : OpenFileTable)
         : OpenFileTable
         =
-        let descriptions (park : ThreadPark option) : OpenFileDescriptionId list =
+        let descriptions (park : ThreadPark<'Address> option) : OpenFileDescriptionId list =
             match park with
             | None -> []
             | Some park -> ParkedSyscall.descriptions park.Syscall
@@ -581,12 +602,12 @@ module internal UnixParkState =
     /// names destroyed, unless `taken` names it too: a Darwin poll's park holds
     /// its kqueue, and a re-park of the call keeps it.
     let private moveQueue
-        (released : ThreadPark option)
-        (taken : ThreadPark option)
+        (released : ThreadPark<'Address> option)
+        (taken : ThreadPark<'Address> option)
         (queues : PollQueueTable)
         : PollQueueTable
         =
-        let queueOf (park : ThreadPark option) : PollQueueId option =
+        let queueOf (park : ThreadPark<'Address> option) : PollQueueId option =
             match park with
             | Some {
                        Syscall = ParkedSyscall.KqueuePoll poll
@@ -610,11 +631,11 @@ module internal UnixParkState =
     /// Refuses to replace a park of one syscall with a park of another, as
     /// `UnixThreadTable.withPark` does. Writes `park` as it stands, ordinal and
     /// all: `Parking.park` is what mints a fresh ordinal.
-    let setPark<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let setPark<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (park : ThreadPark)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (park : ThreadPark<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         let previous = UnixThreadTable.parkOf thread system.Threads
 
@@ -635,10 +656,10 @@ module internal UnixParkState =
     /// stays in the table until `ObjectLifetime.releaseUnreferenced` is asked
     /// about it. A Darwin poll's kqueue, which nothing but its park reaches,
     /// goes with the park.
-    let unpark<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let unpark<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         let previous = UnixThreadTable.parkOf thread system.Threads
 
@@ -673,7 +694,8 @@ type internal RootFileSystemSeed =
 ///
 /// Opaque, so that the only way to a system from it is `boot`, after which no
 /// setter applies.
-type UnixBootImage<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type UnixBootImage<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    =
     internal
         {
             Machine : UnixMachineState
@@ -755,16 +777,17 @@ module EndedProcess =
 /// `ReturnToUserOutcome` for a return to user mode, and `unit` for a thread's
 /// exit, which says nothing more.
 [<RequireQualifiedAccess>]
-type ProcessFate<'Outcome, 'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type ProcessFate<'Outcome, 'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     /// The process carries on, as `system`.
-    | Continues of outcome : 'Outcome * system : UnixSystem<'Thread, 'Handler>
+    | Continues of outcome : 'Outcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// The process has ended, and the call never returns to it. `ended` says
     /// how it ended. `system` no longer holds the process, and holds every
     /// other process as the call left it. The process's descriptors are
     /// closed, as `UnixThreadLifecycle.exitGroup` closes them. None of the
     /// process's threads exists any more, so a `Caller` naming one of them is
     /// no longer one this library accepts.
-    | ProcessEnded of ended : EndedProcess * system : UnixSystem<'Thread, 'Handler>
+    | ProcessEnded of ended : EndedProcess * system : UnixSystem<'Thread, 'Handler, 'Address>
 
 /// What a call's body that can end the whole process did to it, before `Entry`
 /// makes a kernel of its view: a `ProcessFate` whose systems are `'View`s.
@@ -893,14 +916,17 @@ module internal Shape =
 
     /// A body's `ViewFate` as the call's `ProcessFate`: the view the process
     /// carries on as put back, or the process ended, shaped as `ended` says.
-    let fate<'View, 'Outcome, 'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let fate<'View, 'Outcome, 'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         : Shape<
               'View,
-              UnixSystem<'Thread, 'Handler>,
+              UnixSystem<'Thread, 'Handler, 'Address>,
               ViewFate<'Outcome, 'View>,
-              ProcessFate<'Outcome, 'Thread, 'Handler>
+              ProcessFate<'Outcome, 'Thread, 'Handler, 'Address>
            > =
-        Shape (fun (unfocus : Unfocus<'View, UnixSystem<'Thread, 'Handler>>) (fate : ViewFate<'Outcome, 'View>) ->
+        Shape (fun
+                   (unfocus : Unfocus<'View, UnixSystem<'Thread, 'Handler, 'Address>>)
+                   (fate : ViewFate<'Outcome, 'View>) ->
             match fate with
             | ViewFate.Continues (outcome, view) -> ProcessFate.Continues (outcome, unfocus.Back view)
             | ViewFate.ProcessEnded (ended', view) -> ProcessFate.ProcessEnded (map unfocus ended (ended', view))
@@ -961,16 +987,16 @@ module internal Entry =
     /// `requirement`. `operation` names the function the client called.
     ///
     /// Allocates nothing.
-    let admitted<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let admitted<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (operation : string)
         (requirement : CallerRequirement)
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ProcessSlot<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ProcessSlot<'Thread, 'Handler, 'Address>
         =
         // `TryGetValue` rather than `Map.tryFind`, which would allocate an
         // option.
-        let mutable slot = Unchecked.defaultof<ProcessSlot<'Thread, 'Handler>>
+        let mutable slot = Unchecked.defaultof<ProcessSlot<'Thread, 'Handler, 'Address>>
 
         if
             not ((ProcessTable.slots system.Processes).TryGetValue (ProcessId.toInt32 (Caller.processId caller), &slot))
@@ -986,7 +1012,7 @@ module internal Entry =
         | CallerRequirement.Returning -> UnixThreadTable.requireReturning operation thread slot.Threads
         | CallerRequirement.Exists ->
             UnixThreadTable.requireThread operation thread slot.Threads
-            |> ignore<UnixThreadState>
+            |> ignore<UnixThreadState<'Address>>
 
         slot
 
@@ -994,15 +1020,15 @@ module internal Entry =
     /// for a call that must allocate nothing, which the closures `call` takes
     /// would make it do: `UnixScheduling.dispatch`, which a client makes
     /// before every instruction.
-    let admit<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let admit<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (operation : string)
         (requirement : CallerRequirement)
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : unit
         =
         admitted operation requirement caller system
-        |> ignore<ProcessSlot<'Thread, 'Handler>>
+        |> ignore<ProcessSlot<'Thread, 'Handler, 'Address>>
 
     /// A call: fails with `InvalidOperationException` unless `caller` is a
     /// thread of one of the kernel's processes that meets `requirement`, and
@@ -1012,13 +1038,15 @@ module internal Entry =
     /// body changed nothing (`ProcessView.unfocusFrom`); or, for a process that
     /// ended, the kernel without it (`ProcessView.unfocusWithout`).
     /// `operation` names the function the client called.
-    let call<'Thread, 'Handler, 'InView, 'InKernel when 'Thread : comparison and 'Handler : equality>
+    let call<'Thread, 'Handler, 'Address, 'InView, 'InKernel
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (operation : string)
         (requirement : CallerRequirement)
         (caller : Caller<'Thread>)
-        (shape : Shape<ProcessView<'Thread, 'Handler>, UnixSystem<'Thread, 'Handler>, 'InView, 'InKernel>)
-        (body : ProcessView<'Thread, 'Handler> -> 'InView)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (shape :
+            Shape<ProcessView<'Thread, 'Handler, 'Address>, UnixSystem<'Thread, 'Handler, 'Address>, 'InView, 'InKernel>)
+        (body : ProcessView<'Thread, 'Handler, 'Address> -> 'InView)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : 'InKernel
         =
         let slot = admitted operation requirement caller system
@@ -1041,8 +1069,10 @@ module internal Entry =
     /// The caller is not checked again. It was checked as the call began, and
     /// the paused value holds the view, with the rest of the kernel, so nothing
     /// can have happened to the caller since.
-    let resume<'Thread, 'Handler, 'InView, 'InKernel when 'Thread : comparison and 'Handler : equality>
-        (shape : Shape<ProcessView<'Thread, 'Handler>, UnixSystem<'Thread, 'Handler>, 'InView, 'InKernel>)
+    let resume<'Thread, 'Handler, 'Address, 'InView, 'InKernel
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (shape :
+            Shape<ProcessView<'Thread, 'Handler, 'Address>, UnixSystem<'Thread, 'Handler, 'Address>, 'InView, 'InKernel>)
         (answer : 'InView)
         : 'InKernel
         =
@@ -1058,10 +1088,12 @@ module internal Entry =
     /// call was made in, and `focused`, the view it made of it: each view is
     /// put back as `call` puts it back, so a resumption that changed nothing
     /// hands back `origin` itself (`ProcessView.unfocusFrom`).
-    let resumeFrom<'Thread, 'Handler, 'InView, 'InKernel when 'Thread : comparison and 'Handler : equality>
-        (origin : UnixSystem<'Thread, 'Handler>)
-        (focused : ProcessView<'Thread, 'Handler>)
-        (shape : Shape<ProcessView<'Thread, 'Handler>, UnixSystem<'Thread, 'Handler>, 'InView, 'InKernel>)
+    let resumeFrom<'Thread, 'Handler, 'Address, 'InView, 'InKernel
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (origin : UnixSystem<'Thread, 'Handler, 'Address>)
+        (focused : ProcessView<'Thread, 'Handler, 'Address>)
+        (shape :
+            Shape<ProcessView<'Thread, 'Handler, 'Address>, UnixSystem<'Thread, 'Handler, 'Address>, 'InView, 'InKernel>)
         (answer : 'InView)
         : 'InKernel
         =
@@ -1080,16 +1112,17 @@ module internal Entry =
     /// function the client called.
     ///
     /// The answer holds no system, so nothing is handed back.
-    let query<'Thread, 'Handler, 'Answer when 'Thread : comparison and 'Handler : equality>
+    let query<'Thread, 'Handler, 'Address, 'Answer
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (operation : string)
         (pid : ProcessId)
-        (body : ProcessReading<'Thread, 'Handler> -> 'Answer)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (body : ProcessReading<'Thread, 'Handler, 'Address> -> 'Answer)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : 'Answer
         =
         // `TryGetValue` rather than `Map.tryFind`, which would allocate an
         // option.
-        let mutable slot = Unchecked.defaultof<ProcessSlot<'Thread, 'Handler>>
+        let mutable slot = Unchecked.defaultof<ProcessSlot<'Thread, 'Handler, 'Address>>
 
         if not ((ProcessTable.slots system.Processes).TryGetValue (ProcessId.toInt32 pid, &slot)) then
             invalidOp

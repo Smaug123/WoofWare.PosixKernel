@@ -18,7 +18,7 @@ module internal FinishOracle =
     /// case of its outcome, or "ProcessEnded".
     let private writeLabel<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (stopped : bool)
-        (fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>)
+        (fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>)
         : string
         =
         let outcome =
@@ -34,8 +34,8 @@ module internal FinishOracle =
     /// nothing out of the machine; and whether it stopped.
     let private familyWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : bool * Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>, WriteRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : bool * Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>, WriteRefusal>
         =
         match UnixReadWrite.tryFinishWrite caller system with
         | Error refusal -> false, Error refusal
@@ -60,8 +60,8 @@ module internal FinishOracle =
     let private familySendMsg<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
         (lengths : int list)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : bool * Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>, SendRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : bool * Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>, SendRefusal>
         =
         match UnixReadWrite.tryFinishSendMsg caller system with
         | Error refusal -> false, Error refusal
@@ -84,8 +84,8 @@ module internal FinishOracle =
     /// The system a finish left the caller's process in, if the process
     /// carries on.
     let private systemOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (finished : FinishedCall<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler> option
+        (finished : FinishedCall<'Thread, 'Handler, unit>)
+        : UnixSystem<'Thread, 'Handler, unit> option
         =
         match finished with
         | FinishedCall.EpollWait (_, system)
@@ -122,9 +122,9 @@ module internal FinishOracle =
         when 'Thread : comparison and 'Handler : equality and 'Refusal : equality>
         (caller : Caller<'Thread>)
         (kind : string)
-        (finished : Result<FinishedCall<'Thread, 'Handler>, FinishRefusal>)
-        (carried : FinishedCall<'Thread, 'Handler> -> 'Answer option)
-        (refused : FinishRefusal -> 'Refusal option)
+        (finished : Result<FinishedCall<'Thread, 'Handler, unit>, FinishRefusal<unit>>)
+        (carried : FinishedCall<'Thread, 'Handler, unit> -> 'Answer option)
+        (refused : FinishRefusal<unit> -> 'Refusal option)
         (family : Result<'Answer, 'Refusal>)
         (agrees : 'Answer -> 'Answer -> string option)
         (label : 'Answer -> string)
@@ -155,8 +155,8 @@ module internal FinishOracle =
     /// Where an outcome and the system beside it differ from the family's.
     let private sameOutcome<'Outcome, 'Thread, 'Handler
         when 'Outcome : equality and 'Thread : comparison and 'Handler : equality>
-        (outcome : 'Outcome, system : UnixSystem<'Thread, 'Handler>)
-        (familyOutcome : 'Outcome, familySystem : UnixSystem<'Thread, 'Handler>)
+        (outcome : 'Outcome, system : UnixSystem<'Thread, 'Handler, unit>)
+        (familyOutcome : 'Outcome, familySystem : UnixSystem<'Thread, 'Handler, unit>)
         : string option
         =
         if outcome <> familyOutcome then
@@ -168,8 +168,8 @@ module internal FinishOracle =
 
     /// Where a write's fate differs from the family's.
     let private sameFate<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>)
-        (family : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>)
+        (fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>)
+        (family : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>)
         : string option
         =
         if fate = family then
@@ -192,7 +192,7 @@ module internal FinishOracle =
     /// carries on owing a return to user mode, which return it owes.
     let agree<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, unit>)
         : string
         =
         let parked =
@@ -545,37 +545,44 @@ module internal FinishOracle =
     /// A `Syscall` of every case that parks a thread somewhere, and of one
     /// that parks none, each with placeholder arguments.
     let private probes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        : Syscall<'Thread, 'Handler> list =
+        : Syscall<'Thread, 'Handler, unit> list =
         [
-            Syscall.EpollWait (0, UserBuffer.Mapped, 1, -1)
-            Syscall.Kevent (0, [], 0, UserBuffer.Mapped, 1, TimespecArgument.Null)
+            Syscall.EpollWait (0, UserBuffer.Mapped (), 1, -1)
+            Syscall.Kevent (0, [], 0, UserBuffer.Mapped (), 1, TimespecArgument.Null)
             Syscall.FLock (0, 0)
-            Syscall.Poll (CopiedArgument.Readable [], 0u, -1)
-            Syscall.Accept (0, UserBuffer.Mapped, Some 16u, 0)
-            Syscall.Read (0, UserBuffer.Mapped, 0UL)
-            Syscall.Recv (0, UserBuffer.Mapped, 0UL, 0)
-            Syscall.Write (0, CopiedArgument.Readable (ParkedCall.buffer 0), 0UL)
-            Syscall.Send (0, CopiedArgument.Readable (ParkedCall.buffer 0), 0UL, 0)
-            Syscall.SendMsg (0, CopiedArgument.Readable (ParkedCall.sentMessage [] ImmutableArray.Empty), 0)
-            Syscall.SendTo (0, CopiedArgument.Readable (ParkedCall.buffer 0), 0UL, 0, CopiedArgument.Unmapped 0UL, 0u)
+            Syscall.Poll (CopiedArgument.Readable ((), []), 0u, -1)
+            Syscall.Accept (0, UserBuffer.Mapped (), Some 16u, 0)
+            Syscall.Read (0, UserBuffer.Mapped (), 0UL)
+            Syscall.Recv (0, UserBuffer.Mapped (), 0UL, 0)
+            Syscall.Write (0, CopiedArgument.Readable ((), ParkedCall.buffer 0), 0UL)
+            Syscall.Send (0, CopiedArgument.Readable ((), ParkedCall.buffer 0), 0UL, 0)
+            Syscall.SendMsg (0, CopiedArgument.Readable ((), ParkedCall.sentMessage [] ImmutableArray.Empty), 0)
             Syscall.SendTo (
                 0,
-                CopiedArgument.Readable (ParkedCall.buffer 0),
+                CopiedArgument.Readable ((), ParkedCall.buffer 0),
                 0UL,
                 0,
-                CopiedArgument.Readable (ParkedCall.buffer 16),
+                CopiedArgument.Unmapped 0UL,
+                0u
+            )
+            Syscall.SendTo (
+                0,
+                CopiedArgument.Readable ((), ParkedCall.buffer 0),
+                0UL,
+                0,
+                CopiedArgument.Readable ((), ParkedCall.buffer 16),
                 16u
             )
-            Syscall.RecvFrom (0, UserBuffer.Mapped, 0UL, 0, UserBuffer.Unmapped 0UL, CopiedArgument.Unmapped 0UL)
+            Syscall.RecvFrom (0, UserBuffer.Mapped (), 0UL, 0, UserBuffer.Unmapped 0UL, CopiedArgument.Unmapped 0UL)
             Syscall.SigSuspend SignalMask.Empty
             Syscall.RtSigSuspend (SignalMask.Empty, 8UL)
             Syscall.Pause
-            Syscall.Futex (0UL, 0, 0, CopiedArgument.Readable 0u, TimespecArgument.Null, 0u)
+            Syscall.Futex (0UL, 0, 0, CopiedArgument.Readable ((), 0u), TimespecArgument.Null, 0u)
             Syscall.GetProcessId
         ]
 
     /// The `Syscall` cases whose call parks a thread in `parked`, by name.
-    let private parkingCases (parked : ParkedSyscall) : string list =
+    let private parkingCases (parked : ParkedSyscall<unit>) : string list =
         match parked with
         | ParkedSyscall.EpollWait _ -> [ "EpollWait" ]
         | ParkedSyscall.Kevent _ -> [ "Kevent" ]
@@ -612,11 +619,11 @@ module internal FinishOracle =
 
     /// `ParkedCall.ofPark parked`, a write, with `buffer` as its buffer.
     let private writeWith<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (parked : ParkedSyscall)
-        (buffer : CopiedArgument<ImmutableArray<byte>>)
-        : Syscall<'Thread, 'Handler>
+        (parked : ParkedSyscall<unit>)
+        (buffer : CopiedArgument<unit, ImmutableArray<byte>>)
+        : Syscall<'Thread, 'Handler, unit>
         =
-        match (ParkedCall.ofPark parked : Syscall<'Thread, 'Handler>) with
+        match (ParkedCall.ofPark parked : Syscall<'Thread, 'Handler, unit>) with
         | Syscall.Write (fd, _, count) -> Syscall.Write (fd, buffer, count)
         | Syscall.Send (fd, _, count, flags) -> Syscall.Send (fd, buffer, count, flags)
         | other -> failwith $"FinishOracle.writeWith: %A{parked} is not a write, but %A{other}"
@@ -631,7 +638,7 @@ module internal FinishOracle =
     /// it does not copy. Answers a label of each of those it reached.
     let refusesMisuse<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, unit>)
         : string list
         =
         let parked =
@@ -649,7 +656,7 @@ module internal FinishOracle =
 
         // A `sendto` with no destination is a `send`, and parks as one; with a
         // destination it is a datagram's, which parks in no connection.
-        let fits (call : Syscall<'Thread, 'Handler>) : bool =
+        let fits (call : Syscall<'Thread, 'Handler, unit>) : bool =
             List.contains (UnionCaseName.ofValue call) cases
             && (
                 match call with
@@ -672,7 +679,9 @@ module internal FinishOracle =
         | [] -> ()
         | call :: _ ->
             try
-                UnixWait.finish caller call system |> ignore<FinishedCall<'Thread, 'Handler>>
+                UnixWait.finish caller call system
+                |> ignore<FinishedCall<'Thread, 'Handler, unit>>
+
                 fail $"given %A{call}, did not throw"
             with :? System.ArgumentException as e when e.ParamName = "call" ->
                 ()
@@ -681,10 +690,10 @@ module internal FinishOracle =
 
         // A `send` finishes as the `sendto` with no destination that is the
         // same call would, given what `whole` answered for the `send`.
-        let sendAsSendTo (whole : Result<FinishedCall<'Thread, 'Handler>, FinishRefusal>) : string list =
-            match (ParkedCall.ofPark parked : Syscall<'Thread, 'Handler>) with
+        let sendAsSendTo (whole : Result<FinishedCall<'Thread, 'Handler, unit>, FinishRefusal<unit>>) : string list =
+            match (ParkedCall.ofPark parked : Syscall<'Thread, 'Handler, unit>) with
             | Syscall.Send (fd, buffer, count, flags) ->
-                let sendto : Syscall<'Thread, 'Handler> =
+                let sendto : Syscall<'Thread, 'Handler, unit> =
                     Syscall.SendTo (fd, buffer, count, flags, CopiedArgument.Unmapped 0UL, 0u)
 
                 let answered = UnixWait.tryFinish caller sendto system
@@ -705,29 +714,32 @@ module internal FinishOracle =
             let whole = UnixWait.tryFinish caller (ParkedCall.ofPark parked) system
 
             let sent =
-                match (ParkedCall.ofPark parked : Syscall<'Thread, 'Handler>) with
-                | Syscall.SendMsg (_, CopiedArgument.Readable sent, _) -> sent
+                match (ParkedCall.ofPark parked : Syscall<'Thread, 'Handler, unit>) with
+                | Syscall.SendMsg (_, CopiedArgument.Readable (_, sent), _) -> sent
                 | other -> failwith $"FinishOracle.refusesMisuse: %A{parked} is not a sendmsg, but %A{other}"
 
             let vectors =
                 match sent.SentVectors with
-                | CopiedArgument.Readable vectors -> vectors
+                | CopiedArgument.Readable (_, vectors) -> vectors
                 | other -> failwith $"FinishOracle.refusesMisuse: ParkedCall gave the iovec array as %A{other}"
 
-            let withMessage (message : CopiedArgument<SentMessage>) : Syscall<'Thread, 'Handler> =
+            let withMessage (message : CopiedArgument<unit, SentMessage<unit>>) : Syscall<'Thread, 'Handler, unit> =
                 Syscall.SendMsg (0, message, 0)
 
-            let withVectors (vectors : CopiedArgument<ImmutableArray<SentVector>>) =
+            let withVectors (vectors : CopiedArgument<unit, ImmutableArray<SentVector<unit>>>) =
                 withMessage (
-                    CopiedArgument.Readable
+                    CopiedArgument.Readable (
+                        (),
                         { sent with
                             SentVectors = vectors
                         }
+                    )
                 )
 
-            let withBase (index : int) (contents : CopiedArgument<ImmutableArray<byte>>) =
+            let withBase (index : int) (contents : CopiedArgument<unit, ImmutableArray<byte>>) =
                 withVectors (
                     CopiedArgument.Readable (
+                        (),
                         vectors.SetItem (
                             index,
                             { vectors.[index] with
@@ -749,21 +761,24 @@ module internal FinishOracle =
             try
                 UnixReadWrite.finishWrite caller system
                 |> ignore<
-                    CallProgress<PausedWrite<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>
+                    CallProgress<
+                        PausedWrite<'Thread, 'Handler, unit>,
+                        ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>
+                     >
                     >
 
                 fail "finishWrite of a sendmsg did not throw"
             with :? System.InvalidOperationException as e when e.Message.Contains "finishSendMsg" ->
                 ()
 
-            let sameAsWhole (what : string) (call : Syscall<'Thread, 'Handler>) =
+            let sameAsWhole (what : string) (call : Syscall<'Thread, 'Handler, unit>) =
                 match whole, UnixWait.tryFinish caller call system with
                 | Ok (FinishedCall.ConnectionWrite fate), Ok (FinishedCall.ConnectionWrite fate') when fate = fate' ->
                     ()
                 | Error refusal, Error refusal' when refusal = refusal' -> ()
                 | _, answered -> fail $"answered %A{answered} given %s{what}, and %A{whole} given readable storage"
 
-            let refusesUnreadable (what : string) (call : Syscall<'Thread, 'Handler>) (given : UserBuffer) =
+            let refusesUnreadable (what : string) (call : Syscall<'Thread, 'Handler, unit>) (given : UserBuffer<unit>) =
                 match UnixWait.tryFinish caller call system with
                 | Error (FinishRefusal.UnreadableBuffer (refused, buffer)) when refused = parked && buffer = given -> ()
                 | other -> fail $"given %s{what} as %A{given}, answered %A{other}, not UnreadableBuffer"
@@ -790,13 +805,13 @@ module internal FinishOracle =
 
                 let short =
                     match vectors.[copied].SentBase with
-                    | CopiedArgument.Readable contents ->
+                    | CopiedArgument.Readable (_, contents) ->
                         ImmutableArray.Create (contents, 0, range.FirstByte + range.ByteCount - 1)
                     | other -> failwith $"FinishOracle.refusesMisuse: ParkedCall gave an iovec as %A{other}"
 
                 try
-                    UnixWait.finish caller (withBase copied (CopiedArgument.Readable short)) system
-                    |> ignore<FinishedCall<'Thread, 'Handler>>
+                    UnixWait.finish caller (withBase copied (CopiedArgument.Readable ((), short))) system
+                    |> ignore<FinishedCall<'Thread, 'Handler, unit>>
 
                     fail $"given an iovec of %d{short.Length} bytes, short of %A{range}, did not throw"
                 with :? System.InvalidOperationException as e when e.Message.Contains "hold only" ->
@@ -841,8 +856,8 @@ module internal FinishOracle =
                 UnixReadWrite.finishSendMsg caller system
                 |> ignore<
                     CallProgress<
-                        PausedSendMsgBytes<'Thread, 'Handler>,
-                        ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>
+                        PausedSendMsgBytes<'Thread, 'Handler, unit>,
+                        ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>
                      >
                     >
 
@@ -869,8 +884,8 @@ module internal FinishOracle =
                 let short = ParkedCall.buffer (range.FirstByte + range.ByteCount - 1)
 
                 try
-                    UnixWait.finish caller (writeWith parked (CopiedArgument.Readable short)) system
-                    |> ignore<FinishedCall<'Thread, 'Handler>>
+                    UnixWait.finish caller (writeWith parked (CopiedArgument.Readable ((), short))) system
+                    |> ignore<FinishedCall<'Thread, 'Handler, unit>>
 
                     fail $"given %d{short.Length} bytes, short of %A{range}, did not throw"
                 with :? System.InvalidOperationException as e when e.Message.Contains "hold only" ->
@@ -907,8 +922,8 @@ module internal FinishOracle =
                                         } ->
             let whole = UnixWait.tryFinish caller (ParkedCall.ofPark parked) system
 
-            let withCell (cell : CopiedArgument<uint32>) : Syscall<'Thread, 'Handler> =
-                match (ParkedCall.ofPark parked : Syscall<'Thread, 'Handler>) with
+            let withCell (cell : CopiedArgument<unit, uint32>) : Syscall<'Thread, 'Handler, unit> =
+                match (ParkedCall.ofPark parked : Syscall<'Thread, 'Handler, unit>) with
                 | Syscall.RecvFrom (fd, buffer, count, flags, source, _) ->
                     Syscall.RecvFrom (fd, buffer, count, flags, source, cell)
                 | other -> failwith $"FinishOracle.refusesMisuse: %A{parked} is not a recvfrom, but %A{other}"

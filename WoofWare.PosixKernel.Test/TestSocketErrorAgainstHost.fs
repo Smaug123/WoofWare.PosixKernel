@@ -101,9 +101,9 @@ module TestSocketErrorAgainstHost =
     let private caseGen : Gen<bool * Operation list> =
         Gen.zip (Gen.elements [ false ; true ]) (Gen.listOf operationGen |> Gen.resize 8)
 
-    let private userBuffer (buffer : Buffer) : UserBuffer =
+    let private userBuffer (buffer : Buffer) : UserBuffer<unit> =
         match buffer with
-        | Buffer.Real -> UserBuffer.Mapped
+        | Buffer.Real -> UserBuffer.Mapped ()
         | Buffer.Null -> UserBuffer.Unmapped 0UL
         | Buffer.Faulting -> UserBuffer.Unmapped faultingPage.Value
 
@@ -172,11 +172,16 @@ module TestSocketErrorAgainstHost =
     let private modelConnect
         (fd : int)
         (port : uint16)
-        (system : UnixSystem<int, string>)
-        : (int * UnixSystem<int, string>) option
+        (system : UnixSystem<int, string, unit>)
+        : (int * UnixSystem<int, string, unit>) option
         =
         match
-            CopyIn.connect fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) (loopback port)) system
+            CopyIn.connect
+                fd
+                (UserBuffer.Mapped ())
+                16u
+                (CopyIn.inet (UnixSystem.platform system) (loopback port))
+                system
         with
         | Ok (SyscallAnswer.Completed _, system) -> Some (0, system)
         | Ok (SyscallAnswer.Failed error, system) -> Some (errnoOf (UnixSystem.platform system) error, system)
@@ -188,9 +193,9 @@ module TestSocketErrorAgainstHost =
         (platform : SimulatedUnixPlatform)
         (listenerPort : uint16)
         (nonBlocking : bool)
-        : int * UnixSystem<int, string>
+        : int * UnixSystem<int, string, unit>
         =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -201,7 +206,7 @@ module TestSocketErrorAgainstHost =
             match
                 CopyIn.bind
                     listener
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.inet (UnixSystem.platform system) (loopback listenerPort))
                     system
@@ -286,8 +291,8 @@ module TestSocketErrorAgainstHost =
         (value : Buffer)
         (lengthCell : Buffer)
         (declaredLength : uint32)
-        (system : UnixSystem<int, string>)
-        : Observed * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : Observed * UnixSystem<int, string, unit>
         =
         let platform = UnixSystem.platform system
         let level = SimulatedUnixPlatform.socketOptionLevel platform
@@ -364,7 +369,7 @@ module TestSocketErrorAgainstHost =
 
                         errno
 
-                let rec go (index : int) (operations : Operation list) (system : UnixSystem<int, string>) =
+                let rec go (index : int) (operations : Operation list) (system : UnixSystem<int, string, unit>) =
                     match operations with
                     | [] -> None
                     | operation :: rest ->

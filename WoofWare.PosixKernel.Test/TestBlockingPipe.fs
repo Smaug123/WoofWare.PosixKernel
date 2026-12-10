@@ -556,15 +556,15 @@ module TestBlockingPipe =
     /// run.
     let private libraryInterrupted
         (thread : int)
-        (after : UnixSystem<int, string>)
-        : Seen * UnixSystem<int, string> option
+        (after : UnixSystem<int, string, unit>)
+        : Seen * UnixSystem<int, string, unit> option
         =
         match Interruptions.handled (Callers.thread thread after) after with
         | Ok (InterruptedCall.FailsWithEintr, after) -> Seen.Failed UnixError.EINTR, Some after
         | Ok (InterruptedCall.Restarts, after) -> Seen.Restarts, Some after
         | Error _ -> Seen.Refused, None
 
-    let private fromRead (thread : int) (outcome : Result<ReadOutcome * UnixSystem<int, string>, ReadRefusal>) =
+    let private fromRead (thread : int) (outcome : Result<ReadOutcome * UnixSystem<int, string, unit>, ReadRefusal>) =
         match outcome with
         | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), after) -> Seen.ReadBytes (List.ofSeq bytes), Some after
         | Ok (ReadOutcome.Answered (ReadAnswer.Failed error), after) -> Seen.Failed error, Some after
@@ -576,7 +576,7 @@ module TestBlockingPipe =
 
     let private fromWrite
         (thread : int)
-        (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int>, WriteRefusal>)
+        (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>)
         =
         match outcome with
         | Ok (WriteStep.Returns (WriteAnswer.Completed n, after))
@@ -595,11 +595,11 @@ module TestBlockingPipe =
         (fd : int)
         (bytes : byte list)
         (mapped : bool)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         =
         let buffer =
             if mapped then
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
             else
                 UserBuffer.Unmapped 8UL
 
@@ -607,14 +607,18 @@ module TestBlockingPipe =
 
     /// The write of `thread`, woken (`Woken.thread`), finished, and given the
     /// bytes of `payload` it asks for.
-    let private libraryFinishWrite (thread : int) (payload : byte list) (system : UnixSystem<int, string>) =
+    let private libraryFinishWrite (thread : int) (payload : byte list) (system : UnixSystem<int, string, unit>) =
         let bytesAt (offset : int) (count : int) =
             payload |> List.skip offset |> List.take count |> ImmutableArray.CreateRange
 
         WriteOutcomes.finishWrite thread bytesAt (Woken.thread thread system)
 
     /// `thread` returns to user mode: every handler it takes runs and returns.
-    let rec private returnToUser (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let rec private returnToUser
+        (thread : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match UnixSignal.tryOnReturnToUser (Callers.thread thread system) system with
         | Ok (ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system)) -> system
         | Ok (ProcessFate.Continues (ReturnToUserOutcome.RunHandlers (frames, None), system)) ->
@@ -788,7 +792,7 @@ module TestBlockingPipe =
                 )
 
             let mutable system =
-                match UnixPipe.tryPipe2 (Callers.leader bare) 0 UserBuffer.Mapped bare with
+                match UnixPipe.tryPipe2 (Callers.leader bare) 0 (UserBuffer.Mapped ()) bare with
                 | Ok (Pipe2Answer.Created (0, 1), system) -> system
                 | other -> failwith $"pipe2: %A{other}"
 
@@ -839,7 +843,7 @@ module TestBlockingPipe =
                     failwith $"%s{where ()}: expected %A{expected}, got %A{actual}"
 
             // After an answer the thread returns to user mode, taking its signal.
-            let settle (thread : int) (seen : Seen) (after : UnixSystem<int, string>) =
+            let settle (thread : int) (seen : Seen) (after : UnixSystem<int, string, unit>) =
                 match seen with
                 | Seen.Sleeps -> after
                 | Seen.ReadBytes _
@@ -866,7 +870,7 @@ module TestBlockingPipe =
                 // thread in no call, and by none while every thread is in one.
                 let idleCaller = List.tryFind idle threads
 
-                let caller (system : UnixSystem<int, string>) : Caller<int> =
+                let caller (system : UnixSystem<int, string, unit>) : Caller<int> =
                     Callers.thread (Option.get idleCaller) system
 
                 // The op with its thread resolved, or `None` where no thread can
@@ -901,12 +905,14 @@ module TestBlockingPipe =
                 // system and reference after it.
                 let closing
                     (fd : int)
-                    (call : UnixSystem<int, string> -> Result<'Answer * UnixSystem<int, string>, CloseRefusal<int>>)
+                    (call :
+                        UnixSystem<int, string, unit>
+                            -> Result<'Answer * UnixSystem<int, string, unit>, CloseRefusal<int>>)
                     (expectedAnswer : 'Answer)
                     (install : Reference -> Reference)
-                    (system : UnixSystem<int, string>)
+                    (system : UnixSystem<int, string, unit>)
                     (reference : Reference)
-                    : UnixSystem<int, string> * Reference
+                    : UnixSystem<int, string, unit> * Reference
                     =
                     let holder =
                         Map.tryFind fd reference.Fds
@@ -1005,7 +1011,7 @@ module TestBlockingPipe =
 
                     let buffer =
                         if mapped then
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                         else
                             UserBuffer.Unmapped 8UL
 
@@ -1404,7 +1410,7 @@ module TestBlockingPipe =
         (platform : SimulatedUnixPlatform)
         (restart : bool)
         (prefill : int)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         let system =
             UnixSystem.initial platform
@@ -1432,14 +1438,14 @@ module TestBlockingPipe =
             )
 
         let system =
-            match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+            match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
             | Ok (Pipe2Answer.Created (3, 4), system) -> system
             | other -> failwith $"pipe2: %A{other}"
 
         // Filled by non-blocking writes, as the probe fills it.
         let _, system = UnixDescriptor.setNonBlocking (Callers.leader system) 4 true system
 
-        let rec fill (remaining : int) (system : UnixSystem<int, string>) =
+        let rec fill (remaining : int) (system : UnixSystem<int, string, unit>) =
             if remaining = 0 then
                 system
             else
@@ -1447,7 +1453,7 @@ module TestBlockingPipe =
                     WriteOutcomes.admitThenWrite
                         (Lone.leader system)
                         4
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         (ImmutableArray.CreateRange (payload 99 (min remaining 4096)))
                         system
                 with
@@ -1458,39 +1464,39 @@ module TestBlockingPipe =
         let _, system = UnixDescriptor.setNonBlocking (Callers.leader system) 4 false system
         system
 
-    let private readerAsleep (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-        match UnixReadWrite.tryRead (Callers.thread sleeper system) 3 UserBuffer.Mapped 16UL system with
+    let private readerAsleep (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+        match UnixReadWrite.tryRead (Callers.thread sleeper system) 3 (UserBuffer.Mapped ()) 16UL system with
         | Ok (ReadOutcome.WouldBlock _, system) -> system
         | other -> failwith $"expected the read to sleep, got %A{other}"
 
-    let private writerAsleep (count : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private writerAsleep (count : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match libraryWrite sleeper 4 (payload 7 count) true system with
         | Ok (WriteStep.WouldBlock (_, system)) -> system
         | other -> failwith $"expected the write of %d{count} to sleep, got %A{other}"
 
-    let private leaderReads (count : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-        match ReadOutcomes.read 3 UserBuffer.Mapped (uint64 count) system with
+    let private leaderReads (count : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+        match ReadOutcomes.read 3 (UserBuffer.Mapped ()) (uint64 count) system with
         | Ok (ReadAnswer.Completed bytes, system) when bytes.Length = count -> system
         | other -> failwith $"expected to read %d{count}, got %A{other}"
 
-    let private leaderWrites (count : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private leaderWrites (count : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match
             WriteOutcomes.admitThenWrite
                 (Lone.leader system)
                 4
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 (ImmutableArray.CreateRange (payload 3 count))
                 system
         with
         | Ok (WriteStep.Returns (WriteAnswer.Completed n, system)) when int n = count -> system
         | other -> failwith $"expected to write %d{count}, got %A{other}"
 
-    let private closed (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private closed (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Ok (SyscallAnswer.Completed 0L, system) -> system
         | other -> failwith $"closing %d{fd}: %A{other}"
 
-    let private signalled (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private signalled (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         system
         |> Lone.mapProc (fun proc ->
             { proc with
@@ -1506,7 +1512,7 @@ module TestBlockingPipe =
         )
 
     /// The sleeper's call, finished.
-    let private finished (payloadOfWrite : byte list option) (system : UnixSystem<int, string>) : Seen =
+    let private finished (payloadOfWrite : byte list option) (system : UnixSystem<int, string, unit>) : Seen =
         match payloadOfWrite with
         | None ->
             fst (
@@ -1692,7 +1698,12 @@ module TestBlockingPipe =
                                 | other -> failwith $"%A{other}"
                             else
                                 match
-                                    UnixReadWrite.tryRead (Callers.thread thread system) 3 UserBuffer.Mapped 1UL system
+                                    UnixReadWrite.tryRead
+                                        (Callers.thread thread system)
+                                        3
+                                        (UserBuffer.Mapped ())
+                                        1UL
+                                        system
                                 with
                                 | Ok (ReadOutcome.WouldBlock _, system) -> system
                                 | other -> failwith $"%A{other}"
@@ -1701,7 +1712,7 @@ module TestBlockingPipe =
                     Lone.wakes system |> shouldEqual []
 
                     // One byte, or (Linux) one slot or (Darwin) one byte of room.
-                    let more (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+                    let more (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
                         if writing then
                             leaderReads (if linux then 4096 else 1) system
                         else
@@ -1729,7 +1740,7 @@ module TestBlockingPipe =
         let system =
             let asleep = readerAsleep system
 
-            match UnixReadWrite.tryRead (Callers.thread 2 asleep) 3 UserBuffer.Mapped 1UL asleep with
+            match UnixReadWrite.tryRead (Callers.thread 2 asleep) 3 (UserBuffer.Mapped ()) 1UL asleep with
             | Ok (ReadOutcome.WouldBlock _, system) -> system
             | other -> failwith $"%A{other}"
 
@@ -1743,7 +1754,7 @@ module TestBlockingPipe =
         | Ok (ReadOutcome.WouldBlock _, system) ->
             let system = leaderWrites 1 system
 
-            Lone.waking [ 2 ] system |> ignore<UnixSystem<int, string>>
+            Lone.waking [ 2 ] system |> ignore<UnixSystem<int, string, unit>>
         | other -> failwith $"%A{other}"
 
     [<Test>]
@@ -1812,12 +1823,12 @@ module TestBlockingPipe =
 
     /// The write by the leader of `count` bytes through `fd`, which must return
     /// without sleeping: its answer.
-    let private leaderWriteAnswer (count : int) (fd : int) (system : UnixSystem<int, string>) =
+    let private leaderWriteAnswer (count : int) (fd : int) (system : UnixSystem<int, string, unit>) =
         match
             WriteOutcomes.admitThenWrite
                 (Lone.leader system)
                 fd
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 (ImmutableArray.CreateRange (payload 5 count))
                 system
         with
@@ -1825,7 +1836,11 @@ module TestBlockingPipe =
         | Ok (WriteStep.ReturnsRaising (answer, _, system)) -> answer, system
         | other -> failwith $"expected the write to return, got %A{other}"
 
-    let private descriptionExists (description : OpenFileDescriptionId) (system : UnixSystem<int, string>) : bool =
+    let private descriptionExists
+        (description : OpenFileDescriptionId)
+        (system : UnixSystem<int, string, unit>)
+        : bool
+        =
         OpenFileTable.descriptions (UnixSystem.openFiles system)
         |> Map.containsKey description
 
@@ -1919,7 +1934,7 @@ module TestBlockingPipe =
             let system = leaderReads (65536 - 4096 + 1) system
             let _, system = UnixDescriptor.setNonBlocking (Callers.leader system) 3 true system
 
-            match ReadOutcomes.read 3 UserBuffer.Mapped 1UL system with
+            match ReadOutcomes.read 3 (UserBuffer.Mapped ()) 1UL system with
             | Ok (answer, _) ->
                 answer
                 |> shouldEqual (
@@ -1931,12 +1946,12 @@ module TestBlockingPipe =
             | Error refusal -> failwith $"%A{refusal}"
 
     /// `thread` asleep in a read of up to 16 bytes through `fd`.
-    let private readerAsleepThrough (thread : int) (fd : int) (system : UnixSystem<int, string>) =
-        match UnixReadWrite.tryRead (Callers.thread thread system) fd UserBuffer.Mapped 16UL system with
+    let private readerAsleepThrough (thread : int) (fd : int) (system : UnixSystem<int, string, unit>) =
+        match UnixReadWrite.tryRead (Callers.thread thread system) fd (UserBuffer.Mapped ()) 16UL system with
         | Ok (ReadOutcome.WouldBlock _, system) -> system
         | other -> failwith $"expected thread %d{thread}'s read through fd %d{fd} to sleep, got %A{other}"
 
-    let private dupped (fd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private dupped (fd : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match Answered.dup (Callers.leader system) fd system with
         | DescriptorAnswer.Returned newFd, system -> newFd, system
         | other -> failwith $"dup of %d{fd}: %A{other}"
@@ -1985,7 +2000,7 @@ module TestBlockingPipe =
             if keepDup then
                 let system = leaderWrites 3 system
 
-                match ReadOutcomes.read duplicate UserBuffer.Mapped 16UL system with
+                match ReadOutcomes.read duplicate (UserBuffer.Mapped ()) 16UL system with
                 | Ok (ReadAnswer.Completed bytes, _) -> List.ofSeq bytes |> shouldEqual (payload 3 3)
                 | other -> failwith $"a later read through the dup: %A{other}"
 
@@ -2035,7 +2050,7 @@ module TestBlockingPipe =
                         WriteOutcomes.admitThenWrite
                             sleeper
                             duplicate
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             (ImmutableArray.CreateRange (payload 5 1))
                             system
                     with
@@ -2050,7 +2065,7 @@ module TestBlockingPipe =
         let system = pipeHolding SimulatedUnixPlatform.macOsArm64 false 0
 
         let condition, system =
-            match UnixReadWrite.tryRead (Callers.thread sleeper system) 3 UserBuffer.Mapped 16UL system with
+            match UnixReadWrite.tryRead (Callers.thread sleeper system) 3 (UserBuffer.Mapped ()) 16UL system with
             | Ok (ReadOutcome.WouldBlock condition, system) -> condition, system
             | other -> failwith $"expected the read to sleep, got %A{other}"
 
@@ -2085,7 +2100,7 @@ module TestBlockingPipe =
             UnixWait.satisfied (Callers.thread 99 system) system |> shouldEqual None
 
             let condition, asleep =
-                match UnixReadWrite.tryRead (Callers.thread sleeper system) 3 UserBuffer.Mapped 16UL system with
+                match UnixReadWrite.tryRead (Callers.thread sleeper system) 3 (UserBuffer.Mapped ()) 16UL system with
                 | Ok (ReadOutcome.WouldBlock condition, system) -> condition, system
                 | other -> failwith $"expected the read to sleep, got %A{other}"
 
@@ -2183,7 +2198,7 @@ module TestBlockingPipe =
     let ``Darwin: closing the descriptor of a woken transfer is refused, unless it would answer alike`` () : unit =
         let platform = SimulatedUnixPlatform.macOsArm64
 
-        let refused (fd : int) (system : UnixSystem<int, string>) =
+        let refused (fd : int) (system : UnixSystem<int, string, unit>) =
             let description =
                 FileDescriptorRegistry.tryFindId fd (Lone.fileDescriptors system) |> Option.get
 
@@ -2227,7 +2242,7 @@ module TestBlockingPipe =
     /// would end the process is refused, a close having no way to say so.
     [<Test>]
     let ``Darwin: the close raises an ended write's SIGPIPE under the disposition it has then`` () : unit =
-        let withSigpipe (disposition : SignalDisposition<string>) (system : UnixSystem<int, string>) =
+        let withSigpipe (disposition : SignalDisposition<string>) (system : UnixSystem<int, string, unit>) =
             system
             |> Lone.mapProc (fun proc ->
                 { proc with
@@ -2275,11 +2290,11 @@ module TestBlockingPipe =
     /// moves nothing.
     [<Test>]
     let ``Darwin: the close moves the timestamps of the transfer it ends`` () : unit =
-        let later (system : UnixSystem<int, string>) =
+        let later (system : UnixSystem<int, string, unit>) =
             UnixSystem.advanceClock 1_000_000_000L system
 
-        let times (fd : int) (system : UnixSystem<int, string>) =
-            match UnixPathResolution.tryFstat (Callers.leader system) fd UserBuffer.Mapped system with
+        let times (fd : int) (system : UnixSystem<int, string, unit>) =
+            match UnixPathResolution.tryFstat (Callers.leader system) fd (UserBuffer.Mapped ()) system with
             | Ok (FileStatusAnswer.Reported status) ->
                 status.AccessTime, status.ModificationTime, status.StatusChangeTime
             | other -> failwith $"%A{other}"
@@ -2317,11 +2332,11 @@ module TestBlockingPipe =
         // Section L: the write end's mtime and ctime, and the read end's
         // atime, stay put while the call sleeps, even once a write has put
         // bytes in, and are the moment the call ends, however it ends.
-        let later (system : UnixSystem<int, string>) =
+        let later (system : UnixSystem<int, string, unit>) =
             UnixSystem.advanceClock 1_000_000_000L system
 
-        let times (fd : int) (system : UnixSystem<int, string>) =
-            match UnixPathResolution.tryFstat (Callers.leader system) fd UserBuffer.Mapped system with
+        let times (fd : int) (system : UnixSystem<int, string, unit>) =
+            match UnixPathResolution.tryFstat (Callers.leader system) fd (UserBuffer.Mapped ()) system with
             | Ok (FileStatusAnswer.Reported status) ->
                 status.AccessTime, status.ModificationTime, status.StatusChangeTime
             | other -> failwith $"%A{other}"
@@ -2333,8 +2348,8 @@ module TestBlockingPipe =
         let cases
             : (string *
               bool *
-              (UnixSystem<int, string> -> UnixSystem<int, string>) *
-              (UnixSystem<int, string> -> UnixSystem<int, string>) *
+              (UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>) *
+              (UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>) *
               int *
               byte list option) list =
             [
@@ -2390,7 +2405,7 @@ module TestBlockingPipe =
         for platform in [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ] do
             let system = pipeHolding platform false 0
 
-            match Lone.UnixReadWrite.tryAdmitWrite sleeper 4 UserBuffer.Mapped 200000UL system with
+            match Lone.UnixReadWrite.tryAdmitWrite sleeper 4 (UserBuffer.Mapped ()) 200000UL system with
             | Ok (WriteStep.Returns (WriteAdmission.TransferThenSleep (65536, 200000, into), admitted)) ->
                 match
                     WriteOutcomes.applyWriteThenSleep
@@ -2414,7 +2429,7 @@ module TestBlockingPipe =
         // Section D: a part-written write returns its count with or without
         // SA_RESTART, so handlers that disagree about it do not matter; one
         // with nothing in is where they would.
-        let bothSignals (system : UnixSystem<int, string>) =
+        let bothSignals (system : UnixSystem<int, string, unit>) =
             system
             |> Lone.mapProc (fun proc ->
                 { proc with
@@ -2481,13 +2496,15 @@ module TestBlockingPipe =
                 let system =
                     pipeHolding platform false (if writing then 65536 else 0) |> Threads.spawn 2
 
-                let sleep (thread : int) (system : UnixSystem<int, string>) =
+                let sleep (thread : int) (system : UnixSystem<int, string, unit>) =
                     if writing then
                         match libraryWrite thread 4 (payload thread 4096) true system with
                         | Ok (WriteStep.WouldBlock (_, system)) -> system
                         | other -> failwith $"%A{other}"
                     else
-                        match UnixReadWrite.tryRead (Callers.thread thread system) 3 UserBuffer.Mapped 1UL system with
+                        match
+                            UnixReadWrite.tryRead (Callers.thread thread system) 3 (UserBuffer.Mapped ()) 1UL system
+                        with
                         | Ok (ReadOutcome.WouldBlock _, system) -> system
                         | other -> failwith $"%A{other}"
 
@@ -2504,7 +2521,7 @@ module TestBlockingPipe =
 
                 let system = Lone.waking (if linux then [ sleeper ] else [ sleeper ; 2 ]) system
 
-                let finish (thread : int) (system : UnixSystem<int, string>) =
+                let finish (thread : int) (system : UnixSystem<int, string, unit>) =
                     if writing then
                         fromWrite thread (libraryFinishWrite thread (payload thread 4096) system)
                     else

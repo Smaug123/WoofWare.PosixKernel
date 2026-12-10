@@ -24,7 +24,7 @@ module TestWakeSignalCost =
         | "darwin" -> SimulatedUnixPlatform.macOsArm64
         | other -> failwith $"unknown platform %s{other}"
 
-    let private resume (caller : Caller<int>) (system : UnixSystem<int, unit>) : UnixSystem<int, unit> =
+    let private resume (caller : Caller<int>) (system : UnixSystem<int, unit, unit>) : UnixSystem<int, unit, unit> =
         match UnixSignal.onReturnToUser caller system with
         | ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system) -> system
         | other -> failwith $"expected no signal at the return to user mode: %A{other}"
@@ -34,8 +34,12 @@ module TestWakeSignalCost =
 
     /// A new pipe of `caller`'s process: its read end, its write end, and the
     /// system.
-    let private pipe (caller : Caller<int>) (system : UnixSystem<int, unit>) : int * int * UnixSystem<int, unit> =
-        match UnixPipe.pipe2 caller 0 UserBuffer.Mapped system with
+    let private pipe
+        (caller : Caller<int>)
+        (system : UnixSystem<int, unit, unit>)
+        : int * int * UnixSystem<int, unit, unit>
+        =
+        match UnixPipe.pipe2 caller 0 (UserBuffer.Mapped ()) system with
         | Pipe2Answer.Created (readFd, writeFd), system -> readFd, writeFd, resume caller system
         | answer, _ -> failwith $"expected pipe2 to make a pipe: %A{answer}"
 
@@ -44,8 +48,8 @@ module TestWakeSignalCost =
     let private socket
         (kind : int)
         (caller : Caller<int>)
-        (system : UnixSystem<int, unit>)
-        : int * UnixSystem<int, unit>
+        (system : UnixSystem<int, unit, unit>)
+        : int * UnixSystem<int, unit, unit>
         =
         match UnixSocket.socket caller 2 kind 0 system with
         | DescriptorAnswer.Returned fd, system -> fd, resume caller system
@@ -55,8 +59,8 @@ module TestWakeSignalCost =
     let private epollWatching
         (fd : int)
         (caller : Caller<int>)
-        (system : UnixSystem<int, unit>)
-        : UnixSystem<int, unit>
+        (system : UnixSystem<int, unit, unit>)
+        : UnixSystem<int, unit, unit>
         =
         let epfd, system =
             match UnixPoll.epollCreate1 caller 0 system with
@@ -80,8 +84,8 @@ module TestWakeSignalCost =
     let private kqueueWatching
         (fd : int)
         (caller : Caller<int>)
-        (system : UnixSystem<int, unit>)
-        : UnixSystem<int, unit>
+        (system : UnixSystem<int, unit, unit>)
+        : UnixSystem<int, unit, unit>
         =
         let kq, system =
             match UnixKqueue.kqueue caller system with
@@ -105,7 +109,7 @@ module TestWakeSignalCost =
                 1
                 [ change ]
                 0
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 (TimespecArgument.Readable
                     {
                         Seconds = 0L
@@ -121,8 +125,8 @@ module TestWakeSignalCost =
     let private sleepsInPoll
         (fd : int)
         (caller : Caller<int>)
-        (system : UnixSystem<int, unit>)
-        : UnixSystem<int, unit>
+        (system : UnixSystem<int, unit, unit>)
+        : UnixSystem<int, unit, unit>
         =
         let entry : PollEntry =
             {
@@ -139,7 +143,11 @@ module TestWakeSignalCost =
     /// flavour can: in an epoll instance of its own on Linux; in a kqueue of
     /// its own on Darwin, and in a `poll` its thread sleeps in on a pipe,
     /// which the machine keeps a kqueue for.
-    let private crowdMember (caller : Caller<int>) (system : UnixSystem<int, unit>) : UnixSystem<int, unit> =
+    let private crowdMember
+        (caller : Caller<int>)
+        (system : UnixSystem<int, unit, unit>)
+        : UnixSystem<int, unit, unit>
+        =
         let fd, system = socket 1 caller system
 
         match SimulatedUnixPlatform.flavour (UnixSystem.platform system) with
@@ -153,8 +161,8 @@ module TestWakeSignalCost =
     /// bind(2) chooses, and that port.
     let private boundUdp
         (caller : Caller<int>)
-        (system : UnixSystem<int, unit>)
-        : int * uint16 * UnixSystem<int, unit>
+        (system : UnixSystem<int, unit, unit>)
+        : int * uint16 * UnixSystem<int, unit, unit>
         =
         // `SOCK_DGRAM`.
         let fd, system = socket 2 caller system
@@ -162,7 +170,7 @@ module TestWakeSignalCost =
         let address = CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback 0us)
 
         let system =
-            match CopyIn.bindAs caller fd UserBuffer.Mapped 16u address system with
+            match CopyIn.bindAs caller fd (UserBuffer.Mapped ()) 16u address system with
             | Ok (BindAnswer.Bound _, system) -> resume caller system
             | other -> failwith $"expected bind to bind fd %d{fd}: %A{other}"
 
@@ -181,13 +189,13 @@ module TestWakeSignalCost =
         (caller : Caller<int>)
         (fd : int)
         (port : uint16)
-        (system : UnixSystem<int, unit>)
-        : UnixSystem<int, unit>
+        (system : UnixSystem<int, unit, unit>)
+        : UnixSystem<int, unit, unit>
         =
         let platform = UnixSystem.platform system
         let address = CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback port)
 
-        match CopyIn.connectAs caller fd UserBuffer.Mapped 16u address system with
+        match CopyIn.connectAs caller fd (UserBuffer.Mapped ()) 16u address system with
         | Ok (SyscallAnswer.Completed 0L, system) -> resume caller system
         | other -> failwith $"expected connect to connect fd %d{fd}: %A{other}"
 
@@ -197,8 +205,8 @@ module TestWakeSignalCost =
     let private leaderWatching
         (fd : int)
         (caller : Caller<int>)
-        (system : UnixSystem<int, unit>)
-        : UnixSystem<int, unit>
+        (system : UnixSystem<int, unit, unit>)
+        : UnixSystem<int, unit, unit>
         =
         match SimulatedUnixPlatform.flavour (UnixSystem.platform system) with
         | SimulatedUnixFlavour.Linux -> epollWatching fd caller system
@@ -225,7 +233,7 @@ module TestWakeSignalCost =
         (platform : SimulatedUnixPlatform)
         (waking : Waking)
         (count : int)
-        : UnixSystem<int, unit> * Caller<int> * int
+        : UnixSystem<int, unit, unit> * Caller<int> * int
         =
         let booted = UnixSystem.initial platform |> UnixBootImage.boot (launch ())
         let leader = Caller.make (Seq.exactlyOne (UnixSystem.processIds booted)) 0
@@ -266,7 +274,7 @@ module TestWakeSignalCost =
         (waking : Waking)
         (caller : Caller<int>)
         (fd : int)
-        (system : UnixSystem<int, unit>)
+        (system : UnixSystem<int, unit, unit>)
         : int64
         =
         let once () : int64 =
@@ -275,7 +283,7 @@ module TestWakeSignalCost =
             match waking with
             | Waking.UdpSend ->
                 match
-                    UnixReadWrite.trySend caller fd UserBuffer.Mapped (uint64 payload.Length) 0 system
+                    UnixReadWrite.trySend caller fd (UserBuffer.Mapped ()) (uint64 payload.Length) 0 system
                     |> CallProgress.resumeWith (UnixReadWrite.trySendWithBytes payload)
                 with
                 | Ok (ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Completed 3L), _)) -> ()

@@ -35,7 +35,7 @@ module TestUserBufferCheckAgainstHost =
 
     /// A machine on `platform`, to apply this host's measured facts to.
     let private machineOn (platform : SimulatedUnixPlatform) : UnixMachineState =
-        (UnixSystem.initial<int, string> platform
+        (UnixSystem.initial<int, string, unit> platform
          |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
          |> Kernel.machine)
 
@@ -161,7 +161,7 @@ module TestUserBufferCheckAgainstHost =
                     match measureLimit fd 1UL with
                     | None -> UserBufferCheck.AtCopyTime
                     | Some limit ->
-                        (UnixSystem.initial<int, string> platform
+                        (UnixSystem.initial<int, string, unit> platform
                          |> UnixBootImage.tryWithUserAddressLimit limit
                          |> Configured.expectOk UserAddressLimitRefusal.describe
                          |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))

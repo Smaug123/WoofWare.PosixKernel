@@ -263,9 +263,9 @@ module TestModeChange =
         (platform : SimulatedUnixPlatform)
         (credentials : Credentials)
         (vfs : VirtualFileSystem)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -283,12 +283,12 @@ module TestModeChange =
         )
         |> Lone.restand
 
-    let private inodeOf (p : string) (system : UnixSystem<int, string>) : Inode =
+    let private inodeOf (p : string) (system : UnixSystem<int, string, unit>) : Inode =
         match VirtualFileSystem.tryGet (inodeAt (UnixSystem.fileSystem system) p) (UnixSystem.fileSystem system) with
         | Some inode -> inode
         | None -> failwith $"%s{p} is absent"
 
-    let private modeOf (p : string) (system : UnixSystem<int, string>) : int =
+    let private modeOf (p : string) (system : UnixSystem<int, string, unit>) : int =
         PermissionBits.toInt (Inode.permissions (inodeOf p system))
 
     /// u1000, whose effective group is 1000 and supplementary groups 1000 and
@@ -302,7 +302,7 @@ module TestModeChange =
 
     /// What `chmod` did, stated as the probe printed it: the errno or success,
     /// and the mode the inode then has.
-    let private chmodAnswer (p : string) (requested : int) (system : UnixSystem<int, string>) =
+    let private chmodAnswer (p : string) (requested : int) (system : UnixSystem<int, string, unit>) =
         match UnixPathResolution.tryChmod (Callers.leader system) (PathArg.ofPath (path p)) requested system with
         | Ok (answer, after) -> answer, after
         | Error refusal -> failwith $"chmod(%s{p}, 0o%o{requested}) was refused: %s{ChModRefusal.describe refusal}"
@@ -311,7 +311,7 @@ module TestModeChange =
     /// directory, from the start mode each time, checking the answer, the mode
     /// the inode then has, which of its timestamps moved, and that a refusal
     /// changed nothing at all.
-    let private sweep (standing : Standing) (system : UnixSystem<int, string>) : unit =
+    let private sweep (standing : Standing) (system : UnixSystem<int, string, unit>) : unit =
         let now = UnixSystem.realtime system
 
         for p in [ "/t/f" ; "/t/d" ] do
@@ -486,16 +486,16 @@ module TestModeChange =
 
     let private withDescriptors
         (registry : FileDescriptorRegistry)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Lone.withFileDescriptors registry system
 
     let private opened
         (p : string)
         (access : FileAccessMode)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let fd, registry =
             FileDescriptorRegistry.openFile
@@ -509,7 +509,11 @@ module TestModeChange =
 
         fd, withDescriptors registry system
 
-    let private openedDirectory (p : string) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private openedDirectory
+        (p : string)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         let fd, registry =
             FileDescriptorRegistry.openDirectory
                 (DescriptorFlags.none (SimulatedUnixPlatform.flavour (UnixSystem.platform system)))
@@ -521,7 +525,7 @@ module TestModeChange =
 
         fd, withDescriptors registry system
 
-    let private fchmodAnswer (fd : int) (requested : int) (system : UnixSystem<int, string>) =
+    let private fchmodAnswer (fd : int) (requested : int) (system : UnixSystem<int, string, unit>) =
         match UnixPathResolution.tryFchmod (Callers.leader system) fd requested system with
         | Ok answer -> answer
         | Error refusal -> failwith $"fchmod(%d{fd}, 0o%o{requested}) was refused: %s{FChModRefusal.describe refusal}"
@@ -598,7 +602,7 @@ module TestModeChange =
     let ``fchmod of a descriptor that is not open is EBADF`` () : unit =
         for platform in [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ] do
             let system =
-                UnixSystem.initial<int, string> platform
+                UnixSystem.initial<int, string, unit> platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
             for fd in [ 1000 ; -1 ; 3 ] do
@@ -608,15 +612,15 @@ module TestModeChange =
     [<Test>]
     let ``fchmod of a descriptor with no inode answers as each flavour measured`` () : unit =
         let linux =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let darwin =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.macOsArm64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         // The flavour's own event queue: an epoll instance, or a kqueue.
-        let eventQueue (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+        let eventQueue (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
             let create =
                 match SimulatedUnixPlatform.flavour (UnixSystem.platform system) with
                 | SimulatedUnixFlavour.Linux -> FileDescriptorRegistry.createEpoll SimulatedUnixFlavour.Linux
@@ -677,13 +681,13 @@ module TestModeChange =
 
     // ------------------------------------------------------------- pipes
 
-    let private pipeOrFail (system : UnixSystem<int, string>) : (int * int) * UnixSystem<int, string> =
-        match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+    let private pipeOrFail (system : UnixSystem<int, string, unit>) : (int * int) * UnixSystem<int, string, unit> =
+        match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
         | Ok (Pipe2Answer.Created (readFd, writeFd), system) -> (readFd, writeFd), system
         | other -> failwith $"pipe2 did not make a pipe: %A{other}"
 
-    let private fstatOrFail (fd : int) (system : UnixSystem<int, string>) : FileStatus =
-        match UnixPathResolution.tryFstat (Callers.leader system) fd UserBuffer.Mapped system with
+    let private fstatOrFail (fd : int) (system : UnixSystem<int, string, unit>) : FileStatus =
+        match UnixPathResolution.tryFstat (Callers.leader system) fd (UserBuffer.Mapped ()) system with
         | Ok (FileStatusAnswer.Reported status) -> status
         | other -> failwith $"fstat(%d{fd}): %A{other}"
 
@@ -698,12 +702,12 @@ module TestModeChange =
         (platform : SimulatedUnixPlatform)
         (creator : Credentials)
         (caller : Credentials)
-        : (int * int) * UnixSystem<int, string>
+        : (int * int) * UnixSystem<int, string, unit>
         =
         let changesIds = creator <> caller
 
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> (Launched.bootWith
                     (Launched.credentials (if changesIds then Owners.root else creator))
                     UnixSystem.pipedStandardStreams
@@ -807,8 +811,8 @@ module TestModeChange =
         let fd, withFd = opened "/p/f" FileAccessMode.ReadOnly system
 
         let answered
-            (outcome : Result<SteppedCall<int, string>, SyscallRefusal<int>>)
-            : SyscallAnswer * UnixSystem<int, string>
+            (outcome : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>)
+            : SyscallAnswer * UnixSystem<int, string, unit>
             =
             match outcome with
             | Ok (SteppedCall.FChModAt (answer, after))

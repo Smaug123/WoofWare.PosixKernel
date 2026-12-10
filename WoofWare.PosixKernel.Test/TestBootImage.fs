@@ -20,13 +20,13 @@ open WoofWare.PosixKernel
 [<Parallelizable(ParallelScope.All)>]
 module TestBootImage =
 
-    let private library : Assembly = typeof<UnixBootImage<int, string>>.Assembly
+    let private library : Assembly = typeof<UnixBootImage<int, string, unit>>.Assembly
 
     let private isGenericOf (definition : Type) (candidate : Type) : bool =
         candidate.IsGenericType && candidate.GetGenericTypeDefinition () = definition
 
-    let private imageType : Type = typedefof<UnixBootImage<int, string>>
-    let private systemType : Type = typedefof<UnixSystem<int, string>>
+    let private imageType : Type = typedefof<UnixBootImage<int, string, unit>>
+    let private systemType : Type = typedefof<UnixSystem<int, string, unit>>
 
     /// Every public static method of every public type in the library: an F#
     /// module's functions are among them.
@@ -194,7 +194,7 @@ module TestBootImage =
 
     [<Test>]
     let ``a boot image is opaque`` () : unit =
-        let t = typeof<UnixBootImage<int, string>>
+        let t = typeof<UnixBootImage<int, string, unit>>
 
         FSharpType.IsRecord (t, BindingFlags.Public) |> shouldEqual false
         t.GetProperties (BindingFlags.Public ||| BindingFlags.Instance) |> shouldBeEmpty
@@ -211,15 +211,15 @@ module TestBootImage =
     let ``a booted system's state is opaque`` () : unit =
         let records : Type list =
             [
-                typeof<UnixSystem<int, string>>
+                typeof<UnixSystem<int, string, unit>>
                 typeof<UnixSchedulingState>
-                typeof<ProcessTable<int, string>>
-                typeof<ProcessSlot<int, string>>
-                typeof<ThreadTable<int>>
+                typeof<ProcessTable<int, string, unit>>
+                typeof<ProcessSlot<int, string, unit>>
+                typeof<ThreadTable<int, unit>>
                 typeof<ProcessLaunch<int>>
                 typeof<UnixMachineState>
-                typeof<UnixProcessState<int, string>>
-                typeof<UnixThreadState>
+                typeof<UnixProcessState<int, string, unit>>
+                typeof<UnixThreadState<unit>>
             ]
 
         for t in records do

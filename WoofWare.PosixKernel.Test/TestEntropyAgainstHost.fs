@@ -55,9 +55,9 @@ module TestEntropyAgainstHost =
     [<Literal>]
     let private StorageBytes : int = 4096
 
-    let private classify (where : Where) : UserBuffer =
+    let private classify (where : Where) : UserBuffer<unit> =
         match where with
-        | Where.Storage -> UserBuffer.Mapped
+        | Where.Storage -> UserBuffer.Mapped ()
         | Where.Null -> UserBuffer.Unmapped 0UL
         | Where.Wild -> UserBuffer.Unmapped UInt64.MaxValue
 
@@ -158,7 +158,7 @@ module TestEntropyAgainstHost =
             | SimulatedUnixFlavour.Linux -> ()
             | SimulatedUnixFlavour.Darwin -> Assert.Ignore "getrandom(2) is a Linux system call"
 
-            let system : UnixSystem<int, string> =
+            let system : UnixSystem<int, string, unit> =
                 UnixSystem.initial platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -256,7 +256,7 @@ module TestEntropyAgainstHost =
         | Some SimulatedUnixFlavour.Darwin -> ()
         | _ -> Assert.Ignore "getentropy(2) is a Darwin system call"
 
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.macOsArm64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 

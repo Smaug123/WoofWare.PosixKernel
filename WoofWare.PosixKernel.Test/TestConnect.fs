@@ -29,9 +29,9 @@ module TestConnect =
     /// happened to it, on a machine with no local routes, booted from an image
     /// `configure` configured.
     let private systemOnWith
-        (configure : UnixBootImage<int, string> -> UnixBootImage<int, string>)
+        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
         (platform : SimulatedUnixPlatform)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         UnixSystem.initial platform
         |> UnixBootImage.withLocalIpv4Addresses UnixSystem.defaultLocalIpv4Addresses []
@@ -40,7 +40,7 @@ module TestConnect =
 
     /// A simulated process on the flavour asked for, before anything has
     /// happened to it, on a machine with no local routes.
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> = systemOnWith id platform
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> = systemOnWith id platform
 
 
     let private platforms : SimulatedUnixPlatform list =
@@ -52,8 +52,8 @@ module TestConnect =
     let private withSocket
         (socketId : SocketId)
         (socket : SocketDescription)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let fd, registry =
             FileDescriptorRegistry.createSocket
@@ -98,11 +98,15 @@ module TestConnect =
             }
 
     /// A client socket bound to loopback, and the descriptor it is open on.
-    let private client (platform : SimulatedUnixPlatform) : int * UnixSystem<int, string> =
+    let private client (platform : SimulatedUnixPlatform) : int * UnixSystem<int, string, unit> =
         withSocket (SocketId 0L) (streamSocket (boundAt (loopback 40000us)) SocketPhase.Idle) (systemOn platform)
 
     /// A client bound to loopback plus a listener at `port` with an empty queue.
-    let private clientAndListener (platform : SimulatedUnixPlatform) (port : uint16) : int * UnixSystem<int, string> =
+    let private clientAndListener
+        (platform : SimulatedUnixPlatform)
+        (port : uint16)
+        : int * UnixSystem<int, string, unit>
+        =
         let fd, system = client platform
 
         let listener =
@@ -119,9 +123,9 @@ module TestConnect =
 
     let private admitOrFail
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<unit>)
         (declaredLength : uint32)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : SockaddrCopyAdmission
         =
         match Lone.UnixSocket.tryAdmitSockaddrCopy SockaddrCopySyscall.Connect fd destination declaredLength system with
@@ -134,13 +138,13 @@ module TestConnect =
         (fd : int)
         (declaredLength : uint32)
         (destination : Ipv4Endpoint)
-        (system : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         let blob =
             CopyIn.blob (UnixSystem.platform system) (inetFamily (UnixSystem.platform system)) destination
 
-        match CopyIn.connect fd UserBuffer.Mapped declaredLength blob system with
+        match CopyIn.connect fd (UserBuffer.Mapped ()) declaredLength blob system with
         | Ok result -> result
         | Error refusal -> failwith $"expected an answer, got a refusal: %s{ConnectRefusal.describe refusal}"
 
@@ -150,7 +154,7 @@ module TestConnect =
 
     [<TestCaseSource(nameof platforms)>]
     let ``a descriptor that is not open is EBADF`` (platform : SimulatedUnixPlatform) : unit =
-        admitOrFail 99 UserBuffer.Mapped 16u (systemOn platform)
+        admitOrFail 99 (UserBuffer.Mapped ()) 16u (systemOn platform)
         |> shouldEqual (SockaddrCopyAdmission.Answered UnixError.EBADF)
 
     [<TestCaseSource(nameof platforms)>]
@@ -173,7 +177,7 @@ module TestConnect =
         let system = Lone.withFileDescriptors registry system
 
         for fd in [ 0 ; fileFd ; queueFd ] do
-            admitOrFail fd UserBuffer.Mapped 16u system
+            admitOrFail fd (UserBuffer.Mapped ()) 16u system
             |> shouldEqual (SockaddrCopyAdmission.Answered UnixError.ENOTSOCK)
 
     /// A copy that succeeds reaches a socket in an unmodelled domain, which is
@@ -189,7 +193,7 @@ module TestConnect =
 
         let fd, system = withSocket (SocketId 0L) socket (systemOn platform)
 
-        Lone.UnixSocket.tryAdmitSockaddrCopy SockaddrCopySyscall.Connect fd UserBuffer.Mapped 16u system
+        Lone.UnixSocket.tryAdmitSockaddrCopy SockaddrCopySyscall.Connect fd (UserBuffer.Mapped ()) 16u system
         |> shouldEqual (Error (SockaddrCopyRefusal.UnmodelledDomain (SocketId 0L, SocketDomain.Unix)))
 
         // An IPv6 datagram socket's addresses are not modelled either.
@@ -201,7 +205,7 @@ module TestConnect =
 
         let fd, system = withSocket (SocketId 0L) socket (systemOn platform)
 
-        Lone.UnixSocket.tryAdmitSockaddrCopy SockaddrCopySyscall.Connect fd UserBuffer.Mapped 28u system
+        Lone.UnixSocket.tryAdmitSockaddrCopy SockaddrCopySyscall.Connect fd (UserBuffer.Mapped ()) 28u system
         |> shouldEqual (Error (SockaddrCopyRefusal.UnmodelledInet6Kind (SocketId 0L, SocketKind.Datagram)))
 
     /// `connectSocket` skips the descriptor screens, but not the domain's: a
@@ -256,7 +260,7 @@ module TestConnect =
 
         viaSocket
         |> shouldEqual (
-            CopyIn.connect unixFd UserBuffer.Mapped overlong (CopyIn.inet platform (loopback 5000us)) unixSystem
+            CopyIn.connect unixFd (UserBuffer.Mapped ()) overlong (CopyIn.inet platform (loopback 5000us)) unixSystem
         )
 
         match SimulatedUnixPlatform.flavour platform with
@@ -284,7 +288,7 @@ module TestConnect =
         for platform, declaredLength, expected in rows do
             let fd, system = client platform
 
-            admitOrFail fd UserBuffer.Mapped declaredLength system
+            admitOrFail fd (UserBuffer.Mapped ()) declaredLength system
             |> shouldEqual (SockaddrCopyAdmission.Answered expected)
 
     /// Under the length the *other* flavour rejects, each admits the copy — which
@@ -298,7 +302,7 @@ module TestConnect =
             ] do
             let fd, system = client platform
 
-            admitOrFail fd UserBuffer.Mapped declaredLength system
+            admitOrFail fd (UserBuffer.Mapped ()) declaredLength system
             |> shouldEqual (SockaddrCopyAdmission.Transfer (int declaredLength))
 
     // ------------------------------------------------------------------
@@ -334,7 +338,9 @@ module TestConnect =
 
         for platform, declaredLength, expected in rows do
             let fd, system = client platform
-            admitOrFail fd UserBuffer.Mapped declaredLength system |> shouldEqual expected
+
+            admitOrFail fd (UserBuffer.Mapped ()) declaredLength system
+            |> shouldEqual expected
 
     /// A call whose copy takes no bytes never looks at the buffer, so every
     /// classification succeeds there — including the two a copy refuses.
@@ -342,7 +348,7 @@ module TestConnect =
     let ``a copy of no bytes admits any buffer`` () : unit =
         let buffers =
             [
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 UserBuffer.Unmapped 4096UL
                 UserBuffer.Opaque
                 UserBuffer.Addressless
@@ -419,7 +425,12 @@ module TestConnect =
         for passed in [ 0 ; 2 ; 8 ; 15 ; 17 ] do
             let e =
                 Assert.Throws<System.InvalidOperationException> (fun () ->
-                    Lone.UnixConnection.tryConnectBytes fd UserBuffer.Mapped 16u (CopyIn.prefix blob passed) system
+                    Lone.UnixConnection.tryConnectBytes
+                        fd
+                        (UserBuffer.Mapped ())
+                        16u
+                        (CopyIn.prefix blob passed)
+                        system
                     |> ignore<_>
                 )
 
@@ -429,7 +440,7 @@ module TestConnect =
     /// so a caller that never asked is not punished for it.
     [<TestCaseSource(nameof platforms)>]
     let ``connect repeats the admission's answers`` (platform : SimulatedUnixPlatform) : unit =
-        Lone.UnixConnection.tryConnectBytes 99 UserBuffer.Mapped 16u ImmutableArray.Empty (systemOn platform)
+        Lone.UnixConnection.tryConnectBytes 99 (UserBuffer.Mapped ()) 16u ImmutableArray.Empty (systemOn platform)
         |> shouldEqual (Ok (SyscallAnswer.Failed UnixError.EBADF, systemOn platform))
 
     // ------------------------------------------------------------------
@@ -500,8 +511,15 @@ module TestConnect =
     /// The refusal `connect` answers, for the rows about what this kernel
     /// will not model. Each is a case a client can match on rather than a
     /// message it would have to read.
-    let private refusedBy (fd : int) (destination : Ipv4Endpoint) (system : UnixSystem<int, string>) : ConnectRefusal =
-        match CopyIn.connect fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) destination) system with
+    let private refusedBy
+        (fd : int)
+        (destination : Ipv4Endpoint)
+        (system : UnixSystem<int, string, unit>)
+        : ConnectRefusal
+        =
+        match
+            CopyIn.connect fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) destination) system
+        with
         | Error refusal -> refusal
         | Ok answer -> failwith $"expected a refusal, got %A{answer}"
 
@@ -607,25 +625,28 @@ module TestConnect =
             | SimulatedUnixFlavour.Linux -> Ok (SyscallAnswer.Failed UnixError.EADDRNOTAVAIL, system)
             | SimulatedUnixFlavour.Darwin -> Error (ConnectRefusal.EphemeralPortsExhausted (40000us, 40000us))
 
-        CopyIn.connect fd UserBuffer.Mapped 16u (CopyIn.inet platform (loopback 5000us)) system
+        CopyIn.connect fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform (loopback 5000us)) system
         |> shouldEqual expected
 
     /// A system whose ephemeral range is the one port `port`, so that an
     /// implicit bind can only take that port.
-    let private systemWithOnePort (platform : SimulatedUnixPlatform) (port : uint16) : UnixSystem<int, string> =
+    let private systemWithOnePort (platform : SimulatedUnixPlatform) (port : uint16) : UnixSystem<int, string, unit> =
         systemOnWith
             (UnixBootImage.tryWithEphemeralPortRange (port, port)
              >> Configured.expectOk EphemeralPortRangeRefusal.describe)
             platform
 
-    let private nonBlocking (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private nonBlocking (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         Lone.withFileDescriptors (FileDescriptorRegistry.setNonBlocking fd true (Lone.fileDescriptors system)) system
 
     /// The three ways a socket's source comes to be its own destination, port
     /// 40000 on loopback, with nothing listening: connect's own implicit bind
     /// taking the only ephemeral port, and bind(2) to loopback or to the
     /// wildcard.
-    let private selfTupleSockets (platform : SimulatedUnixPlatform) : (string * int * UnixSystem<int, string>) list =
+    let private selfTupleSockets
+        (platform : SimulatedUnixPlatform)
+        : (string * int * UnixSystem<int, string, unit>) list
+        =
         let wildcard = Ipv4Endpoint.ofParts Ipv4Address.any 40000us
 
         [
@@ -651,7 +672,7 @@ module TestConnect =
                 match
                     CopyIn.connect
                         fd
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         16u
                         (CopyIn.inet (UnixSystem.platform system) (loopback 40000us))
                         system
@@ -916,16 +937,16 @@ module TestConnect =
         let system =
             systemOnWith (UnixBootImage.withLocalIpv4Addresses [ Ipv4Address.loopback ; iface ] []) platform
 
-        let udp (system : UnixSystem<int, string>) =
+        let udp (system : UnixSystem<int, string, unit>) =
             NewSocket.create SocketDomain.Inet SocketKind.Datagram SocketProtocol.Udp system
 
         let bindTo fd (endpoint : Ipv4Endpoint) system =
-            match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet platform endpoint) system with
+            match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform endpoint) system with
             | Ok (BindAnswer.Bound _, system) -> system
             | other -> failwith $"bind answered %A{other}"
 
         let connectTo fd (endpoint : Ipv4Endpoint) system =
-            CopyIn.connect fd UserBuffer.Mapped 16u (CopyIn.inet platform endpoint) system
+            CopyIn.connect fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform endpoint) system
 
         let completes fd endpoint system =
             match connectTo fd endpoint system with
@@ -958,7 +979,7 @@ module TestConnect =
         let platform = SimulatedUnixPlatform.linuxX64
         let system = systemOn platform
 
-        let reusable (system : UnixSystem<int, string>) =
+        let reusable (system : UnixSystem<int, string, unit>) =
             let fd, system =
                 NewSocket.create SocketDomain.Inet SocketKind.Datagram SocketProtocol.Udp system
 
@@ -970,7 +991,7 @@ module TestConnect =
                     fd
                     level
                     option
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     4u
                     (Some (OptionValue.ofInt 1))
                     system
@@ -980,11 +1001,11 @@ module TestConnect =
 
         let bindAndConnect fd system =
             let system =
-                match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet platform (loopback 5000us)) system with
+                match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform (loopback 5000us)) system with
                 | Ok (BindAnswer.Bound _, system) -> system
                 | other -> failwith $"bind answered %A{other}"
 
-            match CopyIn.connect fd UserBuffer.Mapped 16u (CopyIn.inet platform (loopback 6000us)) system with
+            match CopyIn.connect fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform (loopback 6000us)) system with
             | Ok (SyscallAnswer.Completed 0L, system) -> system
             | other -> failwith $"connect answered %A{other}"
 
@@ -994,4 +1015,4 @@ module TestConnect =
         system
         |> bindAndConnect first
         |> bindAndConnect second
-        |> ignore<UnixSystem<int, string>>
+        |> ignore<UnixSystem<int, string, unit>>

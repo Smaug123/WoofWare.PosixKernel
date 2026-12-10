@@ -12,11 +12,11 @@ module ForgedPark =
     /// file table holds. `Parking.park` refuses a park on a description the
     /// table does not hold, which is exactly the park a test of
     /// `ParkedOnAbsentDescription` needs.
-    let onAbsent<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let onAbsent<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (parked : ParkedSyscall)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (parked : ParkedSyscall<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         if (Lone.parkOf thread system).IsSome then
             failwith $"ForgedPark.onAbsent: thread %O{thread} is parked already"
@@ -49,10 +49,11 @@ module ForgedPark =
     /// its call's wake condition: for a test of a woken thread that it does not
     /// reach by waking it, such as one whose wake something has since taken
     /// away, or a forged park.
-    let wokenCaller<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let wokenCaller<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         match Proc.parkOf caller system with
         | None -> failwith $"ForgedPark.wokenCaller: %O{caller} is not parked"
@@ -63,9 +64,9 @@ module ForgedPark =
             system |> ForgedThread.woken caller (Set.singleton first)
 
     /// `wokenCaller` of the thread `thread` of the only process.
-    let woken<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let woken<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         wokenCaller (Callers.thread thread system) system

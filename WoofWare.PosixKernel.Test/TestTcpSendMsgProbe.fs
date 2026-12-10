@@ -82,20 +82,29 @@ module TestTcpSendMsgProbe =
 
     // ------------------------------------------------------------ calls
 
-    type private World = UnixSystem<int, string>
+    type private World = UnixSystem<int, string, unit>
 
-    let private step (call : Syscall<int, string>) (system : World) : Result<SteppedCall<int, string>, string> =
+    let private step
+        (call : Syscall<int, string, unit>)
+        (system : World)
+        : Result<SteppedCall<int, string, unit>, string>
+        =
         UnixSystem.tryStep (Callers.leader system) call system
         |> Result.mapError SyscallRefusal.describe
 
-    let private stepped (call : Syscall<int, string>) (system : World) : SteppedCall<int, string> =
+    let private stepped (call : Syscall<int, string, unit>) (system : World) : SteppedCall<int, string, unit> =
         match step call system with
         | Ok stepped -> stepped
         | Error refusal -> failwith $"%A{call} was refused: %s{refusal}"
 
     /// `stepped` by the thread `thread`, for a call the leader cannot make
     /// because it sleeps in another.
-    let private steppedBy (thread : int) (call : Syscall<int, string>) (system : World) : SteppedCall<int, string> =
+    let private steppedBy
+        (thread : int)
+        (call : Syscall<int, string, unit>)
+        (system : World)
+        : SteppedCall<int, string, unit>
+        =
         match UnixSystem.tryStep (Callers.thread thread system) call system with
         | Ok stepped -> stepped
         | Error refusal -> failwith $"%A{call} was refused: %s{SyscallRefusal.describe refusal}"
@@ -110,7 +119,7 @@ module TestTcpSendMsgProbe =
     /// A system on `platform` with `SIGPIPE` caught, as the probe has it.
     let private boot (platform : SimulatedUnixPlatform) : World =
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.ensure 1
 
@@ -158,8 +167,8 @@ module TestTcpSendMsgProbe =
                 fd,
                 SimulatedUnixPlatform.socketOptionLevel platform,
                 SimulatedUnixPlatform.socketErrorOption platform,
-                UserBuffer.Mapped,
-                CopiedArgument.Readable 4u
+                UserBuffer.Mapped (),
+                CopiedArgument.Readable ((), 4u)
             )
 
         match stepped call system with
@@ -175,7 +184,7 @@ module TestTcpSendMsgProbe =
 
         // The chunks are kept newest first, and joined once.
         let rec go (chunks : ImmutableArray<byte> list) (system : World) =
-            match steppedBy thread (Syscall.Recv (fd, UserBuffer.Mapped, 70000UL, dontWait)) system with
+            match steppedBy thread (Syscall.Recv (fd, UserBuffer.Mapped (), 70000UL, dontWait)) system with
             | SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length > 0 ->
                 go (bytes :: chunks) system
             | SteppedCall.Recv (ReadOutcome.Answered _, system) -> List.rev chunks |> Seq.concat |> List.ofSeq, system
@@ -202,7 +211,7 @@ module TestTcpSendMsgProbe =
     /// raised, the leader having returned to user mode; or the refusal.
     let private sendmsg
         (fd : int)
-        (message : CopiedArgument<SentMessage>)
+        (message : CopiedArgument<unit, SentMessage<unit>>)
         (flags : int)
         (system : World)
         : Result<string * int * World, string>
@@ -231,10 +240,10 @@ module TestTcpSendMsgProbe =
 
     /// The probe's iovec array of 2000, of which the first two are what a T1
     /// row's `iov` says and the rest NULL and empty.
-    let private vectorsOf (iov : string) : SentVector list =
+    let private vectorsOf (iov : string) : SentVector<unit> list =
         let vector (start : int) (length : int) =
             {
-                SentBase = CopiedArgument.Readable (pattern start length)
+                SentBase = CopiedArgument.Readable ((), pattern start length)
                 SentLength = uint64 length
             }
 
@@ -251,17 +260,17 @@ module TestTcpSendMsgProbe =
             | "base1" -> vector 10 2, unmapped 1UL
             | "neg0" ->
                 {
-                    SentBase = CopiedArgument.Readable ImmutableArray.Empty
+                    SentBase = CopiedArgument.Readable ((), ImmutableArray.Empty)
                     SentLength = negative
                 },
                 vector 100 1
             | "huge" ->
                 {
-                    SentBase = CopiedArgument.Readable ImmutableArray.Empty
+                    SentBase = CopiedArgument.Readable ((), ImmutableArray.Empty)
                     SentLength = huge
                 },
                 {
-                    SentBase = CopiedArgument.Readable ImmutableArray.Empty
+                    SentBase = CopiedArgument.Readable ((), ImmutableArray.Empty)
                     SentLength = huge
                 }
             | "empty" -> vector 10 0, vector 100 0
@@ -279,12 +288,13 @@ module TestTcpSendMsgProbe =
 
     /// The bytes a peer receiving all of `count` iovecs of `vectors` reads:
     /// those of every iovec that holds them, gathered in order.
-    let private gathered (vectors : SentVector list) (count : int) : byte list =
+    let private gathered (vectors : SentVector<unit> list) (count : int) : byte list =
         vectors
         |> List.truncate count
         |> List.collect (fun vector ->
             match vector.SentBase with
-            | CopiedArgument.Readable bytes -> bytes |> Seq.truncate (int (min vector.SentLength 1000UL)) |> List.ofSeq
+            | CopiedArgument.Readable (_, bytes) ->
+                bytes |> Seq.truncate (int (min vector.SentLength 1000UL)) |> List.ofSeq
             | _ -> []
         )
 
@@ -304,7 +314,7 @@ module TestTcpSendMsgProbe =
         (system : World)
         (inputs : Map<string, string>)
         (peer : Ipv4Endpoint)
-        : CopiedArgument<SentMessage>
+        : CopiedArgument<unit, SentMessage<unit>>
         =
         let flavour = SimulatedUnixPlatform.flavour (UnixSystem.platform system)
         let vectors = vectorsOf inputs.["iov"]
@@ -321,7 +331,7 @@ module TestTcpSendMsgProbe =
         let named (blob : byte[]) (length : uint32) =
             let buffer = Array.zeroCreate<byte> 512
             blob.CopyTo (buffer, 0)
-            CopiedArgument.Readable (ImmutableArray.Create<byte> buffer), length
+            CopiedArgument.Readable ((), ImmutableArray.Create<byte> buffer), length
 
         let platform = UnixSystem.platform system
         let inet (family : int) (endpoint : Ipv4Endpoint) = CopyIn.blob platform family endpoint
@@ -349,7 +359,7 @@ module TestTcpSendMsgProbe =
             | other -> failwith $"unknown name %s{other}"
 
         let zeros =
-            CopiedArgument.Readable (ImmutableArray.Create<byte> (Array.zeroCreate<byte> 64))
+            CopiedArgument.Readable ((), ImmutableArray.Create<byte> (Array.zeroCreate<byte> 64))
 
         let control, controlLength =
             match inputs.["control"] with
@@ -367,7 +377,7 @@ module TestTcpSendMsgProbe =
                     if inputs.["array"] = "unmapped" then
                         CopiedArgument.Unmapped 1UL
                     else
-                        CopiedArgument.Readable (ImmutableArray.CreateRange vectors)
+                        CopiedArgument.Readable ((), ImmutableArray.CreateRange vectors)
                 SentVectorCount = count
                 SentControl = control
                 SentControlLength = controlLength
@@ -376,7 +386,7 @@ module TestTcpSendMsgProbe =
         match inputs.["header"] with
         | "unmapped" -> CopiedArgument.Unmapped 1UL
         // A read-only header is real storage, which `sendmsg` only reads.
-        | _ -> CopiedArgument.Readable sent
+        | _ -> CopiedArgument.Readable ((), sent)
 
     let private flagsOf (platform : SimulatedUnixPlatform) (flags : string) : int =
         let flavour = SimulatedUnixPlatform.flavour platform
@@ -433,7 +443,7 @@ module TestTcpSendMsgProbe =
             match inputs.["fd"] with
             | "closed" -> 77, None, system
             | "pipe" ->
-                match stepped (Syscall.Pipe2 (UserBuffer.Mapped, 0)) system with
+                match stepped (Syscall.Pipe2 (UserBuffer.Mapped (), 0)) system with
                 | SteppedCall.Pipe2 (Pipe2Answer.Created (readFd, _), system) -> readFd, None, system
                 | other -> failwith $"pipe: %A{other}"
             | "tcp" ->
@@ -451,15 +461,15 @@ module TestTcpSendMsgProbe =
 
         let vector (length : uint64) =
             {
-                SentBase = CopiedArgument.Readable (pattern 0 16)
+                SentBase = CopiedArgument.Readable ((), pattern 0 16)
                 SentLength = length
             }
 
         let good =
             {
-                SentName = CopiedArgument.Readable (ImmutableArray.Create<byte> name)
+                SentName = CopiedArgument.Readable ((), ImmutableArray.Create<byte> name)
                 SentNameLength = 16u
-                SentVectors = CopiedArgument.Readable (ImmutableArray.Create (vector 16UL))
+                SentVectors = CopiedArgument.Readable ((), ImmutableArray.Create (vector 16UL))
                 SentVectorCount = 1UL
                 SentControl = CopiedArgument.Unmapped 0UL
                 SentControlLength = 0UL
@@ -469,35 +479,47 @@ module TestTcpSendMsgProbe =
             match inputs.["fault"] with
             | "header" -> CopiedArgument.Unmapped 1UL
             | "array" ->
-                CopiedArgument.Readable
+                CopiedArgument.Readable (
+                    (),
                     { good with
                         SentVectors = CopiedArgument.Unmapped 1UL
                     }
+                )
             | "name" ->
-                CopiedArgument.Readable
+                CopiedArgument.Readable (
+                    (),
                     { good with
                         SentName = CopiedArgument.Unmapped 1UL
                     }
+                )
             | "iovlen1025" ->
-                CopiedArgument.Readable
+                CopiedArgument.Readable (
+                    (),
                     { good with
                         SentVectorCount = 1025UL
                     }
+                )
             | "neg0" ->
-                CopiedArgument.Readable
+                CopiedArgument.Readable (
+                    (),
                     { good with
-                        SentVectors = CopiedArgument.Readable (ImmutableArray.Create (vector negative))
+                        SentVectors = CopiedArgument.Readable ((), ImmutableArray.Create (vector negative))
                     }
+                )
             | "namelenffffffff" ->
-                CopiedArgument.Readable
+                CopiedArgument.Readable (
+                    (),
                     { good with
                         SentNameLength = 0xFFFFFFFFu
                     }
+                )
             | "base0" ->
-                CopiedArgument.Readable
+                CopiedArgument.Readable (
+                    (),
                     { good with
                         SentVectors =
                             CopiedArgument.Readable (
+                                (),
                                 ImmutableArray.Create
                                     {
                                         SentBase = CopiedArgument.Unmapped 1UL
@@ -505,6 +527,7 @@ module TestTcpSendMsgProbe =
                                     }
                             )
                     }
+                )
             | other -> failwith $"unknown fault %s{other}"
 
         match sendmsg fd message 0 system with
@@ -536,13 +559,14 @@ module TestTcpSendMsgProbe =
                 SentNameLength = 0u
                 SentVectors =
                     CopiedArgument.Readable (
+                        (),
                         ImmutableArray.Create (
                             {
-                                SentBase = CopiedArgument.Readable (pattern 10 2)
+                                SentBase = CopiedArgument.Readable ((), pattern 10 2)
                                 SentLength = 2UL
                             },
                             {
-                                SentBase = CopiedArgument.Readable (pattern 100 1)
+                                SentBase = CopiedArgument.Readable ((), pattern 100 1)
                                 SentLength = 1UL
                             }
                         )
@@ -552,13 +576,13 @@ module TestTcpSendMsgProbe =
                 SentControlLength = 0UL
             }
 
-        match sendmsg s (CopiedArgument.Readable message) 0 system with
+        match sendmsg s (CopiedArgument.Readable ((), message)) 0 system with
         | Error refusal -> failwith $"sendmsg was refused: %s{refusal}"
         | Ok (answer, _, system) ->
             let after = getfl system
 
             let wrote, system =
-                match stepped (Syscall.Write (s, CopiedArgument.Readable (pattern 0 3), 3UL)) system with
+                match stepped (Syscall.Write (s, CopiedArgument.Readable ((), pattern 0 3), 3UL)) system with
                 | SteppedCall.Write (ProcessFate.Continues (WriteOutcome.Returns answer, system), _) ->
                     writeShown answer, system
                 | other -> failwith $"write: %A{other}"
@@ -648,7 +672,7 @@ module TestTcpSendMsgProbe =
         let chunk = pattern 0 65536
 
         let rec fill (filler : int) (system : World) =
-            match stepped (Syscall.Send (s, CopiedArgument.Readable chunk, 65536UL, dontWait)) system with
+            match stepped (Syscall.Send (s, CopiedArgument.Readable ((), chunk), 65536UL, dontWait)) system with
             | SteppedCall.Send (ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Completed count), system)) ->
                 fill (filler + int count) system
             | SteppedCall.Send (ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Failed UnixError.EAGAIN),
@@ -675,7 +699,9 @@ module TestTcpSendMsgProbe =
             if taken >= wanted then
                 taken, system
             else
-                match steppedBy 1 (Syscall.Recv (p, UserBuffer.Mapped, uint64 (wanted - taken), dontWait)) system with
+                match
+                    steppedBy 1 (Syscall.Recv (p, UserBuffer.Mapped (), uint64 (wanted - taken), dontWait)) system
+                with
                 | SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length > 0 ->
                     take wanted (taken + bytes.Length) system
                 | SteppedCall.Recv (ReadOutcome.Answered _, system) -> taken, system
@@ -690,7 +716,7 @@ module TestTcpSendMsgProbe =
             starts
             |> List.map (fun start ->
                 {
-                    SentBase = CopiedArgument.Readable (pattern start each)
+                    SentBase = CopiedArgument.Readable ((), pattern start each)
                     SentLength = uint64 each
                 }
             )
@@ -699,7 +725,7 @@ module TestTcpSendMsgProbe =
             {
                 SentName = CopiedArgument.Unmapped 0UL
                 SentNameLength = 0u
-                SentVectors = CopiedArgument.Readable (ImmutableArray.CreateRange vectors)
+                SentVectors = CopiedArgument.Readable ((), ImmutableArray.CreateRange vectors)
                 SentVectorCount = 3UL
                 SentControl = CopiedArgument.Unmapped 0UL
                 SentControlLength = 0UL
@@ -708,7 +734,7 @@ module TestTcpSendMsgProbe =
         let flags = if inputs.["mode"] = "dontwait" then dontWait else 0
 
         let returned, slept, system =
-            match stepped (Syscall.SendMsg (s, CopiedArgument.Readable message, flags)) system with
+            match stepped (Syscall.SendMsg (s, CopiedArgument.Readable ((), message), flags)) system with
             | SteppedCall.SendMsg (ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Completed count), system)) ->
                 Ok (int count), false, system
             | SteppedCall.SendMsg (ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Failed errno), system)) ->
@@ -724,7 +750,7 @@ module TestTcpSendMsgProbe =
             vectors
             |> List.collect (fun vector ->
                 match vector.SentBase with
-                | CopiedArgument.Readable bytes -> List.ofSeq bytes
+                | CopiedArgument.Readable (_, bytes) -> List.ofSeq bytes
                 | _ -> []
             )
 
@@ -777,7 +803,7 @@ module TestTcpSendMsgProbe =
         let messageOf (third : ImmutableArray<byte>) =
             let vector (contents : ImmutableArray<byte>) =
                 {
-                    SentBase = CopiedArgument.Readable contents
+                    SentBase = CopiedArgument.Readable ((), contents)
                     SentLength = uint64 contents.Length
                 }
 
@@ -786,6 +812,7 @@ module TestTcpSendMsgProbe =
                 SentNameLength = 0u
                 SentVectors =
                     CopiedArgument.Readable (
+                        (),
                         ImmutableArray.Create (vector (pattern 3 big), vector (pattern 20000003 big), vector third)
                     )
                 SentVectorCount = 3UL
@@ -795,13 +822,13 @@ module TestTcpSendMsgProbe =
 
         let system =
             match
-                stepped (Syscall.SendMsg (s, CopiedArgument.Readable (messageOf (pattern oldBase last)), 0)) system
+                stepped (Syscall.SendMsg (s, CopiedArgument.Readable ((), messageOf (pattern oldBase last)), 0)) system
             with
             | SteppedCall.SendMsg (ProcessFate.Continues (WriteOutcome.WouldBlock _, system)) -> system
             | other -> failwith $"the sendmsg did not sleep: %A{other}"
 
         let now =
-            CopiedArgument.Readable (messageOf (ImmutableArray.CreateRange (Seq.replicate last 0xFEuy)))
+            CopiedArgument.Readable ((), messageOf (ImmutableArray.CreateRange (Seq.replicate last 0xFEuy)))
 
         // What the peer has received, kept as counts: in all, and of the
         // third iovec's bytes, those as its storage now holds them and those

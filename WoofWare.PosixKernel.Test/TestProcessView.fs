@@ -17,8 +17,8 @@ module TestProcessView =
     let private platforms : SimulatedUnixPlatform list =
         [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ]
 
-    let private world (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
-        UnixSystem.initial<int, string> platform
+    let private world (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
+        UnixSystem.initial<int, string, unit> platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     let private sorted (defects : 'a list) : 'a list = List.sortBy (sprintf "%A") defects
@@ -34,7 +34,7 @@ module TestProcessView =
         /// are.
         | Client of proc : int * port : int
         /// `call`, made through `UnixSystem.tryStep`.
-        | Call of proc : int * call : Syscall<int, string>
+        | Call of proc : int * call : Syscall<int, string, unit>
         | Launch
 
     let private opGen : Gen<Op> =
@@ -45,8 +45,8 @@ module TestProcessView =
             [
                 2, Gen.map2 (fun p port -> Op.Listener (p, port)) small small
                 3, Gen.map2 (fun p port -> Op.Client (p, port)) small small
-                2, Gen.map2 (fun p fd -> Op.Call (p, Syscall.Accept (fd, UserBuffer.Mapped, (Some 16u), 0))) small fd
-                2, Gen.map (fun p -> Op.Call (p, Syscall.Pipe2 (UserBuffer.Mapped, 0))) small
+                2, Gen.map2 (fun p fd -> Op.Call (p, Syscall.Accept (fd, UserBuffer.Mapped (), (Some 16u), 0))) small fd
+                2, Gen.map (fun p -> Op.Call (p, Syscall.Pipe2 (UserBuffer.Mapped (), 0))) small
                 2, Gen.map2 (fun p fd -> Op.Call (p, Syscall.Dup fd)) small fd
                 3, Gen.map2 (fun p fd -> Op.Call (p, Syscall.Close fd)) small fd
                 1, Gen.constant Op.Launch
@@ -54,7 +54,7 @@ module TestProcessView =
 
     let private ports : uint16 list = [ 8080us ; 8081us ]
 
-    let private apply (system : UnixSystem<int, string>) (op : Op) : UnixSystem<int, string> =
+    let private apply (system : UnixSystem<int, string, unit>) (op : Op) : UnixSystem<int, string, unit> =
         let processes = UnixSystem.processIds system |> Set.toList
 
         let leaderOf (i : int) : Caller<int> =
@@ -70,7 +70,7 @@ module TestProcessView =
                 CopyIn.bindAs
                     caller
                     fd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.inet (UnixSystem.platform system) (KeventWorld.loopback port))
                     system
@@ -90,7 +90,7 @@ module TestProcessView =
                 CopyIn.connectAs
                     caller
                     fd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.inet (UnixSystem.platform system) (KeventWorld.loopback port))
                     system
@@ -185,7 +185,7 @@ module TestProcessView =
             let pid = List.head pids
             let focused = Proc.view pid system
 
-            let unchanged (view : ProcessView<int, string>) : bool =
+            let unchanged (view : ProcessView<int, string, unit>) : bool =
                 obj.ReferenceEquals (ProcessView.unfocusFrom system focused view, system)
 
             unchanged focused |> shouldEqual true
@@ -199,7 +199,7 @@ module TestProcessView =
 
             // Each part, rebuilt as an equal but distinct value, makes a new
             // kernel, equal to the one it was focused from.
-            let rebuilt : (string * ProcessView<int, string>) list =
+            let rebuilt : (string * ProcessView<int, string, unit>) list =
                 [
                     "machine",
                     { focused with

@@ -20,16 +20,16 @@ module TestUnixPathBytes =
 
     let private config : Config = Config.QuickThrowOnFailure.WithMaxTest 500
 
-    let private linuxImage : UnixBootImage<int, string> =
+    let private linuxImage : UnixBootImage<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
 
-    let private darwinImage : UnixBootImage<int, string> =
+    let private darwinImage : UnixBootImage<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.macOsArm64
 
-    let private linux : UnixSystem<int, string> =
+    let private linux : UnixSystem<int, string, unit> =
         Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) linuxImage
 
-    let private darwin : UnixSystem<int, string> =
+    let private darwin : UnixSystem<int, string, unit> =
         Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) darwinImage
 
     let private byteString (bytes : byte seq) : UnixByteString =
@@ -45,7 +45,7 @@ module TestUnixPathBytes =
         | Ok name -> name
         | Error error -> failwith $"test name: %s{DirectoryEntryName.describe error}"
 
-    let private completed (answer : SyscallAnswer * UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private completed (answer : SyscallAnswer * UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match answer with
         | SyscallAnswer.Completed 0L, system -> system
         | other -> failwith $"expected a success, got %A{other}"
@@ -65,7 +65,7 @@ module TestUnixPathBytes =
             |> (fun system -> Answered.chdir (Callers.leader system) (PathArg.ofPath (pathOf directory)) system)
             |> completed
 
-        match UnixPathResolution.tryGetcwd (Callers.leader system) UserBuffer.Mapped 4096UL system with
+        match UnixPathResolution.tryGetcwd (Callers.leader system) (UserBuffer.Mapped ()) 4096UL system with
         | Ok (GetCwdAnswer.Reported bytes) -> List.ofSeq bytes |> shouldEqual (directory @ [ 0uy ])
         | other -> failwith $"expected a path, got %A{other}"
 
@@ -181,7 +181,7 @@ module TestUnixPathBytes =
     /// `image` booted with its filesystem `seed`, and the root as its current
     /// directory. There is no `symlink` syscall, so seeding is how a link comes
     /// to exist.
-    let private seeded (seed : (DirectoryEntryName * SeedEntry) list) (image : UnixBootImage<int, string>) =
+    let private seeded (seed : (DirectoryEntryName * SeedEntry) list) (image : UnixBootImage<int, string, unit>) =
         match
             UnixBootImage.tryWithFileSystem
                 epoch
@@ -274,7 +274,7 @@ module TestUnixPathBytes =
             "rename", BindingProbeCall.Rename (text "f", name)
         ]
 
-    let private withFile (image : UnixBootImage<int, string>) : UnixSystem<int, string> =
+    let private withFile (image : UnixBootImage<int, string, unit>) : UnixSystem<int, string, unit> =
         seeded
             [
                 DirectoryEntryName.parseOrFail "test" "f", SeedEntry.file ImmutableArray.Empty
@@ -365,7 +365,7 @@ module TestUnixPathBytes =
                     UnixNamespace.tryReadlink
                         (Callers.leader system)
                         (PathArg.ofPath (pathOf [ slash ; byte 'l' ]))
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         8192
                         system
                 with
@@ -377,7 +377,7 @@ module TestUnixPathBytes =
                         (Callers.leader system)
                         SymlinkPolicy.NoFollowFinal
                         (PathArg.ofPath (pathOf [ slash ; byte 'l' ]))
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         system
                 with
                 | Ok (FileStatusAnswer.Reported status) -> status.Size |> shouldEqual (int64 bytes.Length)
@@ -402,7 +402,7 @@ module TestUnixPathBytes =
                 (Callers.leader system)
                 SymlinkPolicy.Follow
                 (PathArg.ofPath (pathOf [ slash ; byte 'l' ; slash ; byte '.' ]))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
         with
         | Ok (FileStatusAnswer.Reported status) -> status.Mode &&& 0o170000 |> shouldEqual 0o040000
@@ -427,7 +427,7 @@ module TestUnixPathBytes =
                 (Callers.leader system)
                 SymlinkPolicy.Follow
                 (PathArg.ofPath (pathOf [ slash ; byte 'l' ; slash ; byte 'a' ]))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
 
         // Fits, so the walk proceeds into the target, whose first component

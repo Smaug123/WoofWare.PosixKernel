@@ -25,8 +25,8 @@ module TestDatagramDissolve =
     let private loopback : Ipv4Address = Ipv4Address.loopback
     let private wildcard : Ipv4Address = Ipv4Address.any
 
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
-        let system : UnixBootImage<int, string> = UnixSystem.initial platform
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
+        let system : UnixBootImage<int, string, unit> = UnixSystem.initial platform
 
 
         system
@@ -34,15 +34,15 @@ module TestDatagramDissolve =
         |> Configured.expectOk EphemeralPortRangeRefusal.describe
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private socketOf (fd : int) (system : UnixSystem<int, string>) : SocketId =
+    let private socketOf (fd : int) (system : UnixSystem<int, string, unit>) : SocketId =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) -> socketId
         | other -> failwith $"fd %d{fd} is %A{other}"
 
-    let private bound (fd : int) (system : UnixSystem<int, string>) : Ipv4Binding option =
+    let private bound (fd : int) (system : UnixSystem<int, string, unit>) : Ipv4Binding option =
         (UnixMachineState.socket (socketOf fd system) (Kernel.machine system)).Ipv4Binding
 
-    let private phase (fd : int) (system : UnixSystem<int, string>) : SocketPhase =
+    let private phase (fd : int) (system : UnixSystem<int, string, unit>) : SocketPhase =
         (UnixMachineState.socket (socketOf fd system) (Kernel.machine system)).Phase
 
     /// A datagram socket, bound as `bindTo` says (or left unbound), and
@@ -51,7 +51,7 @@ module TestDatagramDissolve =
         (platform : SimulatedUnixPlatform)
         (bindTo : Ipv4Endpoint option)
         (connected : bool)
-        : int * UnixSystem<int, string>
+        : int * UnixSystem<int, string, unit>
         =
         let fd, system =
             NewSocket.create SocketDomain.Inet SocketKind.Datagram SocketProtocol.Udp (systemOn platform)
@@ -61,7 +61,7 @@ module TestDatagramDissolve =
             | None -> system
             | Some endpoint ->
                 match
-                    CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system
+                    CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system
                 with
                 | Ok (BindAnswer.Bound _, system) -> system
                 | other -> failwith $"bind to %s{Ipv4Endpoint.toString endpoint}: %A{other}"
@@ -73,7 +73,7 @@ module TestDatagramDissolve =
                 match
                     CopyIn.connect
                         fd
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         16u
                         (CopyIn.inet (UnixSystem.platform system) (endpoint loopback 9000us))
                         system
@@ -83,7 +83,11 @@ module TestDatagramDissolve =
 
         fd, system
 
-    let private dissolve (fd : int) (system : UnixSystem<int, string>) : SyscallAnswer * UnixSystem<int, string> =
+    let private dissolve
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
+        =
         match
             Lone.UnixConnection.connectSocket
                 (socketOf fd system)
@@ -176,7 +180,7 @@ module TestDatagramDissolve =
     // What a half-bound Linux socket does next
     // ------------------------------------------------------------------
 
-    let private halfBound () : int * UnixSystem<int, string> =
+    let private halfBound () : int * UnixSystem<int, string, unit> =
         let fd, system =
             datagram SimulatedUnixPlatform.linuxX64 (Some (endpoint loopback 0us)) true
 
@@ -191,7 +195,7 @@ module TestDatagramDissolve =
         match
             CopyIn.connect
                 fd
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 16u
                 (CopyIn.inet (UnixSystem.platform system) (endpoint loopback 9001us))
                 system
@@ -214,7 +218,9 @@ module TestDatagramDissolve =
             ] do
             let fd, system = halfBound ()
 
-            match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) rebind) system with
+            match
+                CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) rebind) system
+            with
             | Ok (BindAnswer.Bound (SocketAddress.Inet actual), after) ->
                 actual.Address |> shouldEqual rebind.Address
 
@@ -235,7 +241,7 @@ module TestDatagramDissolve =
             match
                 CopyIn.bind
                     fd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.inet (UnixSystem.platform after) (endpoint wildcard 0us))
                     after
@@ -256,7 +262,7 @@ module TestDatagramDissolve =
                 PortHold = PortHold.Reserved
             }
 
-        let forge (platform : SimulatedUnixPlatform) (phase : SocketPhase) : UnixSystem<int, string> =
+        let forge (platform : SimulatedUnixPlatform) (phase : SocketPhase) : UnixSystem<int, string, unit> =
             let fd, system =
                 NewSocket.create SocketDomain.Inet SocketKind.Datagram SocketProtocol.Udp (systemOn platform)
 
@@ -306,7 +312,7 @@ module TestDatagramDissolve =
         match
             CopyIn.bind
                 other
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 16u
                 (CopyIn.inet (UnixSystem.platform system) (endpoint loopback 0us))
                 system

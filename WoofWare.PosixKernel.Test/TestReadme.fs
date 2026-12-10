@@ -133,11 +133,13 @@ module TestReadme =
         |> shouldEqual []
 
     /// The type arguments a README signature leaves out.
-    let private elidedTypeArguments : Set<string> = Set.ofList [ "Thread" ; "Handler" ]
+    let private elidedTypeArguments : Set<string> =
+        Set.ofList [ "Thread" ; "Handler" ; "Address" ]
 
     /// How the README writes a type: as F# source would, without the type
-    /// arguments `'Thread` and `'Handler` (`UnixSystem<'Thread, 'Handler>` is
-    /// `UnixSystem`), except as the arguments of a `Map` or `Set`.
+    /// arguments `'Thread`, `'Handler` and `'Address`
+    /// (`UnixSystem<'Thread, 'Handler, 'Address>` is `UnixSystem`), except as the
+    /// arguments of a `Map` or `Set`.
     let rec private render (postfixArgument : bool) (t : Type) : string =
         let parenthesised (s : string) : string =
             if postfixArgument then $"(%s{s})" else s

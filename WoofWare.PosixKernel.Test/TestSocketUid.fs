@@ -36,9 +36,9 @@ module TestSocketUid =
     let private machine
         (platform : SimulatedUnixPlatform)
         (credentials : Credentials)
-        : ProcessId * UnixSystem<int, string>
+        : ProcessId * UnixSystem<int, string, unit>
         =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.bootWith
                 (Launched.credentials credentials
@@ -52,8 +52,8 @@ module TestSocketUid =
     /// `system` with a new process of `credentials`, and its process ID.
     let private withProcess
         (credentials : Credentials)
-        (system : UnixSystem<int, string>)
-        : ProcessId * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : ProcessId * UnixSystem<int, string, unit>
         =
         match UnixSystem.tryLaunch (launchWith credentials) system with
         | Ok launched -> launched
@@ -61,9 +61,9 @@ module TestSocketUid =
 
     let private step
         (pid : ProcessId)
-        (call : Syscall<int, string>)
-        (system : UnixSystem<int, string>)
-        : SteppedCall<int, string>
+        (call : Syscall<int, string, unit>)
+        (system : UnixSystem<int, string, unit>)
+        : SteppedCall<int, string, unit>
         =
         match UnixSystem.tryStep (Caller.make pid 0) call system with
         | Ok stepped -> stepped
@@ -72,8 +72,8 @@ module TestSocketUid =
     let private tcpSocket
         (pid : ProcessId)
         (reuse : bool)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let platform = UnixSystem.platform system
 
@@ -94,7 +94,7 @@ module TestSocketUid =
                 fd,
                 SimulatedUnixPlatform.socketOptionLevel platform,
                 SimulatedUnixPlatform.reuseAddressOption platform,
-                CopiedArgument.Readable (OptionValue.ofInt 1),
+                CopiedArgument.Readable ((), OptionValue.ofInt 1),
                 4u
             )
 
@@ -106,33 +106,33 @@ module TestSocketUid =
         (pid : ProcessId)
         (fd : int)
         (endpoint : Ipv4Endpoint)
-        (system : UnixSystem<int, string>)
-        : Result<BindAnswer * UnixSystem<int, string>, SyscallRefusal<int>>
+        (system : UnixSystem<int, string, unit>)
+        : Result<BindAnswer * UnixSystem<int, string, unit>, SyscallRefusal<int, unit>>
         =
         let blob = CopyIn.inetCopy (UnixSystem.platform system) endpoint
 
         match
             UnixSystem.tryStep
                 (Caller.make pid 0)
-                (Syscall.Bind (fd, CopiedArgument.Readable blob, uint32 blob.Length))
+                (Syscall.Bind (fd, CopiedArgument.Readable ((), blob), uint32 blob.Length))
                 system
         with
         | Ok (SteppedCall.Bind (answer, system)) -> Ok (answer, system)
         | Ok other -> failwith $"bind: %A{Stepped.view other}"
         | Error refusal -> Error refusal
 
-    let private bound (pid : ProcessId) (fd : int) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string>) =
+    let private bound (pid : ProcessId) (fd : int) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string, unit>) =
         match bind pid fd endpoint system with
         | Ok (BindAnswer.Bound _, system) -> system
         | other -> failwith $"bind of %s{Ipv4Endpoint.toString endpoint}: %A{other}"
 
-    let private setEffective (pid : ProcessId) (effective : UserId) (system : UnixSystem<int, string>) =
+    let private setEffective (pid : ProcessId) (effective : UserId) (system : UnixSystem<int, string, unit>) =
         match step pid (Syscall.SetResUid (None, Some effective, None)) system with
         | SteppedCall.SetResUid (SyscallAnswer.Completed 0L, system) -> system
         | other -> failwith $"setresuid(-1, %O{effective}, -1): %A{Stepped.view other}"
 
     /// The socket `fd` of `pid` names.
-    let private socketOf (pid : ProcessId) (fd : int) (system : UnixSystem<int, string>) : SocketDescription =
+    let private socketOf (pid : ProcessId) (fd : int) (system : UnixSystem<int, string, unit>) : SocketDescription =
         match FileDescriptorRegistry.tryFind fd (UnixSystem.fileDescriptors pid system) with
         | Some description ->
             match description.Target with
@@ -153,8 +153,8 @@ module TestSocketUid =
         (pid : ProcessId)
         (listenerUid : UserId option)
         (acceptorUid : UserId option)
-        (system : UnixSystem<int, string>)
-        : int * int * int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * int * int * UnixSystem<int, string, unit>
         =
         let system =
             listenerUid
@@ -177,15 +177,22 @@ module TestSocketUid =
         let blob = CopyIn.inetCopy (UnixSystem.platform system) loopback
 
         let system =
-            match step pid (Syscall.Connect (client, CopiedArgument.Readable blob, uint32 blob.Length)) system with
+            match
+                step pid (Syscall.Connect (client, CopiedArgument.Readable ((), blob), uint32 blob.Length)) system
+            with
             | SteppedCall.Connect (SyscallOutcome.Answered (SyscallAnswer.Completed 0L), system) -> system
             | other -> failwith $"connect: %A{Stepped.view other}"
 
-        match step pid (Syscall.Accept (listener, UserBuffer.Mapped, (Some 16u), 0)) system with
+        match step pid (Syscall.Accept (listener, UserBuffer.Mapped (), (Some 16u), 0)) system with
         | SteppedCall.Accept (AcceptOutcome.Accepted (accepted, _), system) -> listener, accepted, client, system
         | other -> failwith $"accept: %A{Stepped.view other}"
 
-    let private close (pid : ProcessId) (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private close
+        (pid : ProcessId)
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match step pid (Syscall.Close fd) system with
         | SteppedCall.Close (SyscallAnswer.Completed 0L, system) -> system
         | other -> failwith $"close(%d{fd}): %A{Stepped.view other}"

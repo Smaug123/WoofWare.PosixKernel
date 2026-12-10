@@ -23,7 +23,7 @@ module TestBind =
     let private systemOnAs
         (credentials : Credentials option)
         (platform : SimulatedUnixPlatform)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         let configure =
             match credentials with
@@ -35,7 +35,7 @@ module TestBind =
 
     /// A simulated process on the flavour asked for, before anything has
     /// happened to it.
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> = systemOnAs None platform
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> = systemOnAs None platform
 
 
     let private platforms : SimulatedUnixPlatform list =
@@ -67,8 +67,8 @@ module TestBind =
     let private withSocket
         (socketId : SocketId)
         (socket : SocketDescription)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let fd, registry =
             FileDescriptorRegistry.createSocket
@@ -96,31 +96,31 @@ module TestBind =
     let private streamAs
         (credentials : Credentials option)
         (platform : SimulatedUnixPlatform)
-        : int * UnixSystem<int, string>
+        : int * UnixSystem<int, string, unit>
         =
         withSocket (SocketId 0L) (socketOfKind SocketKind.Stream SocketPhase.Idle) (systemOnAs credentials platform)
 
     /// A fresh unbound TCP socket, and the descriptor onto it.
-    let private stream (platform : SimulatedUnixPlatform) : int * UnixSystem<int, string> = streamAs None platform
+    let private stream (platform : SimulatedUnixPlatform) : int * UnixSystem<int, string, unit> = streamAs None platform
 
     let private bindOrFail
         (fd : int)
         (endpoint : Ipv4Endpoint)
-        (system : UnixSystem<int, string>)
-        : BindAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : BindAnswer * UnixSystem<int, string, unit>
         =
         match
-            CopyIn.bind fd UserBuffer.Mapped exactLength (CopyIn.inet (UnixSystem.platform system) endpoint) system
+            CopyIn.bind fd (UserBuffer.Mapped ()) exactLength (CopyIn.inet (UnixSystem.platform system) endpoint) system
         with
         | Ok result -> result
         | Error refusal -> failwith $"expected an answer, got a refusal: %s{BindRefusal.describe refusal}"
 
-    let private bound (fd : int) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string>) =
+    let private bound (fd : int) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string, unit>) =
         match bindOrFail fd endpoint system with
         | BindAnswer.Bound (SocketAddress.Inet bound), system -> bound, system
         | answer, _ -> failwith $"expected an IPv4 bind to succeed, got %A{answer}"
 
-    let private bindingOf (socketId : SocketId) (system : UnixSystem<int, string>) : Ipv4Binding option =
+    let private bindingOf (socketId : SocketId) (system : UnixSystem<int, string, unit>) : Ipv4Binding option =
         (UnixMachineState.socket socketId (Kernel.machine system)).Ipv4Binding
 
     // ------------------------------------------------------------------
@@ -321,7 +321,7 @@ module TestBind =
     let ``a foreign family is EAFNOSUPPORT`` (platform : SimulatedUnixPlatform) : unit =
         let fd, system = stream platform
 
-        CopyIn.bind fd UserBuffer.Mapped exactLength (CopyIn.blob platform 99 (loopback 5000us)) system
+        CopyIn.bind fd (UserBuffer.Mapped ()) exactLength (CopyIn.blob platform 99 (loopback 5000us)) system
         |> shouldEqual (Ok (BindAnswer.Failed UnixError.EAFNOSUPPORT, system))
 
     /// `AF_UNSPEC` is two rules. Linux takes it only with an all-zero address;
@@ -335,7 +335,7 @@ module TestBind =
             match
                 CopyIn.bind
                     fd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     exactLength
                     (CopyIn.blob platform 0 (Ipv4Endpoint.ofParts Ipv4Address.any 5000us))
                     system
@@ -345,7 +345,7 @@ module TestBind =
 
             // A non-zero one: Linux refuses, Darwin binds it.
             let answer =
-                CopyIn.bind fd UserBuffer.Mapped exactLength (CopyIn.blob platform 0 (loopback 5000us)) system
+                CopyIn.bind fd (UserBuffer.Mapped ()) exactLength (CopyIn.blob platform 0 (loopback 5000us)) system
 
             match SimulatedUnixPlatform.flavour platform, answer with
             | SimulatedUnixFlavour.Linux, Ok (BindAnswer.Failed UnixError.EAFNOSUPPORT, _) -> ()
@@ -399,7 +399,7 @@ module TestBind =
 
             CopyIn.bind
                 fd
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 exactLength
                 (CopyIn.inet platform (Ipv4Endpoint.ofParts multicast 5000us))
                 system
@@ -423,8 +423,8 @@ module TestBind =
     let ``bind leaves SO_REUSEADDR as it found it`` (platform : SimulatedUnixPlatform) : unit =
         let attempts =
             [
-                UserBuffer.Mapped, loopback 5000us, true
-                UserBuffer.Mapped, loopback 1023us, false
+                UserBuffer.Mapped (), loopback 5000us, true
+                UserBuffer.Mapped (), loopback 1023us, false
                 UserBuffer.Unmapped 4096UL, loopback 5000us, false
             ]
 
@@ -461,10 +461,10 @@ module TestBind =
     let ``a multicast address that would bind is refused`` (platform : SimulatedUnixPlatform) : unit =
         let multicast = Ipv4Address 0xE0000001u
 
-        let attempt (fd : int) (system : UnixSystem<int, string>) =
+        let attempt (fd : int) (system : UnixSystem<int, string, unit>) =
             CopyIn.bind
                 fd
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 exactLength
                 (CopyIn.inet platform (Ipv4Endpoint.ofParts multicast 5000us))
                 system
@@ -492,8 +492,8 @@ module TestBind =
     let private refusedSocket
         (platform : SimulatedUnixPlatform)
         (blocking : bool)
-        (prepare : int -> UnixSystem<int, string> -> UnixSystem<int, string>)
-        : uint16 * UnixSystem<int, string>
+        (prepare : int -> UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>)
+        : uint16 * UnixSystem<int, string, unit>
         =
         let fd, system = stream platform
         let system = prepare fd system
@@ -512,7 +512,7 @@ module TestBind =
             else
                 UnixError.EINPROGRESS
 
-        match CopyIn.connect fd UserBuffer.Mapped exactLength (CopyIn.inet platform (loopback 1us)) system with
+        match CopyIn.connect fd (UserBuffer.Mapped ()) exactLength (CopyIn.inet platform (loopback 1us)) system with
         | Ok (SyscallAnswer.Failed error, system) when error = expected ->
             match bindingOf (SocketId 0L) system with
             | Some binding -> binding.Endpoint.Port, system
@@ -521,7 +521,7 @@ module TestBind =
 
     /// What a fresh socket's bind of 127.0.0.1 at `port` answers beside the
     /// refused one.
-    let private freshBind (port : uint16) (system : UnixSystem<int, string>) : BindAnswer =
+    let private freshBind (port : uint16) (system : UnixSystem<int, string, unit>) : BindAnswer =
         let fd, system =
             withSocket (SocketId 1L) (socketOfKind SocketKind.Stream SocketPhase.Idle) system
 
@@ -596,7 +596,7 @@ module TestBind =
             | SimulatedUnixFlavour.Linux -> Ok (BindAnswer.Failed UnixError.EADDRINUSE, system)
             | SimulatedUnixFlavour.Darwin -> Error (BindRefusal.EphemeralPortsExhausted (40000us, 40000us))
 
-        CopyIn.bind fd UserBuffer.Mapped exactLength (CopyIn.inet platform (loopback 0us)) system
+        CopyIn.bind fd (UserBuffer.Mapped ()) exactLength (CopyIn.inet platform (loopback 0us)) system
         |> shouldEqual expected
 
     /// The byte-count contract `connect` states, restated because `bind` is a
@@ -607,7 +607,7 @@ module TestBind =
 
         let e =
             Assert.Throws<System.InvalidOperationException> (fun () ->
-                Lone.UnixSocket.tryBindBytes fd UserBuffer.Mapped exactLength ImmutableArray.Empty system
+                Lone.UnixSocket.tryBindBytes fd (UserBuffer.Mapped ()) exactLength ImmutableArray.Empty system
                 |> ignore<_>
             )
 

@@ -564,15 +564,15 @@ module TestBlockingConnection =
     /// run.
     let private libraryInterrupted
         (thread : int)
-        (after : UnixSystem<int, string>)
-        : Seen * UnixSystem<int, string> option
+        (after : UnixSystem<int, string, unit>)
+        : Seen * UnixSystem<int, string, unit> option
         =
         match Interruptions.handled (Callers.thread thread after) after with
         | Ok (InterruptedCall.FailsWithEintr, after) -> Seen.Failed UnixError.EINTR, Some after
         | Ok (InterruptedCall.Restarts, after) -> Seen.Restarts, Some after
         | Error _ -> Seen.RefusedSignal, None
 
-    let private fromRead (thread : int) (outcome : Result<ReadOutcome * UnixSystem<int, string>, ReadRefusal>) =
+    let private fromRead (thread : int) (outcome : Result<ReadOutcome * UnixSystem<int, string, unit>, ReadRefusal>) =
         match outcome with
         | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), after) -> Seen.ReadBytes (List.ofSeq bytes), Some after
         | Ok (ReadOutcome.Answered (ReadAnswer.Failed error), after) -> Seen.Failed error, Some after
@@ -586,7 +586,7 @@ module TestBlockingConnection =
     /// What a write came to, and whether it raised `SIGPIPE`.
     let private fromWriteRaising
         (thread : int)
-        (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int>, WriteRefusal>)
+        (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>)
         =
         match outcome with
         | Ok (WriteStep.Returns (WriteAnswer.Completed n, after)) -> Seen.Wrote n, false, Some after
@@ -607,7 +607,7 @@ module TestBlockingConnection =
 
     let private fromWrite
         (thread : int)
-        (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int>, WriteRefusal>)
+        (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>)
         =
         let seen, _, after = fromWriteRaising thread outcome
         seen, after
@@ -615,8 +615,8 @@ module TestBlockingConnection =
     /// `send`'s outcome as a write's: every refusal a `send` gives here is
     /// one a `write` gives too.
     let private ofSend
-        (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int>, SendRefusal>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int>, WriteRefusal>
+        (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, SendRefusal>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>
         =
         match outcome with
         | Ok outcome -> Ok outcome
@@ -643,8 +643,8 @@ module TestBlockingConnection =
     let private libraryFinishWriteAs
         (caller : Caller<int>)
         (payload : byte list)
-        (system : UnixSystem<int, string>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int>, WriteRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>
         =
         let bytesAt (offset : int) (count : int) =
             payload |> List.skip offset |> List.take count |> ImmutableArray.CreateRange
@@ -653,11 +653,15 @@ module TestBlockingConnection =
 
     /// `libraryFinishWriteAs` the thread `thread` of the only process on the
     /// machine.
-    let private libraryFinishWrite (thread : int) (payload : byte list) (system : UnixSystem<int, string>) =
+    let private libraryFinishWrite (thread : int) (payload : byte list) (system : UnixSystem<int, string, unit>) =
         libraryFinishWriteAs (Callers.thread thread system) payload system
 
     /// `thread` returns to user mode: every handler it takes runs and returns.
-    let rec private returnToUser (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let rec private returnToUser
+        (thread : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match UnixSignal.tryOnReturnToUser (Callers.thread thread system) system with
         | Ok (ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system)) -> system
         | Ok (ProcessFate.Continues (ReturnToUserOutcome.RunHandlers (frames, None), system)) ->
@@ -1048,7 +1052,7 @@ module TestBlockingConnection =
         }
 
     /// TCP buffers as small as each flavour admits.
-    let private small (image : UnixBootImage<int, string>) : UnixBootImage<int, string> =
+    let private small (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
         match SimulatedUnixPlatform.flavour (UnixBootImage.platform image) with
         | SimulatedUnixFlavour.Linux ->
             image
@@ -1066,9 +1070,9 @@ module TestBlockingConnection =
     /// A system on `platform` with threads 0 to 3, `SIGPIPE` ignored and
     /// `SIGUSR1` caught, its handler installed with `SA_RESTART` if `restart`,
     /// and TCP buffers as small as the flavour admits.
-    let private systemOn (platform : SimulatedUnixPlatform) (restart : bool) : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) (restart : bool) : UnixSystem<int, string, unit> =
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> small
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> fun system -> (threads, system) ||> List.foldBack Threads.ensure
@@ -1094,7 +1098,7 @@ module TestBlockingConnection =
 
     /// A connected pair on `system`, both ends blocking: the connecting
     /// socket's descriptor, then the accepted one's.
-    let private pair (system : UnixSystem<int, string>) : int * int * UnixSystem<int, string> =
+    let private pair (system : UnixSystem<int, string, unit>) : int * int * UnixSystem<int, string, unit> =
         let listener, system = KeventWorld.listenerAt port system
         let client, system = KeventWorld.stream false system
 
@@ -1111,7 +1115,7 @@ module TestBlockingConnection =
 
         client, server, system
 
-    let private connectionOf (fd : int) (system : UnixSystem<int, string>) : ConnectionId =
+    let private connectionOf (fd : int) (system : UnixSystem<int, string, unit>) : ConnectionId =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) ->
             match SocketPhase.connectionEnd (UnixMachineState.socket socketId (Kernel.machine system)).Phase with
@@ -1119,7 +1123,7 @@ module TestBlockingConnection =
             | None -> failwith $"fd %d{fd} is not connected"
         | other -> failwith $"fd %d{fd} names %A{other}"
 
-    let private socketOf (fd : int) (system : UnixSystem<int, string>) : SocketId =
+    let private socketOf (fd : int) (system : UnixSystem<int, string, unit>) : SocketId =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) -> socketId
         | other -> failwith $"fd %d{fd} names %A{other}"
@@ -1131,14 +1135,14 @@ module TestBlockingConnection =
         (caller : Caller<int>)
         (reuse : bool)
         (port : uint16)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : bool
         =
         let fresh, system = KeventWorld.streamAs caller false system
         let system = if reuse then ReuseAddress.set true fresh system else system
         let address = CopyIn.inet (UnixSystem.platform system) (KeventWorld.loopback port)
 
-        match CopyIn.bindAs caller fresh UserBuffer.Mapped 16u address system with
+        match CopyIn.bindAs caller fresh (UserBuffer.Mapped ()) 16u address system with
         | Ok (BindAnswer.Bound _, _) -> false
         | Ok (BindAnswer.Failed UnixError.EADDRINUSE, _) -> true
         | other -> failwith $"a bind of port %d{port}: %A{other}"
@@ -1151,8 +1155,8 @@ module TestBlockingConnection =
         (fd : int)
         (onOff : int)
         (seconds : int)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string> option
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit> option
         =
         let platform = UnixSystem.platform system
         let level = SimulatedUnixPlatform.socketOptionLevel platform
@@ -1165,19 +1169,19 @@ module TestBlockingConnection =
         let value = OptionValue.ofLinger onOff seconds
         let length = uint32 value.Length
 
-        match Lone.UnixSocket.tryAdmitSetSockOpt fd level name UserBuffer.Mapped length system with
+        match Lone.UnixSocket.tryAdmitSetSockOpt fd level name (UserBuffer.Mapped ()) length system with
         | Ok (SetSockOptAdmission.Answered _) -> None
         | Ok (SetSockOptAdmission.Transfer count) ->
             let supplied = Some (ImmutableArray.Create (value, 0, count))
 
-            match Lone.UnixSocket.trySetsockoptBytes fd level name UserBuffer.Mapped length supplied system with
+            match Lone.UnixSocket.trySetsockoptBytes fd level name (UserBuffer.Mapped ()) length supplied system with
             | Ok (SetSockOptAnswer.Set, system) -> Some system
             | Ok (SetSockOptAnswer.Failed _, _) -> None
             | other -> failwith $"setting SO_LINGER on fd %d{fd}: %A{other}"
         | other -> failwith $"admitting SO_LINGER on fd %d{fd}: %A{other}"
 
     /// `tryLinger`, which must succeed.
-    let private lingerFor (fd : int) (onOff : int) (seconds : int) (system : UnixSystem<int, string>) =
+    let private lingerFor (fd : int) (onOff : int) (seconds : int) (system : UnixSystem<int, string, unit>) =
         match tryLinger fd onOff seconds system with
         | Some system -> system
         | None -> failwith $"setting SO_LINGER on fd %d{fd} failed"
@@ -1251,7 +1255,7 @@ module TestBlockingConnection =
 
             let mutable stopped = false
 
-            let settle (thread : int) (seen : Seen) (after : UnixSystem<int, string>) =
+            let settle (thread : int) (seen : Seen) (after : UnixSystem<int, string, unit>) =
                 match seen with
                 | Seen.Sleeps -> after
                 | Seen.ReadBytes _
@@ -1288,7 +1292,7 @@ module TestBlockingConnection =
                 // none while every thread is in one.
                 let idleCaller = List.tryFind idle threads
 
-                let caller (system : UnixSystem<int, string>) : Caller<int> =
+                let caller (system : UnixSystem<int, string, unit>) : Caller<int> =
                     Callers.thread (Option.get idleCaller) system
 
                 let resolved =
@@ -1348,7 +1352,7 @@ module TestBlockingConnection =
                             (UnixReadWrite.tryRead
                                 (Callers.thread thread system)
                                 fd
-                                UserBuffer.Mapped
+                                (UserBuffer.Mapped ())
                                 (uint64 count)
                                 system)
 
@@ -1368,7 +1372,7 @@ module TestBlockingConnection =
                             (WriteOutcomes.admitThenWrite
                                 thread
                                 fd
-                                UserBuffer.Mapped
+                                (UserBuffer.Mapped ())
                                 (ImmutableArray.CreateRange bytes)
                                 system)
 
@@ -1406,7 +1410,7 @@ module TestBlockingConnection =
                             UnixReadWrite.tryRecv
                                 (Callers.thread thread system)
                                 fd
-                                UserBuffer.Mapped
+                                (UserBuffer.Mapped ())
                                 (uint64 count)
                                 flags
                                 system
@@ -1446,7 +1450,7 @@ module TestBlockingConnection =
                             (WriteOutcomes.admitThenSend
                                 thread
                                 fd
-                                UserBuffer.Mapped
+                                (UserBuffer.Mapped ())
                                 (ImmutableArray.CreateRange bytes)
                                 flags
                                 system
@@ -2229,10 +2233,10 @@ module TestBlockingConnection =
         (caller : Caller<int>)
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
-        match UnixReadWrite.tryRead caller fd UserBuffer.Mapped (uint64 count) system with
+        match UnixReadWrite.tryRead caller fd (UserBuffer.Mapped ()) (uint64 count) system with
         | Ok (ReadOutcome.WouldBlock _, system) -> system
         | other -> failwith $"expected %O{caller}'s read to sleep, got %A{other}"
 
@@ -2241,8 +2245,8 @@ module TestBlockingConnection =
         (thread : int)
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         asleepReadingAs (Callers.thread thread system) fd count system
 
@@ -2251,10 +2255,12 @@ module TestBlockingConnection =
         (caller : Caller<int>)
         (fd : int)
         (bytes : byte list)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
-        match WriteOutcomes.admitThenWriteAs caller fd UserBuffer.Mapped (ImmutableArray.CreateRange bytes) system with
+        match
+            WriteOutcomes.admitThenWriteAs caller fd (UserBuffer.Mapped ()) (ImmutableArray.CreateRange bytes) system
+        with
         | Ok (WriteStep.WouldBlock (_, system)) -> system
         | other -> failwith $"expected %O{caller}'s write to sleep, got %A{other}"
 
@@ -2263,8 +2269,8 @@ module TestBlockingConnection =
         (thread : int)
         (fd : int)
         (bytes : byte list)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         asleepWritingAs (Callers.thread thread system) fd bytes system
 
@@ -2274,14 +2280,14 @@ module TestBlockingConnection =
         (pid : ProcessId)
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : int64 * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int64 * UnixSystem<int, string, unit>
         =
         match
             WriteOutcomes.admitThenWriteAs
                 (Caller.make pid 0)
                 fd
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 (ImmutableArray.CreateRange (payload 99 count))
                 system
         with
@@ -2289,7 +2295,12 @@ module TestBlockingConnection =
         | other -> failwith $"expected a write of %d{count} through fd %d{fd} to return, got %A{other}"
 
     /// `wroteIn` the only process on the machine.
-    let private wrote (fd : int) (count : int) (system : UnixSystem<int, string>) : int64 * UnixSystem<int, string> =
+    let private wrote
+        (fd : int)
+        (count : int)
+        (system : UnixSystem<int, string, unit>)
+        : int64 * UnixSystem<int, string, unit>
+        =
         wroteIn (Lone.pid system) fd count system
 
     /// A read of up to `count` bytes through `fd` by thread 0 of the process
@@ -2298,10 +2309,10 @@ module TestBlockingConnection =
         (pid : ProcessId)
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : ReadAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : ReadAnswer * UnixSystem<int, string, unit>
         =
-        match UnixReadWrite.tryRead (Caller.make pid 0) fd UserBuffer.Mapped (uint64 count) system with
+        match UnixReadWrite.tryRead (Caller.make pid 0) fd (UserBuffer.Mapped ()) (uint64 count) system with
         | Ok (ReadOutcome.Answered answer, system) -> answer, system
         | other -> failwith $"expected a read through fd %d{fd} to answer, got %A{other}"
 
@@ -2309,20 +2320,20 @@ module TestBlockingConnection =
     let private readNow
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : ReadAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : ReadAnswer * UnixSystem<int, string, unit>
         =
         readNowIn (Lone.pid system) fd count system
 
     /// The threads `UnixWait.wake` wakes in `system`.
-    let private wokenNow (system : UnixSystem<int, string>) : int list = Lone.wakes system |> List.map fst
+    let private wokenNow (system : UnixSystem<int, string, unit>) : int list = Lone.wakes system |> List.map fst
 
     /// `system` with thread 1 woken, once some number of `between`s have made
     /// `UnixWait.wake` wake it.
     let rec private wokenAfter
-        (between : UnixSystem<int, string> -> UnixSystem<int, string>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (between : UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match Lone.wake system with
         | [], _ -> wokenAfter between (between system)
@@ -2334,12 +2345,12 @@ module TestBlockingConnection =
     let private finishedWrite
         (thread : int)
         (bytes : byte list)
-        (system : UnixSystem<int, string>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int>, WriteRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>
         =
         libraryFinishWrite thread bytes system
 
-    let private signalled (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private signalled (thread : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         system
         |> Lone.mapProc (fun proc ->
             { proc with
@@ -2356,19 +2367,19 @@ module TestBlockingConnection =
 
     /// The connection's bytes in the client's send buffer, still to reach the
     /// server's receive buffer.
-    let private clientQueued (connection : ConnectionId) (system : UnixSystem<int, string>) : int =
+    let private clientQueued (connection : ConnectionId) (system : UnixSystem<int, string, unit>) : int =
         ByteQueue.length (UnixMachineState.connection connection (Kernel.machine system)).Transfer.ToServer.Sending
 
     let private pendingError
         (connection : ConnectionId)
         (connectionEnd : ConnectionEnd)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : TcpError option
         =
         TcpTransfer.pendingError connectionEnd (UnixMachineState.connection connection (Kernel.machine system)).Transfer
 
     /// Read through `fd` by thread 0 until nothing is left to read.
-    let rec private drained (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let rec private drained (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let connection = connectionOf fd system
 
         let connectionEnd =
@@ -2458,12 +2469,12 @@ module TestBlockingConnection =
                 let _, system =
                     UnixDescriptor.setNonBlocking (Callers.leader system) server true system
 
-                let rec fill (system : UnixSystem<int, string>) =
+                let rec fill (system : UnixSystem<int, string, unit>) =
                     match
                         WriteOutcomes.admitThenWrite
                             0
                             server
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             (ImmutableArray.CreateRange (payload 1 65536))
                             system
                     with
@@ -2495,7 +2506,7 @@ module TestBlockingConnection =
             let numbering = SimulatedUnixPlatform.signalNumbering platform
             let usr1 = SignalMask.ofSignals numbering (Set.singleton Signal.SIGUSR1)
 
-            let blocking (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+            let blocking (thread : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
                 match
                     UnixSignal.pthreadSigmask
                         (Callers.thread thread system)
@@ -2528,12 +2539,12 @@ module TestBlockingConnection =
             let _, system =
                 UnixDescriptor.setNonBlocking (Callers.leader system) server true system
 
-            let rec fill (system : UnixSystem<int, string>) =
+            let rec fill (system : UnixSystem<int, string, unit>) =
                 match
                     WriteOutcomes.admitThenWrite
                         0
                         server
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         (ImmutableArray.CreateRange (payload 1 65536))
                         system
                 with
@@ -2602,7 +2613,7 @@ module TestBlockingConnection =
 
             // Read 1000 at a time until the writer wakes, checking the rule
             // at every step.
-            let rec untilWoken (reads : int) (system : UnixSystem<int, string>) =
+            let rec untilWoken (reads : int) (system : UnixSystem<int, string, unit>) =
                 if reads > 10000 then
                     failwith $"%O{platform}: the writer never woke"
 
@@ -2652,7 +2663,7 @@ module TestBlockingConnection =
 
             // Drained to the end, the write returns every byte it was given,
             // and the reader has had them in order.
-            let rec toTheEnd (got : byte list list) (system : UnixSystem<int, string>) =
+            let rec toTheEnd (got : byte list list) (system : UnixSystem<int, string, unit>) =
                 let got, system =
                     match readNow server 65536 system with
                     | ReadAnswer.Completed bytes, system -> List.ofSeq bytes :: got, system
@@ -2669,7 +2680,7 @@ module TestBlockingConnection =
             let n, got, system = toTheEnd [] system
             n |> shouldEqual (int64 total)
 
-            let rec rest (got : byte list list) (system : UnixSystem<int, string>) =
+            let rec rest (got : byte list list) (system : UnixSystem<int, string, unit>) =
                 match readNow server 65536 system with
                 | ReadAnswer.Completed bytes, _ when bytes.IsEmpty -> got
                 | ReadAnswer.Completed bytes, system -> rest (List.ofSeq bytes :: got) system
@@ -2761,12 +2772,12 @@ module TestBlockingConnection =
                         let _, system =
                             UnixDescriptor.setNonBlocking (Callers.leader system) client true system
 
-                        let rec fill (system : UnixSystem<int, string>) =
+                        let rec fill (system : UnixSystem<int, string, unit>) =
                             match
                                 WriteOutcomes.admitThenWrite
                                     0
                                     client
-                                    UserBuffer.Mapped
+                                    (UserBuffer.Mapped ())
                                     (ImmutableArray.CreateRange (payload 1 65536))
                                     system
                             with
@@ -2806,7 +2817,7 @@ module TestBlockingConnection =
                 | other, _ -> failwith $"%O{platform}, took some %b{tookSome}: %A{other}"
 
     /// `shutdown(fd, how)`, which must answer 0.
-    let private shut (fd : int) (how : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private shut (fd : int) (how : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixConnection.tryShutdown (Callers.leader system) fd how system with
         | Ok (ShutdownAnswer.Shut, after) -> after
         | other -> failwith $"shutdown(%d{fd}, %d{how}): %A{other}"
@@ -2875,12 +2886,12 @@ module TestBlockingConnection =
                             let _, system =
                                 UnixDescriptor.setNonBlocking (Callers.leader system) client true system
 
-                            let rec fill (system : UnixSystem<int, string>) =
+                            let rec fill (system : UnixSystem<int, string, unit>) =
                                 match
                                     WriteOutcomes.admitThenWrite
                                         0
                                         client
-                                        UserBuffer.Mapped
+                                        (UserBuffer.Mapped ())
                                         (ImmutableArray.CreateRange (payload 1 65536))
                                         system
                                 with
@@ -2924,7 +2935,7 @@ module TestBlockingConnection =
 
                         // What the write took reaches the peer, then the FIN:
                         // the peer's reads end at end of file.
-                        let rec drain (total : int) (system : UnixSystem<int, string>) =
+                        let rec drain (total : int) (system : UnixSystem<int, string, unit>) =
                             match readNow server 1048576 system with
                             | ReadAnswer.Completed got, system when got.Length > 0 -> drain (total + got.Length) system
                             | ReadAnswer.Completed _, _ -> total
@@ -3026,12 +3037,12 @@ module TestBlockingConnection =
     /// A sleeping transfer on `fd`, one of each kind: a read or a `recv` with
     /// nothing to read, and a write or a `send` with its send buffer full
     /// behind a full peer, so that bytes are unsent.
-    let private asleepIn (kind : string) (thread : int) (fd : int) (system : UnixSystem<int, string>) =
+    let private asleepIn (kind : string) (thread : int) (fd : int) (system : UnixSystem<int, string, unit>) =
         match kind with
         | "read" -> asleepReading thread fd 4096 system
         | "write" -> asleepWriting thread fd (payload 7 600000) system
         | "recv" ->
-            match UnixReadWrite.tryRecv (Callers.thread thread system) fd UserBuffer.Mapped 4096UL 0 system with
+            match UnixReadWrite.tryRecv (Callers.thread thread system) fd (UserBuffer.Mapped ()) 4096UL 0 system with
             | Ok (ReadOutcome.WouldBlock _, system) -> system
             | other -> failwith $"expected thread %d{thread}'s recv to sleep, got %A{other}"
         | "send" ->
@@ -3039,7 +3050,7 @@ module TestBlockingConnection =
                 WriteOutcomes.admitThenSend
                     thread
                     fd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (ImmutableArray.CreateRange (payload 7 600000))
                     0
                     system
@@ -3298,7 +3309,7 @@ module TestBlockingConnection =
                 | Some (OpenFileTarget.Socket socketId) -> socketId
                 | other -> failwith $"%A{other}"
 
-            Lone.UnixSocket.tryAdmitSetSockOpt client level option UserBuffer.Mapped 16u system
+            Lone.UnixSocket.tryAdmitSetSockOpt client level option (UserBuffer.Mapped ()) 16u system
             |> shouldEqual (Error (SocketOptionRefusal.UnmodelledOption (socketId, level, option)))
 
     /// The invariants a park on a connection keeps.
@@ -3314,7 +3325,7 @@ module TestBlockingConnection =
             ParkedSyscall.ConnectionRead
                 {
                     Socket = target
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Count = count
                     Call = call
                 }
@@ -3348,7 +3359,7 @@ module TestBlockingConnection =
             ParkedSyscall.ConnectionWrite
                 {
                     Socket = SleepTarget.Waiting (description, client)
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Count = 10
                     Written = 10
                     Call = TcpSendCall.Write
@@ -3367,7 +3378,7 @@ module TestBlockingConnection =
             ParkedSyscall.ConnectionWrite
                 {
                     Socket = SleepTarget.Waiting (description, client)
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Count = 10
                     Written = 0
                     Call = TcpSendCall.SendMsg (false, lengths)
@@ -3490,7 +3501,7 @@ module TestBlockingConnection =
 
             Machines.wakes machine |> shouldEqual []
 
-            let rec untilWoken (reads : int) (machine : UnixSystem<int, string>) =
+            let rec untilWoken (reads : int) (machine : UnixSystem<int, string, unit>) =
                 if reads > 1000 then
                     failwith "the writer never woke"
 
@@ -3541,8 +3552,8 @@ module TestBlockingConnection =
             | Ok (EpollCtlAnswer.Changed, system) -> system
             | other -> failwith $"epoll_ctl: %A{other}"
 
-        let edges (system : UnixSystem<int, string>) : uint32 list * UnixSystem<int, string> =
-            match UnixPoll.tryEpollWait (Callers.thread 3 system) epoll 2 UserBuffer.Mapped 0 system with
+        let edges (system : UnixSystem<int, string, unit>) : uint32 list * UnixSystem<int, string, unit> =
+            match UnixPoll.tryEpollWait (Callers.thread 3 system) epoll 2 (UserBuffer.Mapped ()) 0 system with
             | Ok (EpollWaitOutcome.Answered events, system) -> List.map snd events, system
             | other -> failwith $"epoll_wait: %A{other}"
 
@@ -3552,7 +3563,7 @@ module TestBlockingConnection =
 
         let system = asleepWriting 1 client (payload 11 600000) system
 
-        let rec drain (reads : int) (system : UnixSystem<int, string>) =
+        let rec drain (reads : int) (system : UnixSystem<int, string, unit>) =
             if reads > 100 then
                 failwith "no edge came"
 
@@ -3602,8 +3613,8 @@ module TestBlockingConnection =
             | Ok (EpollCtlAnswer.Changed, system) -> system
             | other -> failwith $"epoll_ctl: %A{other}"
 
-        let edges (system : UnixSystem<int, string>) : uint32 list * UnixSystem<int, string> =
-            match UnixPoll.tryEpollWait (Callers.thread 3 system) epoll 2 UserBuffer.Mapped 0 system with
+        let edges (system : UnixSystem<int, string, unit>) : uint32 list * UnixSystem<int, string, unit> =
+            match UnixPoll.tryEpollWait (Callers.thread 3 system) epoll 2 (UserBuffer.Mapped ()) 0 system with
             | Ok (EpollWaitOutcome.Answered events, system) -> List.map snd events, system
             | other -> failwith $"epoll_wait: %A{other}"
 
@@ -3613,7 +3624,7 @@ module TestBlockingConnection =
         // The ADD found the socket unwritable, which marks it too; drain to
         // the edge that mark gives, so that only the sleeping write can mark
         // it again.
-        let rec drainToEdge (reads : int) (system : UnixSystem<int, string>) =
+        let rec drainToEdge (reads : int) (system : UnixSystem<int, string, unit>) =
             if reads > 100 then
                 failwith "no edge came for the ADD's mark"
 
@@ -3642,7 +3653,7 @@ module TestBlockingConnection =
         | Some (ParkedSyscall.ConnectionWrite write) -> write.Written |> shouldEqual 0
         | other -> failwith $"%A{other}"
 
-        let rec drain (reads : int) (system : UnixSystem<int, string>) =
+        let rec drain (reads : int) (system : UnixSystem<int, string, unit>) =
             if reads > 100 then
                 failwith "no edge came for the sleeping write's mark"
 
@@ -3680,8 +3691,8 @@ module TestBlockingConnection =
             | Ok (EpollCtlAnswer.Changed, system) -> system
             | other -> failwith $"epoll_ctl: %A{other}"
 
-        let edges (system : UnixSystem<int, string>) : uint32 list * UnixSystem<int, string> =
-            match UnixPoll.tryEpollWait (Callers.thread 3 system) epoll 2 UserBuffer.Mapped 0 system with
+        let edges (system : UnixSystem<int, string, unit>) : uint32 list * UnixSystem<int, string, unit> =
+            match UnixPoll.tryEpollWait (Callers.thread 3 system) epoll 2 (UserBuffer.Mapped ()) 0 system with
             | Ok (EpollWaitOutcome.Answered events, system) -> List.map snd events, system
             | other -> failwith $"epoll_wait: %A{other}"
 
@@ -3692,7 +3703,7 @@ module TestBlockingConnection =
         let system = asleepWriting 1 client bytes system
 
         // Read until the edge the sleeping write's mark gives, which wakes it.
-        let rec drain (reads : int) (system : UnixSystem<int, string>) =
+        let rec drain (reads : int) (system : UnixSystem<int, string, unit>) =
             if reads > 100 then
                 failwith "no edge came"
 
@@ -3747,7 +3758,7 @@ module TestBlockingConnection =
     /// progress.
     [<Test>]
     let ``a Linux writer is not woken by a full buffer that is two thirds full`` () : unit =
-        let tiny (image : UnixBootImage<int, string>) : UnixBootImage<int, string> =
+        let tiny (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
             image
             |> UnixBootImage.tryWithTcpSendSpaceMax (Some 1)
             |> Configured.expectOk TcpSendSpaceMaxRefusal.describe
@@ -3755,7 +3766,7 @@ module TestBlockingConnection =
             |> Configured.expectOk TcpReceiveSpaceRefusal.describe
 
         let system =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
             |> tiny
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> fun system -> (threads, system) ||> List.foldBack Threads.ensure
@@ -3771,7 +3782,7 @@ module TestBlockingConnection =
         clientQueued connection system |> shouldEqual toServer.SendCapacity
         wokenNow system |> shouldEqual []
         let system = readNow server 1 system |> snd
-        Lone.waking [ 1 ] system |> ignore<UnixSystem<int, string>>
+        Lone.waking [ 1 ] system |> ignore<UnixSystem<int, string, unit>>
 
     // ------------------------------------------------------------------
     // The rows of `tcp-recv-send.c`, one at a time
@@ -3783,14 +3794,14 @@ module TestBlockingConnection =
         (fd : int)
         (count : int)
         (flags : MessageFlag list)
-        (system : UnixSystem<int, string>)
-        : ReadOutcome * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : ReadOutcome * UnixSystem<int, string, unit>
         =
         match
             UnixReadWrite.tryRecv
                 (Callers.thread thread system)
                 fd
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 (uint64 count)
                 (flagWord (UnixSystem.platform system) flags)
                 system
@@ -3804,14 +3815,14 @@ module TestBlockingConnection =
         (fd : int)
         (bytes : byte list)
         (flags : MessageFlag list)
-        (system : UnixSystem<int, string>)
-        : WriteStep<WriteAnswer, UnixSystem<int, string>, int>
+        (system : UnixSystem<int, string, unit>)
+        : WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>
         =
         match
             WriteOutcomes.admitThenSend
                 thread
                 fd
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 (ImmutableArray.CreateRange bytes)
                 (flagWord (UnixSystem.platform system) flags)
                 system
@@ -3825,8 +3836,8 @@ module TestBlockingConnection =
         (fd : int)
         (bytes : byte list)
         (flags : MessageFlag list)
-        (system : UnixSystem<int, string>)
-        : WriteStep<WriteAnswer, UnixSystem<int, string>, int>
+        (system : UnixSystem<int, string, unit>)
+        : WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>
         =
         match
             WriteOutcomes.sendMsgAs
@@ -3840,22 +3851,22 @@ module TestBlockingConnection =
         | Ok outcome -> outcome
         | Error refusal -> failwith $"sendmsg refused: %s{SendRefusal.describe refusal}"
 
-    let private available (fd : int) (system : UnixSystem<int, string>) : int =
-        match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd UserBuffer.Mapped system with
+    let private available (fd : int) (system : UnixSystem<int, string, unit>) : int =
+        match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd (UserBuffer.Mapped ()) system with
         | Ok (BytesAvailableAnswer.Reported count, _) -> count
         | other -> failwith $"FIONREAD of fd %d{fd}: %A{other}"
 
     /// The server end full, written to non-blocking until `EAGAIN`, and the
     /// description blocking again.
-    let private filled (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private filled (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let _, system = UnixDescriptor.setNonBlocking (Callers.leader system) fd true system
 
-        let rec fill (system : UnixSystem<int, string>) =
+        let rec fill (system : UnixSystem<int, string, unit>) =
             match
                 WriteOutcomes.admitThenWrite
                     0
                     fd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (ImmutableArray.CreateRange (payload 1 65536))
                     system
             with
@@ -4074,7 +4085,7 @@ module TestBlockingConnection =
                     let system = drained server system
                     let system = Lone.waking [ 1 ] system
 
-                    let rec finished (system : UnixSystem<int, string>) =
+                    let rec finished (system : UnixSystem<int, string, unit>) =
                         match libraryFinishWrite 1 bytes system with
                         | Ok (WriteStep.Returns (WriteAnswer.Completed n, system)) ->
                             n |> shouldEqual 65536L
@@ -4171,7 +4182,7 @@ module TestBlockingConnection =
         for platform in Machines.platforms do
             let linux = SimulatedUnixPlatform.flavour platform = SimulatedUnixFlavour.Linux
 
-            let marked (fd : int) (system : UnixSystem<int, string>) : bool =
+            let marked (fd : int) (system : UnixSystem<int, string, unit>) : bool =
                 match FileDescriptorRegistry.tryFindWithId fd (Lone.fileDescriptors system) with
                 | Some (_, description) -> markedWritten description.Status
                 | None -> failwith $"fd %d{fd} names no description"
@@ -4253,7 +4264,7 @@ module TestBlockingConnection =
                     | WriteStep.WouldBlock (_, system) -> system
                     | other -> failwith $"%A{other}"
 
-            let marked (system : UnixSystem<int, string>) : bool =
+            let marked (system : UnixSystem<int, string, unit>) : bool =
                 match FileDescriptorRegistry.tryFindWithId client (Lone.fileDescriptors system) with
                 | Some (_, description) -> markedWritten description.Status
                 | None -> failwith "the client names no description"
@@ -4261,7 +4272,7 @@ module TestBlockingConnection =
             // Asleep part way, it has marked nothing yet.
             marked system |> shouldEqual false
 
-            let rec toTheEnd (rounds : int) (system : UnixSystem<int, string>) =
+            let rec toTheEnd (rounds : int) (system : UnixSystem<int, string, unit>) =
                 if rounds > 1000 then
                     failwith $"%A{call}: the call never returned"
 
@@ -4318,12 +4329,14 @@ module TestBlockingConnection =
                 let sendModelled =
                     List.contains flag [ MessageFlag.DontWait ; MessageFlag.NoSignal ]
 
-                match UnixReadWrite.tryRecv (Callers.thread 0 system) client UserBuffer.Mapped 10UL word system with
+                match
+                    UnixReadWrite.tryRecv (Callers.thread 0 system) client (UserBuffer.Mapped ()) 10UL word system
+                with
                 | Error (ReceiveRefusal.UnmodelledFlags flags) when not receiveModelled -> flags |> shouldEqual [ flag ]
                 | Ok _ when receiveModelled -> ()
                 | other -> failwith $"%O{platform} recv with %A{flag}: %A{other}"
 
-                match Lone.UnixReadWrite.tryAdmitSend 0 client UserBuffer.Mapped 10UL word system with
+                match Lone.UnixReadWrite.tryAdmitSend 0 client (UserBuffer.Mapped ()) 10UL word system with
                 | Error (SendRefusal.UnmodelledFlags flags) when not sendModelled -> flags |> shouldEqual [ flag ]
                 | Ok _ when sendModelled -> ()
                 | other -> failwith $"%O{platform} send with %A{flag}: %A{other}"
@@ -4333,7 +4346,7 @@ module TestBlockingConnection =
                 MessageFlag.encode flavour [ MessageFlag.Peek ; MessageFlag.WaitAll ; MessageFlag.OutOfBand ]
                 |> Option.get
 
-            match UnixReadWrite.tryRecv (Callers.thread 0 system) client UserBuffer.Mapped 10UL word system with
+            match UnixReadWrite.tryRecv (Callers.thread 0 system) client (UserBuffer.Mapped ()) 10UL word system with
             | Error (ReceiveRefusal.UnmodelledFlags flags) ->
                 flags |> shouldEqual [ MessageFlag.OutOfBand ; MessageFlag.WaitAll ]
             | other -> failwith $"%O{platform}: %A{other}"
@@ -4346,11 +4359,11 @@ module TestBlockingConnection =
             let client, _, system = pair (systemOn platform false)
             let huge = uint64 System.Int32.MaxValue + 1UL
 
-            match UnixReadWrite.tryRecv (Callers.thread 0 system) client UserBuffer.Mapped huge 0 system with
+            match UnixReadWrite.tryRecv (Callers.thread 0 system) client (UserBuffer.Mapped ()) huge 0 system with
             | Error (ReceiveRefusal.UnmeasuredCount count) -> count |> shouldEqual huge
             | other -> failwith $"%O{platform}: %A{other}"
 
-            match Lone.UnixReadWrite.tryAdmitSend 0 client UserBuffer.Mapped huge 0 system with
+            match Lone.UnixReadWrite.tryAdmitSend 0 client (UserBuffer.Mapped ()) huge 0 system with
             | Error (SendRefusal.UnmeasuredCount count) -> count |> shouldEqual huge
             | other -> failwith $"%O{platform}: %A{other}"
 
@@ -4358,11 +4371,11 @@ module TestBlockingConnection =
             let listener, system = KeventWorld.listenerAt (port + 1us) system
 
             for fd in [ idle ; listener ] do
-                match UnixReadWrite.tryRecv (Callers.thread 0 system) fd UserBuffer.Mapped 10UL 0 system with
+                match UnixReadWrite.tryRecv (Callers.thread 0 system) fd (UserBuffer.Mapped ()) 10UL 0 system with
                 | Error (ReceiveRefusal.UnmodelledSocketPhase _) -> ()
                 | other -> failwith $"%O{platform} fd %d{fd}: %A{other}"
 
-                match Lone.UnixReadWrite.tryAdmitSend 0 fd UserBuffer.Mapped 10UL 0 system with
+                match Lone.UnixReadWrite.tryAdmitSend 0 fd (UserBuffer.Mapped ()) 10UL 0 system with
                 | Error (SendRefusal.UnmodelledSocketPhase _) -> ()
                 | other -> failwith $"%O{platform} fd %d{fd}: %A{other}"
 
