@@ -3,6 +3,7 @@ namespace WoofWare.PosixKernel.Test
 open System.Collections.Immutable
 open FsCheck
 open FsCheck.FSharp
+open FsUnitTyped
 open NUnit.Framework
 open WoofWare.PosixKernel
 
@@ -96,3 +97,132 @@ module TestParkedAddress =
             | other -> failwith $"the write did not sleep: %A{other}"
 
         Check.One (config.WithMaxTest 10, Prop.forAll (ArbMap.defaults |> ArbMap.arbitrary<NonNull<string>>) property)
+
+    /// Every byte the accepted end `accepted` can take without waiting, taken
+    /// by thread 1, and then the threads that can go on woken.
+    let private drainedAndWoken (accepted : int) (system : World) : World =
+        let dontWait =
+            MessageFlag.number (SimulatedUnixPlatform.flavour (UnixSystem.platform system)) MessageFlag.DontWait
+            |> Option.get
+
+        let rec drain (system : World) =
+            match
+                UnixReadWrite.tryRecv
+                    (Callers.thread 1 system)
+                    accepted
+                    (UserBuffer.Mapped "drain")
+                    70000UL
+                    dontWait
+                    system
+            with
+            | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length > 0 -> drain system
+            | Ok (ReadOutcome.Answered _, system) -> system
+            | other -> failwith $"recv: %A{other}"
+
+        match Lone.wake (drain system) with
+        | [], _ -> failwith "draining the peer woke nothing"
+        | _, system -> system
+
+    [<Test>]
+    let ``a woken write or send asks for its bytes by the address it slept with, not from the call`` () : unit =
+        let count = 16 * 1024 * 1024
+        let bytes = ImmutableArray.Create<byte> (Array.zeroCreate<byte> count)
+
+        let property (NonNull (token : string)) (isSend : bool) =
+            let client, accepted, system = connected ()
+
+            // The call `finish` is given holds no bytes, and names no storage:
+            // a woken connection write reads only what its park holds.
+            let made, finishedWith =
+                if isSend then
+                    Syscall.Send (client, CopiedArgument.Readable (token, bytes), uint64 count, 0),
+                    Syscall.Send (client, CopiedArgument.Opaque, uint64 count, 0)
+                else
+                    Syscall.Write (client, CopiedArgument.Readable (token, bytes), uint64 count),
+                    Syscall.Write (client, CopiedArgument.Opaque, uint64 count)
+
+            let system =
+                match UnixSystem.tryStep (Callers.leader system) made system with
+                | Ok (SteppedCall.Write (ProcessFate.Continues (WriteOutcome.WouldBlock _, system), _))
+                | Ok (SteppedCall.Send (ProcessFate.Continues (WriteOutcome.WouldBlock _, system))) -> system
+                | other -> failwith $"the call did not sleep: %A{other}"
+
+            let system = drainedAndWoken accepted system
+
+            match UnixWait.finish (Callers.leader system) finishedWith system with
+            | FinishedCall.ConnectionWrite (CallProgress.NeedsCopyIn (ConnectionWriteCopy.Write paused)) ->
+                PausedWrite.buffer paused |> shouldEqual (UserBuffer.Mapped token)
+                let range = PausedWrite.copyRange paused
+
+                match
+                    UnixReadWrite.writeWithBytes
+                        (ImmutableArray.Create (bytes, range.FirstByte, range.ByteCount))
+                        paused
+                with
+                | ProcessFate.Continues ((WriteOutcome.Returns _ | WriteOutcome.WouldBlock _), _), None -> ()
+                | other -> failwith $"resuming the woken call: %A{other}"
+            | other -> failwith $"finishing the woken call: %A{other}"
+
+        Check.One (
+            config.WithMaxTest 6,
+            Prop.forAll
+                (Arb.zip (
+                    ArbMap.defaults |> ArbMap.arbitrary<NonNull<string>>,
+                    ArbMap.defaults |> ArbMap.arbitrary<bool>
+                ))
+                (fun (token, isSend) -> property token isSend)
+        )
+
+    [<Test>]
+    let ``a woken sendmsg asks for each iovec's bytes by the address that iovec named, not from the call`` () : unit =
+        let chunk = ImmutableArray.Create<byte> (Array.zeroCreate<byte> (8 * 1024 * 1024))
+
+        let property (NonNull (prefix : string)) (iovecs : int) =
+            let client, accepted, system = connected ()
+            let tokens = List.init iovecs (fun i -> $"%s{prefix} %d{i}")
+
+            let vector (token : string) : SentVector<string> =
+                {
+                    SentBase = CopiedArgument.Readable (token, chunk)
+                    SentLength = uint64 chunk.Length
+                }
+
+            let message : SentMessage<string> =
+                {
+                    SentName = CopiedArgument.Unmapped 0UL
+                    SentNameLength = 0u
+                    SentVectors =
+                        CopiedArgument.Readable ("iovecs", ImmutableArray.CreateRange (List.map vector tokens))
+                    SentVectorCount = uint64 iovecs
+                    SentControl = CopiedArgument.Unmapped 0UL
+                    SentControlLength = 0UL
+                }
+
+            let system =
+                match
+                    UnixSystem.tryStep
+                        (Callers.leader system)
+                        (Syscall.SendMsg (client, CopiedArgument.Readable ("header", message), 0))
+                        system
+                with
+                | Ok (SteppedCall.SendMsg (ProcessFate.Continues (WriteOutcome.WouldBlock _, system))) -> system
+                | other -> failwith $"the sendmsg did not sleep: %A{other}"
+
+            let system = drainedAndWoken accepted system
+
+            match
+                UnixWait.finish (Callers.leader system) (Syscall.SendMsg (client, CopiedArgument.Opaque, 0)) system
+            with
+            | FinishedCall.ConnectionWrite (CallProgress.NeedsCopyIn (ConnectionWriteCopy.SendMsg paused)) ->
+                PausedSendMsgBytes.copyRanges paused
+                |> Seq.map fst
+                |> List.ofSeq
+                |> shouldEqual (List.map UserBuffer.Mapped tokens)
+            | other -> failwith $"finishing the woken sendmsg: %A{other}"
+
+        Check.One (
+            config.WithMaxTest 6,
+            Prop.forAll
+                (Arb.zip (ArbMap.defaults |> ArbMap.arbitrary<NonNull<string>>, Arb.fromGen (Gen.choose (2, 4))))
+                (fun (prefix, iovecs) -> property prefix iovecs)
+        )

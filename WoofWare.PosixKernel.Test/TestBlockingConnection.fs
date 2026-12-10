@@ -3371,26 +3371,45 @@ module TestBlockingConnection =
                 UnixSystemDefect.ParkedConnectionTransferProgress (Callers.ofDefault 1, 10, 10)
             ]
 
-        // A sendmsg's iovec lengths are its count, cut: none negative,
-        // together the count, and no more than the 1024 iovecs either
-        // flavour takes.
-        let sendmsg (lengths : int list) =
+        // A sendmsg's iovecs are its count, cut: their lengths together the
+        // count, and no more than the 1024 iovecs either flavour takes.
+        let vectors (lengths : uint64 list) : IoVector<unit> list =
+            lengths
+            |> List.map (fun length ->
+                {
+                    VectorBase = UserBuffer.Mapped ()
+                    VectorLength = length
+                }
+            )
+
+        let sendmsg (vectors : IoVector<unit> list) =
             ParkedSyscall.ConnectionWrite
                 {
                     Socket = SleepTarget.Waiting (description, client)
                     Buffer = UserBuffer.Mapped ()
                     Count = 10
                     Written = 0
-                    Call = TcpSendCall.SendMsg (false, lengths)
+                    Call = TcpSendCall.SendMsg (false, vectors)
                 }
 
-        for lengths in [ [ 10 ] ; [ 0 ; 4 ; 0 ; 6 ] ] do
-            UnixSystem.checkInvariants (ForgedPark.onAbsent 1 (sendmsg lengths) system)
+        for lengths in [ [ 10UL ] ; [ 0UL ; 4UL ; 0UL ; 6UL ] ] do
+            UnixSystem.checkInvariants (ForgedPark.onAbsent 1 (sendmsg (vectors lengths)) system)
             |> shouldEqual []
 
-        for lengths in [ [ 2 ] ; [] ; [ 12 ; -2 ] ; [ 4 ; 7 ] ; 10 :: List.replicate 1024 0 ] do
-            UnixSystem.checkInvariants (ForgedPark.onAbsent 1 (sendmsg lengths) system)
-            |> shouldEqual [ UnixSystemDefect.ParkedSendMsgLengths (Callers.ofDefault 1, 10, lengths) ]
+        // The last but one wraps a 64-bit sum round to the count.
+        for lengths in
+            [
+                [ 2UL ]
+                []
+                [ 4UL ; 7UL ]
+                [ System.UInt64.MaxValue ; 11UL ]
+                10UL :: List.replicate 1024 0UL
+            ] do
+            UnixSystem.checkInvariants (ForgedPark.onAbsent 1 (sendmsg (vectors lengths)) system)
+            |> shouldEqual
+                [
+                    UnixSystemDefect.ParkedSendMsgVectors (Callers.ofDefault 1, 10, vectors lengths)
+                ]
 
         // A park on stdout, a pipe, which is no connection.
         let stdout =
