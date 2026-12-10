@@ -544,7 +544,9 @@ module internal ReceiveRefusal =
 ///
 /// Its own type rather than `WriteRefusal`, as `ReceiveRefusal` is. A `send`
 /// that sleeps is woken by `UnixReadWrite.finishWrite` and finished by
-/// `UnixReadWrite.writeWithBytes`, whose refusals are `WriteRefusal`'s.
+/// `UnixReadWrite.writeWithBytes`, whose refusals are `WriteRefusal`'s; a
+/// `sendmsg` that sleeps is woken by `UnixReadWrite.finishSendMsg`, whose
+/// refusals, and those of the `sendmsgWithBytes` after it, are `Resumed`.
 [<RequireQualifiedAccess>]
 type internal SendRefusal =
     /// The buffer has no answer at the step the call reached.
@@ -587,8 +589,9 @@ type internal SendRefusal =
     /// A Darwin `sendto(2)` whose implicit bind found every port in the
     /// ephemeral range taken: what Darwin answers is not measured.
     | EphemeralPortsExhausted of range : uint16 * uint16
-    /// A `sendmsg(2)` on a socket that is not an IPv4 UDP one, whose answers
-    /// are not measured.
+    /// A `sendmsg(2)` on a socket that is neither an IPv4 UDP one nor an IPv4
+    /// stream socket that is an end of a connection, whose answers are not
+    /// measured.
     | UnmodelledSendMsg of socket : SocketId * domain : SocketDomain * kind : SocketKind
     /// The `struct msghdr` has no answer at its copy.
     | MessageBuffer of BufferRefusal
@@ -639,7 +642,7 @@ module internal SendRefusal =
         | SendRefusal.EphemeralPortsExhausted (low, high) ->
             $"the sendto(2) binds the socket first, and every port in the ephemeral range %d{low}-%d{high} is taken. What Darwin answers then is not measured. Widen the machine's EphemeralPortRange."
         | SendRefusal.UnmodelledSendMsg (socket, domain, kind) ->
-            $"the descriptor is socket %O{socket} (%O{domain}, %O{kind}). This kernel answers sendmsg(2) on an IPv4 UDP socket only; what it answers on any other socket has not been measured."
+            $"the descriptor is socket %O{socket} (%O{domain}, %O{kind}). This kernel answers sendmsg(2) on an IPv4 UDP socket and on an IPv4 stream socket that is an end of a connection only; what it answers on any other socket has not been measured."
         | SendRefusal.MessageBuffer refusal -> $"the struct msghdr: %s{BufferRefusal.describe refusal}"
         | SendRefusal.VectorArrayBuffer refusal -> $"the iovec array: %s{BufferRefusal.describe refusal}"
         | SendRefusal.ControlData length ->
@@ -7083,33 +7086,44 @@ module UnixReadWrite =
             (trySendMsgIn (Caller.thread caller) fd message flags)
             system
 
-    /// `sendmsg(2)` by `caller`: send one datagram through `fd`, of the bytes
-    /// of the iovecs the `struct msghdr` at `message` names, to the name it
-    /// names, with the flag word `flags`, raw, in the flavour's numbering
-    /// (`MessageFlag.number`).
+    /// `sendmsg(2)` by `caller`: send the bytes of the iovecs the
+    /// `struct msghdr` at `message` names through `fd`, with the flag word
+    /// `flags`, raw, in the flavour's numbering (`MessageFlag.number`).
     ///
     /// The call answers, or stops at the copy of the header, which
     /// `sendmsgWithHeader` takes. That answers, or stops at the next copy
-    /// (`SendMsgCopy`): the name, the iovec array or the datagram's bytes, in
+    /// (`SendMsgCopy`): the name, the iovec array or the bytes it sends, in
     /// the flavour's order. Linux copies the name before the iovec array, and
     /// Darwin the iovec array before the name; each stops for its bytes last.
     ///
-    /// The call is `sendto(2)` of the iovecs' bytes to the name, or `send(2)`
-    /// of them without one, once it has read its header, its name and its
-    /// iovecs, which each flavour checks in its own order. What each answers,
-    /// and in which order, is plan section 2.17 (`udp-msg.c`), and, briefly:
+    /// Once it has read its header, its name and its iovecs, which each
+    /// flavour checks in its own order, the call is `send(2)` of the iovecs'
+    /// bytes gathered in order, or on a UDP socket with a name, `sendto(2)` of
+    /// them to the name. A UDP socket sends them as one datagram. On a
+    /// connection the name, once copied, names nothing, and the connection
+    /// decides as it does for a `send`: how many of the bytes it takes now,
+    /// `EAGAIN`, a reset's error, and `EPIPE` with `SIGPIPE` unless
+    /// `MSG_NOSIGNAL`. A blocking call it has no room for the whole of takes
+    /// what fits and sleeps for the rest, and `finishSendMsg` finishes it once
+    /// woken. What each flavour answers, and in which order, is plan section
+    /// 2.17 (`udp-msg.c`) and `tcp-sendmsg.c` (docs/probes/tcp-sendmsg),
+    /// and, briefly:
     ///
     /// - **Linux** looks the descriptor up first. A name that is NULL, or 0
     ///   bytes long, is no name, and one longer than 128 bytes is cut to 128.
-    ///   More than 1024 iovecs is `EMSGSIZE`, and none sends an empty
-    ///   datagram.
+    ///   More than 1024 iovecs is `EMSGSIZE`, and none sends nothing: an
+    ///   empty datagram, or no bytes on a connection, which answers 0 or
+    ///   `EPIPE` as a `send` of none does.
     /// - **Darwin** copies the header and the iovecs before it looks the
     ///   descriptor up. A NULL name is no name, whatever its length. Fewer
     ///   than 1 or more than 1024 iovecs is `EMSGSIZE`, and a total above
-    ///   `INT_MAX` is `EINVAL`.
+    ///   `INT_MAX` is `EINVAL`. `MSG_DONTWAIT` changes nothing, so a blocking
+    ///   call sleeps under it, as Darwin's `send` does.
     ///
-    /// Refused: a socket that is not an IPv4 UDP one, any `msg_controllen`
-    /// but 0, and every flag `sendto` refuses.
+    /// Refused: a socket that is neither an IPv4 UDP one nor an IPv4 stream
+    /// socket that is an end of a connection, any `msg_controllen` but 0,
+    /// every flag `send` refuses, and on a connection a copy from an iovec
+    /// that names no storage, as `send` refuses one.
     ///
     /// Fails loudly if `caller` is not a thread of one of the system's
     /// processes, or is already asleep in a syscall.
@@ -7334,8 +7348,10 @@ module UnixReadWrite =
 
     /// The rest of the `sendmsg` `paused` stopped: `bytes` holds, for each
     /// range `PausedSendMsgBytes.copyRanges` names, exactly those bytes of its
-    /// iovec, in order. They are sent as one datagram, and the call returns
-    /// their count.
+    /// iovec, in order. A UDP socket sends them as one datagram, and the call
+    /// returns their count. On a connection the call is then `sendWithBytes`
+    /// of them gathered, as `sendmsg` first made it, or `writeWithBytes`, as
+    /// `finishSendMsg` woke it: it returns, or sleeps again for the rest.
     ///
     /// Fails with `InvalidOperationException` if `bytes` does not hold one array for each range, or an array is not exactly its range's count long.
     let sendmsgWithBytes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>

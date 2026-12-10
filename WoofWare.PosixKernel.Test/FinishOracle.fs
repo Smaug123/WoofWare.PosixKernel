@@ -409,8 +409,8 @@ module internal FinishOracle =
                     sameFate
                     (writeLabel stopped)
             | ParkedSyscall.ConnectionWrite {
-                                               Call = TcpSendCall.SendMsg (_, lengths)
-                                           } ->
+                                                Call = TcpSendCall.SendMsg (_, lengths)
+                                            } ->
                 let stopped, family = familySendMsg caller lengths system
 
                 held
@@ -700,8 +700,8 @@ module internal FinishOracle =
 
         match parked with
         | ParkedSyscall.ConnectionWrite {
-                                           Call = TcpSendCall.SendMsg _
-                                       } ->
+                                            Call = TcpSendCall.SendMsg _
+                                        } ->
             let whole = UnixWait.tryFinish caller (ParkedCall.ofPark parked) system
 
             let sent =
@@ -748,7 +748,9 @@ module internal FinishOracle =
             // refuses the call.
             try
                 UnixReadWrite.finishWrite caller system
-                |> ignore<CallProgress<PausedWrite<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>>
+                |> ignore<
+                    CallProgress<PausedWrite<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>
+                    >
 
                 fail "finishWrite of a sendmsg did not throw"
             with :? System.InvalidOperationException as e when e.Message.Contains "finishSendMsg" ->
@@ -756,7 +758,8 @@ module internal FinishOracle =
 
             let sameAsWhole (what : string) (call : Syscall<'Thread, 'Handler>) =
                 match whole, UnixWait.tryFinish caller call system with
-                | Ok (FinishedCall.ConnectionWrite fate), Ok (FinishedCall.ConnectionWrite fate') when fate = fate' -> ()
+                | Ok (FinishedCall.ConnectionWrite fate), Ok (FinishedCall.ConnectionWrite fate') when fate = fate' ->
+                    ()
                 | Error refusal, Error refusal' when refusal = refusal' -> ()
                 | _, answered -> fail $"answered %A{answered} given %s{what}, and %A{whole} given readable storage"
 
@@ -778,7 +781,10 @@ module internal FinishOracle =
                 let copied = ranges |> Seq.findIndex (fun range -> range.ByteCount > 0)
 
                 for contents in unreadable () do
-                    refusesUnreadable "an iovec it copies from" (withBase copied contents) (CopiedArgument.userBuffer contents)
+                    refusesUnreadable
+                        "an iovec it copies from"
+                        (withBase copied contents)
+                        (CopiedArgument.userBuffer contents)
 
                 let range = ranges.[copied]
 
@@ -805,7 +811,9 @@ module internal FinishOracle =
                     |> List.ofSeq
 
                 for index in untouched do
-                    sameAsWhole "an iovec it does not copy from as unmapped" (withBase index (CopiedArgument.Unmapped 0x1000UL))
+                    sameAsWhole
+                        "an iovec it does not copy from as unmapped"
+                        (withBase index (CopiedArgument.Unmapped 0x1000UL))
 
                 [
                     mismatched
@@ -832,8 +840,11 @@ module internal FinishOracle =
             try
                 UnixReadWrite.finishSendMsg caller system
                 |> ignore<
-                    CallProgress<PausedSendMsgBytes<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>
-                 >
+                    CallProgress<
+                        PausedSendMsgBytes<'Thread, 'Handler>,
+                        ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>
+                     >
+                    >
 
                 fail "finishSendMsg of a write did not throw"
             with :? System.InvalidOperationException as e when e.Message.Contains "finishWrite" ->

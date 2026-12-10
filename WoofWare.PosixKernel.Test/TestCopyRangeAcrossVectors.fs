@@ -27,7 +27,11 @@ module TestCopyRangeAcrossVectors =
             let boundaries = lengths |> List.scan (+) 0
 
             let offset (from : int) =
-                Gen.oneof [ Gen.choose (from, total) ; Gen.elements (boundaries |> List.filter (fun b -> b >= from)) ]
+                Gen.oneof
+                    [
+                        Gen.choose (from, total)
+                        Gen.elements (boundaries |> List.filter (fun b -> b >= from))
+                    ]
 
             let! first = offset 0
             let! stop = offset first
@@ -50,26 +54,41 @@ module TestCopyRangeAcrossVectors =
             let stop = gathered.FirstByte + gathered.ByteCount
 
             for (start, length), range in List.zip (List.zip starts lengths) ranges do
-                if range.FirstByte < 0 || range.ByteCount < 0 || range.FirstByte + range.ByteCount > length then
+                if
+                    range.FirstByte < 0
+                    || range.ByteCount < 0
+                    || range.FirstByte + range.ByteCount > length
+                then
                     failwith $"%A{range} is not a range of an iovec of %d{length} bytes"
 
                 // An iovec the run misses has the empty range on the run's side
                 // of it.
                 if start + length <= gathered.FirstByte && length > 0 && gathered.ByteCount > 0 then
                     cover "an iovec wholly before the run"
-                    range |> shouldEqual { FirstByte = length ; ByteCount = 0 }
+
+                    range
+                    |> shouldEqual
+                        {
+                            FirstByte = length
+                            ByteCount = 0
+                        }
                 elif start >= stop && length > 0 then
                     cover "an iovec wholly after the run"
-                    range |> shouldEqual { FirstByte = 0 ; ByteCount = 0 }
+
+                    range
+                    |> shouldEqual
+                        {
+                            FirstByte = 0
+                            ByteCount = 0
+                        }
 
             // The gathered byte at offset i, named by where it lies.
             let named =
                 List.zip starts ranges
-                |> List.collect (fun (start, range) ->
-                    List.init range.ByteCount (fun i -> start + range.FirstByte + i)
-                )
+                |> List.collect (fun (start, range) -> List.init range.ByteCount (fun i -> start + range.FirstByte + i))
 
-            named |> shouldEqual (List.init gathered.ByteCount (fun i -> gathered.FirstByte + i))
+            named
+            |> shouldEqual (List.init gathered.ByteCount (fun i -> gathered.FirstByte + i))
 
             if ranges |> List.filter (fun range -> range.ByteCount > 0) |> List.length > 1 then
                 cover "the run split across iovecs"
@@ -93,10 +112,32 @@ module TestCopyRangeAcrossVectors =
     [<Test>]
     let ``a range beyond the iovecs fails loudly`` () : unit =
         let fails (lengths : int list) (gathered : CopyRange) =
-            (fun () -> CopyRange.acrossVectors lengths gathered |> ignore)
-            |> shouldFail
+            (fun () -> CopyRange.acrossVectors lengths gathered |> ignore) |> shouldFail
 
-        fails [ 2 ; 3 ] { FirstByte = 4 ; ByteCount = 2 }
-        fails [ 2 ; 3 ] { FirstByte = -1 ; ByteCount = 1 }
-        fails [ 2 ; 3 ] { FirstByte = 0 ; ByteCount = -1 }
-        fails [ 2 ; -1 ] { FirstByte = 0 ; ByteCount = 0 }
+        fails
+            [ 2 ; 3 ]
+            {
+                FirstByte = 4
+                ByteCount = 2
+            }
+
+        fails
+            [ 2 ; 3 ]
+            {
+                FirstByte = -1
+                ByteCount = 1
+            }
+
+        fails
+            [ 2 ; 3 ]
+            {
+                FirstByte = 0
+                ByteCount = -1
+            }
+
+        fails
+            [ 2 ; -1 ]
+            {
+                FirstByte = 0
+                ByteCount = 0
+            }

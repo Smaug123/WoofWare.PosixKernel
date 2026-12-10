@@ -126,7 +126,9 @@ type FinishedCall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equ
     | ConnectionRead of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler>
     /// A `write(2)` or `send(2)` to a connected socket, as
     /// `UnixReadWrite.finishWrite` answers it, or
-    /// `UnixReadWrite.writeWithBytes` after it.
+    /// `UnixReadWrite.writeWithBytes` after it; or a `sendmsg(2)` to one, as
+    /// `UnixReadWrite.finishSendMsg` answers it, or
+    /// `UnixReadWrite.sendmsgWithBytes` after it.
     | ConnectionWrite of fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>
     /// A `sigsuspend(2)`, `rt_sigsuspend(2)` or `pause(2)`, as
     /// `UnixSignal.finishSigsuspend` answers it.
@@ -721,8 +723,7 @@ module UnixWait =
             | TcpReceiveCall.Read, Syscall.Read _
             | (TcpReceiveCall.Receive | TcpReceiveCall.Peek), Syscall.Recv _ -> true
             | _, _ -> false
-        | ParkedSyscall.ConnectionWrite write,
-          (Syscall.Write _ | Syscall.Send _ | Syscall.SendTo _ | Syscall.SendMsg _) ->
+        | ParkedSyscall.ConnectionWrite write, (Syscall.Write _ | Syscall.Send _ | Syscall.SendTo _ | Syscall.SendMsg _) ->
             match write.Call, call with
             | TcpSendCall.Write, Syscall.Write _
             | TcpSendCall.Send _, Syscall.Send _
@@ -904,8 +905,8 @@ module UnixWait =
             |> Result.map ViewFinishedCall.ConnectionRead
             |> Result.mapError FinishRefusal.Read
         | ParkedSyscall.ConnectionWrite {
-                                           Call = TcpSendCall.SendMsg _
-                                       } ->
+                                            Call = TcpSendCall.SendMsg _
+                                        } ->
             tryFinishSendMsgIn parked call thread system
             |> Result.map ViewFinishedCall.ConnectionWrite
         | ParkedSyscall.ConnectionWrite _ ->
@@ -957,11 +958,15 @@ module UnixWait =
     /// `call` is the `Syscall` that the thread made, in the form
     /// `UnixSystem.step` takes, but holding what the process's memory holds
     /// now, as the client reads it. A client that made the call through the
-    /// call's own function builds the matching `Syscall` case here. Two calls
+    /// call's own function builds the matching `Syscall` case here. Three calls
     /// read it. A woken write copies its next bytes from its buffer as the
     /// buffer is when the call is finished: `finish` hands the bytes of
     /// `call`'s buffer to the write's resumption (`UnixReadWrite.writeWithBytes`),
-    /// so it never stops partway. A woken Linux `recvfrom` reads its length
+    /// so it never stops partway. A woken `sendmsg` copies them from its
+    /// iovecs: `finish` hands the bytes each of
+    /// `PausedSendMsgBytes.copyRanges` names of the iovec of `call`'s message
+    /// in the same place to its resumption (`UnixReadWrite.sendmsgWithBytes`).
+    /// A woken Linux `recvfrom` reads its length
     /// cell once its datagram has arrived: `finish` hands what `call`'s cell
     /// holds to its resumption (`UnixReadWrite.recvfromWithLength`). Every
     /// other call is finished without reading `call`'s arguments.
@@ -981,13 +986,14 @@ module UnixWait =
     /// thread where `caller` is parked (`Syscall.Write` for a write to a pipe,
     /// and `Syscall.Write` for a write to a connected socket and `Syscall.Send`
     /// for a send to one, or `Syscall.SendTo` with a NULL destination, which is
-    /// that send; and `Syscall.Read`, `Syscall.Recv` or `Syscall.RecvFrom` for
-    /// a receive on a UDP socket made by that call). For a write that copies,
-    /// throws `InvalidOperationException` if `call`'s buffer holds contents
-    /// that end before the bytes it copies, as `step` does, and
-    /// `UnmodelledException` if `call` gives the buffer as anything but
-    /// readable, which it was when the call was made; and likewise for a
-    /// `recvfrom`'s length cell. Otherwise it throws what the family's finishing
+    /// that send; `Syscall.SendMsg` for a `sendmsg` to one; and `Syscall.Read`,
+    /// `Syscall.Recv` or `Syscall.RecvFrom` for a receive on a UDP socket made
+    /// by that call). For a write that copies, throws
+    /// `InvalidOperationException` if `call`'s buffer holds contents that end
+    /// before the bytes it copies, as `step` does, and `UnmodelledException`
+    /// if `call` gives the buffer as anything but readable, which it was when
+    /// the call was made; likewise for a `sendmsg`'s header, iovec array and
+    /// each iovec it copies from, and for a `recvfrom`'s length cell. Otherwise it throws what the family's finishing
     /// function throws.
     let finish<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)

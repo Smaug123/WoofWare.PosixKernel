@@ -286,7 +286,12 @@ module TestTcpSendMsgProbe =
 
     /// The message of a T1 row, on a connection whose sender's peer is at
     /// `peer`.
-    let private message (system : World) (inputs : Map<string, string>) (peer : Ipv4Endpoint) : CopiedArgument<SentMessage> =
+    let private message
+        (system : World)
+        (inputs : Map<string, string>)
+        (peer : Ipv4Endpoint)
+        : CopiedArgument<SentMessage>
+        =
         let flavour = SimulatedUnixPlatform.flavour (UnixSystem.platform system)
         let vectors = vectorsOf inputs.["iov"]
 
@@ -539,9 +544,7 @@ module TestTcpSendMsgProbe =
             let after = getfl system
 
             let wrote, system =
-                match
-                    stepped (Syscall.Write (s, CopiedArgument.Readable (pattern 0 3), 3UL)) system
-                with
+                match stepped (Syscall.Write (s, CopiedArgument.Readable (pattern 0 3), 3UL)) system with
                 | SteppedCall.Write (ProcessFate.Continues (WriteOutcome.Returns answer, system), _) ->
                     writeShown answer, system
                 | other -> failwith $"write: %A{other}"
@@ -640,7 +643,8 @@ module TestTcpSendMsgProbe =
         // `unplaced` says.
         for row in rows |> List.filter (unplaced platform) do
             if row.Seen.["answer"] <> "-1 EFAULT" then
-                failwith $"%s{name}: a row set aside as faulting for its payload's placement did not fault: %s{row.Line}"
+                failwith
+                    $"%s{name}: a row set aside as faulting for its payload's placement did not fault: %s{row.Line}"
 
         let rows = rows |> List.filter (unplaced platform >> not)
 

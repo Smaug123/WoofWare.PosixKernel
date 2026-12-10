@@ -4169,17 +4169,12 @@ module TestBlockingConnection =
 
                 marked client system |> shouldEqual (call = "write" && not linux)
 
-    /// A Darwin close that ends a sleeping send having taken some marks
-    /// nothing, where one that ends such a write marks the description
-    /// (`fcntl-dup.c`, WRITTEN rows).
+    /// A Darwin close that ends a sleeping send or sendmsg having taken some
+    /// marks nothing, where one that ends such a write marks the description
+    /// (`fcntl-dup.c`, WRITTEN rows; `tcp-sendmsg.c`, T8).
     [<Test>]
     let ``Darwin: a close that ends a send having taken some marks nothing`` () : unit =
-        for call in
-            [
-                TcpSendCall.Write
-                TcpSendCall.Send false
-                TcpSendCall.SendMsg (false, [])
-            ] do
+        for call in [ TcpSendCall.Write ; TcpSendCall.Send false ; TcpSendCall.SendMsg (false, []) ] do
             let client, _, system = pair (systemOn SimulatedUnixPlatform.macOsArm64 false)
             let connection = connectionOf client system
             let copy, system = KeventWorld.dup client system
@@ -4213,12 +4208,7 @@ module TestBlockingConnection =
     /// description written` holds for a call that never slept).
     [<Test>]
     let ``Darwin: a woken write marks its description as it returns, and a woken send does not`` () : unit =
-        for call in
-            [
-                TcpSendCall.Write
-                TcpSendCall.Send false
-                TcpSendCall.SendMsg (false, [])
-            ] do
+        for call in [ TcpSendCall.Write ; TcpSendCall.Send false ; TcpSendCall.SendMsg (false, []) ] do
             let client, server, system = pair (systemOn SimulatedUnixPlatform.macOsArm64 false)
             let connection = connectionOf client system
 

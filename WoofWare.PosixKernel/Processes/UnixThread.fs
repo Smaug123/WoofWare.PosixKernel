@@ -296,9 +296,9 @@ type TcpSendCall =
     /// (`MSG_NOSIGNAL`), an `EPIPE` raises no `SIGPIPE`.
     | Send of noSignal : bool
     /// `sendmsg(2)`, which is `send(2)` of its iovecs' bytes gathered in
-    /// order. `lengths` holds the length of each iovec, in order, cut so that
-    /// they total the call's count: a woken call copies the rest of its bytes
-    /// from the iovecs they fall in.
+    /// order, with `noSignal` as `Send`'s. `lengths` holds the length of each
+    /// iovec, in order, cut so that they total the call's count: a woken call
+    /// copies the rest of its bytes from the iovecs they fall in.
     | SendMsg of noSignal : bool * lengths : int list
 
 /// One thread's in-flight blocking `read(2)` or `recv(2)` of a connected stream
@@ -322,8 +322,8 @@ type ParkedConnectionRead =
         Call : TcpReceiveCall
     }
 
-/// One thread's in-flight blocking `write(2)` or `send(2)` to a connected stream
-/// socket whose buffers had no room for all of it.
+/// One thread's in-flight blocking `write(2)`, `send(2)` or `sendmsg(2)` to a
+/// connected stream socket whose buffers had no room for all of it.
 ///
 /// Holds no bytes, like `ParkedPipeWrite`: the function that finishes the
 /// write asks the client for the next bytes as room appears.
@@ -334,13 +334,15 @@ type ParkedConnectionWrite =
         /// has ended the call.
         Socket : SleepTarget<SocketId>
         /// Where the bytes come from, as the client classified it when the call
-        /// was entered.
+        /// was entered: for a `sendmsg`, the first of its iovecs holding bytes
+        /// that is not real storage, or real storage if every one is.
         Buffer : UserBuffer
         /// How many bytes the call writes in all: its count, after the
         /// platform's limit on one call's transfer.
         Count : int
         /// How many of them, from the start, the connection has taken already:
-        /// less than `Count`.
+        /// less than `Count`. A `sendmsg`'s bytes are its iovecs' gathered
+        /// (`TcpSendCall.SendMsg`).
         Written : int
         /// Which call it is.
         Call : TcpSendCall

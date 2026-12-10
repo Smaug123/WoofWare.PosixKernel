@@ -436,7 +436,11 @@ module internal WriteOutcomes =
                 let bytes =
                     Seq.zip3 starts lengths ranges
                     |> Seq.map (fun (start, length, range) ->
-                        if range.FirstByte < 0 || range.ByteCount < 0 || range.FirstByte + range.ByteCount > length then
+                        if
+                            range.FirstByte < 0
+                            || range.ByteCount < 0
+                            || range.FirstByte + range.ByteCount > length
+                        then
                             failwith $"finishSendMsg named %A{range} of an iovec of %d{length} bytes"
 
                         ImmutableArray.Create (payload, start + range.FirstByte, range.ByteCount)
@@ -448,7 +452,8 @@ module internal WriteOutcomes =
             |> Result.map stepOf
 
         if throughFinish <> actual then
-            failwith $"a woken sendmsg finished through UnixWait as %A{actual}, and through finishSendMsg as %A{throughFinish}"
+            failwith
+                $"a woken sendmsg finished through UnixWait as %A{actual}, and through finishSendMsg as %A{throughFinish}"
 
         let gathered =
             stepsThenFinishWrite caller (fun offset count -> ImmutableArray.Create (payload, offset, count)) system
@@ -462,7 +467,8 @@ module internal WriteOutcomes =
             )
 
         if gathered <> actual then
-            failwith $"a woken sendmsg of %A{lengths} answered %A{actual}, and a woken send of its bytes gathered %A{gathered}"
+            failwith
+                $"a woken sendmsg of %A{lengths} answered %A{actual}, and a woken send of its bytes gathered %A{gathered}"
 
         actual
 
