@@ -866,7 +866,7 @@ The other two cases, `UserBuffer.Opaque` and `UserBuffer.Addressless`, are for a
 
 A call that would block does not block.
 It answers `WouldBlock` with a `WakeCondition`, and the system that comes with it records the calling thread as parked in that call (`UnixThreadState.parkedIn`).
-A buffer the park holds, such as `ParkedConnectionWrite.Buffer`, is one the call was given, exactly as it was given, so a `UserBuffer.Mapped` there carries the client's own `'Address` for the storage. Not every buffer a call was given is in its park: a `sendmsg` holds only the first of its iovecs that has bytes to send, and some parks are opaque. The client still finishes a woken call with the arguments it made it with (`UnixWait.finish`).
+A buffer the park holds, such as `ParkedConnectionWrite.Buffer`, is one the call was given, exactly as it was given, so a `UserBuffer.Mapped` there carries the client's own `'Address` for the storage. Not every buffer a call was given is in its park: a `sendmsg` holds one iovec's base, the first with bytes to send that is not real storage if there is one and otherwise the first with bytes to send, and some parks are opaque. The client still finishes a woken call with the arguments it made it with (`UnixWait.finish`).
 That is the state the kernel sleeps in, which can differ from the one the call arrived with: `flock` gives up the caller's old lock before it waits for the new one.
 
 The library has no scheduler, and does not want one.
