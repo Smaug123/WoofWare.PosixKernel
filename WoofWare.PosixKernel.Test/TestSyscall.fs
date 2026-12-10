@@ -150,6 +150,7 @@ module TestSyscall =
             "UnixReadWrite.finishRead", finisher
             "UnixReadWrite.finishRecvFrom", finisher
             "UnixReadWrite.finishWrite", finisher
+            "UnixReadWrite.finishSendMsg", finisher
             "UnixSignal.finishSigsuspend", finisher
             "UnixFutex.finishFutexWait", finisher
             "UnixSignal.onReturnToUser", "the return to user mode, which ends a call rather than making one"
