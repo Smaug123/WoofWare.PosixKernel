@@ -1017,14 +1017,27 @@ module TestTcpSendMsgProbe =
             failwith (wrong |> List.map (fun row -> row.Line) |> String.concat "\n")
 
         // `reader=part` with a signal: a call the read woke, that took more
-        // and slept again before the signal came.
+        // than the same call with no read took before the same signal, and
+        // so took it after the read, and slept again before the signal came.
         for row in rows do
             if
                 row.Inputs.["reader"] = "part"
                 && row.Inputs.["signal"] = "yes"
                 && row.Inputs.["each"] <> "1000"
             then
-                (sentOf row.Seen).Slept |> shouldEqual true
+                let unread =
+                    rows
+                    |> List.find (fun other ->
+                        other.Inputs.["reader"] = "none"
+                        && other.Inputs.["signal"] = "yes"
+                        && other.Inputs.["each"] = row.Inputs.["each"]
+                    )
+
+                let sent = sentOf row.Seen
+                sent.Slept |> shouldEqual true
+
+                if sent.Received <= (sentOf unread.Seen).Received then
+                    failwith $"%s{row.Line}\n    took no more than with no read:\n%s{unread.Line}"
 
     /// A woken `sendmsg` reads its third iovec where the iovec array said it
     /// was when the call was made, and as that storage is when it reads it,

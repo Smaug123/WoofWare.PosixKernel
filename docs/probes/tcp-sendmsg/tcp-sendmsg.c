@@ -58,7 +58,8 @@
 //       once the call has returned (`none`); the call interrupted by a SIGUSR1
 //       with a handler (no SA_RESTART), sent from a thread of its own, after
 //       300 ms (`signal`) or not. `part` with a signal is a call woken by the
-//       read, that takes more and sleeps again, then is interrupted. The
+//       read, that takes more and sleeps again, then is interrupted: more than
+//       `none` with a signal takes, which is what shows the progress. The
 //       sender has an SO_SNDTIMEO of 10 s, and a call that runs into it (a
 //       signal that came before the call slept) ends the probe, unrecorded. Seen: its answer, whether it slept (returned 100 ms
 //       or more after it was made), and what the peer received.
