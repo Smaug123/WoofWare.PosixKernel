@@ -1,0 +1,642 @@
+namespace WoofWare.PosixKernel.Test
+
+open System.Collections.Immutable
+open System.IO
+open System.Reflection
+open System.Text.RegularExpressions
+open NUnit.Framework
+open WoofWare.PosixKernel
+
+/// `sendmsg(2)` on a connected TCP socket, as `tcp-sendmsg.c`
+/// (docs/probes/tcp-sendmsg) measured it on each kernel it ran on: every
+/// `sendmsg` of its sections T1, T4 and T8 is made again in this kernel,
+/// through `UnixSystem.step`, from the same state, and must answer and leave
+/// behind what it did there, or be refused where this kernel models no answer.
+[<TestFixture>]
+[<Parallelizable(ParallelScope.All)>]
+module TestTcpSendMsgProbe =
+
+    /// A kernel the probe ran on, as this library models it, and the embedded
+    /// resource holding what the probe printed there.
+    type private Recording =
+        {
+            Platform : SimulatedUnixPlatform
+            Resource : string
+        }
+
+    let private recordings : Map<string, Recording> =
+        [
+            "darwin 27.2",
+            {
+                Platform = SimulatedUnixPlatform.macOsArm64
+                Resource = "WoofWare.PosixKernel.Test.tcpSendMsg.darwin.txt"
+            }
+            "6.18.5 container",
+            {
+                Platform = SimulatedUnixPlatform.linuxArm64
+                Resource = "WoofWare.PosixKernel.Test.tcpSendMsg.linux.txt"
+            }
+        ]
+        |> Map.ofList
+
+    let private recordingNames : string list = recordings |> Map.keys |> List.ofSeq
+
+    /// One line of the probe: its section, the inputs before the colon, and
+    /// what it saw after it.
+    type private Row =
+        {
+            Section : string
+            Inputs : Map<string, string>
+            Seen : Map<string, string>
+            Line : string
+        }
+
+    let private pairs (text : string) : Map<string, string> =
+        Regex.Matches (text, @"([\w-]+)=(-1 \w+|\S+)")
+        |> Seq.map (fun m -> m.Groups.[1].Value, m.Groups.[2].Value)
+        |> Map.ofSeq
+
+    let private rows (recording : Recording) : Row list =
+        use stream =
+            match Assembly.GetExecutingAssembly().GetManifestResourceStream recording.Resource with
+            | null -> failwith $"embedded resource %s{recording.Resource} not found"
+            | stream -> stream
+
+        use reader = new StreamReader (stream)
+
+        reader.ReadToEnd().Split '\n'
+        |> Array.map (fun line -> line.TrimEnd '\r')
+        |> Array.filter (fun line -> line.StartsWith "T")
+        |> Array.map (fun line ->
+            let colon = line.IndexOf ": "
+
+            {
+                Section = line.Substring (0, 2)
+                Inputs = pairs (line.Substring (3, colon - 3))
+                Seen = pairs (line.Substring (colon + 2))
+                Line = line
+            }
+        )
+        |> List.ofArray
+
+    // ------------------------------------------------------------ calls
+
+    type private World = UnixSystem<int, string>
+
+    let private step (call : Syscall<int, string>) (system : World) : Result<SteppedCall<int, string>, string> =
+        UnixSystem.tryStep (Callers.leader system) call system
+        |> Result.mapError SyscallRefusal.describe
+
+    let private stepped (call : Syscall<int, string>) (system : World) : SteppedCall<int, string> =
+        match step call system with
+        | Ok stepped -> stepped
+        | Error refusal -> failwith $"%A{call} was refused: %s{refusal}"
+
+    let private writeShown (answer : WriteAnswer) : string =
+        match answer with
+        | WriteAnswer.Completed value -> $"%d{value}"
+        | WriteAnswer.Failed error -> $"-1 %O{error}"
+
+    let private port : uint16 = 6300us
+
+    /// A system on `platform` with `SIGPIPE` caught, as the probe has it.
+    let private boot (platform : SimulatedUnixPlatform) : World =
+        let system =
+            UnixSystem.initial<int, string> platform
+            |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+            |> Threads.ensure 1
+
+        system
+        |> Lone.mapProc (fun proc ->
+            { proc with
+                Signals =
+                    proc.Signals
+                    |> SignalState.setDisposition
+                        (Kernel.signalNumbering system)
+                        Signal.SIGPIPE
+                        (SignalDisposition.Catch (SignalCatch.ofHandler "pipe"))
+            }
+        )
+
+    /// A connected pair on `system`, both blocking: the sender's descriptor,
+    /// then the peer's.
+    let private pair (system : World) : int * int * World =
+        let listener, system = KeventWorld.listenerAt port system
+        let client, system = KeventWorld.stream false system
+
+        let system =
+            match KeventWorld.connect client port system with
+            | SyscallAnswer.Completed 0L, system -> system
+            | other, _ -> failwith $"connect: %A{other}"
+
+        let server, system = KeventWorld.accept listener system
+        let system = KeventWorld.close listener system
+
+        let _, system =
+            UnixDescriptor.setNonBlocking (Callers.leader system) server false system
+
+        client, server, system
+
+    let private shutWrite (fd : int) (system : World) : World =
+        match UnixConnection.tryShutdown (Callers.leader system) fd 1 system with
+        | Ok (ShutdownAnswer.Shut, after) -> after
+        | other -> failwith $"shutdown(%d{fd}, SHUT_WR): %A{other}"
+
+    let private soError (fd : int) (system : World) : int =
+        let platform = UnixSystem.platform system
+
+        let call =
+            Syscall.GetSockOpt (
+                fd,
+                SimulatedUnixPlatform.socketOptionLevel platform,
+                SimulatedUnixPlatform.socketErrorOption platform,
+                UserBuffer.Mapped,
+                CopiedArgument.Readable 4u
+            )
+
+        match stepped call system with
+        | SteppedCall.GetSockOpt (answer, _) -> OptionValue.readInt answer
+        | other -> failwith $"SO_ERROR: %A{other}"
+
+    /// Every byte the peer `fd` can take without waiting.
+    let private drain (fd : int) (system : World) : byte list * World =
+        let dontWait =
+            MessageFlag.number (SimulatedUnixPlatform.flavour (UnixSystem.platform system)) MessageFlag.DontWait
+            |> Option.get
+
+        let rec go (taken : byte list) (system : World) =
+            match stepped (Syscall.Recv (fd, UserBuffer.Mapped, 70000UL, dontWait)) system with
+            | SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length > 0 ->
+                go (taken @ List.ofSeq bytes) system
+            | SteppedCall.Recv (ReadOutcome.Answered _, system) -> taken, system
+            | other -> failwith $"recv: %A{other}"
+
+        go [] system
+
+    /// The `sendmsg`'s answer as the probe prints it, and the `SIGPIPE`s it
+    /// raised; or the refusal.
+    let private sendmsg
+        (fd : int)
+        (message : CopiedArgument<SentMessage>)
+        (flags : int)
+        (system : World)
+        : Result<string * int * World, string>
+        =
+        match step (Syscall.SendMsg (fd, message, flags)) system with
+        | Error refusal -> Error refusal
+        | Ok (SteppedCall.SendMsg (ProcessFate.Continues (WriteOutcome.Returns answer, system))) ->
+            Ok (writeShown answer, 0, system)
+        | Ok (SteppedCall.SendMsg (ProcessFate.Continues (WriteOutcome.ReturnsRaising (answer, signal), system))) when
+            signal.Signal = Signal.SIGPIPE
+            ->
+            Ok (writeShown answer, 1, system)
+        | Ok other -> failwith $"sendmsg: %A{other}"
+
+    // ------------------------------------------------------------ T1
+
+    /// A `size_t` with only its top bit set: negative as an `ssize_t`.
+    let private negative : uint64 = 1UL <<< 63
+
+    /// `SIZE_MAX >> 1`, which the probe's `huge` iovecs are.
+    let private huge : uint64 = System.UInt64.MaxValue >>> 1
+
+    /// The probe's payload from `start`: byte i of it is i % 251.
+    let private pattern (start : int) (length : int) : ImmutableArray<byte> =
+        ImmutableArray.CreateRange (Seq.init length (fun i -> byte ((start + i) % 251)))
+
+    /// The probe's iovec array of 2000, of which the first two are what a T1
+    /// row's `iov` says and the rest NULL and empty.
+    let private vectorsOf (iov : string) : SentVector list =
+        let vector (start : int) (length : int) =
+            {
+                SentBase = CopiedArgument.Readable (pattern start length)
+                SentLength = uint64 length
+            }
+
+        let unmapped (length : uint64) =
+            {
+                SentBase = CopiedArgument.Unmapped 1UL
+                SentLength = length
+            }
+
+        let first, second =
+            match iov with
+            | "good" -> vector 10 2, vector 100 1
+            | "base0" -> unmapped 2UL, vector 100 1
+            | "base1" -> vector 10 2, unmapped 1UL
+            | "neg0" ->
+                {
+                    SentBase = CopiedArgument.Readable ImmutableArray.Empty
+                    SentLength = negative
+                },
+                vector 100 1
+            | "huge" ->
+                {
+                    SentBase = CopiedArgument.Readable ImmutableArray.Empty
+                    SentLength = huge
+                },
+                {
+                    SentBase = CopiedArgument.Readable ImmutableArray.Empty
+                    SentLength = huge
+                }
+            | "empty" -> vector 10 0, vector 100 0
+            | "firstempty" -> vector 10 0, vector 100 1
+            | other -> failwith $"unknown iovecs %s{other}"
+
+        first
+        :: second
+        :: List.replicate
+            1998
+            {
+                SentBase = CopiedArgument.Unmapped 0UL
+                SentLength = 0UL
+            }
+
+    /// The bytes a peer receiving all of `count` iovecs of `vectors` reads:
+    /// those of every iovec that holds them, gathered in order.
+    let private gathered (vectors : SentVector list) (count : int) : byte list =
+        vectors
+        |> List.truncate count
+        |> List.collect (fun vector ->
+            match vector.SentBase with
+            | CopiedArgument.Readable bytes -> bytes |> Seq.truncate (int (min vector.SentLength 1000UL)) |> List.ofSeq
+            | _ -> []
+        )
+
+    /// How the probe prints what the peer received: its count, and whether
+    /// it is the gathered bytes' prefix of that length.
+    let private receivedShown (received : byte list) (expected : byte list) : string =
+        let prefix =
+            received.Length <= expected.Length
+            && List.truncate received.Length expected = received
+
+        let verdict = if prefix then "ok" else "bad"
+        $"%d{received.Length}/%s{verdict}"
+
+    /// The message of a T1 row, on a connection whose sender's peer is at
+    /// `peer`.
+    let private message (system : World) (inputs : Map<string, string>) (peer : Ipv4Endpoint) : CopiedArgument<SentMessage> =
+        let flavour = SimulatedUnixPlatform.flavour (UnixSystem.platform system)
+        let vectors = vectorsOf inputs.["iov"]
+
+        let count =
+            match inputs.["iovlen"] with
+            | "neg" ->
+                match flavour with
+                | SimulatedUnixFlavour.Linux -> System.UInt64.MaxValue
+                | SimulatedUnixFlavour.Darwin -> 0xFFFFFFFFUL
+            | count -> uint64 count
+
+        // The probe's name buffer is 512 bytes, the address at its start.
+        let named (blob : byte[]) (length : uint32) =
+            let buffer = Array.zeroCreate<byte> 512
+            blob.CopyTo (buffer, 0)
+            CopiedArgument.Readable (ImmutableArray.Create<byte> buffer), length
+
+        let platform = UnixSystem.platform system
+        let inet (family : int) (endpoint : Ipv4Endpoint) = CopyIn.blob platform family endpoint
+        let inetFamily = SimulatedUnixPlatform.internetAddressFamily
+
+        let name, nameLength =
+            match inputs.["name"] with
+            | "null" -> CopiedArgument.Unmapped 0UL, 0u
+            | "peer" -> named (inet inetFamily peer) 16u
+            | "other" -> named (inet inetFamily (Ipv4Endpoint.ofParts Ipv4Address.loopback 1us)) 16u
+            | "nulllen16" -> CopiedArgument.Unmapped 0UL, 16u
+            | "len0" -> named (inet inetFamily peer) 0u
+            | "len8" -> named (inet inetFamily peer) 8u
+            | "len129" -> named (inet inetFamily peer) 129u
+            | "unmapped" -> CopiedArgument.Unmapped 1UL, 16u
+            | "family99" -> named (inet 99 peer) 16u
+            // A `struct sockaddr_in6` towards the peer's port at `::1`.
+            | "inet6" ->
+                let loopback6 = Array.init 16 (fun i -> if i = 15 then 1uy else 0uy)
+
+                let blob =
+                    CopyIn.blob6 platform (SimulatedUnixPlatform.internetV6AddressFamily platform) loopback6 peer.Port
+
+                named blob 28u
+            | other -> failwith $"unknown name %s{other}"
+
+        let zeros =
+            CopiedArgument.Readable (ImmutableArray.Create<byte> (Array.zeroCreate<byte> 64))
+
+        let control, controlLength =
+            match inputs.["control"] with
+            | "none" -> CopiedArgument.Unmapped 0UL, 0UL
+            | "nulllen16" -> CopiedArgument.Unmapped 0UL, 16UL
+            | "unmapped16" -> CopiedArgument.Unmapped 1UL, 16UL
+            | "zero16" -> zeros, 16UL
+            | other -> failwith $"unknown control %s{other}"
+
+        let sent =
+            {
+                SentName = name
+                SentNameLength = nameLength
+                SentVectors =
+                    if inputs.["array"] = "unmapped" then
+                        CopiedArgument.Unmapped 1UL
+                    else
+                        CopiedArgument.Readable (ImmutableArray.CreateRange vectors)
+                SentVectorCount = count
+                SentControl = control
+                SentControlLength = controlLength
+            }
+
+        match inputs.["header"] with
+        | "unmapped" -> CopiedArgument.Unmapped 1UL
+        // A read-only header is real storage, which `sendmsg` only reads.
+        | _ -> CopiedArgument.Readable sent
+
+    let private flagsOf (platform : SimulatedUnixPlatform) (flags : string) : int =
+        let flavour = SimulatedUnixPlatform.flavour platform
+
+        let number (flag : MessageFlag) =
+            MessageFlag.number flavour flag |> Option.get
+
+        match flags with
+        | "0" -> 0
+        | "nosignal" -> number MessageFlag.NoSignal
+        | "dontwait" -> number MessageFlag.DontWait
+        | "oob" -> number MessageFlag.OutOfBand
+        | other -> failwith $"unknown flags %s{other}"
+
+    /// What the model saw of a T1 row, as the probe prints it, or `refused`.
+    let private t1 (platform : SimulatedUnixPlatform) (inputs : Map<string, string>) : Map<string, string> =
+        let system = boot platform
+        let s, p, system = pair system
+
+        let system =
+            match inputs.["state"] with
+            | "open" -> system
+            | "shutwr" -> shutWrite s system
+            | other -> failwith $"unknown state %s{other}"
+
+        let peer = Ipv4Endpoint.ofParts Ipv4Address.loopback port
+
+        match sendmsg s (message system inputs peer) (flagsOf platform inputs.["flags"]) system with
+        | Error _ -> Map.ofList [ "refused", "" ]
+        | Ok (answer, raised, system) ->
+            let count =
+                match inputs.["iovlen"] with
+                | "1024" -> 1024
+                | "1" -> 1
+                | _ -> 2
+
+            let received, system = drain p system
+
+            Map.ofList
+                [
+                    "answer", answer
+                    "sigpipe", string raised
+                    "received", receivedShown received (gathered (vectorsOf inputs.["iov"]) count)
+                    "error", string (soError s system)
+                ]
+
+    // ------------------------------------------------------------ T4, T8
+
+    /// What the model saw of a T4 row.
+    let private t4 (platform : SimulatedUnixPlatform) (inputs : Map<string, string>) : Map<string, string> =
+        let system = boot platform
+
+        let fd, peer, system =
+            match inputs.["fd"] with
+            | "closed" -> 77, None, system
+            | "pipe" ->
+                match stepped (Syscall.Pipe2 (UserBuffer.Mapped, 0)) system with
+                | SteppedCall.Pipe2 (Pipe2Answer.Created (readFd, _), system) -> readFd, None, system
+                | other -> failwith $"pipe: %A{other}"
+            | "tcp" ->
+                let s, p, system = pair system
+                s, Some p, system
+            | other -> failwith $"unknown descriptor %s{other}"
+
+        let platformOf = UnixSystem.platform system
+
+        let name =
+            CopyIn.blob
+                platformOf
+                SimulatedUnixPlatform.internetAddressFamily
+                (Ipv4Endpoint.ofParts Ipv4Address.loopback 1us)
+
+        let vector (length : uint64) =
+            {
+                SentBase = CopiedArgument.Readable (pattern 0 16)
+                SentLength = length
+            }
+
+        let good =
+            {
+                SentName = CopiedArgument.Readable (ImmutableArray.Create<byte> name)
+                SentNameLength = 16u
+                SentVectors = CopiedArgument.Readable (ImmutableArray.Create (vector 16UL))
+                SentVectorCount = 1UL
+                SentControl = CopiedArgument.Unmapped 0UL
+                SentControlLength = 0UL
+            }
+
+        let message =
+            match inputs.["fault"] with
+            | "header" -> CopiedArgument.Unmapped 1UL
+            | "array" ->
+                CopiedArgument.Readable
+                    { good with
+                        SentVectors = CopiedArgument.Unmapped 1UL
+                    }
+            | "name" ->
+                CopiedArgument.Readable
+                    { good with
+                        SentName = CopiedArgument.Unmapped 1UL
+                    }
+            | "iovlen1025" ->
+                CopiedArgument.Readable
+                    { good with
+                        SentVectorCount = 1025UL
+                    }
+            | "neg0" ->
+                CopiedArgument.Readable
+                    { good with
+                        SentVectors = CopiedArgument.Readable (ImmutableArray.Create (vector negative))
+                    }
+            | "namelenffffffff" ->
+                CopiedArgument.Readable
+                    { good with
+                        SentNameLength = 0xFFFFFFFFu
+                    }
+            | "base0" ->
+                CopiedArgument.Readable
+                    { good with
+                        SentVectors =
+                            CopiedArgument.Readable (
+                                ImmutableArray.Create
+                                    {
+                                        SentBase = CopiedArgument.Unmapped 1UL
+                                        SentLength = 16UL
+                                    }
+                            )
+                    }
+            | other -> failwith $"unknown fault %s{other}"
+
+        match sendmsg fd message 0 system with
+        | Error _ -> Map.ofList [ "refused", "" ]
+        | Ok (answer, _, system) ->
+            let received =
+                match peer with
+                | Some p -> (fst (drain p system)).Length
+                | None -> 0
+
+            Map.ofList [ "answer", answer ; "received", string received ]
+
+    /// What the model saw of the T8 row: `F_GETFL` before and after a
+    /// `sendmsg` of three bytes, and after a `write` of three.
+    let private t8 (platform : SimulatedUnixPlatform) (_ : Map<string, string>) : Map<string, string> =
+        let system = boot platform
+        let s, _, system = pair system
+
+        let getfl (system : World) : string =
+            match FcntlWorld.fcntl s FcntlWorld.GetFl 0 system with
+            | SyscallAnswer.Completed flags, _ -> $"0x%x{flags}"
+            | other, _ -> failwith $"F_GETFL: %A{other}"
+
+        let before = getfl system
+
+        let message =
+            {
+                SentName = CopiedArgument.Unmapped 0UL
+                SentNameLength = 0u
+                SentVectors =
+                    CopiedArgument.Readable (
+                        ImmutableArray.Create (
+                            {
+                                SentBase = CopiedArgument.Readable (pattern 10 2)
+                                SentLength = 2UL
+                            },
+                            {
+                                SentBase = CopiedArgument.Readable (pattern 100 1)
+                                SentLength = 1UL
+                            }
+                        )
+                    )
+                SentVectorCount = 2UL
+                SentControl = CopiedArgument.Unmapped 0UL
+                SentControlLength = 0UL
+            }
+
+        match sendmsg s (CopiedArgument.Readable message) 0 system with
+        | Error refusal -> failwith $"sendmsg was refused: %s{refusal}"
+        | Ok (answer, _, system) ->
+            let after = getfl system
+
+            let wrote, system =
+                match
+                    stepped (Syscall.Write (s, CopiedArgument.Readable (pattern 0 3), 3UL)) system
+                with
+                | SteppedCall.Write (ProcessFate.Continues (WriteOutcome.Returns answer, system), _) ->
+                    writeShown answer, system
+                | other -> failwith $"write: %A{other}"
+
+            Map.ofList
+                [
+                    "answer", answer
+                    "before", before
+                    "after", after
+                    "write", wrote
+                    "afterwrite", getfl system
+                ]
+
+    // ------------------------------------------------------------ the tests
+
+    /// Whether a T1 row's arguments fail the call before it reaches its
+    /// control buffer: the rungs the UDP measurement placed ahead of it
+    /// (`udp-msg.c`, docs/plans/2026-10-18-udp-data-path), which T1 measures
+    /// again on a connection.
+    let private failsBeforeControl (platform : SimulatedUnixPlatform) (row : Row) : bool =
+        let changed (dimension : string) (values : string list) =
+            List.contains row.Inputs.[dimension] values
+
+        match SimulatedUnixPlatform.flavour platform with
+        | SimulatedUnixFlavour.Linux ->
+            changed "name" [ "unmapped" ]
+            || changed "iovlen" [ "1025" ; "neg" ]
+            || changed "array" [ "unmapped" ]
+            || changed "iov" [ "neg0" ; "huge" ]
+        | SimulatedUnixFlavour.Darwin ->
+            changed "name" [ "len0" ; "unmapped" ]
+            || changed "iovlen" [ "0" ; "1025" ; "neg" ]
+            || changed "array" [ "unmapped" ]
+            || changed "iov" [ "neg0" ; "huge" ]
+
+    /// Whether a T1 row's call copies from an iovec that faults: one of the
+    /// iovecs it sends is unmapped, and nothing ends it first. Under Darwin
+    /// an `EPIPE` ends it first, and under Linux too.
+    let private copiesAFault (platform : SimulatedUnixPlatform) (row : Row) : bool =
+        let reached =
+            match row.Inputs.["iov"], row.Inputs.["iovlen"] with
+            | "base0", ("1" | "2" | "1024") -> true
+            | "base1", ("2" | "1024") -> true
+            | _ -> false
+
+        reached
+        && row.Inputs.["state"] = "open"
+        && row.Inputs.["header"] <> "unmapped"
+        && not (failsBeforeControl platform row)
+
+    /// Whether the model must refuse the row's call rather than answer it:
+    /// `MSG_OOB`, which no send models; control data, which `sendmsg`
+    /// refuses where it reaches it; and a copy from an iovec that faults,
+    /// which a send to a connection refuses as a `send` does.
+    let private refuses (platform : SimulatedUnixPlatform) (row : Row) : bool =
+        match row.Section with
+        | "T1" ->
+            row.Inputs.["flags"] = "oob"
+            || row.Inputs.["control"] <> "none" && not (failsBeforeControl platform row)
+            || copiesAFault platform row
+        | "T4" -> row.Inputs.["fd"] = "tcp" && row.Inputs.["fault"] = "base0"
+        | _ -> false
+
+    let private replay
+        (observe : SimulatedUnixPlatform -> Map<string, string> -> Map<string, string>)
+        (section : string)
+        (name : string)
+        : unit
+        =
+        let recording = recordings.[name]
+        let platform = recording.Platform
+
+        let rows = rows recording |> List.filter (fun row -> row.Section = section)
+
+        if rows.IsEmpty then
+            failwith $"%s{name} recorded no %s{section} rows"
+
+        let wrong =
+            rows
+            |> List.choose (fun row ->
+                let seen = observe platform row.Inputs
+
+                let expected =
+                    if refuses platform row then
+                        Map.ofList [ "refused", "" ]
+                    else
+                        row.Seen
+
+                if seen = expected then
+                    None
+                else
+                    Some $"%s{row.Line}\n    model: %A{Map.toList seen}"
+            )
+
+        if not wrong.IsEmpty then
+            let shown = wrong |> List.truncate 20 |> String.concat "\n"
+            failwith $"%d{wrong.Length} of %d{rows.Length} rows differ on %s{name}:\n%s{shown}"
+
+    [<TestCaseSource(nameof recordingNames)>]
+    let ``every sendmsg on a connection of tcp-sendmsg.c answers as its kernel did`` (name : string) : unit =
+        replay t1 "T1" name
+
+    [<TestCaseSource(nameof recordingNames)>]
+    let ``a sendmsg on a connection looks the descriptor up where its kernel did`` (name : string) : unit =
+        replay t4 "T4" name
+
+    [<TestCaseSource(nameof recordingNames)>]
+    let ``a sendmsg on a connection marks its description as its kernel did`` (name : string) : unit =
+        replay t8 "T8" name
