@@ -375,6 +375,7 @@
     <Compile Include="TestSuppliedPipe.fs" />
     <Compile Include="TestBlockingPipe.fs" />
     <Compile Include="TestBlockingConnection.fs" />
+    <Compile Include="TestParkedAddress.fs" />
     <Compile Include="TestTcpSendMsgProbe.fs" />
     <Compile Include="TestCloseDrainMeasured.fs" />
     <Compile Include="TestNonBlockingAsleepMeasured.fs" />
