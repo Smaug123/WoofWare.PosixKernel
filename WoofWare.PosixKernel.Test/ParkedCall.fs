@@ -13,10 +13,40 @@ module internal ParkedCall =
     let buffer (count : int) : ImmutableArray<byte> =
         ImmutableArray.Create<byte> (Array.init count byte)
 
+    /// A `struct msghdr` with no name and no control data, whose iovecs, of
+    /// `lengths` bytes, hold `bytes` gathered in order: the iovec at offset
+    /// `start` of the gathered bytes holds the next of them.
+    let sentMessage (lengths : int list) (bytes : ImmutableArray<byte>) : SentMessage =
+        if List.sum lengths <> bytes.Length then
+            failwith $"ParkedCall.sentMessage: iovecs of %A{lengths} bytes cannot hold %d{bytes.Length}"
+
+        let vectors =
+            lengths
+            |> List.mapFold
+                (fun start length ->
+                    {
+                        SentBase = CopiedArgument.Readable (ImmutableArray.Create (bytes, start, length))
+                        SentLength = uint64 length
+                    },
+                    start + length
+                )
+                0
+            |> fst
+
+        {
+            SentName = CopiedArgument.Unmapped 0UL
+            SentNameLength = 0u
+            SentVectors = CopiedArgument.Readable (ImmutableArray.CreateRange vectors)
+            SentVectorCount = uint64 vectors.Length
+            SentControl = CopiedArgument.Unmapped 0UL
+            SentControlLength = 0UL
+        }
+
     /// A `Syscall` of a case that parks a thread in `parked`, or, for a reserved
     /// park, of the reserved case naming the same call. Only its case is
     /// meant: its arguments are placeholders, except that a write's buffer
-    /// holds `buffer` of the write's whole count.
+    /// holds `buffer` of the write's whole count, and a `sendmsg`'s iovecs
+    /// hold it gathered (`sentMessage`).
     let ofPark<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (parked : ParkedSyscall)
         : Syscall<'Thread, 'Handler>
@@ -43,6 +73,8 @@ module internal ParkedCall =
             match write.Call with
             | TcpSendCall.Write -> Syscall.Write (0, contents, uint64 write.Count)
             | TcpSendCall.Send _ -> Syscall.Send (0, contents, uint64 write.Count, 0)
+            | TcpSendCall.SendMsg (_, lengths) ->
+                Syscall.SendMsg (0, CopiedArgument.Readable (sentMessage lengths (buffer write.Count)), 0)
         | ParkedSyscall.SigSuspend -> Syscall.Pause
         | ParkedSyscall.Futex _ -> Syscall.Futex (0UL, 0, 0, CopiedArgument.Readable 0u, TimespecArgument.Null, 0u)
         | ParkedSyscall.Sleep _ -> Syscall.Nanosleep NanosleepArguments.NanosleepArguments

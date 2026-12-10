@@ -647,6 +647,11 @@ type UnixSystemDefect<'Thread> =
     /// bytes with `written` of them taken, where a sleeping write has taken at
     /// least none and fewer than all.
     | ParkedConnectionTransferProgress of thread : Caller<'Thread> * count : int * written : int
+    /// A thread is asleep in a `sendmsg` on a connection whose iovec lengths
+    /// (`TcpSendCall.SendMsg`) no call could have recorded: one is negative,
+    /// together they are not the call's `count`, which the call cuts them to,
+    /// or there are more than the 1024 iovecs either flavour takes.
+    | ParkedSendMsgLengths of thread : Caller<'Thread> * count : int * lengths : int list
     /// A thread's park records an ordinal at or above the next one to mint, so
     /// some future park would repeat it, and the two waiters' order would be
     /// unspecified.
@@ -1978,19 +1983,11 @@ module UnixSystem =
                     | SendMsgCopy.Bytes paused ->
                         let vectors = readable "iovec array" sent.SentVectors
 
-                        let bytes =
-                            Seq.map2
-                                (fun (range : CopyRange) (vector : SentVector) ->
-                                    if range.ByteCount = 0 then
-                                        ImmutableArray.Empty
-                                    else
-                                        CopiedArgument.slice operation range (readable "iovec" vector.SentBase)
-                                )
-                                (PausedSendMsgBytes.copyRanges paused)
-                                vectors
-                            |> ImmutableArray.CreateRange
-
-                        UnixReadWrite.trySendMsgWithBytes bytes paused
+                        match SentMessage.bytesOf operation (PausedSendMsgBytes.copyRanges paused) vectors with
+                        | Ok bytes -> UnixReadWrite.trySendMsgWithBytes bytes paused
+                        | Error unreadable ->
+                            failwith
+                                $"%s{operation}: the call stopped to copy an iovec's bytes, which it was given as %A{CopiedArgument.userBuffer unreadable} rather than as readable storage (this is a bug in this library)."
                 )
 
             CopiedArgument.copyValue
@@ -4134,7 +4131,19 @@ module UnixSystem =
                                 )
                             ]
 
-                    progress @ connectionTarget thread write.Socket
+                    let lengths =
+                        match write.Call with
+                        | TcpSendCall.SendMsg (_, lengths) when
+                            List.exists (fun length -> length < 0) lengths
+                            || List.sumBy int64 lengths <> int64 write.Count
+                            || List.length lengths > 1024
+                            ->
+                            [ UnixSystemDefect.ParkedSendMsgLengths (caller thread, write.Count, lengths) ]
+                        | TcpSendCall.SendMsg _
+                        | TcpSendCall.Write
+                        | TcpSendCall.Send _ -> []
+
+                    progress @ lengths @ connectionTarget thread write.Socket
             )
 
 

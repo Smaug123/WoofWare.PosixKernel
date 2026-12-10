@@ -102,7 +102,7 @@ Each row is certain, or nearly, in its case, but some field or shape is still op
 | `SeedEntry` (3) | `Fifo`, a device | speculative | Clients build seeds. A new case breaks no client |
 | `LaunchDescriptor` (3) | `/dev/null`, a file, a terminal (`stdio-options.md` option C) | speculative | Option C is "later", if ever |
 | `TerminalAttributesAnswer` (1) | a terminal's attributes | speculative | The model has no terminals |
-| `TcpReceiveCall` (3), `TcpSendCall` (2) | `sendto`, `sendmsg`, `recvfrom`, `recvmsg`; `MSG_WAITALL` | likely, but no new case needed | On a connected TCP socket the first four act as `send`/`recv` with flags, which the existing cases express ("as far as what it does differs"). `MSG_WAITALL` could be a new case rather than a field |
+| `TcpReceiveCall` (3), `TcpSendCall` (3) | `recvfrom`, `recvmsg`; `MSG_WAITALL` | likely | On a connected TCP socket `sendto` and `recvfrom` act as `send`/`recv` with flags, which the existing cases express ("as far as what it does differs"). `sendmsg` has a case of its own, since a woken one copies from its iovecs; `recvmsg` would need one for the same reason. `MSG_WAITALL` could be a new case rather than a field |
 | `FileAccessMode` (3) | Linux `O_PATH` | speculative | Refused (`UnmodelledOpenFlag.PathOnly`) |
 | `UnmodelledOpenFlag` (20), `UnmodelledStatusFlag` (4) | — | — | These *lose* reachable cases as flags become modelled. Keep each case, unreachable, rather than remove it, since removal breaks |
 | `WaitIdCode` (3) | `CLD_STOPPED`, `CLD_CONTINUED` | speculative | The kernel holds no stopped state, and fork/wait is not modelled for 1.0 |

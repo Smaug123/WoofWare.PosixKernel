@@ -2431,7 +2431,8 @@ module UnixDescriptor =
                         && (
                             match write.Call with
                             | TcpSendCall.Write -> true
-                            | TcpSendCall.Send _ -> false
+                            | TcpSendCall.Send _
+                            | TcpSendCall.SendMsg _ -> false
                         )
                     | ParkedSyscall.ConnectionRead _
                     | ParkedSyscall.PipeRead _

@@ -253,6 +253,44 @@ module internal SentMessage =
             VectorLength = vector.SentLength
         }
 
+    /// The bytes each of `ranges` names of the iovec of `vectors` in the same
+    /// place, as `UnixReadWrite.sendmsgWithBytes` takes them; or the storage
+    /// of the first iovec that has bytes to copy but is not given as readable.
+    /// Fails with `InvalidOperationException` if `vectors` is the default
+    /// `ImmutableArray` or holds fewer iovecs than `ranges` names, or an iovec's contents end before its range does:
+    /// `operation` names the function the client called.
+    let bytesOf
+        (operation : string)
+        (ranges : ImmutableArray<CopyRange>)
+        (vectors : ImmutableArray<SentVector>)
+        : Result<ImmutableArray<ImmutableArray<byte>>, CopiedArgument<ImmutableArray<byte>>>
+        =
+        if vectors.IsDefault then
+            invalidOp
+                $"%s{operation}: the iovec array's contents (CopiedArgument.Readable) are the default ImmutableArray, whose underlying array is null. That is not an empty iovec array; pass ImmutableArray<SentVector>.Empty (this is a bug in the caller)."
+
+        if vectors.Length < ranges.Length then
+            invalidOp
+                $"%s{operation}: the call copies from %d{ranges.Length} iovecs, but the iovec array's contents (CopiedArgument.Readable) hold only %d{vectors.Length}. A readable iovec array holds every iovec the call copies (this is a bug in the caller)."
+
+        let rec sliced (index : int) (taken : ImmutableArray<byte> list) =
+            if index = ranges.Length then
+                Ok (ImmutableArray.CreateRange (List.rev taken))
+            else
+
+            let range = ranges.[index]
+
+            if range.ByteCount = 0 then
+                sliced (index + 1) (ImmutableArray.Empty :: taken)
+            else
+
+            match vectors.[index].SentBase with
+            | CopiedArgument.Readable contents ->
+                sliced (index + 1) (CopiedArgument.slice operation range contents :: taken)
+            | unreadable -> Error unreadable
+
+        sliced 0 []
+
 /// A call that a thread makes, as a value. There is one case for each call,
 /// named after it and holding its arguments, for a client that wants to log,
 /// replay or generate calls through a single function. `UnixSystem.step`

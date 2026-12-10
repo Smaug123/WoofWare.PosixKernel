@@ -360,6 +360,118 @@ module internal WriteOutcomes =
         =
         finishWriteAs (Callers.thread thread system) bytesAt system
 
+    /// A whole `sendmsg(2)` by `caller` through `fd` with the raw flag word
+    /// `flags`, of iovecs of `lengths` bytes holding `bytes` gathered
+    /// (`ParkedCall.sentMessage`), made through `UnixSystem.tryStep` as a
+    /// client makes it; held to `stepsThenSend` of `bytes`, the same call as
+    /// `send(2)` of the iovecs' bytes gathered, which must answer the same,
+    /// and leave the same system unless the call sleeps, which leaves the
+    /// thread parked in the call it made.
+    let sendMsgAs<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (lengths : int list)
+        (bytes : ImmutableArray<byte>)
+        (flags : int)
+        (system : UnixSystem<'Thread, 'Handler>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler>, 'Thread>, SendRefusal>
+        =
+        let call =
+            Syscall.SendMsg (fd, CopiedArgument.Readable (ParkedCall.sentMessage lengths bytes), flags)
+
+        let actual =
+            match UnixSystem.tryStep caller call system with
+            | Ok (SteppedCall.SendMsg fate) -> Ok (stepOf fate)
+            | Ok other -> failwith $"sendmsg stepped as %A{other}"
+            | Error (SyscallRefusal.SendMsg refusal) -> Error refusal
+            | Error other -> failwith $"sendmsg refused as %A{other}"
+
+        let expected = stepsThenSend caller fd UserBuffer.Mapped bytes flags system
+
+        match expected, actual with
+        | Ok (WriteStep.WouldBlock (condition, _)), Ok (WriteStep.WouldBlock (condition', _)) when
+            condition = condition'
+            ->
+            ()
+        | _ when expected = actual -> ()
+        | _ -> failwith $"sendmsg of %A{lengths} answered %A{actual}, and send of its bytes gathered %A{expected}"
+
+        actual
+
+    /// The woken `sendmsg` of `caller`, whose iovecs are of `lengths` bytes
+    /// holding `payload` gathered, finished through `UnixWait.tryFinish` as a
+    /// client finishes it; held to the library's public protocol
+    /// (`UnixReadWrite.finishSendMsg`, and if it stops at the copy,
+    /// `sendmsgWithBytes` of the bytes each of
+    /// `PausedSendMsgBytes.copyRanges` names of its iovec), which must answer
+    /// the same, and to `stepsThenFinishWrite`, the woken `send` of the
+    /// gathered bytes, which must too. A refusal of a woken write is answered
+    /// as the `WriteRefusal`.
+    let finishSendMsgAs<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (caller : Caller<'Thread>)
+        (lengths : int list)
+        (payload : ImmutableArray<byte>)
+        (system : UnixSystem<'Thread, 'Handler>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        =
+        let sent = ParkedCall.sentMessage lengths payload
+
+        let actual =
+            match UnixWait.tryFinish caller (Syscall.SendMsg (0, CopiedArgument.Readable sent, 0)) system with
+            | Ok (FinishedCall.ConnectionWrite fate) -> Ok (stepOf fate)
+            | Ok other -> failwith $"a woken sendmsg finished as %A{other}"
+            | Error (FinishRefusal.SendMsg refusal) -> Error refusal
+            | Error other -> failwith $"a woken sendmsg was refused as %A{other}"
+
+        let starts = List.scan (+) 0 lengths
+
+        let throughFinish =
+            UnixReadWrite.tryFinishSendMsg caller system
+            |> CallProgress.resumeWith (fun paused ->
+                let ranges = PausedSendMsgBytes.copyRanges paused
+
+                if ranges.Length <> lengths.Length then
+                    failwith $"finishSendMsg named %d{ranges.Length} ranges of %d{lengths.Length} iovecs"
+
+                let bytes =
+                    Seq.zip3 starts lengths ranges
+                    |> Seq.map (fun (start, length, range) ->
+                        if
+                            range.FirstByte < 0
+                            || range.ByteCount < 0
+                            || range.FirstByte + range.ByteCount > length
+                        then
+                            failwith $"finishSendMsg named %A{range} of an iovec of %d{length} bytes"
+
+                        ImmutableArray.Create (payload, start + range.FirstByte, range.ByteCount)
+                    )
+                    |> ImmutableArray.CreateRange
+
+                UnixReadWrite.trySendMsgWithBytes bytes paused
+            )
+            |> Result.map stepOf
+
+        if throughFinish <> actual then
+            failwith
+                $"a woken sendmsg finished through UnixWait as %A{actual}, and through finishSendMsg as %A{throughFinish}"
+
+        let gathered =
+            stepsThenFinishWrite caller (fun offset count -> ImmutableArray.Create (payload, offset, count)) system
+
+        let actual =
+            actual
+            |> Result.mapError (fun refusal ->
+                match refusal with
+                | SendRefusal.Resumed refusal -> refusal
+                | other -> failwith $"a woken sendmsg was refused as %A{other}, which no woken write is"
+            )
+
+        if gathered <> actual then
+            failwith
+                $"a woken sendmsg of %A{lengths} answered %A{actual}, and a woken send of its bytes gathered %A{gathered}"
+
+        actual
+
     /// A whole `write(2)` by `caller` of `bytes`, `admitThenWriteAs` from a
     /// mapped buffer: every answer the call gives, or the bytes the call takes
     /// and what it does with them.
