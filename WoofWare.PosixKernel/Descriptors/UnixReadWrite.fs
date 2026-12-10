@@ -6845,21 +6845,26 @@ module UnixReadWrite =
     /// no iovec holding bytes it is NULL, from which a send of no bytes reads
     /// nothing, as `send(2)` of none from NULL reads nothing.
     let private gathered (vectors : ImmutableArray<IoVector<'Address>>) : UserBuffer<'Address> =
-        let holding =
-            vectors |> Seq.filter (fun vector -> vector.VectorLength > 0UL) |> List.ofSeq
+        // `firstMapped` is the first iovec holding bytes, while every one so
+        // far has been real storage.
+        let rec scan (index : int) (firstMapped : UserBuffer<'Address> voption) : UserBuffer<'Address> =
+            if index = vectors.Length then
+                firstMapped |> ValueOption.defaultValue (UserBuffer.Unmapped 0UL)
+            else
 
-        let unreadable =
-            holding
-            |> List.tryPick (fun vector ->
-                match vector.VectorBase with
-                | UserBuffer.Mapped _ -> None
-                | other -> Some other
-            )
+            let vector = vectors.[index]
 
-        match unreadable, holding with
-        | Some buffer, _ -> buffer
-        | None, first :: _ -> first.VectorBase
-        | None, [] -> UserBuffer.Unmapped 0UL
+            if vector.VectorLength = 0UL then
+                scan (index + 1) firstMapped
+            else
+
+            match vector.VectorBase with
+            | UserBuffer.Mapped _ -> scan (index + 1) (firstMapped |> ValueOption.orElse (ValueSome vector.VectorBase))
+            | UserBuffer.Unmapped _
+            | UserBuffer.Opaque
+            | UserBuffer.Addressless -> vector.VectorBase
+
+        scan 0 ValueNone
 
     /// What a `sendmsg` answers of its iovecs once it has copied them, or
     /// their total, the count it sends. Measured on both (`udp-msg.c` Y1 and

@@ -134,9 +134,9 @@ type UserBuffer<'Address> =
     /// as though the whole range were there, and asks the client for, or
     /// answers, every byte of the range it names.
     ///
-    /// `address` is the client's name for the storage. A call that sleeps
-    /// keeps it for as long as it sleeps, so that the client can find the
-    /// storage again from the park alone.
+    /// `address` is the client's name for the storage. A park that holds the
+    /// buffer, such as `ParkedConnectionWrite.Buffer`, holds it exactly as the
+    /// call was given it, `address` included.
     | Mapped of address : 'Address
     /// A real user address whose bytes the client cannot produce.
     ///

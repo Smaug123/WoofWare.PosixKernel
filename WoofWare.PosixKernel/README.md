@@ -84,7 +84,7 @@ A client reads a system through `UnixSystem`'s queries, such as `UnixSystem.proc
 
 `'Thread` is whatever the client calls a thread, `'Handler` whatever it calls a signal handler, and `'Address` whatever it calls a piece of the process's memory it can reach: what `UserBuffer.Mapped` and `CopiedArgument.Readable` carry.
 The library never looks inside any of them; it only compares them.
-A call that sleeps keeps, in its park, the buffers it has still to use, each with the `'Address` it was given, so that a client finishing the call can find that storage again from the park alone (see "Sleeping and waking"). A client with no use for that passes `unit`.
+A buffer a sleeping call's park holds carries the `'Address` the call was given for it (see "Sleeping and waking"). A client with no use for that passes `unit`.
 
 ### The client's own operations
 
@@ -866,7 +866,7 @@ The other two cases, `UserBuffer.Opaque` and `UserBuffer.Addressless`, are for a
 
 A call that would block does not block.
 It answers `WouldBlock` with a `WakeCondition`, and the system that comes with it records the calling thread as parked in that call (`UnixThreadState.parkedIn`).
-A buffer the park holds is one the call was given, exactly as it was given, so a `UserBuffer.Mapped` in it carries the client's own `'Address` for the storage, and a client finishing the call later finds the buffer there rather than in a record of its own.
+A buffer the park holds, such as `ParkedConnectionWrite.Buffer`, is one the call was given, exactly as it was given, so a `UserBuffer.Mapped` there carries the client's own `'Address` for the storage. Not every buffer a call was given is in its park: a `sendmsg` holds only the first of its iovecs that has bytes to send, and some parks are opaque. The client still finishes a woken call with the arguments it made it with (`UnixWait.finish`).
 That is the state the kernel sleeps in, which can differ from the one the call arrived with: `flock` gives up the caller's old lock before it waits for the new one.
 
 The library has no scheduler, and does not want one.
