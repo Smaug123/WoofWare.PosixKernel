@@ -7122,8 +7122,9 @@ module UnixReadWrite =
     ///
     /// Refused: a socket that is neither an IPv4 UDP one nor an IPv4 stream
     /// socket that is an end of a connection, any `msg_controllen` but 0,
-    /// every flag `send` refuses, and on a connection a copy from an iovec
-    /// that names no storage, as `send` refuses one.
+    /// every flag `send` refuses, and on a connection any iovec holding bytes
+    /// that is not real storage (`UserBuffer.Mapped`), even one past what the
+    /// connection takes now, as `send` refuses such a buffer.
     ///
     /// Fails loudly if `caller` is not a thread of one of the system's
     /// processes, or is already asleep in a syscall.
@@ -7432,13 +7433,11 @@ module UnixReadWrite =
             (tryFinishSendMsgIn (Caller.thread caller))
             system
 
-    /// <summary>
     /// The `sendmsg` `caller` is asleep in, woken: every answer it gives
     /// without reading more of its iovecs, as `CallProgress.Answered`, or the
     /// call stopped where it copies the next of their bytes, which
     /// `sendmsgWithBytes` takes.
-    /// </summary>
-    /// <remarks>
+    ///
     /// A `sendmsg` on a connection is `send(2)` of its iovecs' bytes gathered
     /// in order, and a woken one answers as `finishWrite` describes a woken
     /// `send`, with the same `MSG_NOSIGNAL`. Where `finishWrite` would stop
@@ -7447,9 +7446,13 @@ module UnixReadWrite =
     /// `PausedSendMsgBytes.copyRanges` names the part of that run each iovec
     /// holds. `sendmsgWithBytes` then answers as `writeWithBytes` does.
     ///
+    /// The call copied its header and its iovec array when it was made, and
+    /// reads neither again: the client copies each range from the iovec the
+    /// call copied then, at the base it held then, whatever the process's
+    /// memory now holds at the header or the iovec array.
+    ///
     /// `caller` must be parked in a `sendmsg`, and woken (`UnixWait.wake`);
     /// this fails with `InvalidOperationException` for any other call.
-    /// </remarks>
     let finishSendMsg<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
         (system : UnixSystem<'Thread, 'Handler>)

@@ -648,44 +648,48 @@ T4 fd=tcp fault=iovlen1025: answer=-1 EMSGSIZE received=0
 T4 fd=tcp fault=neg0: answer=-1 EINVAL received=0
 T4 fd=tcp fault=namelenffffffff: answer=-1 ENAMETOOLONG received=0
 T4 fd=tcp fault=base0: answer=-1 EFAULT received=0
-T6 mode=nonblock drained=0 each=100: answer=300 slept=no received=300/ok
+T6 mode=nonblock drained=0 each=100: answer=-1 EAGAIN slept=no received=0/ok
 T6 mode=nonblock drained=0 each=50000: answer=-1 EAGAIN slept=no received=0/ok
-T6 mode=nonblock drained=0 each=300000: answer=81868 slept=no received=81868/ok
+T6 mode=nonblock drained=0 each=300000: answer=-1 EAGAIN slept=no received=0/ok
 T6 mode=nonblock drained=1 each=100: answer=300 slept=no received=300/ok
-T6 mode=nonblock drained=1 each=50000: answer=81868 slept=no received=81868/ok
-T6 mode=nonblock drained=1 each=300000: answer=16332 slept=no received=16332/ok
+T6 mode=nonblock drained=1 each=50000: answer=16332 slept=no received=16332/ok
+T6 mode=nonblock drained=1 each=300000: answer=81868 slept=no received=81868/ok
 T6 mode=nonblock drained=1000 each=100: answer=300 slept=no received=300/ok
-T6 mode=nonblock drained=1000 each=50000: answer=-1 EAGAIN slept=no received=0/ok
+T6 mode=nonblock drained=1000 each=50000: answer=150000 slept=no received=150000/ok
 T6 mode=nonblock drained=1000 each=300000: answer=-1 EAGAIN slept=no received=0/ok
 T6 mode=nonblock drained=65536 each=100: answer=300 slept=no received=300/ok
 T6 mode=nonblock drained=65536 each=50000: answer=150000 slept=no received=150000/ok
-T6 mode=nonblock drained=65536 each=300000: answer=359980 slept=no received=359980/ok
+T6 mode=nonblock drained=65536 each=300000: answer=302272 slept=no received=302272/ok
 T6 mode=nonblock drained=400000 each=100: answer=300 slept=no received=300/ok
 T6 mode=nonblock drained=400000 each=50000: answer=150000 slept=no received=150000/ok
-T6 mode=nonblock drained=400000 each=300000: answer=900000 slept=no received=900000/ok
-T6 mode=dontwait drained=0 each=100: answer=300 slept=no received=300/ok
-T6 mode=dontwait drained=0 each=50000: answer=150000 slept=no received=150000/ok
-T6 mode=dontwait drained=0 each=300000: answer=81868 slept=yes received=81868/ok
+T6 mode=nonblock drained=400000 each=300000: answer=-1 EAGAIN slept=no received=0/ok
+T6 mode=dontwait drained=0 each=100: answer=-1 EAGAIN slept=yes received=0/ok
+T6 mode=dontwait drained=0 each=50000: answer=81868 slept=yes received=81868/ok
+T6 mode=dontwait drained=0 each=300000: answer=-1 EAGAIN slept=yes received=0/ok
 T6 mode=dontwait drained=1 each=100: answer=300 slept=no received=300/ok
-T6 mode=dontwait drained=1 each=50000: answer=16332 slept=yes received=16332/ok
+T6 mode=dontwait drained=1 each=50000: answer=-1 EAGAIN slept=yes received=0/ok
 T6 mode=dontwait drained=1 each=300000: answer=-1 EAGAIN slept=yes received=0/ok
-T6 mode=dontwait drained=1000 each=100: answer=-1 EAGAIN slept=yes received=0/ok
-T6 mode=dontwait drained=1000 each=50000: answer=81868 slept=yes received=81868/ok
+T6 mode=dontwait drained=1000 each=100: answer=300 slept=no received=300/ok
+T6 mode=dontwait drained=1000 each=50000: answer=-1 EAGAIN slept=yes received=0/ok
 T6 mode=dontwait drained=1000 each=300000: answer=-1 EAGAIN slept=yes received=0/ok
 T6 mode=dontwait drained=65536 each=100: answer=300 slept=no received=300/ok
 T6 mode=dontwait drained=65536 each=50000: answer=150000 slept=no received=150000/ok
-T6 mode=dontwait drained=65536 each=300000: answer=376364 slept=yes received=376364/ok
+T6 mode=dontwait drained=65536 each=300000: answer=285888 slept=yes received=285888/ok
 T6 mode=dontwait drained=400000 each=100: answer=300 slept=no received=300/ok
 T6 mode=dontwait drained=400000 each=50000: answer=150000 slept=no received=150000/ok
-T6 mode=dontwait drained=400000 each=300000: answer=900000 slept=no received=900000/ok
-T7 reader=no signal=no each=1000: answer=3000 slept=no received=3000/ok
-T7 reader=no signal=yes each=1000: answer=3000 slept=no received=3000/ok
-T7 reader=no signal=yes each=4194304: answer=1921844 slept=yes received=1921844/ok
-T7 reader=no signal=yes each=16777216: answer=842008 slept=yes received=842008/ok
-T7 reader=yes signal=no each=1000: answer=3000 slept=no received=3000/ok
-T7 reader=yes signal=no each=4194304: answer=12582912 slept=yes received=12582912/ok
-T7 reader=yes signal=no each=16777216: answer=50331648 slept=yes received=50331648/ok
-T7 reader=yes signal=yes each=1000: answer=3000 slept=no received=3000/ok
-T7 reader=yes signal=yes each=4194304: answer=842008 slept=yes received=842008/ok
-T7 reader=yes signal=yes each=16777216: answer=842008 slept=yes received=842008/ok
+T6 mode=dontwait drained=400000 each=300000: answer=392384 slept=yes received=392384/ok
+T7 reader=none signal=no each=1000: answer=3000 slept=no received=3000/ok
+T7 reader=none signal=yes each=1000: answer=3000 slept=no received=3000/ok
+T7 reader=none signal=yes each=4194304: answer=612892 slept=yes received=612892/ok
+T7 reader=none signal=yes each=16777216: answer=736136 slept=yes received=736136/ok
+T7 reader=all signal=no each=1000: answer=3000 slept=no received=3000/ok
+T7 reader=all signal=no each=4194304: answer=12582912 slept=yes received=12582912/ok
+T7 reader=all signal=no each=16777216: answer=50331648 slept=yes received=50331648/ok
+T7 reader=all signal=yes each=1000: answer=3000 slept=no received=3000/ok
+T7 reader=all signal=yes each=4194304: answer=12582912 slept=yes received=12582912/ok
+T7 reader=all signal=yes each=16777216: answer=50331648 slept=yes received=50331648/ok
+T7 reader=part signal=no each=1000: answer=3000 slept=no received=3000/ok
+T7 reader=part signal=yes each=1000: answer=3000 slept=no received=3000/ok
+T7 reader=part signal=yes each=4194304: answer=2110260 slept=yes received=2110260/ok
+T7 reader=part signal=yes each=16777216: answer=2044620 slept=yes received=2044620/ok
 T8 call=sendmsg: answer=3 before=0x2 after=0x2 write=3 afterwrite=0x10002

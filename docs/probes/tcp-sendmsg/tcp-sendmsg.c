@@ -30,7 +30,11 @@
 //       header alone). The name's values are a NULL one, the peer's own
 //       address, another address nobody listens at, and the malformed ones.
 //       Seen: the answer, SIGPIPEs raised, what the peer received, and
-//       SO_ERROR at the sender afterwards.
+//       SO_ERROR at the sender afterwards. The sender has an SO_SNDTIMEO of
+//       300 ms, since the peer reads only once the call returns: a call with
+//       more to send than fits (one `huge` iovec whose range Linux finds
+//       mapped, which `huge-iovec.c` shows depends on where the payload lies)
+//       returns a short count, or EAGAIN, rather than sleeping for good.
 //   T4  whether sendmsg reads its header before it looks the descriptor up:
 //       a header, an iovec array or a name that faults, an iovec count of
 //       1025, an iovec whose length is negative as a `ssize_t`, and a
@@ -38,7 +42,8 @@
 //       end and a connected TCP socket.
 //   T6  sendmsg to a connection with no room, or room for part, non-blocking
 //       (O_NONBLOCK, or MSG_DONTWAIT): the sender's buffers are filled with
-//       send(2) until EAGAIN, the peer reads `drained` bytes, and after 100 ms
+//       send(2) until EAGAIN, the peer reads `drained` bytes (or the whole
+//       filler, if that is less), and after 100 ms
 //       sendmsg of three iovecs of `each` bytes is made, under SO_SNDTIMEO of
 //       300 ms, so that a call which sleeps (as Darwin's does under
 //       MSG_DONTWAIT) returns. Seen: its answer, whether it slept (returned
@@ -48,9 +53,12 @@
 //       own business (Darwin's counts vary from run to run); the columns
 //       that matter are `slept` and the prefix.
 //   T7  a blocking sendmsg of three iovecs of `each` bytes on a thread, to a
-//       peer that starts reading after 200 ms (`reader`) or never, the call
-//       interrupted by a SIGUSR1 with a handler (no SA_RESTART) after 300 ms
-//       (`signal`) or not. Seen: its answer, whether it slept (returned 100 ms
+//       peer that, after 200 ms, reads everything (`reader=all`), reads up to
+//       1 MiB and then nothing until the call has returned (`part`), or reads only
+//       once the call has returned (`none`); the call interrupted by a SIGUSR1
+//       with a handler (no SA_RESTART), sent from a thread of its own, after
+//       300 ms (`signal`) or not. `part` with a signal is a call woken by the
+//       read, that takes more and sleeps again, then is interrupted. Seen: its answer, whether it slept (returned 100 ms
 //       or more after it was made), and what the peer received.
 //   T8  the description's status flags (F_GETFL) before and after a sendmsg
 //       of three bytes, and after a write(2) of three, through the same
@@ -337,6 +345,8 @@ static void t1_row(const int *choice, void *ctx)
 
     int s, p;
     connection(&s, &p);
+    struct timeval tv = { 0, 300000 };
+    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
     if (!strcmp(state, "shutwr")) shutdown(s, SHUT_WR);
 
     memset(iovs, 0, sizeof iovs);
@@ -509,9 +519,10 @@ static void section_t6(void)
                 if (md == 0) nonblocking(s);
                 size_t filler = fill(s);
                 // The peer reads `drained` bytes of the filler.
+                size_t drain = drains[d] < filler ? drains[d] : filler;
                 size_t drained = 0;
-                while (drained < drains[d]) {
-                    ssize_t r = recv(p, received, drains[d] - drained, 0);
+                while (drained < drain) {
+                    ssize_t r = recv(p, received, drain - drained, 0);
                     if (r <= 0) break;
                     drained += (size_t)r;
                 }
@@ -572,6 +583,18 @@ static void *t7_sender(void *arg)
     return NULL;
 }
 
+struct t7_signal {
+    pthread_t target;
+};
+
+static void *t7_signaller(void *arg)
+{
+    struct t7_signal *t = arg;
+    usleep(300000);
+    pthread_kill(t->target, SIGUSR1);
+    return NULL;
+}
+
 static void section_t7(void)
 {
     struct sigaction sa;
@@ -579,10 +602,11 @@ static void section_t7(void)
     sa.sa_handler = on_sigusr1;
     sigaction(SIGUSR1, &sa, NULL);
     const size_t eachs[] = { 1000, 4 * 1024 * 1024, 16 * 1024 * 1024 };
-    for (int reader = 0; reader <= 1; reader++)
+    const char *readers[] = { "none", "all", "part" };
+    for (int reader = 0; reader < 3; reader++)
         for (int signal_ = 0; signal_ <= 1; signal_++)
             for (size_t ea = 0; ea < sizeof eachs / sizeof *eachs; ea++) {
-                if (!reader && !signal_ && eachs[ea] > 1000) continue; // would sleep for good
+                if (reader != 1 && !signal_ && eachs[ea] > 1000) continue; // would sleep for good
                 int s, p;
                 connection(&s, &p);
                 size_t each = eachs[ea];
@@ -594,21 +618,21 @@ static void section_t7(void)
                 struct t7 t = { s, each, 0, 0, 0 };
                 pthread_t th;
                 pthread_create(&th, NULL, t7_sender, &t);
+                struct t7_signal sig = { th };
+                pthread_t signaller;
+                if (signal_) pthread_create(&signaller, NULL, t7_signaller, &sig);
                 size_t n = 0;
-                if (reader) {
+                if (reader == 1) {
                     usleep(200000);
-                    if (signal_) {
-                        usleep(100000);
-                        pthread_kill(th, SIGUSR1);
-                    }
                     n = read_all(p, received, RECEIVED, 300);
-                } else {
-                    usleep(300000);
-                    if (signal_) pthread_kill(th, SIGUSR1);
+                } else if (reader == 2) {
+                    usleep(200000);
+                    n = read_all(p, received, 1024 * 1024, 50);
                 }
                 pthread_join(th, NULL);
-                if (!reader) n = read_all(p, received, RECEIVED, 300);
-                printf("T7 reader=%s signal=%s each=%zu: answer=%s slept=%s received=%zu/%s\n", reader ? "yes" : "no",
+                if (signal_) pthread_join(signaller, NULL);
+                if (reader != 1) n += read_all(p, received + n, RECEIVED - n, 300);
+                printf("T7 reader=%s signal=%s each=%zu: answer=%s slept=%s received=%zu/%s\n", readers[reader],
                        signal_ ? "yes" : "no", each, res(t.got, t.e), t.took >= 100 ? "yes" : "no", n,
                        is_gathered_prefix(received, n, iovs, 3) ? "ok" : "bad");
                 close(s);
