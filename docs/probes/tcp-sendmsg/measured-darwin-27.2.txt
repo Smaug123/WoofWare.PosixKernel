@@ -1,0 +1,691 @@
+# Darwin 27.2.0 arm64, uid 501, 2026-12-10
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=null control=none flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=unmapped iovlen=2 array=mapped iov=good name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=readonly iovlen=2 array=mapped iov=good name=null control=none flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=good name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=good name=null control=none flags=0: answer=2 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=good name=null control=none flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=good name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=good name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=good name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base0 name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base1 name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=neg0 name=null control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=huge name=null control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=empty name=null control=none flags=0: answer=0 sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=firstempty name=null control=none flags=0: answer=1 sigpipe=0 received=1/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=peer control=none flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=other control=none flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=nulllen16 control=none flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len0 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len8 control=none flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len129 control=none flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=unmapped control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=family99 control=none flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=inet6 control=none flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=null control=nulllen16 flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=null control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=null control=zero16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=null control=none flags=nosignal: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=null control=none flags=dontwait: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=null control=none flags=oob: answer=3 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=0 array=unmapped iov=good name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1 array=unmapped iov=good name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1024 array=unmapped iov=good name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=unmapped iov=good name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=unmapped iov=good name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=base0 name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=base1 name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=neg0 name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=huge name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=empty name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=firstempty name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=base0 name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=base1 name=null control=none flags=0: answer=2 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=neg0 name=null control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=huge name=null control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=empty name=null control=none flags=0: answer=0 sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=firstempty name=null control=none flags=0: answer=0 sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=base0 name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=base1 name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=neg0 name=null control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=huge name=null control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=empty name=null control=none flags=0: answer=0 sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=firstempty name=null control=none flags=0: answer=1 sigpipe=0 received=1/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=base0 name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=base1 name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=neg0 name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=huge name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=empty name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=firstempty name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=base0 name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=base1 name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=neg0 name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=huge name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=empty name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=firstempty name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=good name=peer control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=good name=other control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=good name=nulllen16 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=good name=len0 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=good name=len8 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=good name=len129 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=good name=unmapped control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=good name=family99 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=good name=inet6 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=good name=peer control=none flags=0: answer=2 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=good name=other control=none flags=0: answer=2 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=good name=nulllen16 control=none flags=0: answer=2 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=good name=len0 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=good name=len8 control=none flags=0: answer=2 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=good name=len129 control=none flags=0: answer=2 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=good name=unmapped control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=good name=family99 control=none flags=0: answer=2 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=good name=inet6 control=none flags=0: answer=2 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=good name=peer control=none flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=good name=other control=none flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=good name=nulllen16 control=none flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=good name=len0 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=good name=len8 control=none flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=good name=len129 control=none flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=good name=unmapped control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=good name=family99 control=none flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=good name=inet6 control=none flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=good name=peer control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=good name=other control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=good name=nulllen16 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=good name=len0 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=good name=len8 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=good name=len129 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=good name=unmapped control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=good name=family99 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=good name=inet6 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=good name=peer control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=good name=other control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=good name=nulllen16 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=good name=len0 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=good name=len8 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=good name=len129 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=good name=unmapped control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=good name=family99 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=good name=inet6 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=good name=null control=nulllen16 flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=good name=null control=unmapped16 flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=good name=null control=zero16 flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=good name=null control=nulllen16 flags=0: answer=2 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=good name=null control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=good name=null control=zero16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=good name=null control=nulllen16 flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=good name=null control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=good name=null control=zero16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=good name=null control=nulllen16 flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=good name=null control=unmapped16 flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=good name=null control=zero16 flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=good name=null control=nulllen16 flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=good name=null control=unmapped16 flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=good name=null control=zero16 flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=good name=null control=none flags=nosignal: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=good name=null control=none flags=dontwait: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=0 array=mapped iov=good name=null control=none flags=oob: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=good name=null control=none flags=nosignal: answer=2 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=good name=null control=none flags=dontwait: answer=2 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=1 array=mapped iov=good name=null control=none flags=oob: answer=2 sigpipe=0 received=1/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=good name=null control=none flags=nosignal: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=good name=null control=none flags=dontwait: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=1024 array=mapped iov=good name=null control=none flags=oob: answer=3 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=good name=null control=none flags=nosignal: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=good name=null control=none flags=dontwait: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=1025 array=mapped iov=good name=null control=none flags=oob: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=good name=null control=none flags=nosignal: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=good name=null control=none flags=dontwait: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=neg array=mapped iov=good name=null control=none flags=oob: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=base0 name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=base1 name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=neg0 name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=huge name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=empty name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=firstempty name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=good name=peer control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=good name=other control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=good name=nulllen16 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=good name=len0 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=good name=len8 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=good name=len129 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=good name=unmapped control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=good name=family99 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=good name=inet6 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=good name=null control=nulllen16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=good name=null control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=good name=null control=zero16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=good name=null control=none flags=nosignal: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=good name=null control=none flags=dontwait: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=unmapped iov=good name=null control=none flags=oob: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base0 name=peer control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base0 name=other control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base0 name=nulllen16 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base0 name=len0 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base0 name=len8 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base0 name=len129 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base0 name=unmapped control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base0 name=family99 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base0 name=inet6 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base1 name=peer control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base1 name=other control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base1 name=nulllen16 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base1 name=len0 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base1 name=len8 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base1 name=len129 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base1 name=unmapped control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base1 name=family99 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base1 name=inet6 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=neg0 name=peer control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=neg0 name=other control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=neg0 name=nulllen16 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=neg0 name=len0 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=neg0 name=len8 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=neg0 name=len129 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=neg0 name=unmapped control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=neg0 name=family99 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=neg0 name=inet6 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=huge name=peer control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=huge name=other control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=huge name=nulllen16 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=huge name=len0 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=huge name=len8 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=huge name=len129 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=huge name=unmapped control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=huge name=family99 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=huge name=inet6 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=empty name=peer control=none flags=0: answer=0 sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=empty name=other control=none flags=0: answer=0 sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=empty name=nulllen16 control=none flags=0: answer=0 sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=empty name=len0 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=empty name=len8 control=none flags=0: answer=0 sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=empty name=len129 control=none flags=0: answer=0 sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=empty name=unmapped control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=empty name=family99 control=none flags=0: answer=0 sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=empty name=inet6 control=none flags=0: answer=0 sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=firstempty name=peer control=none flags=0: answer=1 sigpipe=0 received=1/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=firstempty name=other control=none flags=0: answer=1 sigpipe=0 received=1/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=firstempty name=nulllen16 control=none flags=0: answer=1 sigpipe=0 received=1/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=firstempty name=len0 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=firstempty name=len8 control=none flags=0: answer=1 sigpipe=0 received=1/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=firstempty name=len129 control=none flags=0: answer=1 sigpipe=0 received=1/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=firstempty name=unmapped control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=firstempty name=family99 control=none flags=0: answer=1 sigpipe=0 received=1/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=firstempty name=inet6 control=none flags=0: answer=1 sigpipe=0 received=1/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base0 name=null control=nulllen16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base0 name=null control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base0 name=null control=zero16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base1 name=null control=nulllen16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base1 name=null control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base1 name=null control=zero16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=neg0 name=null control=nulllen16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=neg0 name=null control=unmapped16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=neg0 name=null control=zero16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=huge name=null control=nulllen16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=huge name=null control=unmapped16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=huge name=null control=zero16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=empty name=null control=nulllen16 flags=0: answer=0 sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=empty name=null control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=empty name=null control=zero16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=firstempty name=null control=nulllen16 flags=0: answer=1 sigpipe=0 received=1/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=firstempty name=null control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=firstempty name=null control=zero16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base0 name=null control=none flags=nosignal: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base0 name=null control=none flags=dontwait: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base0 name=null control=none flags=oob: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base1 name=null control=none flags=nosignal: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base1 name=null control=none flags=dontwait: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=base1 name=null control=none flags=oob: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=neg0 name=null control=none flags=nosignal: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=neg0 name=null control=none flags=dontwait: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=neg0 name=null control=none flags=oob: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=huge name=null control=none flags=nosignal: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=huge name=null control=none flags=dontwait: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=huge name=null control=none flags=oob: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=empty name=null control=none flags=nosignal: answer=0 sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=empty name=null control=none flags=dontwait: answer=0 sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=empty name=null control=none flags=oob: answer=0 sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=firstempty name=null control=none flags=nosignal: answer=1 sigpipe=0 received=1/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=firstempty name=null control=none flags=dontwait: answer=1 sigpipe=0 received=1/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=firstempty name=null control=none flags=oob: answer=1 sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=peer control=nulllen16 flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=peer control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=peer control=zero16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=other control=nulllen16 flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=other control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=other control=zero16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=nulllen16 control=nulllen16 flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=nulllen16 control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=nulllen16 control=zero16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len0 control=nulllen16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len0 control=unmapped16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len0 control=zero16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len8 control=nulllen16 flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len8 control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len8 control=zero16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len129 control=nulllen16 flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len129 control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len129 control=zero16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=unmapped control=nulllen16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=unmapped control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=unmapped control=zero16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=family99 control=nulllen16 flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=family99 control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=family99 control=zero16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=inet6 control=nulllen16 flags=0: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=inet6 control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=inet6 control=zero16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=peer control=none flags=nosignal: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=peer control=none flags=dontwait: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=peer control=none flags=oob: answer=3 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=other control=none flags=nosignal: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=other control=none flags=dontwait: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=other control=none flags=oob: answer=3 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=nulllen16 control=none flags=nosignal: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=nulllen16 control=none flags=dontwait: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=nulllen16 control=none flags=oob: answer=3 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len0 control=none flags=nosignal: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len0 control=none flags=dontwait: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len0 control=none flags=oob: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len8 control=none flags=nosignal: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len8 control=none flags=dontwait: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len8 control=none flags=oob: answer=3 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len129 control=none flags=nosignal: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len129 control=none flags=dontwait: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=len129 control=none flags=oob: answer=3 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=unmapped control=none flags=nosignal: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=unmapped control=none flags=dontwait: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=unmapped control=none flags=oob: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=family99 control=none flags=nosignal: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=family99 control=none flags=dontwait: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=family99 control=none flags=oob: answer=3 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=inet6 control=none flags=nosignal: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=inet6 control=none flags=dontwait: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=inet6 control=none flags=oob: answer=3 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=null control=nulllen16 flags=nosignal: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=null control=nulllen16 flags=dontwait: answer=3 sigpipe=0 received=3/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=null control=nulllen16 flags=oob: answer=3 sigpipe=0 received=2/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=null control=unmapped16 flags=nosignal: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=null control=unmapped16 flags=dontwait: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=null control=unmapped16 flags=oob: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=null control=zero16 flags=nosignal: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=null control=zero16 flags=dontwait: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=open header=mapped iovlen=2 array=mapped iov=good name=null control=zero16 flags=oob: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=null control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=unmapped iovlen=2 array=mapped iov=good name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=readonly iovlen=2 array=mapped iov=good name=null control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=good name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=good name=null control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=good name=null control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=good name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=good name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=good name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base0 name=null control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base1 name=null control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=neg0 name=null control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=huge name=null control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=empty name=null control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=firstempty name=null control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=peer control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=other control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=nulllen16 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len0 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len8 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len129 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=unmapped control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=family99 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=inet6 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=null control=nulllen16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=null control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=null control=zero16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=null control=none flags=nosignal: answer=-1 EPIPE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=null control=none flags=dontwait: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=null control=none flags=oob: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=unmapped iov=good name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=unmapped iov=good name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=unmapped iov=good name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=unmapped iov=good name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=unmapped iov=good name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=base0 name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=base1 name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=neg0 name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=huge name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=empty name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=firstempty name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=base0 name=null control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=base1 name=null control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=neg0 name=null control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=huge name=null control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=empty name=null control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=firstempty name=null control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=base0 name=null control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=base1 name=null control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=neg0 name=null control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=huge name=null control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=empty name=null control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=firstempty name=null control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=base0 name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=base1 name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=neg0 name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=huge name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=empty name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=firstempty name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=base0 name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=base1 name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=neg0 name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=huge name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=empty name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=firstempty name=null control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=good name=peer control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=good name=other control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=good name=nulllen16 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=good name=len0 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=good name=len8 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=good name=len129 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=good name=unmapped control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=good name=family99 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=good name=inet6 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=good name=peer control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=good name=other control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=good name=nulllen16 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=good name=len0 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=good name=len8 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=good name=len129 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=good name=unmapped control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=good name=family99 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=good name=inet6 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=good name=peer control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=good name=other control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=good name=nulllen16 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=good name=len0 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=good name=len8 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=good name=len129 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=good name=unmapped control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=good name=family99 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=good name=inet6 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=good name=peer control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=good name=other control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=good name=nulllen16 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=good name=len0 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=good name=len8 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=good name=len129 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=good name=unmapped control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=good name=family99 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=good name=inet6 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=good name=peer control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=good name=other control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=good name=nulllen16 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=good name=len0 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=good name=len8 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=good name=len129 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=good name=unmapped control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=good name=family99 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=good name=inet6 control=none flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=good name=null control=nulllen16 flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=good name=null control=unmapped16 flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=good name=null control=zero16 flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=good name=null control=nulllen16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=good name=null control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=good name=null control=zero16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=good name=null control=nulllen16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=good name=null control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=good name=null control=zero16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=good name=null control=nulllen16 flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=good name=null control=unmapped16 flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=good name=null control=zero16 flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=good name=null control=nulllen16 flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=good name=null control=unmapped16 flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=good name=null control=zero16 flags=0: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=good name=null control=none flags=nosignal: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=good name=null control=none flags=dontwait: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=0 array=mapped iov=good name=null control=none flags=oob: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=good name=null control=none flags=nosignal: answer=-1 EPIPE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=good name=null control=none flags=dontwait: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1 array=mapped iov=good name=null control=none flags=oob: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=good name=null control=none flags=nosignal: answer=-1 EPIPE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=good name=null control=none flags=dontwait: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1024 array=mapped iov=good name=null control=none flags=oob: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=good name=null control=none flags=nosignal: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=good name=null control=none flags=dontwait: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=1025 array=mapped iov=good name=null control=none flags=oob: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=good name=null control=none flags=nosignal: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=good name=null control=none flags=dontwait: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=neg array=mapped iov=good name=null control=none flags=oob: answer=-1 EMSGSIZE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=base0 name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=base1 name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=neg0 name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=huge name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=empty name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=firstempty name=null control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=good name=peer control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=good name=other control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=good name=nulllen16 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=good name=len0 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=good name=len8 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=good name=len129 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=good name=unmapped control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=good name=family99 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=good name=inet6 control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=good name=null control=nulllen16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=good name=null control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=good name=null control=zero16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=good name=null control=none flags=nosignal: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=good name=null control=none flags=dontwait: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=unmapped iov=good name=null control=none flags=oob: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base0 name=peer control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base0 name=other control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base0 name=nulllen16 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base0 name=len0 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base0 name=len8 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base0 name=len129 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base0 name=unmapped control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base0 name=family99 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base0 name=inet6 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base1 name=peer control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base1 name=other control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base1 name=nulllen16 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base1 name=len0 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base1 name=len8 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base1 name=len129 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base1 name=unmapped control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base1 name=family99 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base1 name=inet6 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=neg0 name=peer control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=neg0 name=other control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=neg0 name=nulllen16 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=neg0 name=len0 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=neg0 name=len8 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=neg0 name=len129 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=neg0 name=unmapped control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=neg0 name=family99 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=neg0 name=inet6 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=huge name=peer control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=huge name=other control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=huge name=nulllen16 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=huge name=len0 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=huge name=len8 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=huge name=len129 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=huge name=unmapped control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=huge name=family99 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=huge name=inet6 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=empty name=peer control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=empty name=other control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=empty name=nulllen16 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=empty name=len0 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=empty name=len8 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=empty name=len129 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=empty name=unmapped control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=empty name=family99 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=empty name=inet6 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=firstempty name=peer control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=firstempty name=other control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=firstempty name=nulllen16 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=firstempty name=len0 control=none flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=firstempty name=len8 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=firstempty name=len129 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=firstempty name=unmapped control=none flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=firstempty name=family99 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=firstempty name=inet6 control=none flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base0 name=null control=nulllen16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base0 name=null control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base0 name=null control=zero16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base1 name=null control=nulllen16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base1 name=null control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base1 name=null control=zero16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=neg0 name=null control=nulllen16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=neg0 name=null control=unmapped16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=neg0 name=null control=zero16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=huge name=null control=nulllen16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=huge name=null control=unmapped16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=huge name=null control=zero16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=empty name=null control=nulllen16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=empty name=null control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=empty name=null control=zero16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=firstempty name=null control=nulllen16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=firstempty name=null control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=firstempty name=null control=zero16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base0 name=null control=none flags=nosignal: answer=-1 EPIPE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base0 name=null control=none flags=dontwait: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base0 name=null control=none flags=oob: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base1 name=null control=none flags=nosignal: answer=-1 EPIPE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base1 name=null control=none flags=dontwait: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=base1 name=null control=none flags=oob: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=neg0 name=null control=none flags=nosignal: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=neg0 name=null control=none flags=dontwait: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=neg0 name=null control=none flags=oob: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=huge name=null control=none flags=nosignal: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=huge name=null control=none flags=dontwait: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=huge name=null control=none flags=oob: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=empty name=null control=none flags=nosignal: answer=-1 EPIPE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=empty name=null control=none flags=dontwait: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=empty name=null control=none flags=oob: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=firstempty name=null control=none flags=nosignal: answer=-1 EPIPE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=firstempty name=null control=none flags=dontwait: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=firstempty name=null control=none flags=oob: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=peer control=nulllen16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=peer control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=peer control=zero16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=other control=nulllen16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=other control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=other control=zero16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=nulllen16 control=nulllen16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=nulllen16 control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=nulllen16 control=zero16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len0 control=nulllen16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len0 control=unmapped16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len0 control=zero16 flags=0: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len8 control=nulllen16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len8 control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len8 control=zero16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len129 control=nulllen16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len129 control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len129 control=zero16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=unmapped control=nulllen16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=unmapped control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=unmapped control=zero16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=family99 control=nulllen16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=family99 control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=family99 control=zero16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=inet6 control=nulllen16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=inet6 control=unmapped16 flags=0: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=inet6 control=zero16 flags=0: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=peer control=none flags=nosignal: answer=-1 EPIPE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=peer control=none flags=dontwait: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=peer control=none flags=oob: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=other control=none flags=nosignal: answer=-1 EPIPE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=other control=none flags=dontwait: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=other control=none flags=oob: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=nulllen16 control=none flags=nosignal: answer=-1 EPIPE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=nulllen16 control=none flags=dontwait: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=nulllen16 control=none flags=oob: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len0 control=none flags=nosignal: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len0 control=none flags=dontwait: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len0 control=none flags=oob: answer=-1 EINVAL sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len8 control=none flags=nosignal: answer=-1 EPIPE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len8 control=none flags=dontwait: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len8 control=none flags=oob: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len129 control=none flags=nosignal: answer=-1 EPIPE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len129 control=none flags=dontwait: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=len129 control=none flags=oob: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=unmapped control=none flags=nosignal: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=unmapped control=none flags=dontwait: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=unmapped control=none flags=oob: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=family99 control=none flags=nosignal: answer=-1 EPIPE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=family99 control=none flags=dontwait: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=family99 control=none flags=oob: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=inet6 control=none flags=nosignal: answer=-1 EPIPE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=inet6 control=none flags=dontwait: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=inet6 control=none flags=oob: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=null control=nulllen16 flags=nosignal: answer=-1 EPIPE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=null control=nulllen16 flags=dontwait: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=null control=nulllen16 flags=oob: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=null control=unmapped16 flags=nosignal: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=null control=unmapped16 flags=dontwait: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=null control=unmapped16 flags=oob: answer=-1 EFAULT sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=null control=zero16 flags=nosignal: answer=-1 EPIPE sigpipe=0 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=null control=zero16 flags=dontwait: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T1 state=shutwr header=mapped iovlen=2 array=mapped iov=good name=null control=zero16 flags=oob: answer=-1 EPIPE sigpipe=1 received=0/ok error=0
+T4 fd=closed fault=header: answer=-1 EFAULT received=0
+T4 fd=closed fault=array: answer=-1 EFAULT received=0
+T4 fd=closed fault=name: answer=-1 EBADF received=0
+T4 fd=closed fault=iovlen1025: answer=-1 EMSGSIZE received=0
+T4 fd=closed fault=neg0: answer=-1 EINVAL received=0
+T4 fd=closed fault=namelenffffffff: answer=-1 EBADF received=0
+T4 fd=closed fault=base0: answer=-1 EBADF received=0
+T4 fd=pipe fault=header: answer=-1 EFAULT received=0
+T4 fd=pipe fault=array: answer=-1 EFAULT received=0
+T4 fd=pipe fault=name: answer=-1 ENOTSOCK received=0
+T4 fd=pipe fault=iovlen1025: answer=-1 EMSGSIZE received=0
+T4 fd=pipe fault=neg0: answer=-1 EINVAL received=0
+T4 fd=pipe fault=namelenffffffff: answer=-1 ENOTSOCK received=0
+T4 fd=pipe fault=base0: answer=-1 ENOTSOCK received=0
+T4 fd=tcp fault=header: answer=-1 EFAULT received=0
+T4 fd=tcp fault=array: answer=-1 EFAULT received=0
+T4 fd=tcp fault=name: answer=-1 EFAULT received=0
+T4 fd=tcp fault=iovlen1025: answer=-1 EMSGSIZE received=0
+T4 fd=tcp fault=neg0: answer=-1 EINVAL received=0
+T4 fd=tcp fault=namelenffffffff: answer=-1 ENAMETOOLONG received=0
+T4 fd=tcp fault=base0: answer=-1 EFAULT received=0
+T6 mode=nonblock drained=0 each=100: answer=300 slept=no received=300/ok
+T6 mode=nonblock drained=0 each=50000: answer=-1 EAGAIN slept=no received=0/ok
+T6 mode=nonblock drained=0 each=300000: answer=81868 slept=no received=81868/ok
+T6 mode=nonblock drained=1 each=100: answer=300 slept=no received=300/ok
+T6 mode=nonblock drained=1 each=50000: answer=81868 slept=no received=81868/ok
+T6 mode=nonblock drained=1 each=300000: answer=16332 slept=no received=16332/ok
+T6 mode=nonblock drained=1000 each=100: answer=300 slept=no received=300/ok
+T6 mode=nonblock drained=1000 each=50000: answer=-1 EAGAIN slept=no received=0/ok
+T6 mode=nonblock drained=1000 each=300000: answer=-1 EAGAIN slept=no received=0/ok
+T6 mode=nonblock drained=65536 each=100: answer=300 slept=no received=300/ok
+T6 mode=nonblock drained=65536 each=50000: answer=150000 slept=no received=150000/ok
+T6 mode=nonblock drained=65536 each=300000: answer=359980 slept=no received=359980/ok
+T6 mode=nonblock drained=400000 each=100: answer=300 slept=no received=300/ok
+T6 mode=nonblock drained=400000 each=50000: answer=150000 slept=no received=150000/ok
+T6 mode=nonblock drained=400000 each=300000: answer=900000 slept=no received=900000/ok
+T6 mode=dontwait drained=0 each=100: answer=300 slept=no received=300/ok
+T6 mode=dontwait drained=0 each=50000: answer=150000 slept=no received=150000/ok
+T6 mode=dontwait drained=0 each=300000: answer=81868 slept=yes received=81868/ok
+T6 mode=dontwait drained=1 each=100: answer=300 slept=no received=300/ok
+T6 mode=dontwait drained=1 each=50000: answer=16332 slept=yes received=16332/ok
+T6 mode=dontwait drained=1 each=300000: answer=-1 EAGAIN slept=yes received=0/ok
+T6 mode=dontwait drained=1000 each=100: answer=-1 EAGAIN slept=yes received=0/ok
+T6 mode=dontwait drained=1000 each=50000: answer=81868 slept=yes received=81868/ok
+T6 mode=dontwait drained=1000 each=300000: answer=-1 EAGAIN slept=yes received=0/ok
+T6 mode=dontwait drained=65536 each=100: answer=300 slept=no received=300/ok
+T6 mode=dontwait drained=65536 each=50000: answer=150000 slept=no received=150000/ok
+T6 mode=dontwait drained=65536 each=300000: answer=376364 slept=yes received=376364/ok
+T6 mode=dontwait drained=400000 each=100: answer=300 slept=no received=300/ok
+T6 mode=dontwait drained=400000 each=50000: answer=150000 slept=no received=150000/ok
+T6 mode=dontwait drained=400000 each=300000: answer=900000 slept=no received=900000/ok
+T7 reader=no signal=no each=1000: answer=3000 slept=no received=3000/ok
+T7 reader=no signal=yes each=1000: answer=3000 slept=no received=3000/ok
+T7 reader=no signal=yes each=4194304: answer=1921844 slept=yes received=1921844/ok
+T7 reader=no signal=yes each=16777216: answer=842008 slept=yes received=842008/ok
+T7 reader=yes signal=no each=1000: answer=3000 slept=no received=3000/ok
+T7 reader=yes signal=no each=4194304: answer=12582912 slept=yes received=12582912/ok
+T7 reader=yes signal=no each=16777216: answer=50331648 slept=yes received=50331648/ok
+T7 reader=yes signal=yes each=1000: answer=3000 slept=no received=3000/ok
+T7 reader=yes signal=yes each=4194304: answer=842008 slept=yes received=842008/ok
+T7 reader=yes signal=yes each=16777216: answer=842008 slept=yes received=842008/ok
+T8 call=sendmsg: answer=3 before=0x2 after=0x2 write=3 afterwrite=0x10002
