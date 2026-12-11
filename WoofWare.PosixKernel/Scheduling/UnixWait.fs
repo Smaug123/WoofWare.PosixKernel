@@ -983,7 +983,9 @@ module UnixWait =
     /// Linux `recvfrom` reads its length cell once its datagram has arrived:
     /// `finish` hands what `call`'s cell holds to its resumption
     /// (`UnixReadWrite.recvfromWithLength`). Every other call is finished
-    /// without reading `call`'s arguments, only its case.
+    /// from its park, without reading what `call`'s arguments hold, though
+    /// `call`'s case must still be the call's, and a `sendto` standing for a
+    /// `send` must still give a NULL destination.
     ///
     /// A woken write, send or `sendmsg` to a connected socket names the
     /// storage it copies from as it was given it when it was made, and

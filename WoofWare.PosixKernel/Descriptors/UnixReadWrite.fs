@@ -6865,7 +6865,7 @@ module UnixReadWrite =
     /// real storage, or, if every one is, the first iovec holding bytes. With
     /// no iovec holding bytes it is NULL, from which a send of no bytes reads
     /// nothing, as `send(2)` of none from NULL reads nothing.
-    let private gathered (vectors : ImmutableArray<IoVector<'Address>>) : UserBuffer<'Address> =
+    let internal gathered (vectors : ImmutableArray<IoVector<'Address>>) : UserBuffer<'Address> =
         // `firstMapped` is the first iovec holding bytes, while every one so
         // far has been real storage.
         let rec scan (index : int) (firstMapped : UserBuffer<'Address> voption) : UserBuffer<'Address> =

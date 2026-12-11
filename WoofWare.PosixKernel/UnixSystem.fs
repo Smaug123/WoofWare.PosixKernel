@@ -649,8 +649,11 @@ type UnixSystemDefect<'Thread, 'Address> =
     | ParkedConnectionTransferProgress of thread : Caller<'Thread> * count : int * written : int
     /// A thread is asleep in a `sendmsg` on a connection whose iovecs
     /// (`TcpSendCall.SendMsg`) no call could have recorded: their lengths
-    /// together are not the call's `count`, which the call cuts them to, or
-    /// there are more than the 1024 iovecs either flavour takes.
+    /// together are not the call's `count`, which the call cuts them to,
+    /// there are more than the 1024 iovecs either flavour takes, or the
+    /// park's `ParkedConnectionWrite.Buffer` is not the one they gather into
+    /// (the first with bytes to send that is not real storage, or else the
+    /// first with bytes to send).
     | ParkedSendMsgVectors of thread : Caller<'Thread> * count : int * vectors : IoVector<'Address> list
     /// A thread's park records an ordinal at or above the next one to mint, so
     /// some future park would repeat it, and the two waiters' order would be
@@ -4173,6 +4176,7 @@ module UnixSystem =
                             List.sumBy (fun (vector : IoVector<'Address>) -> bigint vector.VectorLength) vectors
                             <> bigint write.Count
                             || List.length vectors > 1024
+                            || write.Buffer <> UnixReadWrite.gathered (ImmutableArray.CreateRange vectors)
                             ->
                             [ UnixSystemDefect.ParkedSendMsgVectors (caller thread, write.Count, vectors) ]
                         | TcpSendCall.SendMsg _

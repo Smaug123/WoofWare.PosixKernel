@@ -3423,6 +3423,19 @@ module TestBlockingConnection =
                     UnixSystemDefect.ParkedSendMsgVectors (Callers.ofDefault 1, 10, vectors lengths)
                 ]
 
+        // The park's buffer is the one its iovecs gather into: the first
+        // with bytes to send that is not real storage, or else the first with
+        // bytes to send.
+        let unmapped : IoVector<unit> =
+            {
+                VectorBase = UserBuffer.Unmapped 0x1000UL
+                VectorLength = 6UL
+            }
+
+        for vectors in [ vectors [ 4UL ] @ [ unmapped ] ; [ unmapped ] @ vectors [ 4UL ] ] do
+            UnixSystem.checkInvariants (ForgedPark.onAbsent 1 (sendmsg vectors) system)
+            |> shouldEqual [ UnixSystemDefect.ParkedSendMsgVectors (Callers.ofDefault 1, 10, vectors) ]
+
         // A park on stdout, a pipe, which is no connection.
         let stdout =
             FileDescriptorRegistry.tryFindId 1 (Lone.fileDescriptors system) |> Option.get
