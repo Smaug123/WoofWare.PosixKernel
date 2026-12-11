@@ -26,11 +26,15 @@ module TestGetGroups =
     let private uid (raw : uint32) : UserId = UserId.parseOrFail context raw
     let private gid (raw : uint32) : GroupId = GroupId.parseOrFail context raw
 
-    let private systemWith (platform : SimulatedUnixPlatform) (credentials : Credentials) : UnixSystem<int, string> =
+    let private systemWith
+        (platform : SimulatedUnixPlatform)
+        (credentials : Credentials)
+        : UnixSystem<int, string, unit>
+        =
         UnixSystem.initial platform
         |> Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private linuxWithGroups (groups : uint32 list) : UnixSystem<int, string> =
+    let private linuxWithGroups (groups : uint32 list) : UnixSystem<int, string, unit> =
         Credentials.ofIds (uid 1000u) (gid 1000u) (groups |> List.map gid)
         |> systemWith SimulatedUnixPlatform.linuxX64
 
@@ -70,10 +74,10 @@ module TestGetGroups =
     // ------------------------------------------------------------------ Linux
 
     /// Every destination a caller can hand the kernel, as the kernel sees it.
-    let private destinationGen : Gen<UserBuffer> =
+    let private destinationGen : Gen<UserBuffer<unit>> =
         Gen.oneof
             [
-                Gen.constant UserBuffer.Mapped
+                Gen.constant (UserBuffer.Mapped ())
                 Gen.constant UserBuffer.Opaque
                 Gen.constant UserBuffer.Addressless
                 Gen.elements [ 0UL ; 8UL ; UInt64.MaxValue ] |> Gen.map UserBuffer.Unmapped
@@ -110,7 +114,7 @@ module TestGetGroups =
 
     [<Test>]
     let ``Linux getgroups answers as its measured screens say, over every size and destination`` () : unit =
-        let property (credentials : Credentials, size : int, destination : UserBuffer) : unit =
+        let property (credentials : Credentials, size : int, destination : UserBuffer<unit>) : unit =
             let credentials =
                 // Linux credentials may hold any IDs; only the list is under test.
                 credentials
@@ -135,7 +139,7 @@ module TestGetGroups =
                 actual |> shouldEqual (Ok (GetGroupsAnswer.Copied []))
             else
                 match destination, actual with
-                | UserBuffer.Mapped, Ok (GetGroupsAnswer.Copied reported) ->
+                | UserBuffer.Mapped _, Ok (GetGroupsAnswer.Copied reported) ->
                     // A permutation of the supplementary groups...
                     List.sortBy GroupId.toUInt32 reported
                     |> shouldEqual (List.sortBy GroupId.toUInt32 credentials.SupplementaryGroups)
@@ -152,7 +156,7 @@ module TestGetGroups =
                 | UserBuffer.Addressless, _ ->
                     actual
                     |> shouldEqual (Error (GetGroupsRefusal.Buffer BufferRefusal.AddresslessAtTransfer))
-                | UserBuffer.Mapped, other -> failwith $"a mapped buffer of room %d{size} got %A{other}"
+                | UserBuffer.Mapped _, other -> failwith $"a mapped buffer of room %d{size} got %A{other}"
 
         let gen =
             gen {
@@ -189,7 +193,7 @@ module TestGetGroups =
         for given, reported in rows do
             let system = linuxWithGroups given
 
-            UnixCredentials.tryGetgroups (Callers.leader system) UserBuffer.Mapped 256 system
+            UnixCredentials.tryGetgroups (Callers.leader system) (UserBuffer.Mapped ()) 256 system
             |> shouldEqual (copied reported)
 
         // An effective group that is not in the list is not reported.
@@ -197,26 +201,26 @@ module TestGetGroups =
             Credentials.ofIds (uid 1000u) (gid 4242u) ([ 30u ; 10u ; 20u ] |> List.map gid)
             |> systemWith SimulatedUnixPlatform.linuxX64
 
-        UnixCredentials.tryGetgroups (Callers.leader system) UserBuffer.Mapped 3 system
+        UnixCredentials.tryGetgroups (Callers.leader system) (UserBuffer.Mapped ()) 3 system
         |> shouldEqual (copied [ 10u ; 20u ; 30u ])
 
     [<Test>]
     let ``Linux getgroups screens as the probe measured`` () : unit =
         let unsorted = linuxWithGroups [ 30u ; 10u ; 20u ]
-        let nothing = UserBuffer.Unmapped 0UL
+        let nothing : UserBuffer<unit> = UserBuffer.Unmapped 0UL
 
-        let rows : (int * UserBuffer * Result<GetGroupsAnswer, GetGroupsRefusal>) list =
+        let rows : (int * UserBuffer<unit> * Result<GetGroupsAnswer, GetGroupsRefusal>) list =
             [
-                0, UserBuffer.Mapped, Ok (GetGroupsAnswer.Counted 3)
+                0, UserBuffer.Mapped (), Ok (GetGroupsAnswer.Counted 3)
                 0, nothing, Ok (GetGroupsAnswer.Counted 3)
-                -1, UserBuffer.Mapped, failed UnixError.EINVAL
-                Int32.MinValue, UserBuffer.Mapped, failed UnixError.EINVAL
+                -1, UserBuffer.Mapped (), failed UnixError.EINVAL
+                Int32.MinValue, UserBuffer.Mapped (), failed UnixError.EINVAL
                 -1, nothing, failed UnixError.EINVAL
-                2, UserBuffer.Mapped, failed UnixError.EINVAL
+                2, UserBuffer.Mapped (), failed UnixError.EINVAL
                 2, nothing, failed UnixError.EINVAL
-                3, UserBuffer.Mapped, copied [ 10u ; 20u ; 30u ]
-                4, UserBuffer.Mapped, copied [ 10u ; 20u ; 30u ]
-                256, UserBuffer.Mapped, copied [ 10u ; 20u ; 30u ]
+                3, UserBuffer.Mapped (), copied [ 10u ; 20u ; 30u ]
+                4, UserBuffer.Mapped (), copied [ 10u ; 20u ; 30u ]
+                256, UserBuffer.Mapped (), copied [ 10u ; 20u ; 30u ]
                 3, nothing, failed UnixError.EFAULT
                 4, nothing, failed UnixError.EFAULT
             ]
@@ -244,7 +248,7 @@ module TestGetGroups =
         ()
         : unit
         =
-        let property (effective : GroupId, groups : GroupId list, size : int, destination : UserBuffer) : unit =
+        let property (effective : GroupId, groups : GroupId list, size : int, destination : UserBuffer<unit>) : unit =
             let system =
                 Credentials.ofIds (uid 501u) effective groups
                 |> systemWith SimulatedUnixPlatform.macOsArm64
@@ -266,7 +270,7 @@ module TestGetGroups =
                 actual |> shouldEqual (failed UnixError.EINVAL)
             else
                 match destination with
-                | UserBuffer.Mapped -> actual |> shouldEqual (Ok (GetGroupsAnswer.Copied reported))
+                | UserBuffer.Mapped _ -> actual |> shouldEqual (Ok (GetGroupsAnswer.Copied reported))
                 | UserBuffer.Unmapped _ -> actual |> shouldEqual (failed UnixError.EFAULT)
                 | UserBuffer.Opaque ->
                     actual
@@ -295,18 +299,18 @@ module TestGetGroups =
             Credentials.ofIds (uid 501u) (gid 20u) ([ 12u ; 61u ; 100u ; 701u ] |> List.map gid)
             |> systemWith SimulatedUnixPlatform.macOsArm64
 
-        let nothing = UserBuffer.Unmapped 0UL
+        let nothing : UserBuffer<unit> = UserBuffer.Unmapped 0UL
         let login = [ 20u ; 12u ; 61u ; 100u ; 701u ]
 
         for size, destination, expected in
             [
-                0, UserBuffer.Mapped, Ok (GetGroupsAnswer.Counted 5)
-                1, UserBuffer.Mapped, failed UnixError.EINVAL
-                4, UserBuffer.Mapped, failed UnixError.EINVAL
-                5, UserBuffer.Mapped, copied login
-                7, UserBuffer.Mapped, copied login
-                -1, UserBuffer.Mapped, failed UnixError.EINVAL
-                Int32.MinValue, UserBuffer.Mapped, failed UnixError.EINVAL
+                0, UserBuffer.Mapped (), Ok (GetGroupsAnswer.Counted 5)
+                1, UserBuffer.Mapped (), failed UnixError.EINVAL
+                4, UserBuffer.Mapped (), failed UnixError.EINVAL
+                5, UserBuffer.Mapped (), copied login
+                7, UserBuffer.Mapped (), copied login
+                -1, UserBuffer.Mapped (), failed UnixError.EINVAL
+                Int32.MinValue, UserBuffer.Mapped (), failed UnixError.EINVAL
                 5, nothing, failed UnixError.EFAULT
                 6, nothing, failed UnixError.EFAULT
                 4, nothing, failed UnixError.EINVAL
@@ -403,7 +407,7 @@ module TestGetGroupsAgainstHost =
                             failwith
                                 $"Darwin reported %A{listed}, which does not start with the effective group %O{effective}"
 
-                let system : UnixSystem<int, string> =
+                let system : UnixSystem<int, string, unit> =
                     UnixSystem.initial platform
                     |> (Launched.bootWith
                             (Launched.credentials (
@@ -423,7 +427,10 @@ module TestGetGroupsAgainstHost =
 
                 for size in sizes do
                     for where, address, classified in
-                        [ "storage", storage, UserBuffer.Mapped ; "NULL", 0n, UserBuffer.Unmapped 0UL ] do
+                        [
+                            "storage", storage, UserBuffer.Mapped ()
+                            "NULL", 0n, UserBuffer.Unmapped 0UL
+                        ] do
                         let expected = host platform size address capacity
 
                         match UnixCredentials.tryGetgroups (Callers.leader system) classified size system with

@@ -25,9 +25,10 @@ module TestStateQueries =
             SimulatedUnixPlatform.macOsArm64
         ]
 
-    let private imageOn (platform : SimulatedUnixPlatform) : UnixBootImage<int, string> = UnixSystem.initial platform
+    let private imageOn (platform : SimulatedUnixPlatform) : UnixBootImage<int, string, unit> =
+        UnixSystem.initial platform
 
-    let private initialOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private initialOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         imageOn platform |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
 
     [<Test>]
@@ -143,12 +144,12 @@ module TestStateQueries =
             UnixThreadState.park (Lone.thread 0 system) |> shouldEqual None
 
             let system =
-                match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+                match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
                 | Ok (Pipe2Answer.Created (3, 4), system) -> system
                 | other -> failwith $"pipe2: %A{other}"
 
             let system =
-                match UnixReadWrite.tryRead (Callers.thread 0 system) 3 UserBuffer.Mapped 16UL system with
+                match UnixReadWrite.tryRead (Callers.thread 0 system) 3 (UserBuffer.Mapped ()) 16UL system with
                 | Ok (ReadOutcome.WouldBlock _, system) -> system
                 | other -> failwith $"expected a read of the empty pipe to sleep, got %A{other}"
 

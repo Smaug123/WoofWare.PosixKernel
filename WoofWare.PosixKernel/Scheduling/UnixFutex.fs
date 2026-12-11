@@ -2,7 +2,7 @@ namespace WoofWare.PosixKernel
 
 /// Why this kernel will not answer a `futex(2)`, or finish a futex wait.
 [<RequireQualifiedAccess>]
-type internal FutexRefusal =
+type internal FutexRefusal<'Address> =
     /// This kernel is not Linux-flavoured, and only Linux has `futex(2)`.
     | UnmodelledFlavour of flavour : SimulatedUnixFlavour
     /// `op` names a command Linux decodes but this kernel does not model:
@@ -15,7 +15,7 @@ type internal FutexRefusal =
     /// The word a wait compares is described as `word`, which is not the
     /// memory at `address`: an `Unmapped` buffer at another address, or an
     /// `Addressless` one.
-    | WordElsewhere of address : uint64 * word : UserBuffer
+    | WordElsewhere of address : uint64 * word : UserBuffer<'Address>
     /// A wait's deadline on the realtime clock lies more than `Int64.MaxValue`
     /// nanoseconds before the machine booted at `bootTime`, so it has no
     /// instant in nanoseconds since boot. Unmodelled: Linux keeps the realtime
@@ -29,7 +29,7 @@ type internal FutexRefusal =
 module internal FutexRefusal =
     /// What this kernel knows about why it cannot answer. The client supplies
     /// its own half: which call was made, and by which thread.
-    let describe (refusal : FutexRefusal) : string =
+    let describe (refusal : FutexRefusal<'Address>) : string =
         match refusal with
         | FutexRefusal.UnmodelledFlavour flavour ->
             $"this kernel is %O{flavour}-flavoured, and futex(2) exists on Linux only."
@@ -44,7 +44,7 @@ module internal FutexRefusal =
         | FutexRefusal.Interruption refusal -> SyscallInterruptionRefusal.describe refusal
 
     /// Which exception a public entry point raises this refusal as.
-    let kind (refusal : FutexRefusal) : RefusalKind =
+    let kind (refusal : FutexRefusal<'Address>) : RefusalKind =
         match refusal with
         | FutexRefusal.UnmodelledFlavour _ -> RefusalKind.NotOnPlatform
         | FutexRefusal.UnmodelledOperation _ -> RefusalKind.Unmodelled
@@ -69,7 +69,8 @@ type internal FutexTimeoutClock =
 /// `UnixFutex.futex` answers it, and `UnixFutex.futexWithWord` takes what the
 /// word held and finishes the call.
 [<NoEquality ; NoComparison>]
-type PausedFutexWait<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedFutexWait<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     private
         {
             Thread : 'Thread
@@ -82,7 +83,7 @@ type PausedFutexWait<'Thread, 'Handler when 'Thread : comparison and 'Handler : 
             Clock : FutexTimeoutClock
             /// The system the call was made in: everything a wait does before
             /// reading the word is a question.
-            System : ProcessView<'Thread, 'Handler>
+            System : ProcessView<'Thread, 'Handler, 'Address>
         }
 
 /// Linux's `futex(2)`, for the operations this kernel models:
@@ -171,11 +172,12 @@ module UnixFutex =
 
     /// When a wait whose screened timeout is `timeout`, measured as `clock`
     /// says, made at `system`'s present, times out.
-    let private timeoutOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private timeoutOf<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (clock : FutexTimeoutClock)
         (timeout : (int64 * int64) option)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<FutexTimeout, FutexRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<FutexTimeout, FutexRefusal<'Address>>
         =
         match timeout with
         | None -> Ok FutexTimeout.Untimed
@@ -227,18 +229,22 @@ module UnixFutex =
                 Ok (FutexTimeout.At (System.Int128.op_Explicit sinceBoot : int64))
 
     /// `tryFutex` once `Entry` has admitted its caller.
-    let private tryFutexIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryFutexIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (address : uint64)
         (op : int)
         (value : int)
-        (word : UserBuffer)
+        (word : UserBuffer<'Address>)
         (timeout : TimespecArgument)
         (val3 : uint32)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedFutexWait<'Thread, 'Handler>, SyscallOutcome * ProcessView<'Thread, 'Handler>>,
-              FutexRefusal
+              CallProgress<
+                  PausedFutexWait<'Thread, 'Handler, 'Address>,
+                  SyscallOutcome * ProcessView<'Thread, 'Handler, 'Address>
+               >,
+              FutexRefusal<'Address>
            >
         =
         let failed (error : UnixError) =
@@ -306,7 +312,7 @@ module UnixFutex =
             | UserBuffer.Unmapped _
             | UserBuffer.Addressless -> Error (FutexRefusal.WordElsewhere (address, word))
             | UserBuffer.Opaque -> Error FutexRefusal.OpaqueWord
-            | UserBuffer.Mapped ->
+            | UserBuffer.Mapped _ ->
                 {
                     Thread = thread
                     Address = address
@@ -396,18 +402,22 @@ module UnixFutex =
             Error (FutexRefusal.UnmodelledOperation op)
 
     /// `futex`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFutex<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFutex<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (address : uint64)
         (op : int)
         (value : int)
-        (word : UserBuffer)
+        (word : UserBuffer<'Address>)
         (timeout : TimespecArgument)
         (val3 : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedFutexWait<'Thread, 'Handler>, SyscallOutcome * UnixSystem<'Thread, 'Handler>>,
-              FutexRefusal
+              CallProgress<
+                  PausedFutexWait<'Thread, 'Handler, 'Address>,
+                  SyscallOutcome * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
+              FutexRefusal<'Address>
            >
         =
         Entry.call
@@ -469,25 +479,29 @@ module UnixFutex =
     /// for any command without `FUTEX_PRIVATE_FLAG`, and for a wait whose
     /// `word` is `Opaque`; and `ArgumentException` for a wait whose `word` is
     /// `Addressless` or `Unmapped` at an address other than `address`.
-    let futex<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let futex<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (address : uint64)
         (op : int)
         (value : int)
-        (word : UserBuffer)
+        (word : UserBuffer<'Address>)
         (timeout : TimespecArgument)
         (val3 : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedFutexWait<'Thread, 'Handler>, SyscallOutcome * UnixSystem<'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedFutexWait<'Thread, 'Handler, 'Address>,
+              SyscallOutcome * UnixSystem<'Thread, 'Handler, 'Address>
+           >
         =
         tryFutex caller address op value word timeout val3 system
         |> Refusal.orRaise "UnixFutex.futex" FutexRefusal.kind FutexRefusal.describe
 
     /// `tryFutexWithWord` before `Entry` makes a kernel of its view.
-    let private tryFutexWithWordIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryFutexWithWordIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (word : uint32)
-        (paused : PausedFutexWait<'Thread, 'Handler>)
-        : Result<SyscallOutcome * ProcessView<'Thread, 'Handler>, FutexRefusal>
+        (paused : PausedFutexWait<'Thread, 'Handler, 'Address>)
+        : Result<SyscallOutcome * ProcessView<'Thread, 'Handler, 'Address>, FutexRefusal<'Address>>
         =
         CallProgress.requirePaused "UnixFutex.futexWithWord" "UnixFutex.futex" paused
 
@@ -528,10 +542,11 @@ module UnixFutex =
 
     /// `futexWithWord`, with a refusal answered as the `Error` rather than
     /// raised.
-    let internal tryFutexWithWord<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFutexWithWord<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (word : uint32)
-        (paused : PausedFutexWait<'Thread, 'Handler>)
-        : Result<SyscallOutcome * UnixSystem<'Thread, 'Handler>, FutexRefusal>
+        (paused : PausedFutexWait<'Thread, 'Handler, 'Address>)
+        : Result<SyscallOutcome * UnixSystem<'Thread, 'Handler, 'Address>, FutexRefusal<'Address>>
         =
         Entry.resume (Shape.result Shape.withSystem) (tryFutexWithWordIn word paused)
 
@@ -546,19 +561,21 @@ module UnixFutex =
     /// Throws `UnmodelledException` for a wait whose deadline on the realtime
     /// clock lies more than `Int64.MaxValue` nanoseconds before the machine
     /// booted, which only a machine booted after the year 2262 can make.
-    let futexWithWord<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let futexWithWord<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (word : uint32)
-        (paused : PausedFutexWait<'Thread, 'Handler>)
-        : SyscallOutcome * UnixSystem<'Thread, 'Handler>
+        (paused : PausedFutexWait<'Thread, 'Handler, 'Address>)
+        : SyscallOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryFutexWithWord word paused
         |> Refusal.orRaise "UnixFutex.futexWithWord" FutexRefusal.kind FutexRefusal.describe
 
     /// `tryFinishFutexWait` once `Entry` has admitted its caller.
-    let internal tryFinishFutexWaitIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinishFutexWaitIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallOutcome * ProcessView<'Thread, 'Handler>, FutexRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallOutcome * ProcessView<'Thread, 'Handler, 'Address>, FutexRefusal<'Address>>
         =
         let wait =
             UnixThreadTable.expectParked
@@ -599,10 +616,11 @@ module UnixFutex =
 
     /// `finishFutexWait`, with a refusal answered as the `Error` rather than
     /// raised.
-    let internal tryFinishFutexWait<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinishFutexWait<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallOutcome * UnixSystem<'Thread, 'Handler>, FutexRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallOutcome * UnixSystem<'Thread, 'Handler, 'Address>, FutexRefusal<'Address>>
         =
         Entry.call
             "UnixFutex.finishFutexWait"
@@ -634,10 +652,11 @@ module UnixFutex =
     /// with its first deadline, which a call made again with its relative
     /// timeout does not have. A wait whose timeout never expires restarts then,
     /// as one with no timeout does.
-    let finishFutexWait<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let finishFutexWait<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryFinishFutexWait caller system
         |> Refusal.orRaise "UnixFutex.finishFutexWait" FutexRefusal.kind FutexRefusal.describe

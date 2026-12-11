@@ -153,9 +153,9 @@ module TestReadLinkMode =
         (cellOwner : InodeOwner)
         (cellMode : int)
         (entries : Entry list)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.bootWith (Launched.credentials caller) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -204,7 +204,7 @@ module TestReadLinkMode =
             Directory = false
         }
 
-    let private opened (path : string) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private opened (path : string) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match Answered.openPath (UnixPath.parseOrFail context path) readOnly 0 system with
         | DescriptorAnswer.Returned fd, system -> fd, system
         | other -> failwith $"%s{context}: open(%s{path}) did not open: %O{other}"
@@ -228,9 +228,9 @@ module TestReadLinkMode =
 
     let private readlink
         (path : string)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (capacity : int)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : Result<ReadLinkAnswer, ReadLinkRefusal>
         =
         UnixNamespace.tryReadlink (Callers.leader system) (PathArg.ofText path) buffer capacity system
@@ -238,7 +238,7 @@ module TestReadLinkMode =
     // ------------------------------------------------------------ Darwin: the owner
 
     /// The probe's link `l -> t`, owned by `owner` with `mode`, beside `t`.
-    let private ownLink (owner : InodeOwner) (mode : int) : UnixSystem<int, string> =
+    let private ownLink (owner : InodeOwner) (mode : int) : UnixSystem<int, string, unit> =
         boot darwin darwinCaller owner 0o777 [ Entry.File "t" ; Entry.Link ("l", "t", mode, owner) ]
 
     [<Test>]
@@ -251,7 +251,7 @@ module TestReadLinkMode =
             for row in rows do
                 // The probe's buffer was 64 bytes.
                 let actual =
-                    readlink "l" UserBuffer.Mapped 64 (ownLink owner (octal (cell "lmode" row)))
+                    readlink "l" (UserBuffer.Mapped ()) 64 (ownLink owner (octal (cell "lmode" row)))
                     |> rendered
 
                 let expected = cell "readlink" row
@@ -282,7 +282,7 @@ module TestReadLinkMode =
 
             [
                 for mode in 0..0o7777 do
-                    let actual = readlink "l" UserBuffer.Mapped 64 (ownLink owner mode) |> rendered
+                    let actual = readlink "l" (UserBuffer.Mapped ()) 64 (ownLink owner mode) |> rendered
                     let expected = if mode &&& 0o400 <> 0 then "ok:t" else "EACCES"
 
                     if actual <> expected then
@@ -303,7 +303,7 @@ module TestReadLinkMode =
                     yield $"the probe's mode change did not take: %A{row}"
 
                 let actual =
-                    readlink "l" UserBuffer.Mapped 64 (ownLink owner (octal (cell "lmode" row)))
+                    readlink "l" (UserBuffer.Mapped ()) 64 (ownLink owner (octal (cell "lmode" row)))
                     |> rendered
 
                 let expected = cell "readlink" row
@@ -317,7 +317,7 @@ module TestReadLinkMode =
 
     /// The ORDER cell: `t`, `d/` holding `x -> ../t` (0755), and four links of
     /// mode 0: `l -> t`, `ld -> d`, `dang -> nx` and `cyc -> cyc`.
-    let private orderCell () : UnixSystem<int, string> =
+    let private orderCell () : UnixSystem<int, string, unit> =
         let owner = InodeOwner.ofProcess darwinCaller
 
         boot
@@ -335,9 +335,9 @@ module TestReadLinkMode =
             ]
 
     /// A `buf` argument as the probe wrote it.
-    let private bufferArgument (text : string) : UserBuffer =
+    let private bufferArgument (text : string) : UserBuffer<unit> =
         match text with
-        | "buf" -> UserBuffer.Mapped
+        | "buf" -> UserBuffer.Mapped ()
         | "NULL" -> UserBuffer.Unmapped 0UL
         | "(char*)8" -> UserBuffer.Unmapped 8UL
         | other -> failwith $"%s{context}: the probe passed no buffer %s{other}"
@@ -386,7 +386,12 @@ module TestReadLinkMode =
 
         let status (policy : SymlinkPolicy) : string =
             match
-                UnixPathResolution.tryStat (Callers.leader system) policy (PathArg.ofText "l") UserBuffer.Mapped system
+                UnixPathResolution.tryStat
+                    (Callers.leader system)
+                    policy
+                    (PathArg.ofText "l")
+                    (UserBuffer.Mapped ())
+                    system
             with
             | Ok (FileStatusAnswer.Reported _) -> "ok"
             | Ok (FileStatusAnswer.Failed error) -> $"%A{error}"
@@ -468,7 +473,7 @@ module TestReadLinkMode =
                 // Through the hard link, in a directory the caller owns.
                 let viaHardLink =
                     boot darwin darwinCaller callerOwns 0o777 [ Entry.Link ("h", target, mode, owner) ]
-                    |> readlink "h" UserBuffer.Mapped 4096
+                    |> readlink "h" (UserBuffer.Mapped ()) 4096
                     |> renderedLength
 
                 // Where it is: in a directory root owns, which anyone may search.
@@ -481,7 +486,7 @@ module TestReadLinkMode =
                         [
                             Entry.Directory ("r", 0o755, rootOwner, [ Entry.Link ("l", target, mode, owner) ])
                         ]
-                    |> readlink "r/l" UserBuffer.Mapped 4096
+                    |> readlink "r/l" (UserBuffer.Mapped ()) 4096
                     |> renderedLength
 
                 if viaHardLink <> cell "via-hardlink" row || direct <> cell "direct" row then
@@ -517,7 +522,7 @@ module TestReadLinkMode =
                         0o777
                         [ Entry.File "t" ; Entry.Link ("l", "t", octal (cell "lmode" row), linkOwner) ]
 
-                let actual = readlink "l" UserBuffer.Mapped 64 system |> rendered
+                let actual = readlink "l" (UserBuffer.Mapped ()) 64 system |> rendered
 
                 if actual <> cell "readlink" row then
                     yield $"%A{row}: this library answered %s{actual}"
@@ -526,7 +531,7 @@ module TestReadLinkMode =
 
     /// A Linux process as `reader` in the probe's crafted directory: root's
     /// and 0755, holding `t` and a link `l -> t` with `owner` and `mode`.
-    let private craftedLink (reader : Credentials) (owner : InodeOwner) (mode : int) : UnixSystem<int, string> =
+    let private craftedLink (reader : Credentials) (owner : InodeOwner) (mode : int) : UnixSystem<int, string, unit> =
         boot linux reader rootOwner 0o755 [ Entry.File "t" ; Entry.Link ("l", "t", mode, owner) ]
 
     let private craftedOwner (row : string[]) : InodeOwner =
@@ -548,7 +553,7 @@ module TestReadLinkMode =
                 let system =
                     craftedLink (linuxReader (cell "reader" row)) (craftedOwner row) (octal (cell "lmode" row))
 
-                let actual = readlink "l" UserBuffer.Mapped 64 system |> rendered
+                let actual = readlink "l" (UserBuffer.Mapped ()) 64 system |> rendered
 
                 if actual <> cell "readlink" row then
                     yield $"%A{row}: this library answered %s{actual}"
@@ -569,7 +574,8 @@ module TestReadLinkMode =
                 let answers =
                     [ 0..0o7777 ]
                     |> List.map (fun mode ->
-                        readlink "l" UserBuffer.Mapped 64 (craftedLink reader owner mode) |> rendered
+                        readlink "l" (UserBuffer.Mapped ()) 64 (craftedLink reader owner mode)
+                        |> rendered
                     )
 
                 let ok = answers |> List.filter ((=) "ok:t") |> List.length
@@ -597,7 +603,7 @@ module TestReadLinkMode =
             LinkGroup : uint32
             Mode : int
             Capacity : int
-            Buffer : UserBuffer
+            Buffer : UserBuffer<unit>
             FromDescriptor : bool
         }
 
@@ -613,7 +619,7 @@ module TestReadLinkMode =
             let! linkGroup = Gen.elements [ 0u ; 20u ; 1000u ; 2000u ]
             let! mode = Gen.choose (0, 0o7777)
             let! capacity = Gen.elements [ -1 ; 0 ; 1 ; 64 ]
-            let! buffer = Gen.elements [ UserBuffer.Mapped ; UserBuffer.Unmapped 8UL ]
+            let! buffer = Gen.elements [ UserBuffer.Mapped () ; UserBuffer.Unmapped 8UL ]
             let! fromDescriptor = Gen.elements [ false ; true ]
 
             return
@@ -638,7 +644,7 @@ module TestReadLinkMode =
 
         let delivered () : string =
             match case.Buffer with
-            | UserBuffer.Mapped -> "ok:" + target.Substring (0, min case.Capacity target.Length)
+            | UserBuffer.Mapped _ -> "ok:" + target.Substring (0, min case.Capacity target.Length)
             | _ -> "EFAULT"
 
         match SimulatedUnixPlatform.flavour case.Platform with

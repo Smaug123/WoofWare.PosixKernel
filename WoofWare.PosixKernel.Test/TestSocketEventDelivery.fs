@@ -42,13 +42,17 @@ module TestSocketEventDelivery =
     /// `EPOLLHUP` the kernel stores for every registration.
     let private emptyInterest : uint32 = EpollEvents.EdgeTriggered
 
-    let private initialSystem : UnixSystem<int, string> =
+    let private initialSystem : UnixSystem<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     /// `close(2)`. A refusal crashes; an errno comes back, because that is an
     /// answer.
-    let private closeFd (fd : int) (system : UnixSystem<int, string>) : Result<UnixSystem<int, string>, UnixError> =
+    let private closeFd
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : Result<UnixSystem<int, string, unit>, UnixError>
+        =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Error refusal -> failwith $"close of fd %d{fd} refused: %s{CloseRefusal.describe refusal}"
         | Ok (SyscallAnswer.Failed error, _) -> Error error
@@ -64,8 +68,8 @@ module TestSocketEventDelivery =
     let private deliverEpollEvents
         (queueId : OpenFileDescriptionId)
         (maxCount : int)
-        (kernel : UnixSystem<int, string>)
-        : (uint64 * uint32) list * UnixSystem<int, string>
+        (kernel : UnixSystem<int, string, unit>)
+        : (uint64 * uint32) list * UnixSystem<int, string, unit>
         =
         let predicted = Lone.EpollReadyList.hasDeliverableEvent queueId kernel
         let delivered, system = Lone.EpollReadyList.drain queueId maxCount kernel
@@ -76,10 +80,17 @@ module TestSocketEventDelivery =
 
         delivered, system
 
-    let private hasDeliverableEpollEvents (queueId : OpenFileDescriptionId) (kernel : UnixSystem<int, string>) : bool =
+    let private hasDeliverableEpollEvents
+        (queueId : OpenFileDescriptionId)
+        (kernel : UnixSystem<int, string, unit>)
+        : bool
+        =
         Lone.EpollReadyList.hasDeliverableEvent queueId kernel
 
-    let private addEpoll (kernel : UnixSystem<int, string>) : int * OpenFileDescriptionId * UnixSystem<int, string> =
+    let private addEpoll
+        (kernel : UnixSystem<int, string, unit>)
+        : int * OpenFileDescriptionId * UnixSystem<int, string, unit>
+        =
         let fd, registry =
             FileDescriptorRegistry.createEpoll
                 (SimulatedUnixPlatform.flavour (UnixSystem.platform kernel))
@@ -92,7 +103,7 @@ module TestSocketEventDelivery =
 
         fd, queueId, Lone.withFileDescriptors registry kernel
 
-    let private addStream (kernel : UnixSystem<int, string>) : int * SocketId * UnixSystem<int, string> =
+    let private addStream (kernel : UnixSystem<int, string, unit>) : int * SocketId * UnixSystem<int, string, unit> =
         let fd, kernel =
             NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp kernel
 
@@ -109,8 +120,8 @@ module TestSocketEventDelivery =
     /// A listening stream socket at loopback:`port`, backlog 8, empty queue.
     let private addListener
         (port : uint16)
-        (kernel : UnixSystem<int, string>)
-        : int * SocketId * UnixSystem<int, string>
+        (kernel : UnixSystem<int, string, unit>)
+        : int * SocketId * UnixSystem<int, string, unit>
         =
         let fd, socketId, kernel = addStream kernel
 
@@ -150,8 +161,8 @@ module TestSocketEventDelivery =
         (queueFd : int)
         (targetFd : int)
         (data : uint64)
-        (kernel : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (kernel : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match
             UnixPoll.tryEpollCtl
@@ -170,8 +181,8 @@ module TestSocketEventDelivery =
         (client : SocketId)
         (nonBlocking : bool)
         (dest : Ipv4Endpoint)
-        (kernel : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (kernel : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         match
             Lone.UnixConnection.connectSocket
@@ -190,7 +201,7 @@ module TestSocketEventDelivery =
 
     let private readyOf
         (queueId : OpenFileDescriptionId)
-        (kernel : UnixSystem<int, string>)
+        (kernel : UnixSystem<int, string, unit>)
         : (int * OpenFileDescriptionId) list
         =
         match Map.tryFind queueId (OpenFileTable.descriptions (UnixSystem.openFiles kernel)) with
@@ -200,7 +211,7 @@ module TestSocketEventDelivery =
             | other -> failwith $"not an epoll instance: %O{other}"
         | None -> failwith "epoll description not live"
 
-    let private assertSound (kernel : UnixSystem<int, string>) : unit =
+    let private assertSound (kernel : UnixSystem<int, string, unit>) : unit =
         UnixSystem.checkInvariants kernel |> shouldEqual []
 
         FileDescriptorRegistry.checkInvariants (Lone.fileDescriptors kernel)
@@ -544,13 +555,24 @@ module TestSocketEventDelivery =
         assertSound kernel
 
     /// `getsockopt(SO_ERROR)` through real buffers, answering the value read.
-    let private readSocketError (fd : int) (kernel : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private readSocketError
+        (fd : int)
+        (kernel : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         let platform = UnixSystem.platform kernel
         let level = SimulatedUnixPlatform.socketOptionLevel platform
         let optionName = SimulatedUnixPlatform.socketErrorOption platform
 
         match
-            Lone.UnixSocket.tryGetsockoptLength fd level optionName UserBuffer.Mapped UserBuffer.Mapped (Some 4u) kernel
+            Lone.UnixSocket.tryGetsockoptLength
+                fd
+                level
+                optionName
+                (UserBuffer.Mapped ())
+                (UserBuffer.Mapped ())
+                (Some 4u)
+                kernel
         with
         | Ok (GetSockOptAnswer.Reported (OptionValue.Int value), kernel) -> value, kernel
         | other -> failwith $"getsockopt(SO_ERROR) answered %A{other}"
@@ -1125,7 +1147,7 @@ module TestSocketEventDelivery =
                         {
                             ParkedEpollWait.Epoll = queueId
                             MaxEvents = 8
-                            Buffer = UserBuffer.Mapped
+                            Buffer = UserBuffer.Mapped ()
                             Deadline = None
                         })
 
@@ -1164,8 +1186,8 @@ module TestSocketEventDelivery =
         (targetFd : int)
         (events : uint32)
         (data : uint64)
-        (kernel : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (kernel : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match
             UnixPoll.tryEpollCtl
@@ -1188,7 +1210,7 @@ module TestSocketEventDelivery =
     /// for each to connect with: the probe's `l1`, `l2`, ...
     let private listenersWith
         (modes : uint32 list)
-        : int * OpenFileDescriptionId * (int * SocketId * uint16) list * UnixSystem<int, string>
+        : int * OpenFileDescriptionId * (int * SocketId * uint16) list * UnixSystem<int, string, unit>
         =
         let queueFd, queueId, kernel = addEpoll initialSystem
 
@@ -1204,13 +1226,17 @@ module TestSocketEventDelivery =
         queueFd, queueId, List.rev listeners, kernel
 
     /// A connect to the listener at `port` from a fresh client: one edge.
-    let private edgeAt (port : uint16) (kernel : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private edgeAt (port : uint16) (kernel : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let _, clientId, kernel = addStream kernel
         snd (connect clientId false (loopback port) kernel)
 
     /// `accept` on the listener `listenerId`, draining the one connection it
     /// holds.
-    let private drainListener (listenerId : SocketId) (kernel : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private drainListener
+        (listenerId : SocketId)
+        (kernel : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         let _, _, kernel = Lone.UnixConnection.acceptConnection listenerId kernel
         kernel
 
@@ -1219,8 +1245,8 @@ module TestSocketEventDelivery =
     let private waits
         (queueId : OpenFileDescriptionId)
         (counts : int list)
-        (kernel : UnixSystem<int, string>)
-        : uint64 list list * UnixSystem<int, string>
+        (kernel : UnixSystem<int, string, unit>)
+        : uint64 list list * UnixSystem<int, string, unit>
         =
         let answers, kernel =
             (([], kernel), counts)
@@ -1411,7 +1437,7 @@ module TestSocketEventDelivery =
                 WriteOutcomes.admitThenWrite
                     (Lone.leader kernel)
                     serverFd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (ImmutableArray.Create 0x78uy)
                     kernel
             with
@@ -1466,7 +1492,7 @@ module TestSocketEventDelivery =
 
         let fd1, _, port1 = listeners.[0]
 
-        let storedEvents (kernel : UnixSystem<int, string>) : uint32 =
+        let storedEvents (kernel : UnixSystem<int, string, unit>) : uint32 =
             let key =
                 match FileDescriptorRegistry.tryFindId fd1 (Lone.fileDescriptors kernel) with
                 | Some id -> fd1, id
@@ -1499,7 +1525,7 @@ module TestSocketEventDelivery =
         let kernel = register queueFd l2Fd 2UL kernel
         assertSound kernel
 
-        let withOrdinals (first : int64) (second : int64) (counter : int64) : UnixSystem<int, string> =
+        let withOrdinals (first : int64) (second : int64) (counter : int64) : UnixSystem<int, string, unit> =
             let descriptions = OpenFileTable.descriptions (UnixSystem.openFiles kernel)
 
             let queueState =

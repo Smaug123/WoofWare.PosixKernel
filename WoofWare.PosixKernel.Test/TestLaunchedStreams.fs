@@ -53,7 +53,7 @@ module TestLaunchedStreams =
     [<RequireQualifiedAccess>]
     type private Op =
         /// A call made through `UnixSystem.step`.
-        | Call of Syscall<int, string>
+        | Call of Syscall<int, string, unit>
         /// `UnixDescriptor.setNonBlocking`: `fcntl(F_GETFL)`, then `fcntl(F_SETFL)`.
         | SetNonBlocking of fd : int * value : bool
         /// The readiness Linux's `poll(2)` reports for the description `fd` names.
@@ -115,10 +115,10 @@ module TestLaunchedStreams =
     let private write
         (fd : int)
         (bytes : ImmutableArray<byte>)
-        (system : UnixSystem<int, string>)
-        : Result<WriteAnswer * UnixSystem<int, string>, WriteRefusal option>
+        (system : UnixSystem<int, string, unit>)
+        : Result<WriteAnswer * UnixSystem<int, string, unit>, WriteRefusal option>
         =
-        match WriteOutcomes.admitThenWrite (Lone.leader system) fd UserBuffer.Mapped bytes system with
+        match WriteOutcomes.admitThenWrite (Lone.leader system) fd (UserBuffer.Mapped ()) bytes system with
         | Error refusal -> Error (Some refusal)
         | Ok (WriteStep.Returns (answer, after))
         | Ok (WriteStep.ReturnsRaising (answer, _, after)) -> Ok (answer, after)
@@ -136,7 +136,7 @@ module TestLaunchedStreams =
         | Op.Call (Syscall.Write (fd, buffer, count)) ->
             let bytes =
                 match buffer with
-                | CopiedArgument.Readable bytes -> bytes
+                | CopiedArgument.Readable (_, bytes) -> bytes
                 | CopiedArgument.Unmapped _
                 | CopiedArgument.Opaque
                 | CopiedArgument.Addressless -> failwith $"the property makes no such buffer: %A{buffer}"
@@ -269,7 +269,7 @@ module TestLaunchedStreams =
 
     /// A process launched with `UnixSystem.pipedStandardStreams`, ignoring
     /// SIGPIPE.
-    let private initialSystem (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private initialSystem (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         let system =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
@@ -293,10 +293,10 @@ module TestLaunchedStreams =
     let private writtenThroughSteps
         (fd : int)
         (bytes : ImmutableArray<byte>)
-        (system : UnixSystem<int, string>)
-        : Result<ProcessFate<WriteOutcome<int>, int, string> * Delivery option, WriteRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<ProcessFate<WriteOutcome<int>, int, string, unit> * Delivery option, WriteRefusal>
         =
-        WriteOutcomes.admitThenWriteDeliveringAs (Callers.leader system) fd UserBuffer.Mapped bytes system
+        WriteOutcomes.admitThenWriteDeliveringAs (Callers.leader system) fd (UserBuffer.Mapped ()) bytes system
         |> Result.map (fun (step, delivery) ->
             let fate =
                 match step with
@@ -314,7 +314,7 @@ module TestLaunchedStreams =
     /// What a write's `fate` says, without the system it holds, and the
     /// delivery beside it.
     let private outcomeOf
-        (fate : ProcessFate<WriteOutcome<int>, int, string>, delivery : Delivery option)
+        (fate : ProcessFate<WriteOutcome<int>, int, string, unit>, delivery : Delivery option)
         : Choice<WriteOutcome<int>, EndedProcess> * Delivery option
         =
         match fate with
@@ -326,16 +326,19 @@ module TestLaunchedStreams =
     /// delivered to the client.
     let private systemStep
         (op : Op)
-        (system : UnixSystem<int, string>)
-        : (Answer * UnixSystem<int, string> * Delivery option) option
+        (system : UnixSystem<int, string, unit>)
+        : (Answer * UnixSystem<int, string, unit> * Delivery option) option
         =
-        let stepped (call : Syscall<int, string>) : Result<SteppedCall<int, string>, SyscallRefusal<int>> =
+        let stepped
+            (call : Syscall<int, string, unit>)
+            : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>
+            =
             UnixSystem.tryStep (Callers.leader system) call system
 
         let unexpected
-            (call : Syscall<int, string>)
-            (answered : SteppedCall<int, string>)
-            : (Answer * UnixSystem<int, string> * Delivery option) option
+            (call : Syscall<int, string, unit>)
+            (answered : SteppedCall<int, string, unit>)
+            : (Answer * UnixSystem<int, string, unit> * Delivery option) option
             =
             failwith $"Syscall.%s{UnionCaseName.ofValue call} answered SteppedCall.%s{UnionCaseName.ofValue answered}"
 
@@ -345,7 +348,7 @@ module TestLaunchedStreams =
 
             let bytes =
                 match buffer with
-                | CopiedArgument.Readable bytes -> bytes
+                | CopiedArgument.Readable (_, bytes) -> bytes
                 | CopiedArgument.Unmapped _
                 | CopiedArgument.Opaque
                 | CopiedArgument.Addressless -> failwith $"the property makes no such buffer: %A{buffer}"
@@ -452,14 +455,14 @@ module TestLaunchedStreams =
                     let! count = count
                     let! seed = Gen.choose (0, 250)
 
-                    return Op.Call (Syscall.Write (fd, CopiedArgument.Readable (payload seed count), uint64 count))
+                    return Op.Call (Syscall.Write (fd, CopiedArgument.Readable ((), payload seed count), uint64 count))
                 }
-                2, Gen.map2 (fun fd count -> Op.Call (Syscall.Read (fd, UserBuffer.Mapped, uint64 count))) fd count
+                2, Gen.map2 (fun fd count -> Op.Call (Syscall.Read (fd, UserBuffer.Mapped (), uint64 count))) fd count
                 2, Gen.map (fun fd -> Op.Call (Syscall.Dup fd)) fd
                 2, Gen.map (fun fd -> Op.Call (Syscall.Close fd)) fd
                 2, Gen.map2 (fun fd value -> Op.SetNonBlocking (fd, value)) fd (Gen.elements [ true ; false ])
                 1, Gen.map Op.Poll fd
-                1, Gen.constant (Op.Call (Syscall.Pipe2 (UserBuffer.Mapped, OpenFlagWords.nonBlock platform)))
+                1, Gen.constant (Op.Call (Syscall.Pipe2 (UserBuffer.Mapped (), OpenFlagWords.nonBlock platform)))
             ]
 
     [<Test>]
@@ -477,7 +480,7 @@ module TestLaunchedStreams =
                 (ops : Op list)
                 (reference : Reference)
                 (delivered : (Stream * byte list) list)
-                (system : UnixSystem<int, string>)
+                (system : UnixSystem<int, string, unit>)
                 =
                 UnixSystem.checkInvariants system |> shouldEqual []
 
@@ -535,7 +538,7 @@ module TestLaunchedStreams =
     /// drained-pipe-epoll.c, which wrote into a pipe and drained it at once, on
     /// Linux 6.18.5.
     let private edgesAfter (writes : int list) : bool * bool list =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -562,7 +565,7 @@ module TestLaunchedStreams =
             | Ok (EpollCtlAnswer.Changed, system) -> system
             | other -> failwith $"%A{other}"
 
-        let reported (system : UnixSystem<int, string>) : bool * UnixSystem<int, string> =
+        let reported (system : UnixSystem<int, string, unit>) : bool * UnixSystem<int, string, unit> =
             let rows, system = Lone.EpollReadyList.drain queueId 4 system
             not rows.IsEmpty, system
 
@@ -591,7 +594,7 @@ module TestLaunchedStreams =
 
     [<Test>]
     let ``standard input and output may be registered with epoll, and a pipe the process made may not`` () : unit =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -610,7 +613,7 @@ module TestLaunchedStreams =
             | other -> failwith $"fd %d{fd}: %A{other}"
 
         let readFd, system =
-            match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+            match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
             | Ok (Pipe2Answer.Created (readFd, _), system) -> readFd, system
             | other -> failwith $"%A{other}"
 
@@ -620,7 +623,7 @@ module TestLaunchedStreams =
         | Error (EpollCtlRefusal.PipeTarget refused) -> refused |> shouldEqual readFd
         | other -> failwith $"%A{other}"
 
-    let private pipeOf (fd : int) (system : UnixSystem<int, string>) : PipeId =
+    let private pipeOf (fd : int) (system : UnixSystem<int, string, unit>) : PipeId =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Pipe (pipeId, _)) -> pipeId
         | other -> failwith $"fd %d{fd} is %A{other}, not a pipe end"
@@ -631,7 +634,7 @@ module TestLaunchedStreams =
     [<Test>]
     let ``a launched pipe lives while the client holds its far end`` () : unit =
         for platform in platforms do
-            let system : UnixSystem<int, string> =
+            let system : UnixSystem<int, string, unit> =
                 UnixSystem.initial platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -656,7 +659,7 @@ module TestLaunchedStreams =
     [<Test>]
     let ``a drained pipe holding bytes is a defect`` () : unit =
         for platform in platforms do
-            let system : UnixSystem<int, string> =
+            let system : UnixSystem<int, string, unit> =
                 UnixSystem.initial platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 

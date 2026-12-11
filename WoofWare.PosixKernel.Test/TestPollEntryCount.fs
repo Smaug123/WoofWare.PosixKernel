@@ -297,7 +297,11 @@ module TestPollEntryCount =
     /// A system of `platform` whose thread 1 is running, as root if
     /// `privileged`, with a pipe, an empty event queue (an epoll instance under
     /// Linux, a kqueue under Darwin), and those two descriptors.
-    let private worldAs (privileged : bool) (platform : SimulatedUnixPlatform) : UnixSystem<int, string> * int * int =
+    let private worldAs
+        (privileged : bool)
+        (platform : SimulatedUnixPlatform)
+        : UnixSystem<int, string, unit> * int * int
+        =
         let configure (launch : ProcessLaunch<int>) : ProcessLaunch<int> =
             if privileged then
                 launch
@@ -306,14 +310,14 @@ module TestPollEntryCount =
                 launch
 
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.bootWith configure UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.ensure thread
 
         let caller = Callers.thread thread system
 
         let writeEnd, system =
-            match UnixPipe.pipe2 caller 0 UserBuffer.Mapped system with
+            match UnixPipe.pipe2 caller 0 (UserBuffer.Mapped ()) system with
             | Pipe2Answer.Created (_, writeFd), system -> writeFd, system
             | other -> failwith $"pipe2: %A{other}"
 
@@ -331,7 +335,8 @@ module TestPollEntryCount =
         system, writeEnd, queue
 
     /// `worldAs` for a process that is not root.
-    let private world (platform : SimulatedUnixPlatform) : UnixSystem<int, string> * int * int = worldAs false platform
+    let private world (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> * int * int =
+        worldAs false platform
 
     /// A descriptor the probe chose not open, and which no `world` opens.
     let private closedFd : int = 200
@@ -394,7 +399,7 @@ module TestPollEntryCount =
                                             Events = pollIn
                                         }
 
-                            CopiedArgument.Readable entries
+                            CopiedArgument.Readable ((), entries)
 
                     let caller = Callers.thread thread system
                     let viaPoll = PollCall.tryPollCopied caller fds count row.Timeout system

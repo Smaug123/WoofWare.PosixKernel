@@ -46,7 +46,7 @@ module TestPortRangeSysctlsMeasured =
         |> List.ofArray
 
     let private attempt (platform : SimulatedUnixPlatform) (range : uint16 * uint16) =
-        UnixSystem.initial<int, string> platform
+        UnixSystem.initial<int, string, unit> platform
         |> UnixBootImage.tryWithEphemeralPortRange range
         |> Result.map UnixBootImage.platform
 
@@ -139,7 +139,7 @@ module TestPortRangeSysctlsMeasured =
         measured.EndsWith "-> 40000 40001 40002 40003 EADDRNOTAVAIL" |> shouldEqual true
 
         let system =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.macOsArm64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
             |> UnixBootImage.tryWithEphemeralPortRange (40000us, 40003us)
             |> Configured.expectOk EphemeralPortRangeRefusal.describe
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
@@ -155,7 +155,7 @@ module TestPortRangeSysctlsMeasured =
                 match
                     CopyIn.bind
                         fd
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         16u
                         (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.any 0us))
                         system
@@ -174,7 +174,7 @@ module TestPortRangeSysctlsMeasured =
         match
             CopyIn.bind
                 fd
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 16u
                 (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.any 0us))
                 system

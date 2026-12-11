@@ -166,7 +166,7 @@ module TestEntropyPool =
     /// so the bytes it produces are pinned rather than derived.
     [<Test>]
     let ``the default seed's first bytes`` () : unit =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -174,7 +174,7 @@ module TestEntropyPool =
         hex bytes |> shouldEqual "21a2be4a9ff6b02c8989142347031794"
 
         // The flavour does not choose the seed.
-        let darwin : UnixSystem<int, string> =
+        let darwin : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.macOsArm64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 

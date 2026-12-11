@@ -17,7 +17,7 @@ module TestFileContentsCost =
 
     /// A machine whose root holds `/f`, `length` bytes of 0xAB, open read-write
     /// as the returned descriptor.
-    let private withFile (length : int) : int * UnixSystem<int, string> =
+    let private withFile (length : int) : int * UnixSystem<int, string, unit> =
         let contents = ImmutableArray.CreateRange (Array.create length 0xABuy)
 
         let system = InotifyReplay.boot InotifyReplay.root [ "f", SeedEntry.file contents ]
@@ -31,11 +31,17 @@ module TestFileContentsCost =
         (fd : int)
         (bytes : ImmutableArray<byte>)
         (offset : int64)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match
-            UnixReadWrite.tryPwrite (Callers.leader system) fd UserBuffer.Mapped (uint64 bytes.Length) offset system
+            UnixReadWrite.tryPwrite
+                (Callers.leader system)
+                fd
+                (UserBuffer.Mapped ())
+                (uint64 bytes.Length)
+                offset
+                system
             |> CallProgress.resumeWith (fun paused -> UnixReadWrite.tryPwriteWithBytes bytes paused)
         with
         | Ok (WriteAnswer.Completed written, system) when written = int64 bytes.Length -> system
@@ -64,7 +70,7 @@ module TestFileContentsCost =
         if allocated > 1024L * 1024L then
             failwith $"eight 4 KiB appends to a 16 MiB file allocated %d{allocated} bytes"
 
-        match PReadUnchanged.pread fd UserBuffer.Mapped 8UL (int64 sixteenMebibytes - 4L) system with
+        match PReadUnchanged.pread fd (UserBuffer.Mapped ()) 8UL (int64 sixteenMebibytes - 4L) system with
         | Ok (ReadAnswer.Completed bytes) ->
             List.ofSeq bytes
             |> shouldEqual [ 0xABuy ; 0xABuy ; 0xABuy ; 0xABuy ; 0xCDuy ; 0xCDuy ; 0xCDuy ; 0xCDuy ]
@@ -92,7 +98,7 @@ module TestFileContentsCost =
             failwith $"ftruncate of an empty file to 256 MiB allocated %d{allocated} bytes"
 
         // And what the extension made reads as zero, anywhere in it.
-        match PReadUnchanged.pread fd UserBuffer.Mapped 4UL (200L * 1024L * 1024L) system with
+        match PReadUnchanged.pread fd (UserBuffer.Mapped ()) 4UL (200L * 1024L * 1024L) system with
         | Ok (ReadAnswer.Completed bytes) -> List.ofSeq bytes |> shouldEqual [ 0uy ; 0uy ; 0uy ; 0uy ]
         | other -> failwith $"pread: %A{other}"
 
@@ -101,7 +107,9 @@ module TestFileContentsCost =
         let fd, system = withFile sixteenMebibytes
 
         let answer, allocated =
-            allocatedBy (fun () -> PReadUnchanged.pread fd UserBuffer.Mapped 16UL (int64 (sixteenMebibytes / 3)) system)
+            allocatedBy (fun () ->
+                PReadUnchanged.pread fd (UserBuffer.Mapped ()) 16UL (int64 (sixteenMebibytes / 3)) system
+            )
 
         if allocated > 1024L * 1024L then
             failwith $"a 16-byte read from a 16 MiB file allocated %d{allocated} bytes"

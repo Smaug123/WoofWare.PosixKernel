@@ -19,11 +19,11 @@ open WoofWare.PosixKernel
 [<Parallelizable(ParallelScope.All)>]
 module TestEpollCreate1 =
 
-    let private linux : UnixSystem<int, string> =
+    let private linux : UnixSystem<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private darwin : UnixSystem<int, string> =
+    let private darwin : UnixSystem<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.macOsArm64
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -44,7 +44,7 @@ module TestEpollCreate1 =
             yield System.Int32.MinValue, false
         ]
 
-    let private created (flags : int) (system : UnixSystem<int, string>) : bool =
+    let private created (flags : int) (system : UnixSystem<int, string, unit>) : bool =
         match UnixPoll.tryEpollCreate1 (Callers.leader system) flags system with
         | Ok (DescriptorAnswer.Returned _, _) -> true
         | Ok (DescriptorAnswer.Failed UnixError.EINVAL, after) when after = system -> false
@@ -139,7 +139,7 @@ module TestEpollCreate1 =
             | SimulatedUnixFlavour.Linux -> ()
 
             let modelled =
-                UnixSystem.initial<int, string> platform
+                UnixSystem.initial<int, string, unit> platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
             for flags, _ in measured do

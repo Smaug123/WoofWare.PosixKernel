@@ -39,7 +39,7 @@ module TestFifoOpenPark =
         : unit
         =
         let property (fifoOpen : ParkedFifoOpen) : unit =
-            let parked = ParkedSyscall.FifoOpen fifoOpen
+            let parked : ParkedSyscall<unit> = ParkedSyscall.FifoOpen fifoOpen
 
             WakeCondition.ofPark parked
             |> shouldEqual (
@@ -63,7 +63,7 @@ module TestFifoOpenPark =
 
         Check.One (propertyConfig, Prop.forAll (Arb.fromGen fifoOpenGen) property)
 
-    let private boot (flavour : SimulatedUnixFlavour) : UnixSystem<int, string> =
+    let private boot (flavour : SimulatedUnixFlavour) : UnixSystem<int, string, unit> =
         UnixSystem.initial (HostPlatform.platformOf flavour)
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 

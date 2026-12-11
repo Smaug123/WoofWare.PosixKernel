@@ -20,7 +20,7 @@ module TestSigprocmask =
     let private flavours : SimulatedUnixFlavour list =
         [ SimulatedUnixFlavour.Linux ; SimulatedUnixFlavour.Darwin ]
 
-    let private systemOn (flavour : SimulatedUnixFlavour) : UnixSystem<int, string> =
+    let private systemOn (flavour : SimulatedUnixFlavour) : UnixSystem<int, string, unit> =
         UnixSystem.initial (HostPlatform.platformOf flavour)
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -29,8 +29,8 @@ module TestSigprocmask =
         (thread : int)
         (how : int)
         (set : SignalMask option)
-        (system : UnixSystem<int, string>)
-        : SignalMaskAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SignalMaskAnswer * UnixSystem<int, string, unit>
         =
         match UnixSignal.trySigprocmask (Callers.thread thread system) how set system with
         | Ok answered -> answered
@@ -55,8 +55,8 @@ module TestSigprocmask =
         (thread : int)
         (how : int)
         (set : SignalMask option)
-        (system : UnixSystem<int, string>)
-        : SignalMaskAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SignalMaskAnswer * UnixSystem<int, string, unit>
         =
         match route with
         | Route.Libc -> sigprocmask thread how set system
@@ -68,10 +68,10 @@ module TestSigprocmask =
         | Ok mask -> mask
         | Error refusal -> failwith (SignalMaskRefusal.describe refusal)
 
-    let private wordOf (thread : int) (system : UnixSystem<int, string>) : uint64 =
+    let private wordOf (thread : int) (system : UnixSystem<int, string, unit>) : uint64 =
         SignalState.maskOf thread (Lone.proc system).Signals |> SignalMask.toWord
 
-    let private orFail (answer : SignalMaskAnswer * UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private orFail (answer : SignalMaskAnswer * UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match answer with
         | SignalMaskAnswer.Completed _, system -> system
         | SignalMaskAnswer.Failed errno, _ -> failwith $"the mask call failed with %O{errno}"
@@ -81,8 +81,8 @@ module TestSigprocmask =
         (flavour : SimulatedUnixFlavour)
         (thread : int)
         (word : uint64)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         UnixSignal.pthreadSigmask
             (Callers.thread thread system)
@@ -239,13 +239,13 @@ module TestSigprocmask =
 
         Assert.Throws<System.PlatformNotSupportedException> (fun () ->
             UnixSignal.rtSigprocmask (Callers.thread 0 darwin) 1 None 8UL darwin
-            |> ignore<SignalMaskAnswer * UnixSystem<int, string>>
+            |> ignore<SignalMaskAnswer * UnixSystem<int, string, unit>>
         )
         |> ignore
 
         Assert.Throws<System.PlatformNotSupportedException> (fun () ->
             UnixSystem.step (Callers.thread 0 darwin) (Syscall.RtSigProcMask (1, None, 8UL)) darwin
-            |> ignore<SteppedCall<int, string>>
+            |> ignore<SteppedCall<int, string, unit>>
         )
         |> ignore
 
@@ -314,7 +314,7 @@ module TestSigprocmask =
     let private signo (flavour : SimulatedUnixFlavour) (signal : Signal) : int =
         Signal.toRawSignoUnder (HostPlatform.signalNumberingOf flavour) signal
 
-    let private catching (flavour : SimulatedUnixFlavour) (signal : Signal) (system : UnixSystem<int, string>) =
+    let private catching (flavour : SimulatedUnixFlavour) (signal : Signal) (system : UnixSystem<int, string, unit>) =
         match
             UnixSignal.sigaction
                 (Callers.leader system)
@@ -325,12 +325,15 @@ module TestSigprocmask =
         | SigactionAnswer.Completed _, system -> system
         | SigactionAnswer.Failed errno, _ -> failwith $"sigaction failed with %O{errno}"
 
-    let private sent (result : Result<ProcessFate<KillAnswer, int, string>, 'refusal>) : UnixSystem<int, string> =
+    let private sent
+        (result : Result<ProcessFate<KillAnswer, int, string, unit>, 'refusal>)
+        : UnixSystem<int, string, unit>
+        =
         match result with
         | Ok (ProcessFate.Continues (KillAnswer.Completed KillOutcome.ProcessRuns, system)) -> system
         | other -> failwith $"expected the process to carry on, got %A{other}"
 
-    let private self (system : UnixSystem<int, string>) : int = ProcessId.toInt32 (Lone.pid system)
+    let private self (system : UnixSystem<int, string, unit>) : int = ProcessId.toInt32 (Lone.pid system)
 
     [<Test>]
     let ``unblocking three pending caught signals runs every handler before the call returns, last taken first``
@@ -563,7 +566,7 @@ module TestSigprocmask =
             let rec run
                 (ran : Signal list)
                 (frames : HandlerFrame<int, string> list)
-                (system : UnixSystem<int, string>)
+                (system : UnixSystem<int, string, unit>)
                 =
                 match frames with
                 | [] -> ran, system
@@ -670,7 +673,7 @@ module TestSigprocmask =
     /// The route a mask call of the property's sequences takes, with its
     /// `how`, its set as a word, and its `sigsetsize`, which is 8 for a route
     /// that takes none.
-    let private routeOf (call : Syscall<int, string>) : Route * int * uint64 option * uint64 =
+    let private routeOf (call : Syscall<int, string, unit>) : Route * int * uint64 option * uint64 =
         match call with
         | Syscall.SigProcMask (how, set) -> Route.Libc, how, Option.map SignalMask.toWord set, 8UL
         | Syscall.PthreadSigMask (how, set) -> Route.Pthread, how, Option.map SignalMask.toWord set, 8UL
@@ -682,7 +685,7 @@ module TestSigprocmask =
     let private referenceCall
         (flavour : SimulatedUnixFlavour)
         (masks : Map<int, uint64>)
-        (thread : int, call : Syscall<int, string>)
+        (thread : int, call : Syscall<int, string, unit>)
         : Result<uint64 * Map<int, uint64>, UnixError>
         =
         let numbering = HostPlatform.signalNumberingOf flavour
@@ -798,7 +801,7 @@ module TestSigprocmask =
                 return flavour, List.truncate 40 calls
             }
 
-        let property (flavour : SimulatedUnixFlavour, calls : (int * Syscall<int, string>) list) : unit =
+        let property (flavour : SimulatedUnixFlavour, calls : (int * Syscall<int, string, unit>) list) : unit =
             let start = systemOn flavour |> Threads.spawn 1
 
             ((start, Map.ofList [ 0, 0UL ; 1, 0UL ]), calls)

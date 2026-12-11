@@ -189,7 +189,7 @@ module TestHugeTimeoutMeasured =
 
     /// One process with threads 0 to `threads - 1`, up for as long as the
     /// probe's machine was when it started.
-    let private boot (platform : SimulatedUnixPlatform) (threads : int) : ProcessId * UnixSystem<int, string> =
+    let private boot (platform : SimulatedUnixPlatform) (threads : int) : ProcessId * UnixSystem<int, string, unit> =
         let uptime =
             match SimulatedUnixPlatform.flavour platform with
             | SimulatedUnixFlavour.Linux -> uptimeOf linuxResource
@@ -202,17 +202,21 @@ module TestHugeTimeoutMeasured =
     let private step
         (pid : ProcessId)
         (thread : int)
-        (call : Syscall<int, string>)
-        (system : UnixSystem<int, string>)
-        : SteppedCall<int, string>
+        (call : Syscall<int, string, unit>)
+        (system : UnixSystem<int, string, unit>)
+        : SteppedCall<int, string, unit>
         =
         UnixSystem.step (Caller.make pid thread) call system
 
-    let private advance (nanoseconds : int64) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private advance (nanoseconds : int64) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         UnixSystem.advanceClock nanoseconds system
 
     /// The threads of `pid` that `UnixWait.wake` wakes, and the system after.
-    let private sweep (pid : ProcessId) (system : UnixSystem<int, string>) : int list * UnixSystem<int, string> =
+    let private sweep
+        (pid : ProcessId)
+        (system : UnixSystem<int, string, unit>)
+        : int list * UnixSystem<int, string, unit>
+        =
         let woken, system = UnixWait.wake system
 
         woken
@@ -226,8 +230,8 @@ module TestHugeTimeoutMeasured =
         (row : Row)
         (pid : ProcessId)
         (thread : int)
-        (parked : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (parked : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let watched = advance watch parked
         let woken, watched = sweep pid watched
@@ -247,8 +251,8 @@ module TestHugeTimeoutMeasured =
         (pid : ProcessId)
         (thread : int)
         (length : int64)
-        (parked : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (parked : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let early, parked = sweep pid (advance (length - 1L) parked)
 
@@ -272,12 +276,12 @@ module TestHugeTimeoutMeasured =
         | Timeout.Null -> TimespecArgument.Null
         | Timeout.Milliseconds _ -> failwith $"a futex row with a timeout in milliseconds: %s{row.Line}"
 
-    let private usr1 (system : UnixSystem<int, string>) : int32 =
+    let private usr1 (system : UnixSystem<int, string, unit>) : int32 =
         Signal.toRawSignoUnder (SimulatedUnixPlatform.signalNumbering (UnixSystem.platform system)) Signal.SIGUSR1
 
     /// A row's futex wait by thread 1, on a word that holds what it expects,
     /// with the probe's `SA_RESTART` handler for SIGUSR1 installed.
-    let private futexWait (row : Row) : ProcessId * SyscallOutcome * UnixSystem<int, string> =
+    let private futexWait (row : Row) : ProcessId * SyscallOutcome * UnixSystem<int, string, unit> =
         let pid, system = boot linux 2
 
         let restarting =
@@ -292,7 +296,7 @@ module TestHugeTimeoutMeasured =
             | SigactionAnswer.Failed error, _ -> failwith $"sigaction failed with %O{error}"
 
         let call =
-            Syscall.Futex (address, UnixFutex.FutexWaitPrivate, 0, CopiedArgument.Readable 0u, timespecOf row, 0u)
+            Syscall.Futex (address, UnixFutex.FutexWaitPrivate, 0, CopiedArgument.Readable ((), 0u), timespecOf row, 0u)
 
         match step pid 1 call system with
         | SteppedCall.Futex (outcome, system) -> pid, outcome, system
@@ -300,8 +304,8 @@ module TestHugeTimeoutMeasured =
 
     let private finishFutex
         (pid : ProcessId)
-        (system : UnixSystem<int, string>)
-        : SyscallOutcome * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallOutcome * UnixSystem<int, string, unit>
         =
         let caller = Caller.make pid 1
 
@@ -392,9 +396,9 @@ module TestHugeTimeoutMeasured =
     type private Started =
         | Failed of UnixError
         | Answered
-        | Parked of UnixSystem<int, string>
+        | Parked of UnixSystem<int, string, unit>
 
-    let private finishesEmpty (row : Row) (pid : ProcessId) (system : UnixSystem<int, string>) : unit =
+    let private finishesEmpty (row : Row) (pid : ProcessId) (system : UnixSystem<int, string, unit>) : unit =
         let caller = Caller.make pid 0
 
         match UnixWait.finish caller (ParkedCall.ofThread caller system) system with
@@ -421,7 +425,7 @@ module TestHugeTimeoutMeasured =
     let private poll (platform : SimulatedUnixPlatform) (row : Row) : ProcessId * Started =
         let pid, system = boot platform 1
 
-        match step pid 0 (Syscall.Poll (CopiedArgument.Readable [], 0u, milliseconds row)) system with
+        match step pid 0 (Syscall.Poll (CopiedArgument.Readable ((), []), 0u, milliseconds row)) system with
         | SteppedCall.Poll (PollOutcome.Failed error, _) -> pid, Started.Failed error
         | SteppedCall.Poll (PollOutcome.Answered _, _) -> pid, Started.Answered
         | SteppedCall.Poll (PollOutcome.WouldBlock _, system) -> pid, Started.Parked system
@@ -454,7 +458,7 @@ module TestHugeTimeoutMeasured =
                 | other -> failwith $"epoll_create1 answered %A{Stepped.view other}"
 
             let started =
-                match step pid 0 (Syscall.EpollWait (epfd, UserBuffer.Mapped, 1, milliseconds row)) system with
+                match step pid 0 (Syscall.EpollWait (epfd, UserBuffer.Mapped (), 1, milliseconds row)) system with
                 | SteppedCall.EpollWait (EpollWaitOutcome.Failed error, _) -> Started.Failed error
                 | SteppedCall.EpollWait (EpollWaitOutcome.Answered _, _) -> Started.Answered
                 | SteppedCall.EpollWait (EpollWaitOutcome.WouldBlock _, system) -> Started.Parked system
@@ -484,7 +488,7 @@ module TestHugeTimeoutMeasured =
                 | Timeout.Milliseconds _ -> failwith $"a kevent row with a timeout in milliseconds: %s{row.Line}"
 
             let started =
-                match step pid 0 (Syscall.Kevent (kq, [], 0, UserBuffer.Mapped, 1, timeout)) system with
+                match step pid 0 (Syscall.Kevent (kq, [], 0, UserBuffer.Mapped (), 1, timeout)) system with
                 | SteppedCall.Kevent (KeventOutcome.Failed error, _) -> Started.Failed error
                 | SteppedCall.Kevent (KeventOutcome.Answered _, _) -> Started.Answered
                 | SteppedCall.Kevent (KeventOutcome.WouldBlock _, system) -> Started.Parked system

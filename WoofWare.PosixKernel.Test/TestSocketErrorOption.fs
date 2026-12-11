@@ -43,47 +43,49 @@ module TestSocketErrorOption =
 
     let private listenerPort : uint16 = 5000us
 
-    let private unmapped : UserBuffer = UserBuffer.Unmapped 0x1000UL
-    let private null' : UserBuffer = UserBuffer.Unmapped 0UL
+    let private unmapped : UserBuffer<unit> = UserBuffer.Unmapped 0x1000UL
+    let private null' : UserBuffer<unit> = UserBuffer.Unmapped 0UL
 
     /// `(socklen_t)-1`.
     let private minus1 : uint32 = System.UInt32.MaxValue
 
-    let private socketIdOf (fd : int) (system : UnixSystem<int, string>) : SocketId =
+    let private socketIdOf (fd : int) (system : UnixSystem<int, string, unit>) : SocketId =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) -> socketId
         | other -> failwith $"fd %d{fd} names %A{other}, not a socket"
 
-    let private phaseOf (fd : int) (system : UnixSystem<int, string>) : SocketPhase =
+    let private phaseOf (fd : int) (system : UnixSystem<int, string, unit>) : SocketPhase =
         (UnixMachineState.socket (socketIdOf fd system) (Kernel.machine system)).Phase
 
-    let private endpointOf (fd : int) (system : UnixSystem<int, string>) : Ipv4Endpoint =
+    let private endpointOf (fd : int) (system : UnixSystem<int, string, unit>) : Ipv4Endpoint =
         match (UnixMachineState.socket (socketIdOf fd system) (Kernel.machine system)).Ipv4Binding with
         | Some binding -> binding.Endpoint
         | None -> failwith $"fd %d{fd} is not bound"
 
-    let private stream (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private stream (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
-    let private datagram (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private datagram (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         NewSocket.create SocketDomain.Inet SocketKind.Datagram SocketProtocol.Udp system
 
-    let private bindAt (fd : int) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string>) =
-        match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system with
+    let private bindAt (fd : int) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string, unit>) =
+        match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system with
         | Ok (BindAnswer.Bound _, system) -> system
         | other -> failwith $"binding fd %d{fd} to %O{endpoint} answered %A{other}"
 
     let private connect
         (fd : int)
         (destination : Ipv4Endpoint)
-        (system : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
-        match CopyIn.connect fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) destination) system with
+        match
+            CopyIn.connect fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) destination) system
+        with
         | Ok answer -> answer
         | Error refusal -> failwith $"connect refused: %s{ConnectRefusal.describe refusal}"
 
-    let private listening (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private listening (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         let fd, system = stream system
         let system = bindAt fd (loopback listenerPort) system
 
@@ -92,7 +94,7 @@ module TestSocketErrorOption =
         | Ok (answer, _) -> failwith $"listen answered %A{answer}"
         | Error refusal -> failwith $"listen refused: %s{ListenRefusal.describe refusal}"
 
-    let private fresh (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private fresh (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         UnixSystem.initial platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -100,8 +102,8 @@ module TestSocketErrorOption =
     /// the refusal still pending; `prepare` runs on the socket first.
     let private refusedWith
         (platform : SimulatedUnixPlatform)
-        (prepare : int -> UnixSystem<int, string> -> UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (prepare : int -> UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let fd, system = stream (fresh platform)
         let system = NonBlocking.set fd system |> prepare fd
@@ -110,18 +112,18 @@ module TestSocketErrorOption =
         phaseOf fd system |> shouldEqual (SocketPhase.Refused RefusalError.Pending)
         fd, system
 
-    let private refused (platform : SimulatedUnixPlatform) : int * UnixSystem<int, string> =
+    let private refused (platform : SimulatedUnixPlatform) : int * UnixSystem<int, string, unit> =
         refusedWith platform (fun _ system -> system)
 
     /// The whole `getsockopt(SO_ERROR)` a client makes: ask the admission, read
     /// the length cell only if the kernel would, then make the call.
     let private readError
         (fd : int)
-        (value : UserBuffer)
-        (length : UserBuffer)
+        (value : UserBuffer<unit>)
+        (length : UserBuffer<unit>)
         (declaredLength : uint32)
-        (system : UnixSystem<int, string>)
-        : GetSockOptAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : GetSockOptAnswer * UnixSystem<int, string, unit>
         =
         let platform = UnixSystem.platform system
         let level = SimulatedUnixPlatform.socketOptionLevel platform
@@ -138,8 +140,8 @@ module TestSocketErrorOption =
         | Ok answer -> answer
         | Error refusal -> failwith $"getsockopt refused: %s{SocketOptionRefusal.describe refusal}"
 
-    let private readErrorPlainly (fd : int) (system : UnixSystem<int, string>) =
-        readError fd UserBuffer.Mapped UserBuffer.Mapped 4u system
+    let private readErrorPlainly (fd : int) (system : UnixSystem<int, string, unit>) =
+        readError fd (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) 4u system
 
     // ------------------------------------------------------------------
     // What a read reports, and what it takes
@@ -169,7 +171,7 @@ module TestSocketErrorOption =
     [<Test>]
     let ``a read outside a pending refusal reports zero and changes nothing`` () : unit =
         for platform in platforms do
-            let cases : (string * int * UnixSystem<int, string>) list =
+            let cases : (string * int * UnixSystem<int, string, unit>) list =
                 [
                     yield
                         (let fd, system = stream (fresh platform)
@@ -238,8 +240,8 @@ module TestSocketErrorOption =
     type private ReadRow =
         {
             Label : string
-            Value : UserBuffer
-            LengthCell : UserBuffer
+            Value : UserBuffer<unit>
+            LengthCell : UserBuffer<unit>
             Length : uint32
             /// The answer, and whether the refusal is still pending afterwards.
             Linux : GetSockOptAnswer * bool
@@ -257,7 +259,7 @@ module TestSocketErrorOption =
 
         let efault = GetSockOptAnswer.Failed (UnixError.EFAULT, None)
         let taken, kept = false, true
-        let real = UserBuffer.Mapped
+        let real = UserBuffer.Mapped ()
 
         let row label value lengthCell length onLinux onDarwin =
             {
@@ -330,7 +332,8 @@ module TestSocketErrorOption =
     /// to 0.0.0.0.
     [<Test>]
     let ``Linux: a connect after the read answers ECONNABORTED and resets the socket`` () : unit =
-        let provenances : (string * (int -> UnixSystem<int, string> -> UnixSystem<int, string>) * Ipv4Address) list =
+        let provenances
+            : (string * (int -> UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>) * Ipv4Address) list =
             [
                 "implicit", (fun _ system -> system), Ipv4Address.any
                 "bound 127.0.0.1", (fun fd system -> bindAt fd (loopback 0us) system), Ipv4Address.loopback

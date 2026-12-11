@@ -17,16 +17,20 @@ module TestDeviceFileSystemAgainstHost =
 
     let private context : string = "TestDeviceFileSystemAgainstHost"
 
-    let private booted (flavour : SimulatedUnixFlavour) : UnixSystem<int, string> =
+    let private booted (flavour : SimulatedUnixFlavour) : UnixSystem<int, string, unit> =
         UnixSystem.initial (HostPlatform.platformOf flavour)
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private modelStatus (system : UnixSystem<int, string>) (path : string) : Result<FileStatusAnswer, StatRefusal> =
+    let private modelStatus
+        (system : UnixSystem<int, string, unit>)
+        (path : string)
+        : Result<FileStatusAnswer, StatRefusal>
+        =
         UnixPathResolution.tryStat
             (Callers.leader system)
             SymlinkPolicy.NoFollowFinal
             (PathArg.ofText path)
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             system
 
     [<Test>]
@@ -56,7 +60,7 @@ module TestDeviceFileSystemAgainstHost =
                 UnixPathResolution.tryStatfs
                     (Callers.leader system)
                     (PathArg.ofText "/dev/null")
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     system
             with
             | Ok (FileSystemStatisticsAnswer.Reported statistics) ->

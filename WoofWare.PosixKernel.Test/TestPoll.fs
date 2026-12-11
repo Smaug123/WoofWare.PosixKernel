@@ -38,8 +38,8 @@ module TestPoll =
 
     /// A simulated process on the flavour asked for, before anything has
     /// happened to it.
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
-        let system : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -51,7 +51,7 @@ module TestPoll =
             )
             system
 
-    let private linux : UnixSystem<int, string> =
+    let private linux : UnixSystem<int, string, unit> =
         systemOn SimulatedUnixPlatform.linuxX64
 
     let private entry (fd : int) (events : int16) : PollEntry =
@@ -69,7 +69,7 @@ module TestPoll =
     let private pollNow
         (entries : PollEntry list)
         (milliseconds : int)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : Result<int16 list * int, PollRefusal>
         =
         let system = Threads.ensure poller system
@@ -86,7 +86,7 @@ module TestPoll =
     let private pollOrFail
         (entries : PollEntry list)
         (milliseconds : int)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : int16 list * int
         =
         match pollNow entries milliseconds system with
@@ -98,8 +98,8 @@ module TestPoll =
         (domain : SocketDomain)
         (kind : SocketKind)
         (phase : SocketPhase)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let socketId = (Kernel.machine system).NextSocketId
 
@@ -140,13 +140,13 @@ module TestPoll =
         |> Lone.withFileDescriptors registry
 
     /// An idle IPv4 stream socket.
-    let private idleSocket (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private idleSocket (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         withSocket SocketDomain.Inet SocketKind.Stream SocketPhase.Idle system
 
     let private withFile
         (accessMode : FileAccessMode)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let fd, registry =
             FileDescriptorRegistry.openFile
@@ -177,7 +177,7 @@ module TestPoll =
     /// entries whose `revents` was non-zero: that rule and this column together
     /// *are* the measured table, and the test below checks the library against
     /// both.
-    let private measuredLevels : (string * int * int16) list * UnixSystem<int, string> =
+    let private measuredLevels : (string * int * int16) list * UnixSystem<int, string, unit> =
         let connection = ConnectionId 7L
         let orphan = ConnectionId 8L
         let queued = ConnectionId 9L

@@ -20,12 +20,12 @@ module internal ForgedConnection =
     /// on this machine (`TcpBufferSizing.newTransfer`), and then each end in
     /// `closed` closed in order (`TcpTransfer.close`): an end whose socket the
     /// test has not forged, or has forged as gone.
-    let add<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let add<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (connection : ConnectionId)
         (domain : SocketDomain)
         (closed : ConnectionEnd list)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         let transfer =
             (TcpBufferSizing.newTransfer domain (Kernel.machine system), closed)

@@ -231,7 +231,7 @@ module TestDatagramErrorAgainstHost =
 
     // ------------------------------------------------------------ the kernel
 
-    let private kernelPort (fd : int) (system : UnixSystem<int, string>) : uint16 =
+    let private kernelPort (fd : int) (system : UnixSystem<int, string, unit>) : uint16 =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) ->
             match (UnixMachineState.socket socketId (Kernel.machine system)).Ipv4Binding with
@@ -239,15 +239,20 @@ module TestDatagramErrorAgainstHost =
             | None -> failwith "a bound socket has no binding"
         | other -> failwith $"%A{other}"
 
-    let private kernelBind (port : uint16) (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private kernelBind
+        (port : uint16)
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         let address =
             CopyIn.inet (UnixSystem.platform system) (Ipv4Endpoint.ofParts Ipv4Address.loopback port)
 
-        match CopyIn.bind fd UserBuffer.Mapped 16u address system with
+        match CopyIn.bind fd (UserBuffer.Mapped ()) 16u address system with
         | Ok (BindAnswer.Bound _, system) -> system
         | other -> failwith $"bind: %A{other}"
 
-    let private kernelFreePort (system : UnixSystem<int, string>) : uint16 * UnixSystem<int, string> =
+    let private kernelFreePort (system : UnixSystem<int, string, unit>) : uint16 * UnixSystem<int, string, unit> =
         let fd, system =
             NewSocket.create SocketDomain.Inet SocketKind.Datagram SocketProtocol.Udp system
 
@@ -259,9 +264,12 @@ module TestDatagramErrorAgainstHost =
         | other -> failwith $"close: %A{other}"
 
     /// The fixture's sockets and ports, as `hostSockets` makes them.
-    let private kernelSockets (platform : SimulatedUnixPlatform) : int list * uint16 list * UnixSystem<int, string> =
+    let private kernelSockets
+        (platform : SimulatedUnixPlatform)
+        : int list * uint16 list * UnixSystem<int, string, unit>
+        =
         let mutable system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let senders =
@@ -302,7 +310,7 @@ module TestDatagramErrorAgainstHost =
                 match
                     CopyIn.connect
                         sender
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         16u
                         (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback target))
                         system
@@ -317,8 +325,8 @@ module TestDatagramErrorAgainstHost =
         (sockets : int list)
         (targets : uint16 list)
         (op : Op)
-        (system : UnixSystem<int, string>)
-        : Seen * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : Seen * UnixSystem<int, string, unit>
         =
         let errno (error : UnixError) : int =
             UnixError.toRawErrnoUnder (SimulatedUnixPlatform.rawErrnoNumbering platform) error
@@ -336,8 +344,8 @@ module TestDatagramErrorAgainstHost =
                     Errno = errno error
                 }
 
-        let connect (fd : int) (blob : byte[]) (system : UnixSystem<int, string>) =
-            match CopyIn.connect fd UserBuffer.Mapped 16u blob system with
+        let connect (fd : int) (blob : byte[]) (system : UnixSystem<int, string, unit>) =
+            match CopyIn.connect fd (UserBuffer.Mapped ()) 16u blob system with
             | Ok (answer, system) -> ofAnswer answer, system
             | Error refusal -> failwith $"connect refused: %s{ConnectRefusal.describe refusal}"
 
@@ -354,10 +362,10 @@ module TestDatagramErrorAgainstHost =
 
             let step =
                 if viaWrite then
-                    WriteOutcomes.admitThenWrite 0 sockets.[socket] UserBuffer.Mapped bytes system
+                    WriteOutcomes.admitThenWrite 0 sockets.[socket] (UserBuffer.Mapped ()) bytes system
                     |> Result.mapError (sprintf "%A")
                 else
-                    WriteOutcomes.admitThenSend 0 sockets.[socket] UserBuffer.Mapped bytes 0 system
+                    WriteOutcomes.admitThenSend 0 sockets.[socket] (UserBuffer.Mapped ()) bytes 0 system
                     |> Result.mapError (sprintf "%A")
 
             match step with
@@ -377,7 +385,7 @@ module TestDatagramErrorAgainstHost =
         | Op.Receive (socket, count, viaRead) ->
             let answer =
                 if viaRead then
-                    ReadOutcomes.read sockets.[socket] UserBuffer.Mapped (uint64 count) system
+                    ReadOutcomes.read sockets.[socket] (UserBuffer.Mapped ()) (uint64 count) system
                     |> Result.map (fun (answer, system) -> answer, system)
                     |> Result.mapError (sprintf "%A")
                 else
@@ -385,7 +393,7 @@ module TestDatagramErrorAgainstHost =
                         UnixReadWrite.tryRecv
                             (Callers.leader system)
                             sockets.[socket]
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             (uint64 count)
                             (dontWait (SimulatedUnixPlatform.flavour platform))
                             system
@@ -413,8 +421,8 @@ module TestDatagramErrorAgainstHost =
                     sockets.[socket]
                     (SimulatedUnixPlatform.socketOptionLevel platform)
                     (SimulatedUnixPlatform.socketErrorOption platform)
-                    UserBuffer.Mapped
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
+                    (UserBuffer.Mapped ())
                     (Some 4u)
                     system
             with
@@ -580,7 +588,11 @@ module TestDatagramErrorAgainstHost =
                 fun platform ops answers ->
                     let sockets, targets, system = kernelSockets platform
 
-                    let rec go (system : UnixSystem<int, string>) (calls : (int * Op * Seen) list) : string option =
+                    let rec go
+                        (system : UnixSystem<int, string, unit>)
+                        (calls : (int * Op * Seen) list)
+                        : string option
+                        =
                         match calls with
                         | [] -> None
                         | (index, op, expected) :: rest ->

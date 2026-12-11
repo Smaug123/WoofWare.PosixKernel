@@ -19,7 +19,7 @@ module DualModeProbe =
     /// The model, as the probe's C library would see it: a booted system the
     /// calls change in turn.
     type private Libc (platform : SimulatedUnixPlatform) =
-        let mutable system : UnixSystem<int, string> =
+        let mutable system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -65,11 +65,11 @@ module DualModeProbe =
         let length = uint32 bytes.Length
 
         let supplied =
-            match Lone.UnixSocket.tryAdmitSetSockOpt fd level name UserBuffer.Mapped length libc.System with
+            match Lone.UnixSocket.tryAdmitSetSockOpt fd level name (UserBuffer.Mapped ()) length libc.System with
             | Result.Ok (SetSockOptAdmission.Transfer count) -> Some (ImmutableArray.Create<byte> (bytes, 0, count))
             | _ -> None
 
-        match Lone.UnixSocket.trySetsockoptBytes fd level name UserBuffer.Mapped length supplied libc.System with
+        match Lone.UnixSocket.trySetsockoptBytes fd level name (UserBuffer.Mapped ()) length supplied libc.System with
         | Result.Ok (SetSockOptAnswer.Set, system) ->
             libc.System <- system
             Answer.Ok
@@ -83,12 +83,27 @@ module DualModeProbe =
 
     let private getInt (libc : Libc) (fd : int) (level : int) (name : int) : Answer * int =
         let read =
-            match Lone.UnixSocket.tryAdmitGetSockOpt fd level name UserBuffer.Mapped UserBuffer.Mapped libc.System with
+            match
+                Lone.UnixSocket.tryAdmitGetSockOpt
+                    fd
+                    level
+                    name
+                    (UserBuffer.Mapped ())
+                    (UserBuffer.Mapped ())
+                    libc.System
+            with
             | Result.Ok GetSockOptAdmission.ReadLength -> Some 4u
             | _ -> None
 
         match
-            Lone.UnixSocket.tryGetsockoptLength fd level name UserBuffer.Mapped UserBuffer.Mapped read libc.System
+            Lone.UnixSocket.tryGetsockoptLength
+                fd
+                level
+                name
+                (UserBuffer.Mapped ())
+                (UserBuffer.Mapped ())
+                read
+                libc.System
         with
         | Result.Ok (GetSockOptAnswer.Reported bytes, system) ->
             libc.System <- system
@@ -151,7 +166,7 @@ module DualModeProbe =
         blob
 
     let private bind (libc : Libc) (fd : int) (blob : byte[]) (length : int) : Answer =
-        match CopyIn.bind fd UserBuffer.Mapped (uint32 length) blob libc.System with
+        match CopyIn.bind fd (UserBuffer.Mapped ()) (uint32 length) blob libc.System with
         | Result.Ok (BindAnswer.Bound _, system) ->
             libc.System <- system
             Answer.Ok
@@ -161,7 +176,7 @@ module DualModeProbe =
         | Result.Error refusal -> Answer.Refused (BindRefusal.describe refusal)
 
     let private connect (libc : Libc) (fd : int) (blob : byte[]) (length : int) : Answer =
-        match CopyIn.connect fd UserBuffer.Mapped (uint32 length) blob libc.System with
+        match CopyIn.connect fd (UserBuffer.Mapped ()) (uint32 length) blob libc.System with
         | Result.Ok (SyscallAnswer.Completed _, system) ->
             libc.System <- system
             Answer.Ok
@@ -195,7 +210,7 @@ module DualModeProbe =
     /// listener has nothing queued: the new descriptor, or the errno.
     let private accept (libc : Libc) (fd : int) (cell : uint32) : Result<int * ImmutableArray<byte> * int, Answer> =
         match
-            UnixConnection.tryAccept (Callers.thread 0 libc.System) fd UserBuffer.Mapped (Some cell) 0 libc.System
+            UnixConnection.tryAccept (Callers.thread 0 libc.System) fd (UserBuffer.Mapped ()) (Some cell) 0 libc.System
         with
         | Result.Ok (AcceptOutcome.Accepted (accepted, PeerAddressCopy.Written (copied, reported)), system) ->
             libc.System <- system
@@ -213,9 +228,9 @@ module DualModeProbe =
         (call :
             Caller<int>
                 -> int
-                -> UserBuffer
+                -> UserBuffer<unit>
                 -> uint32
-                -> UnixSystem<int, string>
+                -> UnixSystem<int, string, unit>
                 -> Result<GetSockNameAnswer, GetSockNameRefusal>)
         (fd : int)
         (cell : int)
@@ -223,7 +238,7 @@ module DualModeProbe =
         =
         let buffer = Array.create 128 0xAAuy
 
-        match call (Callers.leader libc.System) fd UserBuffer.Mapped (uint32 cell) libc.System with
+        match call (Callers.leader libc.System) fd (UserBuffer.Mapped ()) (uint32 cell) libc.System with
         | Result.Ok (GetSockNameAnswer.Reported (copied, reported)) ->
             copied.CopyTo (buffer, 0)
             Answer.Ok, buffer, reported
@@ -300,9 +315,9 @@ module DualModeProbe =
         (call :
             Caller<int>
                 -> int
-                -> UserBuffer
+                -> UserBuffer<unit>
                 -> uint32
-                -> UnixSystem<int, string>
+                -> UnixSystem<int, string, unit>
                 -> Result<GetSockNameAnswer, GetSockNameRefusal>)
         (fd : int)
         (cell : int)
@@ -322,8 +337,8 @@ module DualModeProbe =
 
         output.AppendLine () |> ignore
 
-    let private getsockname = UnixSocket.tryGetsockname<int, string>
-    let private getpeername = UnixSocket.tryGetpeername<int, string>
+    let private getsockname = UnixSocket.tryGetsockname<int, string, unit>
+    let private getpeername = UnixSocket.tryGetpeername<int, string, unit>
 
     let private line (output : StringBuilder) (label : string) (answer : Answer) : unit =
         output.AppendLine ($"%s{label} -> %s{en answer}") |> ignore
@@ -398,7 +413,7 @@ module DualModeProbe =
 
     /// A one-byte `read`, as `transfer` prints it: the count, or the errno.
     let private readByte (libc : Libc) (fd : int) : string =
-        match UnixReadWrite.tryRead (Callers.thread 0 libc.System) fd UserBuffer.Mapped 1UL libc.System with
+        match UnixReadWrite.tryRead (Callers.thread 0 libc.System) fd (UserBuffer.Mapped ()) 1UL libc.System with
         | Result.Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) ->
             libc.System <- system
             $"%d{bytes.Length}"
@@ -482,7 +497,9 @@ module DualModeProbe =
                 | Result.Ok other -> failwith $"DualModeProbe: write answered %A{other}"
 
             let read =
-                match UnixReadWrite.tryRead (Callers.thread 0 libc.System) srv UserBuffer.Mapped 1UL libc.System with
+                match
+                    UnixReadWrite.tryRead (Callers.thread 0 libc.System) srv (UserBuffer.Mapped ()) 1UL libc.System
+                with
                 | Result.Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) ->
                     libc.System <- system
                     $"%d{bytes.Length} '%c{char bytes.[0]}'"

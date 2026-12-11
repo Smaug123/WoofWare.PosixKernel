@@ -95,7 +95,11 @@ module SocketFuzz =
 
     /// `close(2)`. A refusal is the model's, and is reported as one; an errno
     /// comes back, because that is an answer.
-    let private closeFd (fd : int) (system : UnixSystem<int, string>) : Result<UnixSystem<int, string>, UnixError> =
+    let private closeFd
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : Result<UnixSystem<int, string, unit>, UnixError>
+        =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Error refusal -> raise (ModelRefusal $"close of fd %d{fd} refused: %s{CloseRefusal.describe refusal}")
         | Ok (SyscallAnswer.Failed error, _) -> Error error
@@ -242,7 +246,7 @@ module SocketFuzz =
 
     type private ExecState =
         {
-            Kernel : UnixSystem<int, string>
+            Kernel : UnixSystem<int, string, unit>
             /// Slot to fd. Absent = never assigned, or closed.
             SlotFd : Map<int, int>
             NextListenerPort : uint16

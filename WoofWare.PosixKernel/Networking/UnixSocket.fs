@@ -549,16 +549,16 @@ type private DarwinAttach =
 /// resumes the call before it does anything else to the system: anything done
 /// in between is lost (see "What every client does" in the README).
 [<NoEquality ; NoComparison>]
-type PausedBind<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedBind<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     private
         {
             Fd : int
-            Address : UserBuffer
+            Address : UserBuffer<'Address>
             DeclaredLength : uint32
             Range : CopyRange
             /// The system the call was made in: everything a `bind` does before
             /// the copy is a question.
-            System : ProcessView<'Thread, 'Handler>
+            System : ProcessView<'Thread, 'Handler, 'Address>
         }
 
 [<RequireQualifiedAccess>]
@@ -568,8 +568,8 @@ module PausedBind =
     /// `declaredLength` bytes, since the kernel copies the whole declared
     /// length before it looks at any field. Never empty: a `bind` that copies
     /// nothing answers without stopping.
-    let copyRange<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (paused : PausedBind<'Thread, 'Handler>)
+    let copyRange<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedBind<'Thread, 'Handler, 'Address>)
         : CopyRange
         =
         paused.Range
@@ -586,18 +586,19 @@ module PausedBind =
 /// resumes the call before it does anything else to the system: anything done
 /// in between is lost (see "What every client does" in the README).
 [<NoEquality ; NoComparison>]
-type PausedSetSockOpt<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedSetSockOpt<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     private
         {
             Fd : int
             Level : int
             OptionName : int
-            Value : UserBuffer
+            Value : UserBuffer<'Address>
             OptionLength : uint32
             Range : CopyRange
             /// The system the call was made in: everything a `setsockopt` does
             /// before the copy is a question.
-            System : ProcessView<'Thread, 'Handler>
+            System : ProcessView<'Thread, 'Handler, 'Address>
         }
 
 [<RequireQualifiedAccess>]
@@ -608,8 +609,8 @@ module PausedSetSockOpt =
     /// whatever length the process declared: a C `int`, or for `SO_LINGER` a
     /// `struct linger` of two `int`s, in the simulated machine's byte order
     /// (`SimulatedUnixPlatform.encodeCInt`).
-    let copyRange<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (paused : PausedSetSockOpt<'Thread, 'Handler>)
+    let copyRange<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedSetSockOpt<'Thread, 'Handler, 'Address>)
         : CopyRange
         =
         paused.Range
@@ -626,17 +627,18 @@ module PausedSetSockOpt =
 /// resumes the call before it does anything else to the system: anything done
 /// in between is lost (see "What every client does" in the README).
 [<NoEquality ; NoComparison>]
-type PausedGetSockOpt<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedGetSockOpt<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     private
         {
             Fd : int
             Level : int
             OptionName : int
-            Value : UserBuffer
-            Length : UserBuffer
+            Value : UserBuffer<'Address>
+            Length : UserBuffer<'Address>
             /// The system the call was made in: everything a `getsockopt` does
             /// before reading the cell is a question.
-            System : ProcessView<'Thread, 'Handler>
+            System : ProcessView<'Thread, 'Handler, 'Address>
         }
 
 [<RequireQualifiedAccess>]
@@ -647,7 +649,7 @@ module UnixSocket =
     /// as the kernels' copy helpers do not.
     let private sockaddrCopyStep
         (platform : SimulatedUnixPlatform)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
         : SockaddrCopyStep
         =
@@ -684,7 +686,7 @@ module UnixSocket =
         | UserBuffer.Unmapped _ -> SockaddrCopyStep.Answered UnixError.EFAULT
         | UserBuffer.Addressless -> SockaddrCopyStep.Refused BufferRefusal.AddresslessAtTransfer
         | UserBuffer.Opaque -> SockaddrCopyStep.Copies (length, false)
-        | UserBuffer.Mapped -> SockaddrCopyStep.Copies (length, true)
+        | UserBuffer.Mapped _ -> SockaddrCopyStep.Copies (length, true)
 
     /// The screen every sockaddr-taking call makes of the socket it has found,
     /// for a sockaddr declared `declaredLength` bytes long: this kernel reads a
@@ -718,12 +720,13 @@ module UnixSocket =
     /// Everything `bind(2)` or `connect(2)` decides before the kernel copies the
     /// caller's sockaddr in: the step before the copy that `bind` and
     /// `UnixConnection.connect` answer as a `CallProgress`. Changes nothing.
-    let internal tryAdmitSockaddrCopy<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryAdmitSockaddrCopy<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (syscall : SockaddrCopySyscall)
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<SockaddrCopyAdmission, SockaddrCopyRefusal>
         =
         let answered (error : UnixError) : Result<SockaddrCopyAdmission, SockaddrCopyRefusal> =
@@ -789,7 +792,7 @@ module UnixSocket =
     /// answers `Transfer` with for a mapped buffer, or 0 where the length is
     /// rejected before anything is copied.
     let internal mappedCopyLength (platform : SimulatedUnixPlatform) (declaredLength : uint32) : int =
-        match sockaddrCopyStep platform UserBuffer.Mapped declaredLength with
+        match sockaddrCopyStep platform (UserBuffer.Mapped ()) declaredLength with
         | SockaddrCopyStep.Copies (length, _) -> length
         | SockaddrCopyStep.Answered _ -> 0
         | SockaddrCopyStep.Refused refusal ->
@@ -1119,13 +1122,14 @@ module UnixSocket =
     /// beside a separate `FileDescriptorRegistry.createSocket`, because the two
     /// must agree: the identity this mints is the identity the description
     /// names, and splitting them would let a caller do one without the other.
-    let private allocate<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private allocate<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (domain : SocketDomain)
         (kind : SocketKind)
         (protocol : SocketProtocol)
         (nonBlocking : bool)
-        (system : ProcessView<'Thread, 'Handler>)
-        : int * ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : int * ProcessView<'Thread, 'Handler, 'Address>
         =
         let socketId = system.Machine.NextSocketId
         let (SocketId raw) = socketId
@@ -1182,12 +1186,13 @@ module UnixSocket =
         |> UnixSystemState.withFileDescriptors registry
 
     /// `trySocket` once `Entry` has admitted its caller.
-    let private trySocketIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private trySocketIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (domain : int)
         (socketType : int)
         (protocol : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler>, SocketRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler, 'Address>, SocketRefusal>
         =
         // Measured (`fcntl-dup.c`, LIMIT rows): with no descriptor left below
         // the limit, Darwin answers EMFILE ahead of every screen of the three
@@ -1238,13 +1243,14 @@ module UnixSocket =
                 Ok (DescriptorAnswer.Returned fd, system)
 
     /// `socket`, with a refusal answered as the `Error` rather than raised.
-    let internal trySocket<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySocket<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (domain : int)
         (socketType : int)
         (protocol : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<DescriptorAnswer * UnixSystem<'Thread, 'Handler>, SocketRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<DescriptorAnswer * UnixSystem<'Thread, 'Handler, 'Address>, SocketRefusal>
         =
         Entry.call
             "UnixSocket.socket"
@@ -1270,13 +1276,13 @@ module UnixSocket =
     /// a datagram socket. Anything else is the errno the flavour answers, or is
     /// refused where that answer depends on what this kernel does not model. A
     /// failure changes nothing.
-    let socket<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let socket<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (domain : int)
         (socketType : int)
         (protocol : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : DescriptorAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : DescriptorAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         trySocket caller domain socketType protocol system
         |> Refusal.orRaise "UnixSocket.socket" SocketRefusal.kind SocketRefusal.describe
@@ -1389,8 +1395,9 @@ module UnixSocket =
     /// unprivileged port start, measured on Linux at every value from 0 to
     /// 32768 (`docs/probes/unprivileged-port-start`). Port 0 asks for an
     /// allocation rather than a number, so no limit applies to it.
-    let private privilegedPortFault<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : ProcessView<'Thread, 'Handler>)
+    let private privilegedPortFault<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         (port : uint16)
         (wildcard : bool)
         : bool
@@ -1405,8 +1412,9 @@ module UnixSocket =
     /// the port it picks free, nor for no address; a socket a Linux dissolve
     /// left half-bound at `address:0` reserves no port, so comparing two zero
     /// ports would refuse a bind that succeeds.
-    let private addressInUse<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : ProcessView<'Thread, 'Handler>)
+    let private addressInUse<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         (socketId : SocketId)
         (socket : SocketDescription)
         (candidate : Ipv4Binding option)
@@ -1425,12 +1433,13 @@ module UnixSocket =
 
     /// `bind(2)` once every fault has been ruled out: give `socketId` the IPv4
     /// `binding`, choosing a port for it if it asks for port 0.
-    let private bindAt<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private bindAt<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socketId : SocketId)
         (socket : SocketDescription)
         (binding : Ipv4Binding)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<BindAnswer * ProcessView<'Thread, 'Handler>, BindRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<BindAnswer * ProcessView<'Thread, 'Handler, 'Address>, BindRefusal>
         =
         match
             (if binding.Endpoint.Port > 0us then
@@ -1486,12 +1495,13 @@ module UnixSocket =
     /// `bind(2)` past the copy: what it answers for the sockaddr `copied`
     /// decodes to, on `fd`, which `tryAdmitSockaddrCopy` has taken as far as the
     /// copy.
-    let internal bindDecoded<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal bindDecoded<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (declaredLength : uint32)
         (copied : CopiedInternetSockaddr)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<BindAnswer * ProcessView<'Thread, 'Handler>, BindRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<BindAnswer * ProcessView<'Thread, 'Handler, 'Address>, BindRefusal>
         =
         let family = copied.Family
         let endpoint = copied.Endpoint
@@ -1507,7 +1517,7 @@ module UnixSocket =
 
         let socket = UnixMachineState.socket socketId system.Machine
 
-        let withSocket (socket : SocketDescription) (system : ProcessView<'Thread, 'Handler>) =
+        let withSocket (socket : SocketDescription) (system : ProcessView<'Thread, 'Handler, 'Address>) =
             { system with
                 Machine =
                     { system.Machine with
@@ -1642,12 +1652,13 @@ module UnixSocket =
     /// with other sockets exactly as the IPv4 address would, measured on both
     /// flavours against every combination of `SO_REUSEADDR` and listening
     /// (`docs/probes/dual-mode/dual-mode.c`, C).
-    let internal bindDecodedV6<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal bindDecodedV6<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socketId : SocketId)
         (declaredLength : uint32)
         (copied : CopiedInternetV6Sockaddr)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<BindAnswer * ProcessView<'Thread, 'Handler>, BindRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<BindAnswer * ProcessView<'Thread, 'Handler, 'Address>, BindRefusal>
         =
         let socket = UnixMachineState.socket socketId system.Machine
         let platform = system.Machine.UnixPlatform
@@ -1779,13 +1790,14 @@ module UnixSocket =
     /// kernel copies: the step `bindWithAddress` takes. It runs the admission
     /// again itself, and fails loudly unless `copied` is exactly what that
     /// copies.
-    let internal tryBindBytes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryBindBytes<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
         (copied : ImmutableArray<byte>)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<BindAnswer * ProcessView<'Thread, 'Handler>, BindRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<BindAnswer * ProcessView<'Thread, 'Handler, 'Address>, BindRefusal>
         =
         match tryAdmitSockaddrCopy SockaddrCopySyscall.Bind fd destination declaredLength system with
         | Error refusal -> Error (BindRefusal.Copy refusal)
@@ -1820,11 +1832,12 @@ module UnixSocket =
                     system
 
     /// `tryListen` once `Entry` has admitted its caller.
-    let private tryListenIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryListenIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (backlog : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ListenAnswer * ProcessView<'Thread, 'Handler>, ListenRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ListenAnswer * ProcessView<'Thread, 'Handler, 'Address>, ListenRefusal>
         =
         match FileDescriptorRegistry.tryFindTarget fd (UnixSystemState.fileDescriptors system) with
         | None -> Ok (ListenAnswer.Failed UnixError.EBADF, system)
@@ -1984,12 +1997,13 @@ module UnixSocket =
         Ok (ListenAnswer.Listening (answeredAddress "listen" system.Machine socketId bound.Endpoint), system)
 
     /// `listen`, with a refusal answered as the `Error` rather than raised.
-    let internal tryListen<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryListen<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (backlog : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<ListenAnswer * UnixSystem<'Thread, 'Handler>, ListenRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<ListenAnswer * UnixSystem<'Thread, 'Handler, 'Address>, ListenRefusal>
         =
         Entry.call
             "UnixSocket.listen"
@@ -2009,12 +2023,12 @@ module UnixSocket =
     ///
     /// A second `listen` on a listening socket keeps the queue and replaces
     /// the backlog.
-    let listen<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let listen<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (backlog : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ListenAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ListenAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryListen caller fd backlog system
         |> Refusal.orRaise "UnixSocket.listen" ListenRefusal.kind ListenRefusal.describe
@@ -2026,11 +2040,12 @@ module UnixSocket =
     /// agree between the two calls on both flavours
     /// (`socket-address-length.c`, every row it asks both), and for an IPv6
     /// socket at the lengths `docs/probes/dual-mode/dual-mode.c` asks (A).
-    let private reportAddress<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private reportAddress<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (whole : byte[])
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<GetSockNameAnswer, GetSockNameRefusal>
         =
         // Measured (`socket-address-length.c`): Linux's `move_addr_to_user`
@@ -2073,7 +2088,7 @@ module UnixSocket =
                 | GetSockNameFaultLength.AlreadyReported -> Some reportedLength
 
             Ok (GetSockNameAnswer.Failed (UnixError.EFAULT, overwritten))
-        | UserBuffer.Mapped -> reported ()
+        | UserBuffer.Mapped _ -> reported ()
 
     /// The whole socket address a `getsockname(2)` or `getpeername(2)` on
     /// `socket` reports for the IPv4 `endpoint`: `presentedName`'s address,
@@ -2093,11 +2108,12 @@ module UnixSocket =
             Ok (SimulatedUnixPlatform.encodeInternetV6Sockaddr machine.UnixPlatform endpoint)
 
     /// `tryGetsockname` once `Entry` has admitted its caller.
-    let private tryGetsocknameIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryGetsocknameIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<GetSockNameAnswer, GetSockNameRefusal>
         =
         // The descriptor is classified before the destination is looked at, and
@@ -2138,12 +2154,13 @@ module UnixSocket =
         | Ok whole -> reportAddress whole destination declaredLength system
 
     /// `getsockname`, with a refusal answered as the `Error` rather than raised.
-    let internal tryGetsockname<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryGetsockname<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<GetSockNameAnswer, GetSockNameRefusal>
         =
         Entry.call
@@ -2176,23 +2193,25 @@ module UnixSocket =
     /// as a `socklen_t`, so no length is an error there.
     ///
     /// Changes nothing, and so returns no system.
-    let getsockname<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let getsockname<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : GetSockNameAnswer
         =
         tryGetsockname caller fd destination declaredLength system
         |> Refusal.orRaise "UnixSocket.getsockname" GetSockNameRefusal.kind GetSockNameRefusal.describe
 
     /// `tryGetpeername` once `Entry` has admitted its caller.
-    let private tryGetpeernameIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryGetpeernameIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<GetSockNameAnswer, GetSockNameRefusal>
         =
         // EBADF and ENOTSOCK come first, the destination untouched, exactly as
@@ -2283,12 +2302,13 @@ module UnixSocket =
                     $"UnixSocket.getpeername: socket %O{socketId} is the %A{connectionEnd} end of %O{connectionId}, which the connection records as closed (this is a bug in this library: UnixSystem.checkInvariants reports it as ConnectionEndClosedUnderSocket)."
 
     /// `getpeername`, with a refusal answered as the `Error` rather than raised.
-    let internal tryGetpeername<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryGetpeername<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<GetSockNameAnswer, GetSockNameRefusal>
         =
         Entry.call
@@ -2326,12 +2346,13 @@ module UnixSocket =
     /// and this library does not model that delay.
     ///
     /// Changes nothing, and so returns no system.
-    let getpeername<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let getpeername<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : GetSockNameAnswer
         =
         tryGetpeername caller fd destination declaredLength system
@@ -2458,9 +2479,10 @@ module UnixSocket =
     /// The descriptor screens `setsockopt(2)` and `getsockopt(2)` share, which
     /// both flavours make ahead of anything about the option: EBADF, then
     /// ENOTSOCK.
-    let private socketOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private socketOf<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<SocketId, UnixError>
         =
         match FileDescriptorRegistry.tryFindTarget fd (UnixSystemState.fileDescriptors system) with
@@ -2478,13 +2500,14 @@ module UnixSocket =
     /// Everything `setsockopt(2)` decides before the kernel copies the option's
     /// value in: the step before the copy that `setsockopt` answers as a
     /// `CallProgress`. Changes nothing.
-    let internal tryAdmitSetSockOpt<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryAdmitSetSockOpt<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (level : int)
         (optionName : int)
-        (value : UserBuffer)
+        (value : UserBuffer<'Address>)
         (optionLength : uint32)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<SetSockOptAdmission, SocketOptionRefusal>
         =
         let platform = system.Machine.UnixPlatform
@@ -2507,7 +2530,7 @@ module UnixSocket =
                     | UserBuffer.Unmapped 0UL -> Ok (Some UnixError.EFAULT)
                     | UserBuffer.Addressless -> Error (SocketOptionRefusal.Buffer BufferRefusal.AddresslessAtScreen)
                     | UserBuffer.Unmapped _
-                    | UserBuffer.Mapped
+                    | UserBuffer.Mapped _
                     | UserBuffer.Opaque -> Ok None
 
         match darwinNullScreen with
@@ -2603,7 +2626,7 @@ module UnixSocket =
         | _, _, UserBuffer.Unmapped _ -> answered UnixError.EFAULT
         | _, _, UserBuffer.Opaque -> Error (SocketOptionRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
         | _, _, UserBuffer.Addressless -> Error (SocketOptionRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-        | _, _, UserBuffer.Mapped ->
+        | _, _, UserBuffer.Mapped _ ->
             if fullLength then
                 Ok (SetSockOptAdmission.Transfer size)
             else
@@ -2613,15 +2636,16 @@ module UnixSocket =
     /// copies, or `None` where it copies none: the step `setsockoptWithValue`
     /// takes. It runs the admission again itself, and fails loudly unless
     /// `supplied` is exactly what that copies.
-    let internal trySetsockoptBytes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySetsockoptBytes<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (level : int)
         (optionName : int)
-        (value : UserBuffer)
+        (value : UserBuffer<'Address>)
         (optionLength : uint32)
         (supplied : ImmutableArray<byte> option)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SetSockOptAnswer * ProcessView<'Thread, 'Handler>, SocketOptionRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SetSockOptAnswer * ProcessView<'Thread, 'Handler, 'Address>, SocketOptionRefusal>
         =
         let neverRead (reason : string) =
             if supplied.IsSome then
@@ -2632,7 +2656,7 @@ module UnixSocket =
         // `None` where the kernel copies nothing.
         let proceed
             (copied : ImmutableArray<byte> option)
-            : Result<SetSockOptAnswer * ProcessView<'Thread, 'Handler>, SocketOptionRefusal>
+            : Result<SetSockOptAnswer * ProcessView<'Thread, 'Handler, 'Address>, SocketOptionRefusal>
             =
             let platform = system.Machine.UnixPlatform
             let flavour = SimulatedUnixPlatform.flavour platform
@@ -2830,13 +2854,14 @@ module UnixSocket =
     /// Everything `getsockopt(2)` decides before the kernel reads the caller's
     /// length cell: the step before the copy that `getsockopt` answers as a
     /// `CallProgress`. Changes nothing.
-    let internal tryAdmitGetSockOpt<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryAdmitGetSockOpt<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (level : int)
         (optionName : int)
-        (value : UserBuffer)
-        (length : UserBuffer)
-        (system : ProcessView<'Thread, 'Handler>)
+        (value : UserBuffer<'Address>)
+        (length : UserBuffer<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<GetSockOptAdmission, SocketOptionRefusal>
         =
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
@@ -2878,22 +2903,23 @@ module UnixSocket =
         | UserBuffer.Unmapped _ -> Ok (GetSockOptAdmission.Answered UnixError.EFAULT)
         | UserBuffer.Opaque -> Error (SocketOptionRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
         | UserBuffer.Addressless -> Error (SocketOptionRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-        | UserBuffer.Mapped -> Ok GetSockOptAdmission.ReadLength
+        | UserBuffer.Mapped _ -> Ok GetSockOptAdmission.ReadLength
 
     /// A `getsockopt`, given the `socklen_t` read out of the caller's length
     /// cell where `tryAdmitGetSockOpt` said the kernel reads it, or `None`
     /// where it does not: the step `getsockoptWithLength` takes. It runs the
     /// admission again itself, and fails loudly unless `declaredLength` is
     /// present exactly when that reads the cell.
-    let internal tryGetsockoptLength<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryGetsockoptLength<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (level : int)
         (optionName : int)
-        (value : UserBuffer)
-        (length : UserBuffer)
+        (value : UserBuffer<'Address>)
+        (length : UserBuffer<'Address>)
         (declaredLength : uint32 option)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<GetSockOptAnswer * ProcessView<'Thread, 'Handler>, SocketOptionRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<GetSockOptAnswer * ProcessView<'Thread, 'Handler, 'Address>, SocketOptionRefusal>
         =
         let lengthNeverRead (reason : string) =
             if declaredLength.IsSome then
@@ -2904,7 +2930,7 @@ module UnixSocket =
         // out of its cell, or `None` where the kernel never reads the cell.
         let proceed
             (declaredLength : uint32 option)
-            : Result<GetSockOptAnswer * ProcessView<'Thread, 'Handler>, SocketOptionRefusal>
+            : Result<GetSockOptAnswer * ProcessView<'Thread, 'Handler, 'Address>, SocketOptionRefusal>
             =
             let platform = system.Machine.UnixPlatform
             let flavour = SimulatedUnixPlatform.flavour platform
@@ -3084,7 +3110,7 @@ module UnixSocket =
                 // length written back is 0, whatever the cell held (measured at
                 // 2, 4 and -1) -- unless the cell faults.
                 match length with
-                | UserBuffer.Mapped -> Ok (GetSockOptAnswer.Reported ImmutableArray.Empty, system)
+                | UserBuffer.Mapped _ -> Ok (GetSockOptAnswer.Reported ImmutableArray.Empty, system)
                 | UserBuffer.Unmapped _ -> Ok (GetSockOptAnswer.Failed (UnixError.EFAULT, None), system)
                 | UserBuffer.Opaque -> Error (SocketOptionRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
                 | UserBuffer.Addressless -> Error (SocketOptionRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
@@ -3114,7 +3140,7 @@ module UnixSocket =
                 Ok (GetSockOptAnswer.Failed (UnixError.EFAULT, overwritten), system)
             | UserBuffer.Opaque -> Error (SocketOptionRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
             | UserBuffer.Addressless -> Error (SocketOptionRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-            | UserBuffer.Mapped -> Ok (GetSockOptAnswer.Reported (ImmutableArray.Create (encoded, 0, count)), system)
+            | UserBuffer.Mapped _ -> Ok (GetSockOptAnswer.Reported (ImmutableArray.Create (encoded, 0, count)), system)
 
         match tryAdmitGetSockOpt fd level optionName value length system with
         | Error refusal ->
@@ -3134,12 +3160,19 @@ module UnixSocket =
                     "UnixSocket.getsockopt: the kernel reads the caller's length cell, but the caller supplied no length (this is a bug in the caller)."
 
     /// `tryBind` once `Entry` has admitted its caller.
-    let private tryBindIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryBindIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (address : UserBuffer)
+        (address : UserBuffer<'Address>)
         (declaredLength : uint32)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<CallProgress<PausedBind<'Thread, 'Handler>, BindAnswer * ProcessView<'Thread, 'Handler>>, BindRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedBind<'Thread, 'Handler, 'Address>,
+                  BindAnswer * ProcessView<'Thread, 'Handler, 'Address>
+               >,
+              BindRefusal
+           >
         =
         match tryAdmitSockaddrCopy SockaddrCopySyscall.Bind fd address declaredLength system with
         | Error refusal -> Error (BindRefusal.Copy refusal)
@@ -3162,13 +3195,17 @@ module UnixSocket =
             |> Ok
 
     /// `bind`, with a refusal answered as the `Error` rather than raised.
-    let internal tryBind<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryBind<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (address : UserBuffer)
+        (address : UserBuffer<'Address>)
         (declaredLength : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<CallProgress<PausedBind<'Thread, 'Handler>, BindAnswer * UnixSystem<'Thread, 'Handler>>, BindRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<PausedBind<'Thread, 'Handler, 'Address>, BindAnswer * UnixSystem<'Thread, 'Handler, 'Address>>,
+              BindRefusal
+           >
         =
         Entry.call
             "UnixSocket.bind"
@@ -3220,33 +3257,35 @@ module UnixSocket =
     /// Answers where the socket ended up, which for a request of port 0 is a
     /// port this kernel chose.
     /// </remarks>
-    let bind<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let bind<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (address : UserBuffer)
+        (address : UserBuffer<'Address>)
         (declaredLength : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedBind<'Thread, 'Handler>, BindAnswer * UnixSystem<'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<PausedBind<'Thread, 'Handler, 'Address>, BindAnswer * UnixSystem<'Thread, 'Handler, 'Address>>
         =
         tryBind caller fd address declaredLength system
         |> Refusal.orRaise "UnixSocket.bind" BindRefusal.kind BindRefusal.describe
 
     /// `tryBindWithAddress` before `Entry.resume` hands back the system it
     /// answers in.
-    let private tryBindWithAddressIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryBindWithAddressIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (copied : ImmutableArray<byte>)
-        (paused : PausedBind<'Thread, 'Handler>)
-        : Result<BindAnswer * ProcessView<'Thread, 'Handler>, BindRefusal>
+        (paused : PausedBind<'Thread, 'Handler, 'Address>)
+        : Result<BindAnswer * ProcessView<'Thread, 'Handler, 'Address>, BindRefusal>
         =
         CallProgress.requirePaused "UnixSocket.bindWithAddress" "UnixSocket.bind" paused
         CopyRange.require "UnixSocket.bindWithAddress" paused.Range copied
         tryBindBytes paused.Fd paused.Address paused.DeclaredLength copied paused.System
 
     /// `bindWithAddress`, with a refusal answered as the `Error` rather than raised.
-    let internal tryBindWithAddress<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryBindWithAddress<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (copied : ImmutableArray<byte>)
-        (paused : PausedBind<'Thread, 'Handler>)
-        : Result<BindAnswer * UnixSystem<'Thread, 'Handler>, BindRefusal>
+        (paused : PausedBind<'Thread, 'Handler, 'Address>)
+        : Result<BindAnswer * UnixSystem<'Thread, 'Handler, 'Address>, BindRefusal>
         =
         Entry.resume (Shape.result Shape.withSystem) (tryBindWithAddressIn copied paused)
 
@@ -3261,24 +3300,29 @@ module UnixSocket =
     /// calls this before doing anything else to the system (see `PausedBind`).
     /// </remarks>
     /// <exception cref="T:System.InvalidOperationException">`copied` is not exactly `PausedBind.copyRange`'s `ByteCount` long.</exception>
-    let bindWithAddress<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let bindWithAddress<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (copied : ImmutableArray<byte>)
-        (paused : PausedBind<'Thread, 'Handler>)
-        : BindAnswer * UnixSystem<'Thread, 'Handler>
+        (paused : PausedBind<'Thread, 'Handler, 'Address>)
+        : BindAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryBindWithAddress copied paused
         |> Refusal.orRaise "UnixSocket.bindWithAddress" BindRefusal.kind BindRefusal.describe
 
     /// `trySetsockopt` once `Entry` has admitted its caller.
-    let private trySetsockoptIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private trySetsockoptIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (level : int)
         (optionName : int)
-        (value : UserBuffer)
+        (value : UserBuffer<'Address>)
         (optionLength : uint32)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedSetSockOpt<'Thread, 'Handler>, SetSockOptAnswer * ProcessView<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedSetSockOpt<'Thread, 'Handler, 'Address>,
+                  SetSockOptAnswer * ProcessView<'Thread, 'Handler, 'Address>
+               >,
               SocketOptionRefusal
            >
         =
@@ -3302,16 +3346,20 @@ module UnixSocket =
             |> Ok
 
     /// `setsockopt`, with a refusal answered as the `Error` rather than raised.
-    let internal trySetsockopt<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySetsockopt<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (level : int)
         (optionName : int)
-        (value : UserBuffer)
+        (value : UserBuffer<'Address>)
         (optionLength : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedSetSockOpt<'Thread, 'Handler>, SetSockOptAnswer * UnixSystem<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedSetSockOpt<'Thread, 'Handler, 'Address>,
+                  SetSockOptAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
               SocketOptionRefusal
            >
         =
@@ -3386,25 +3434,29 @@ module UnixSocket =
     /// this kernel by the socket's flag, which agrees only while it has not
     /// changed.
     /// </remarks>
-    let setsockopt<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let setsockopt<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (level : int)
         (optionName : int)
-        (value : UserBuffer)
+        (value : UserBuffer<'Address>)
         (optionLength : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedSetSockOpt<'Thread, 'Handler>, SetSockOptAnswer * UnixSystem<'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedSetSockOpt<'Thread, 'Handler, 'Address>,
+              SetSockOptAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+           >
         =
         trySetsockopt caller fd level optionName value optionLength system
         |> Refusal.orRaise "UnixSocket.setsockopt" SocketOptionRefusal.kind SocketOptionRefusal.describe
 
     /// `trySetsockoptWithValue` before `Entry.resume` hands back the system it
     /// answers in.
-    let private trySetsockoptWithValueIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private trySetsockoptWithValueIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (copied : ImmutableArray<byte>)
-        (paused : PausedSetSockOpt<'Thread, 'Handler>)
-        : Result<SetSockOptAnswer * ProcessView<'Thread, 'Handler>, SocketOptionRefusal>
+        (paused : PausedSetSockOpt<'Thread, 'Handler, 'Address>)
+        : Result<SetSockOptAnswer * ProcessView<'Thread, 'Handler, 'Address>, SocketOptionRefusal>
         =
         CallProgress.requirePaused "UnixSocket.setsockoptWithValue" "UnixSocket.setsockopt" paused
         CopyRange.require "UnixSocket.setsockoptWithValue" paused.Range copied
@@ -3419,10 +3471,11 @@ module UnixSocket =
             paused.System
 
     /// `setsockoptWithValue`, with a refusal answered as the `Error` rather than raised.
-    let internal trySetsockoptWithValue<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySetsockoptWithValue<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (copied : ImmutableArray<byte>)
-        (paused : PausedSetSockOpt<'Thread, 'Handler>)
-        : Result<SetSockOptAnswer * UnixSystem<'Thread, 'Handler>, SocketOptionRefusal>
+        (paused : PausedSetSockOpt<'Thread, 'Handler, 'Address>)
+        : Result<SetSockOptAnswer * UnixSystem<'Thread, 'Handler, 'Address>, SocketOptionRefusal>
         =
         Entry.resume (Shape.result Shape.withSystem) (trySetsockoptWithValueIn copied paused)
 
@@ -3437,24 +3490,29 @@ module UnixSocket =
     /// `PausedSetSockOpt`).
     /// </remarks>
     /// <exception cref="T:System.InvalidOperationException">`copied` is not exactly `PausedSetSockOpt.copyRange`'s `ByteCount` long.</exception>
-    let setsockoptWithValue<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let setsockoptWithValue<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (copied : ImmutableArray<byte>)
-        (paused : PausedSetSockOpt<'Thread, 'Handler>)
-        : SetSockOptAnswer * UnixSystem<'Thread, 'Handler>
+        (paused : PausedSetSockOpt<'Thread, 'Handler, 'Address>)
+        : SetSockOptAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         trySetsockoptWithValue copied paused
         |> Refusal.orRaise "UnixSocket.setsockoptWithValue" SocketOptionRefusal.kind SocketOptionRefusal.describe
 
     /// `tryGetsockopt` once `Entry` has admitted its caller.
-    let private tryGetsockoptIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryGetsockoptIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (level : int)
         (optionName : int)
-        (value : UserBuffer)
-        (length : UserBuffer)
-        (system : ProcessView<'Thread, 'Handler>)
+        (value : UserBuffer<'Address>)
+        (length : UserBuffer<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedGetSockOpt<'Thread, 'Handler>, GetSockOptAnswer * ProcessView<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedGetSockOpt<'Thread, 'Handler, 'Address>,
+                  GetSockOptAnswer * ProcessView<'Thread, 'Handler, 'Address>
+               >,
               SocketOptionRefusal
            >
         =
@@ -3477,16 +3535,20 @@ module UnixSocket =
             |> Ok
 
     /// `getsockopt`, with a refusal answered as the `Error` rather than raised.
-    let internal tryGetsockopt<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryGetsockopt<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (level : int)
         (optionName : int)
-        (value : UserBuffer)
-        (length : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (value : UserBuffer<'Address>)
+        (length : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedGetSockOpt<'Thread, 'Handler>, GetSockOptAnswer * UnixSystem<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedGetSockOpt<'Thread, 'Handler, 'Address>,
+                  GetSockOptAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
               SocketOptionRefusal
            >
         =
@@ -3546,25 +3608,29 @@ module UnixSocket =
     ///
     /// Reading any option but `SO_ERROR` changes nothing.
     /// </remarks>
-    let getsockopt<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let getsockopt<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (level : int)
         (optionName : int)
-        (value : UserBuffer)
-        (length : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedGetSockOpt<'Thread, 'Handler>, GetSockOptAnswer * UnixSystem<'Thread, 'Handler>>
+        (value : UserBuffer<'Address>)
+        (length : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedGetSockOpt<'Thread, 'Handler, 'Address>,
+              GetSockOptAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+           >
         =
         tryGetsockopt caller fd level optionName value length system
         |> Refusal.orRaise "UnixSocket.getsockopt" SocketOptionRefusal.kind SocketOptionRefusal.describe
 
     /// `tryGetsockoptWithLength` before `Entry.resume` hands back the system it
     /// answers in.
-    let private tryGetsockoptWithLengthIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryGetsockoptWithLengthIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (declaredLength : uint32)
-        (paused : PausedGetSockOpt<'Thread, 'Handler>)
-        : Result<GetSockOptAnswer * ProcessView<'Thread, 'Handler>, SocketOptionRefusal>
+        (paused : PausedGetSockOpt<'Thread, 'Handler, 'Address>)
+        : Result<GetSockOptAnswer * ProcessView<'Thread, 'Handler, 'Address>, SocketOptionRefusal>
         =
         CallProgress.requirePaused "UnixSocket.getsockoptWithLength" "UnixSocket.getsockopt" paused
 
@@ -3578,10 +3644,11 @@ module UnixSocket =
             paused.System
 
     /// `getsockoptWithLength`, with a refusal answered as the `Error` rather than raised.
-    let internal tryGetsockoptWithLength<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryGetsockoptWithLength<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (declaredLength : uint32)
-        (paused : PausedGetSockOpt<'Thread, 'Handler>)
-        : Result<GetSockOptAnswer * UnixSystem<'Thread, 'Handler>, SocketOptionRefusal>
+        (paused : PausedGetSockOpt<'Thread, 'Handler, 'Address>)
+        : Result<GetSockOptAnswer * UnixSystem<'Thread, 'Handler, 'Address>, SocketOptionRefusal>
         =
         Entry.resume (Shape.result Shape.withSystem) (tryGetsockoptWithLengthIn declaredLength paused)
 
@@ -3592,10 +3659,11 @@ module UnixSocket =
     /// The answer's system is built from the one `paused` holds, so the client
     /// calls this before doing anything else to the system (see
     /// `PausedGetSockOpt`).
-    let getsockoptWithLength<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let getsockoptWithLength<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (declaredLength : uint32)
-        (paused : PausedGetSockOpt<'Thread, 'Handler>)
-        : GetSockOptAnswer * UnixSystem<'Thread, 'Handler>
+        (paused : PausedGetSockOpt<'Thread, 'Handler, 'Address>)
+        : GetSockOptAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryGetsockoptWithLength declaredLength paused
         |> Refusal.orRaise "UnixSocket.getsockoptWithLength" SocketOptionRefusal.kind SocketOptionRefusal.describe

@@ -103,8 +103,8 @@ module internal InotifyReplay =
     /// A machine like the one measured: Linux 6.18.5 aarch64, the measuring
     /// VM's `fs.inotify` sysctls, `seed` at the root, and a process of
     /// `credentials` with threads 0 to 2 standing at the root.
-    let boot (credentials : Credentials) (seed : (string * SeedEntry) list) : UnixSystem<int, string> =
-        UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxArm64
+    let boot (credentials : Credentials) (seed : (string * SeedEntry) list) : UnixSystem<int, string, unit> =
+        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxArm64
         |> UnixBootImage.tryWithInotifyLimits
             {
                 MaxUserInstances = 128
@@ -159,13 +159,18 @@ module internal InotifyReplay =
 
     /// `inotify_init1(flags)` by the leader of the process `pid`, which must
     /// succeed.
-    let init1In (pid : ProcessId) (flags : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let init1In
+        (pid : ProcessId)
+        (flags : int)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         match UnixInotify.tryInotifyInit1 (Caller.make pid (Proc.leader pid system)) flags system with
         | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
         | other -> failwith $"inotify_init1(0x%x{flags}): %A{other}"
 
     /// `init1In` the only process on the machine.
-    let init1 (flags : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let init1 (flags : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         init1In (Lone.pid system) flags system
 
     /// `inotify_add_watch(fd, path, mask)` by the leader of the process `pid`.
@@ -174,8 +179,8 @@ module internal InotifyReplay =
         (fd : int)
         (path : string)
         (mask : uint32)
-        (system : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         match
             Eager.tryInotifyAddWatchAs (Caller.make pid (Proc.leader pid system)) fd (PathArg.ofText path) mask system
@@ -190,8 +195,8 @@ module internal InotifyReplay =
         (fd : int)
         (path : string)
         (mask : uint32)
-        (system : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         addWatchIn (Lone.pid system) fd path mask system
 
@@ -201,8 +206,8 @@ module internal InotifyReplay =
         (fd : int)
         (path : string)
         (mask : uint32)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         match addWatchIn pid fd path mask system with
         | SyscallAnswer.Completed wd, system -> int wd, system
@@ -213,27 +218,32 @@ module internal InotifyReplay =
         (fd : int)
         (path : string)
         (mask : uint32)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         watchIn (Lone.pid system) fd path mask system
 
-    let rmWatch (fd : int) (wd : int) (system : UnixSystem<int, string>) : SyscallAnswer * UnixSystem<int, string> =
+    let rmWatch
+        (fd : int)
+        (wd : int)
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
+        =
         match UnixInotify.tryInotifyRmWatch (Callers.leader system) fd wd system with
         | Ok answered -> answered
         | Error refusal -> failwith $"inotify_rm_watch(%d{fd}, %d{wd}) refused: %s{InotifyRefusal.describe refusal}"
 
     /// A close of `fd` by the leader of the process `pid`, which must succeed.
-    let closeIn (pid : ProcessId) (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let closeIn (pid : ProcessId) (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixDescriptor.tryClose (Caller.make pid (Proc.leader pid system)) fd system with
         | Ok (SyscallAnswer.Completed 0L, system) -> system
         | other -> failwith $"close(%d{fd}): %A{other}"
 
     /// `closeIn` the only process on the machine.
-    let close (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let close (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         closeIn (Lone.pid system) fd system
 
-    let private completed (call : string) (result : Result<SyscallAnswer * UnixSystem<int, string>, 'r>) =
+    let private completed (call : string) (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, 'r>) =
         match result with
         | Ok (SyscallAnswer.Completed _, system) -> system
         | Ok (SyscallAnswer.Failed error, _) -> failwith $"%s{call}: %O{error}"
@@ -259,8 +269,8 @@ module internal InotifyReplay =
         (flags : OpenFlags)
         (path : string)
         (mode : int)
-        (system : UnixSystem<int, string>)
-        : DescriptorAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : DescriptorAnswer * UnixSystem<int, string, unit>
         =
         match OpenFlagWords.openPathIn pid (PathArg.ofText path) flags mode system with
         | Ok answered -> answered
@@ -271,8 +281,8 @@ module internal InotifyReplay =
         (flags : OpenFlags)
         (path : string)
         (mode : int)
-        (system : UnixSystem<int, string>)
-        : DescriptorAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : DescriptorAnswer * UnixSystem<int, string, unit>
         =
         openAnswerIn (Lone.pid system) flags path mode system
 
@@ -283,8 +293,8 @@ module internal InotifyReplay =
         (flags : OpenFlags)
         (path : string)
         (mode : int)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         match openAnswerIn pid flags path mode system with
         | DescriptorAnswer.Returned fd, system -> fd, system
@@ -295,8 +305,8 @@ module internal InotifyReplay =
         (flags : OpenFlags)
         (path : string)
         (mode : int)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         openFdIn (Lone.pid system) flags path mode system
 
@@ -306,28 +316,28 @@ module internal InotifyReplay =
         (pid : ProcessId)
         (fd : int)
         (text : string)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let bytes = ImmutableArray.CreateRange (Encoding.ASCII.GetBytes text)
 
         match
-            WriteOutcomes.admitThenWriteAs (Caller.make pid 0) fd UserBuffer.Mapped bytes system
+            WriteOutcomes.admitThenWriteAs (Caller.make pid 0) fd (UserBuffer.Mapped ()) bytes system
             |> WriteOutcomes.returned
         with
         | Ok (WriteAnswer.Completed _, system) -> system
         | other -> failwith $"write(%d{fd}): %A{other}"
 
     /// `writeIn` the only process on the machine.
-    let write (fd : int) (text : string) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let write (fd : int) (text : string) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         writeIn (Lone.pid system) fd text system
 
     let pwrite
         (fd : int)
         (text : string)
         (offset : int64)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let bytes = ImmutableArray.CreateRange (Encoding.ASCII.GetBytes text)
 
@@ -335,11 +345,11 @@ module internal InotifyReplay =
         | Ok (WriteAnswer.Completed _, system) -> system
         | other -> failwith $"pwrite(%d{fd}): %A{other}"
 
-    let ftruncate (fd : int) (length : int64) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let ftruncate (fd : int) (length : int64) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         UnixDescriptor.tryFtruncate (Callers.leader system) fd length system
         |> completed $"ftruncate(%d{fd})"
 
-    let fchmod (fd : int) (mode : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let fchmod (fd : int) (mode : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         UnixPathResolution.tryFchmod (Callers.leader system) fd mode system
         |> completed $"fchmod(%d{fd})"
 
@@ -347,14 +357,19 @@ module internal InotifyReplay =
         (fd : int)
         (uid : uint32 option)
         (gid : uint32 option)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         UnixPathResolution.tryFchown (Callers.leader system) fd (Option.map user uid) (Option.map group gid) system
         |> completed $"fchown(%d{fd})"
 
     /// `futimens(fd, times)`: `utimensat` of a null path.
-    let futimens (fd : int) (times : TimesArgument) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let futimens
+        (fd : int)
+        (times : TimesArgument)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         UnixPathResolution.tryUtimensat (Callers.leader system) fd NullablePathArgument.Null times 0 system
         |> completed $"futimens(%d{fd})"
 
@@ -366,15 +381,15 @@ module internal InotifyReplay =
         (source : int)
         (destination : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match UnixReadWrite.tryCopyFileRange (Callers.leader system) source destination (uint64 count) 0 system with
         | Ok (SyscallAnswer.Completed _, system) -> system
         | other -> failwith $"copy_file_range(%d{source}, %d{destination}): %A{other}"
 
-    let readFile (fd : int) (count : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-        match UnixReadWrite.tryRead (Callers.thread 0 system) fd UserBuffer.Mapped (uint64 count) system with
+    let readFile (fd : int) (count : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+        match UnixReadWrite.tryRead (Callers.thread 0 system) fd (UserBuffer.Mapped ()) (uint64 count) system with
         | Ok (ReadOutcome.Answered (ReadAnswer.Completed _), system) -> system
         | other -> failwith $"read(%d{fd}): %A{other}"
 
@@ -384,8 +399,8 @@ module internal InotifyReplay =
         (pid : ProcessId)
         (path : string)
         (text : string)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let fd, system =
             openFdIn pid (openFlags FileAccessMode.WriteOnly true false true) path 0o644 system
@@ -393,10 +408,15 @@ module internal InotifyReplay =
         system |> writeIn pid fd text |> closeIn pid fd
 
     /// `writeFileIn` the only process on the machine.
-    let writeFile (path : string) (text : string) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let writeFile
+        (path : string)
+        (text : string)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         writeFileIn (Lone.pid system) path text system
 
-    let chmod (path : string) (mode : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let chmod (path : string) (mode : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         UnixPathResolution.tryChmod (Callers.leader system) (PathArg.ofText path) mode system
         |> completed $"chmod(%s{path})"
 
@@ -404,8 +424,8 @@ module internal InotifyReplay =
         (path : string)
         (uid : uint32 option)
         (gid : uint32 option)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         UnixPathResolution.tryChown
             (Callers.leader system)
@@ -425,7 +445,12 @@ module internal InotifyReplay =
     let utimeOmit : int64 = 0x3FFFFFFEL
 
     /// `utimensat(AT_FDCWD, path, times, 0)`.
-    let utimensat (path : string) (times : TimesArgument) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let utimensat
+        (path : string)
+        (times : TimesArgument)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         UnixPathResolution.tryUtimensat
             (Callers.leader system)
             atFdCwd
@@ -448,47 +473,67 @@ module internal InotifyReplay =
         (pid : ProcessId)
         (path : string)
         (mode : int)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         UnixNamespace.tryMkdir (Caller.make pid (Proc.leader pid system)) (PathArg.ofText path) mode system
         |> completed $"mkdir(%s{path})"
 
     /// `mkdirIn` the only process on the machine.
-    let mkdir (path : string) (mode : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let mkdir (path : string) (mode : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         mkdirIn (Lone.pid system) path mode system
 
-    let rmdir (path : string) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let rmdir (path : string) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         UnixNamespace.tryRmdir (Callers.leader system) (PathArg.ofText path) system
         |> completed $"rmdir(%s{path})"
 
     /// `unlink(path)` by the leader of the process `pid`, which must succeed.
-    let unlinkIn (pid : ProcessId) (path : string) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let unlinkIn
+        (pid : ProcessId)
+        (path : string)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         UnixNamespace.tryUnlink (Caller.make pid (Proc.leader pid system)) (PathArg.ofText path) system
         |> completed $"unlink(%s{path})"
 
     /// `unlinkIn` the only process on the machine.
-    let unlink (path : string) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let unlink (path : string) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         unlinkIn (Lone.pid system) path system
 
-    let link (existing : string) (path : string) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let link
+        (existing : string)
+        (path : string)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         Eager.tryLink (PathArg.ofText existing) (PathArg.ofText path) system
         |> completed $"link(%s{existing}, %s{path})"
 
-    let symlinkAt (target : string) (path : string) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let symlinkAt
+        (target : string)
+        (path : string)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         Eager.trySymlink (PathArg.ofText target) (PathArg.ofText path) system
         |> completed $"symlink(%s{target}, %s{path})"
 
-    let rename (source : string) (destination : string) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let rename
+        (source : string)
+        (destination : string)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         Eager.tryRename (PathArg.ofText source) (PathArg.ofText destination) system
         |> completed $"rename(%s{source}, %s{destination})"
 
-    let chdir (path : string) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let chdir (path : string) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         UnixPathResolution.tryChdir (Callers.leader system) (PathArg.ofText path) system
         |> completed $"chdir(%s{path})"
 
     /// The number of the inode `path` names, following a final symbolic link.
-    let numberOf (path : string) (system : UnixSystem<int, string>) : InodeNumber =
+    let numberOf (path : string) (system : UnixSystem<int, string, unit>) : InodeNumber =
         match
             Lone.UnixPathResolution.resolvePath
                 AtDirectory.CurrentDirectory
@@ -500,13 +545,13 @@ module internal InotifyReplay =
         | Error failure -> failwith $"%s{path}: %A{failure}"
 
     /// The inode `path` names, following a final symbolic link.
-    let inodeOf (path : string) (system : UnixSystem<int, string>) : Inode =
+    let inodeOf (path : string) (system : UnixSystem<int, string, unit>) : Inode =
         match VirtualFileSystem.tryGet (numberOf path system) (UnixSystem.fileSystem system) with
         | Some inode -> inode
         | None -> failwith $"%s{path} resolved to an inode the filesystem does not hold"
 
     /// The permission bits of what `path` names, as `stat` reports them.
-    let modeOf (path : string) (system : UnixSystem<int, string>) : int =
+    let modeOf (path : string) (system : UnixSystem<int, string, unit>) : int =
         Inode.permissions (inodeOf path system) |> PermissionBits.toInt
 
     /// The probe's `maskNames`.
@@ -641,17 +686,23 @@ module internal InotifyReplay =
     let readRecords
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : ReadRecord list * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : ReadRecord list * UnixSystem<int, string, unit>
         =
-        match UnixReadWrite.tryRead (Callers.thread 0 system) fd UserBuffer.Mapped (uint64 count) system with
+        match UnixReadWrite.tryRead (Callers.thread 0 system) fd (UserBuffer.Mapped ()) (uint64 count) system with
         | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) -> parse bytes, system
         | other -> failwith $"read(%d{fd}, %d{count}): %A{other}"
 
     /// Every record the non-blocking instance `fd` holds, read until `EAGAIN`.
-    let drainRecords (fd : int) (system : UnixSystem<int, string>) : ReadRecord list * UnixSystem<int, string> =
-        let rec go (acc : ReadRecord list) (system : UnixSystem<int, string>) =
-            match UnixReadWrite.tryRead (Callers.thread 0 system) fd UserBuffer.Mapped (uint64 (1 <<< 20)) system with
+    let drainRecords
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : ReadRecord list * UnixSystem<int, string, unit>
+        =
+        let rec go (acc : ReadRecord list) (system : UnixSystem<int, string, unit>) =
+            match
+                UnixReadWrite.tryRead (Callers.thread 0 system) fd (UserBuffer.Mapped ()) (uint64 (1 <<< 20)) system
+            with
             | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) -> go (acc @ parse bytes) system
             | Ok (ReadOutcome.Answered (ReadAnswer.Failed UnixError.EAGAIN), system) -> acc, system
             | other -> failwith $"read(%d{fd}): %A{other}"
@@ -659,7 +710,7 @@ module internal InotifyReplay =
         go [] system
 
     /// The probe's `drain`.
-    let drain (fd : int) (system : UnixSystem<int, string>) : string * UnixSystem<int, string> =
+    let drain (fd : int) (system : UnixSystem<int, string, unit>) : string * UnixSystem<int, string, unit> =
         match drainRecords fd system with
         | [], system -> "(none)", system
         | records, system -> records |> List.map render |> String.concat " | ", system

@@ -23,8 +23,8 @@ module TestSocketWait =
 
     /// A simulated process on the flavour asked for, before anything has
     /// happened to it.
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
-        let system : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -62,7 +62,7 @@ module TestSocketWait =
 
     /// A system with the flavour's event queue open -- an epoll instance or a
     /// kqueue -- and the descriptor onto it.
-    let private withEventQueue (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private withEventQueue (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match SimulatedUnixPlatform.flavour (UnixSystem.platform system) with
         | SimulatedUnixFlavour.Linux ->
             match UnixPoll.tryEpollCreate1 (Callers.leader system) 0 system with
@@ -76,7 +76,7 @@ module TestSocketWait =
 
     /// A system with a socket open, and the descriptor onto it. The "wrong kind
     /// of object" the two flavours answer differently about.
-    let private withSocket (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private withSocket (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         let socket =
             {
                 Addressing = SocketAddressing.Inet None
@@ -119,10 +119,16 @@ module TestSocketWait =
 
     /// The flavour's wait for socket events, for ever: `epoll_wait` with a
     /// timeout of -1, or `kevent` with no changes and a null timeout.
-    let private wait (fd : int) (maxEvents : int) (buffer : UserBuffer) (system : UnixSystem<int, string>) : Waited =
+    let private wait
+        (fd : int)
+        (maxEvents : int)
+        (buffer : UserBuffer<unit>)
+        (system : UnixSystem<int, string, unit>)
+        : Waited
+        =
         let system = Threads.ensure thread system
 
-        let parkedOn (system : UnixSystem<int, string>) : Waited =
+        let parkedOn (system : UnixSystem<int, string, unit>) : Waited =
             match Lone.parkedIn thread system with
             | Some (ParkedSyscall.EpollWait wait) -> Waited.Parked (wait.Epoll, wait.MaxEvents)
             | Some (ParkedSyscall.Kevent wait) -> Waited.Parked (wait.Kqueue, wait.MaxEvents)
@@ -160,7 +166,7 @@ module TestSocketWait =
 
     /// An address the four-level-paging limit rejects: `access_ok` refuses a
     /// range reaching into the kernel half.
-    let private wild : UserBuffer = UserBuffer.Unmapped System.UInt64.MaxValue
+    let private wild : UserBuffer<unit> = UserBuffer.Unmapped System.UInt64.MaxValue
 
     // ------------------------------------------------------------------
     // The descriptor
@@ -168,7 +174,7 @@ module TestSocketWait =
 
     [<TestCaseSource(nameof platforms)>]
     let ``a descriptor that is not open is EBADF`` (platform : SimulatedUnixPlatform) : unit =
-        wait 99 8 UserBuffer.Mapped (systemOn platform)
+        wait 99 8 (UserBuffer.Mapped ()) (systemOn platform)
         |> shouldEqual (Waited.Failed UnixError.EBADF)
 
     /// The descriptor comes first on both, which is what the widely-reproduced
@@ -209,7 +215,7 @@ module TestSocketWait =
             let socketFd, system = withSocket system
 
             for fd in [ 0 ; fileFd ; socketFd ] do
-                wait fd 8 UserBuffer.Mapped system |> shouldEqual (Waited.Failed expected)
+                wait fd 8 (UserBuffer.Mapped ()) system |> shouldEqual (Waited.Failed expected)
 
     // ------------------------------------------------------------------
     // The count
@@ -222,12 +228,12 @@ module TestSocketWait =
     let ``a zero event count splits by flavour`` () : unit =
         let linuxFd, linux = withEventQueue (systemOn SimulatedUnixPlatform.linuxX64)
 
-        wait linuxFd 0 UserBuffer.Mapped linux
+        wait linuxFd 0 (UserBuffer.Mapped ()) linux
         |> shouldEqual (Waited.Failed UnixError.EINVAL)
 
         let darwinFd, darwin = withEventQueue (systemOn SimulatedUnixPlatform.macOsArm64)
 
-        wait darwinFd 0 UserBuffer.Mapped darwin |> shouldEqual Waited.NoEvents
+        wait darwinFd 0 (UserBuffer.Mapped ()) darwin |> shouldEqual Waited.NoEvents
 
     /// `EP_MAX_EVENTS` is `INT_MAX / sizeof(struct epoll_event)`, so it is the
     /// platform's architecture that sets it, and it is what keeps the
@@ -239,10 +245,10 @@ module TestSocketWait =
         =
         let fd, linux = withEventQueue (systemOn platform)
 
-        wait fd cap UserBuffer.Mapped linux
+        wait fd cap (UserBuffer.Mapped ()) linux
         |> shouldEqual (Waited.Parked (OpenFileDescriptionId 3L, cap))
 
-        wait fd (cap + 1) UserBuffer.Mapped linux
+        wait fd (cap + 1) (UserBuffer.Mapped ()) linux
         |> shouldEqual (Waited.Failed UnixError.EINVAL)
 
     /// kqueue caps nothing: every count past either architecture's epoll bound,
@@ -253,7 +259,7 @@ module TestSocketWait =
         let darwinFd, darwin = withEventQueue (systemOn SimulatedUnixPlatform.macOsArm64)
 
         for count in [ 134_217_728 ; 178_956_971 ; System.Int32.MaxValue ] do
-            wait darwinFd count UserBuffer.Mapped darwin
+            wait darwinFd count (UserBuffer.Mapped ()) darwin
             |> shouldEqual (Waited.Parked (OpenFileDescriptionId 3L, count))
 
     /// A negative count is answered as 0 is: epoll's EINVAL behind the
@@ -266,16 +272,16 @@ module TestSocketWait =
         let fd, system = withEventQueue (systemOn platform)
 
         for descriptor in [ fd ; 99 ] do
-            for buffer in [ UserBuffer.Mapped ; wild ] do
+            for buffer in [ UserBuffer.Mapped () ; wild ] do
                 let zero = wait descriptor 0 buffer system
 
                 for count in [ -1 ; -2 ; System.Int32.MinValue ] do
                     wait descriptor count buffer system |> shouldEqual zero
 
-        wait 99 -1 UserBuffer.Mapped system
+        wait 99 -1 (UserBuffer.Mapped ()) system
         |> shouldEqual (Waited.Failed UnixError.EBADF)
 
-        wait fd -1 UserBuffer.Mapped system
+        wait fd -1 (UserBuffer.Mapped ()) system
         |> shouldEqual (
             match SimulatedUnixPlatform.flavour platform with
             | SimulatedUnixFlavour.Linux -> Waited.Failed UnixError.EINVAL
@@ -322,7 +328,7 @@ module TestSocketWait =
         wait socketFd 8 wild system |> shouldEqual (Waited.Failed UnixError.EFAULT)
 
         // ...and with a good buffer the socket does answer EINVAL.
-        wait socketFd 8 UserBuffer.Mapped system
+        wait socketFd 8 (UserBuffer.Mapped ()) system
         |> shouldEqual (Waited.Failed UnixError.EINVAL)
 
     /// The extent screened is `maxevents * sizeof(struct epoll_event)`, not one

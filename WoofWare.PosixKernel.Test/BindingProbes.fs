@@ -148,7 +148,7 @@ module BindingProbes =
         | DescriptorAnswer.Returned _ -> None
 
     /// What the model answers to `call`: its errno, or `None` for success.
-    let runModel (call : BindingProbeCall) (system : UnixSystem<int, string>) : UnixError option =
+    let runModel (call : BindingProbeCall) (system : UnixSystem<int, string, unit>) : UnixError option =
         match call with
         | BindingProbeCall.Mkdir path ->
             Answered.mkdir (Callers.leader system) (PathArg.ofPath (rooted path)) 0o777 system
@@ -166,7 +166,7 @@ module BindingProbes =
                     (Callers.leader system)
                     SymlinkPolicy.Follow
                     (PathArg.ofPath (rooted path))
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     system
             with
             | Ok (FileStatusAnswer.Reported _) -> None
@@ -177,7 +177,7 @@ module BindingProbes =
                 UnixNamespace.tryReadlink
                     (Callers.leader system)
                     (PathArg.ofPath (rooted path))
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     8192
                     system
             with

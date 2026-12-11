@@ -23,7 +23,7 @@ module TestDeliveries =
         ]
 
     /// A process launched with its output streams drained by the client.
-    let private initialOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private initialOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         UnixSystem.initial platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -43,7 +43,7 @@ module TestDeliveries =
         (platform : SimulatedUnixPlatform)
         (fill : int -> int -> byte)
         (writes : (int * int) list)
-        : UnixSystem<int, string> * (ImmutableArray<byte> * Delivery option) list
+        : UnixSystem<int, string, unit> * (ImmutableArray<byte> * Delivery option) list
         =
         ((initialOn platform, []), List.indexed writes)
         ||> List.fold (fun (system, delivered) (index, (fd, count)) ->

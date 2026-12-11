@@ -14,23 +14,28 @@ open WoofWare.PosixKernel
 [<Parallelizable(ParallelScope.All)>]
 module TestUnixThreadTable =
 
-    let private empty : ThreadTable<int> = UnixThreadTable.empty
+    let private empty : ThreadTable<int, unit> = UnixThreadTable.empty
 
     /// A Linux process whose leader is thread 0, with process ID 4242, on a
     /// machine with four processors.
-    let private initial : UnixSystem<int, string> =
+    let private initial : UnixSystem<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
         |> UnixBootImage.tryWithProcessorCount 4
         |> Configured.expectOk ProcessorCountRefusal.describe
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private withThread (name : int) (cpu : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private withThread
+        (name : int)
+        (cpu : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match UnixThreadLifecycle.trySpawn (Callers.leader system) name (CpuId cpu) system with
         | Ok (SpawnAnswer.Spawned _, system) -> system
         | Ok (SpawnAnswer.Failed error, _) -> failwith $"spawning %d{name} failed with %O{error}"
         | Error refusal -> failwith $"spawning %d{name} was refused: %s{SpawnRefusal.describe refusal}"
 
-    let private idOf (name : int) (threads : ThreadTable<int>) : uint64 =
+    let private idOf (name : int) (threads : ThreadTable<int, unit>) : uint64 =
         OsThreadId.toUInt64 (UnixThreadState.osThreadId (UnixThreadTable.get name threads))
 
     [<Test>]
@@ -44,7 +49,7 @@ module TestUnixThreadTable =
     [<Test>]
     let ``a name that was never spawned is refused loudly`` () : unit =
         let exn =
-            Assert.Throws<exn> (fun () -> UnixThreadTable.get 7 empty |> ignore<UnixThreadState>)
+            Assert.Throws<exn> (fun () -> UnixThreadTable.get 7 empty |> ignore<UnixThreadState<unit>>)
 
         exn.Message |> shouldContainText "names no thread"
 
@@ -54,12 +59,16 @@ module TestUnixThreadTable =
         let system = initial |> withThread 7 3
 
         let exn =
-            Assert.Throws<System.ArgumentException> (fun () -> withThread 7 5 system |> ignore<UnixSystem<int, string>>)
+            Assert.Throws<System.ArgumentException> (fun () ->
+                withThread 7 5 system |> ignore<UnixSystem<int, string, unit>>
+            )
 
         exn.Message |> shouldContainText "already names a thread"
 
         let leader =
-            Assert.Throws<System.ArgumentException> (fun () -> withThread 0 5 system |> ignore<UnixSystem<int, string>>)
+            Assert.Throws<System.ArgumentException> (fun () ->
+                withThread 0 5 system |> ignore<UnixSystem<int, string, unit>>
+            )
 
         leader.Message |> shouldContainText "already names a thread"
 
@@ -69,11 +78,11 @@ module TestUnixThreadTable =
         // to zero" are distinguishable.
         let system = initial |> withThread 7 3
 
-        let wait : ParkedEpollWait =
+        let wait : ParkedEpollWait<unit> =
             {
                 Epoll = OpenFileDescriptionId 5L
                 MaxEvents = 8
-                Buffer = UserBuffer.Mapped
+                Buffer = UserBuffer.Mapped ()
                 Deadline = None
             }
 

@@ -112,10 +112,10 @@ module TestPipeAgainstHost =
 
     let private modelTimes
         (fd : int)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : UnixTimestamp * UnixTimestamp * UnixTimestamp
         =
-        match UnixPathResolution.tryFstat (Callers.leader system) fd UserBuffer.Mapped system with
+        match UnixPathResolution.tryFstat (Callers.leader system) fd (UserBuffer.Mapped ()) system with
         | Ok (FileStatusAnswer.Reported s) -> s.AccessTime, s.ModificationTime, s.StatusChangeTime
         | other -> failwith $"model fstat of %d{fd}: %A{other}"
 
@@ -159,7 +159,7 @@ module TestPipeAgainstHost =
                 let uid = UserId.parseOrFail "TestPipeAgainstHost" (HostCalls.getEUid ())
                 let gid = GroupId.parseOrFail "TestPipeAgainstHost" (HostCalls.getEGid ())
 
-                let system : UnixSystem<int, string> =
+                let system : UnixSystem<int, string, unit> =
                     UnixSystem.initial platform
                     |> (Launched.bootWith
                             (Launched.credentials (Credentials.ofIds uid gid []))
@@ -205,7 +205,7 @@ module TestPipeAgainstHost =
                         HostCalls.setNonBlocking (nativeint fd, 1) |> shouldEqual 0
 
                 let created, modelFds =
-                    match UnixPipe.tryPipe2 (Callers.leader initial) flags UserBuffer.Mapped initial with
+                    match UnixPipe.tryPipe2 (Callers.leader initial) flags (UserBuffer.Mapped ()) initial with
                     | Ok (Pipe2Answer.Created (r, w), system) -> system, (r, w)
                     | other -> failwith $"model pipe2: %A{other}"
 
@@ -228,7 +228,7 @@ module TestPipeAgainstHost =
                 let hostWrite0 = hostStatus hostFds.[1]
 
                 let modelStatus fd =
-                    match UnixPathResolution.tryFstat (Callers.leader system) fd UserBuffer.Mapped system with
+                    match UnixPathResolution.tryFstat (Callers.leader system) fd (UserBuffer.Mapped ()) system with
                     | Ok (FileStatusAnswer.Reported s) -> s
                     | other -> failwith $"%A{other}"
 
@@ -284,7 +284,7 @@ module TestPipeAgainstHost =
 
                             let buffer =
                                 if mapped then
-                                    UserBuffer.Mapped
+                                    (UserBuffer.Mapped ())
                                 else
                                     UserBuffer.Unmapped 8UL
 
@@ -360,7 +360,7 @@ module TestPipeAgainstHost =
 
                             let buffer =
                                 if mapped then
-                                    UserBuffer.Mapped
+                                    (UserBuffer.Mapped ())
                                 else
                                     UserBuffer.Unmapped 8UL
 
@@ -444,7 +444,11 @@ module TestPipeAgainstHost =
                             if HostCalls.bytesAvailable (nativeint hostFd, &available) <> 0 then
                                 failwith $"%s{where ()}: host FIONREAD failed"
 
-                            UnixDescriptor.tryBytesAvailable (Callers.leader system) modelFd UserBuffer.Mapped system
+                            UnixDescriptor.tryBytesAvailable
+                                (Callers.leader system)
+                                modelFd
+                                (UserBuffer.Mapped ())
+                                system
                             |> Result.map fst
                             |> shouldEqual (Ok (BytesAvailableAnswer.Reported available))
 
@@ -602,12 +606,12 @@ module TestPipeAgainstHost =
                     else
                         Error (UnixError.ofRawErrnoUnder numbering errno)
 
-                let model : Result<Pipe2Answer * UnixSystem<int, string>, Pipe2Refusal> =
+                let model : Result<Pipe2Answer * UnixSystem<int, string, unit>, Pipe2Refusal> =
                     let system =
                         UnixSystem.initial platform
                         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-                    UnixPipe.tryPipe2 (Callers.leader system) flags UserBuffer.Mapped system
+                    UnixPipe.tryPipe2 (Callers.leader system) flags (UserBuffer.Mapped ()) system
 
                 match model, host with
                 | Ok (Pipe2Answer.Created _, _), Ok () -> ()

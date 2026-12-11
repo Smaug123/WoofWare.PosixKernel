@@ -241,7 +241,7 @@ module SignalFuzz =
         let events = Collections.Generic.List<string> ()
         let mutable bodies = sequence.Bodies
 
-        let mutable system : UnixSystem<int, unit> =
+        let mutable system : UnixSystem<int, unit, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams leader (CpuId 0)
 

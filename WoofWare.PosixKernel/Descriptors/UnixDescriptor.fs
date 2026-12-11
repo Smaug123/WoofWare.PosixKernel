@@ -586,10 +586,11 @@ module FcntlNumbering =
 module UnixDescriptor =
 
     /// `tryDup` once `Entry` has admitted its caller.
-    let private tryDupIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryDupIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler>, DescriptorLimitRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler, 'Address>, DescriptorLimitRefusal>
         =
         let registry = UnixSystemState.fileDescriptors system
 
@@ -612,11 +613,12 @@ module UnixDescriptor =
                 $"UnixDescriptor.dup: fd %d{fd} was open a moment ago and is not now (this is a bug in this library)."
 
     /// `dup`, with a refusal answered as the `Error` rather than raised.
-    let internal tryDup<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryDup<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<DescriptorAnswer * UnixSystem<'Thread, 'Handler>, DescriptorLimitRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<DescriptorAnswer * UnixSystem<'Thread, 'Handler, 'Address>, DescriptorLimitRefusal>
         =
         Entry.call
             "UnixDescriptor.dup"
@@ -631,22 +633,23 @@ module UnixDescriptor =
     /// descriptor that is not open is EBADF even when the new one would reach
     /// the bound (`SimulatedUnixPlatform.descriptorBound`), which is otherwise
     /// refused.
-    let dup<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let dup<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : DescriptorAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : DescriptorAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryDup caller fd system
         |> Refusal.orRaise "UnixDescriptor.dup" DescriptorLimitRefusal.kind DescriptorLimitRefusal.describe
 
     /// `tryLseek` once `Entry` has admitted its caller.
-    let private tryLseekIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryLseekIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (offset : int64)
         (whence : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, LSeekRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, LSeekRefusal>
         =
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
 
@@ -939,13 +942,14 @@ module UnixDescriptor =
         Ok (SyscallAnswer.Completed position, UnixSystemState.withFileDescriptors registry system)
 
     /// `lseek`, with a refusal answered as the `Error` rather than raised.
-    let internal tryLseek<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryLseek<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (offset : int64)
         (whence : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, LSeekRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, LSeekRefusal>
         =
         Entry.call
             "UnixDescriptor.lseek"
@@ -963,13 +967,13 @@ module UnixDescriptor =
     /// Refuses the inputs whose answer this kernel cannot state: `SEEK_DATA`
     /// and `SEEK_HOLE`, `SEEK_END` on a directory whose size it cannot state,
     /// and `SEEK_CUR` on a directory read part of the way through.
-    let lseek<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let lseek<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (offset : int64)
         (whence : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryLseek caller fd offset whence system
         |> Refusal.orRaise "UnixDescriptor.lseek" LSeekRefusal.kind LSeekRefusal.describe
@@ -987,12 +991,13 @@ module UnixDescriptor =
     ///
     /// The caller reached the file `through` a path or a descriptor, by a
     /// name: a regular file is reached no other way.
-    let internal truncateAt<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal truncateAt<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (through : ReachedThrough)
         (inode : InodeNumber)
         (length : int64)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ProcessView<'Thread, 'Handler>, TruncationRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ProcessView<'Thread, 'Handler, 'Address>, TruncationRefusal>
         =
         let now = UnixMachineState.realtime system.Scheduling system.Machine
         let rule = SimulatedUnixPlatform.setIdBitsOnTruncation system.Machine.UnixPlatform
@@ -1033,11 +1038,12 @@ module UnixDescriptor =
             Error (TruncationRefusal.ExceedsRepresentableLength (inode, length))
 
     /// `tryFtruncate` once `Entry` has admitted its caller.
-    let private tryFtruncateIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryFtruncateIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (length : int64)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, TruncationRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, TruncationRefusal>
         =
         // **Ahead of the descriptor**, measured on both platforms: the same
         // unknown fd is EBADF with a length of 0 and EINVAL with a length of -1,
@@ -1100,12 +1106,13 @@ module UnixDescriptor =
         )
 
     /// `ftruncate`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFtruncate<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFtruncate<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (length : int64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, TruncationRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, TruncationRefusal>
         =
         Entry.call
             "UnixDescriptor.ftruncate"
@@ -1117,23 +1124,24 @@ module UnixDescriptor =
 
     /// `ftruncate(2)`: set a regular file's length through a descriptor open for
     /// writing.
-    let ftruncate<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let ftruncate<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (length : int64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryFtruncate caller fd length system
         |> Refusal.orRaise "UnixDescriptor.ftruncate" TruncationRefusal.kind TruncationRefusal.describe
 
     /// `tryPosixFadvise` once `Entry` has admitted its caller.
-    let private tryPosixFadviseIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryPosixFadviseIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (offset : int64)
         (length : int64)
         (advice : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<FileAdviceAnswer, PosixFadviseRefusal>
         =
         // Measured, the offset is never validated at all: a negative one, and
@@ -1179,13 +1187,14 @@ module UnixDescriptor =
             Ok FileAdviceAnswer.Completed
 
     /// `posixFadvise`, with a refusal answered as the `Error` rather than raised.
-    let internal tryPosixFadvise<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryPosixFadvise<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (offset : int64)
         (length : int64)
         (advice : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<FileAdviceAnswer, PosixFadviseRefusal>
         =
         Entry.call
@@ -1220,25 +1229,27 @@ module UnixDescriptor =
     /// answers ESPIPE.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">The simulated platform's libc has no `posix_fadvise` (`SimulatedUnixPlatform.providesPosixFadvise` is `false`), so no program could have made the call and there is no answer to give.</exception>
-    let posixFadvise<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let posixFadvise<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (offset : int64)
         (length : int64)
         (advice : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : FileAdviceAnswer
         =
         tryPosixFadvise caller fd offset length advice system
         |> Refusal.orRaise "UnixDescriptor.posixFadvise" PosixFadviseRefusal.kind PosixFadviseRefusal.describe
 
     /// `tryFlock` once `Entry` has admitted its caller.
-    let private tryFlockIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryFlockIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
         (operation : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallOutcome * ProcessView<'Thread, 'Handler>, FLockRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallOutcome * ProcessView<'Thread, 'Handler, 'Address>, FLockRefusal>
         =
         // Unlike a foreign-function layer's error and open-flag encodings, these
         // are *not* values anything translates: `flock(2)` takes them verbatim,
@@ -1380,7 +1391,7 @@ module UnixDescriptor =
                     failwith
                         $"flock: fd %d{fd} reported contention but names no open file description (this is a bug in this library)"
 
-            let parked =
+            let parked : ParkedSyscall<'Address> =
                 ParkedSyscall.Flock
                     {
                         ParkedFlock.Requester = requester
@@ -1394,12 +1405,13 @@ module UnixDescriptor =
         | None -> Ok (SyscallOutcome.Answered (SyscallAnswer.Completed 0L), advanced)
 
     /// `flock`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFlock<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFlock<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (operation : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallOutcome * UnixSystem<'Thread, 'Handler>, FLockRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallOutcome * UnixSystem<'Thread, 'Handler, 'Address>, FLockRefusal>
         =
         Entry.call
             "UnixDescriptor.flock"
@@ -1424,21 +1436,22 @@ module UnixDescriptor =
     /// destroying the description, and what `flockAcquire` finishes from once
     /// the condition holds. A parked `flock` is finished through `flockAcquire`,
     /// never re-issued.
-    let flock<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let flock<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (operation : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryFlock caller fd operation system
         |> Refusal.orRaise "UnixDescriptor.flock" FLockRefusal.kind FLockRefusal.describe
 
     /// `tryFlockAcquire` once `Entry` has admitted its caller.
-    let internal tryFlockAcquireIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFlockAcquireIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallOutcome * ProcessView<'Thread, 'Handler>, FLockRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallOutcome * ProcessView<'Thread, 'Handler, 'Address>, FLockRefusal>
         =
         let requester, mode =
             UnixThreadTable.expectParked
@@ -1476,7 +1489,10 @@ module UnixDescriptor =
         // the description, which goes too if no descriptor names it any more
         // (`open-file-references.c` sections D and F: the lock it was granted
         // goes with it).
-        let finishedFrom (system : ProcessView<'Thread, 'Handler>) : ProcessView<'Thread, 'Handler> =
+        let finishedFrom
+            (system : ProcessView<'Thread, 'Handler, 'Address>)
+            : ProcessView<'Thread, 'Handler, 'Address>
+            =
             let unparked = UnixParkState.unpark thread system
 
             // A socket has one description, so no other description's lock can
@@ -1499,7 +1515,7 @@ module UnixDescriptor =
             | Ok None ->
                 // Beaten: the waiter sleeps again on the same record, re-queued behind
                 // every park already made, as a real kernel re-queues it.
-                let parked =
+                let parked : ParkedSyscall<'Address> =
                     ParkedSyscall.Flock
                         {
                             ParkedFlock.Requester = requester
@@ -1522,10 +1538,11 @@ module UnixDescriptor =
                 Ok (SyscallOutcome.Interrupted, OwedReturns.interrupt thread interruption (finishedFrom system))
 
     /// `flockAcquire`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFlockAcquire<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFlockAcquire<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallOutcome * UnixSystem<'Thread, 'Handler>, FLockRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallOutcome * UnixSystem<'Thread, 'Handler, 'Address>, FLockRefusal>
         =
         Entry.call
             "UnixDescriptor.flockAcquire"
@@ -1572,20 +1589,22 @@ module UnixDescriptor =
     /// could have taken a lock on this same description, which Darwin serves as
     /// a first acquisition, and the resume is then the conversion whose
     /// keep-versus-drop divergence is unmeasured.
-    let flockAcquire<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let flockAcquire<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryFlockAcquire caller system
         |> Refusal.orRaise "UnixDescriptor.flockAcquire" FLockRefusal.kind FLockRefusal.describe
 
     /// `tryBytesAvailable` once `Entry` has admitted its caller.
-    let private tryBytesAvailableIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryBytesAvailableIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (destination : UserBuffer)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<BytesAvailableAnswer * ProcessView<'Thread, 'Handler>, BytesAvailableRefusal>
+        (destination : UserBuffer<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<BytesAvailableAnswer * ProcessView<'Thread, 'Handler, 'Address>, BytesAvailableRefusal>
         =
         // A UDP socket's count: on Linux the oldest datagram's length, which
         // a call finding the reader queue empty refills it to read, before it
@@ -1675,15 +1694,16 @@ module UnixDescriptor =
         | UserBuffer.Unmapped _ -> Ok (BytesAvailableAnswer.Failed UnixError.EFAULT, system)
         | UserBuffer.Opaque -> Error (BytesAvailableRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
         | UserBuffer.Addressless -> Error (BytesAvailableRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-        | UserBuffer.Mapped -> Ok (BytesAvailableAnswer.Reported count, system)
+        | UserBuffer.Mapped _ -> Ok (BytesAvailableAnswer.Reported count, system)
 
     /// `bytesAvailable`, with a refusal answered as the `Error` rather than raised.
-    let internal tryBytesAvailable<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryBytesAvailable<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (destination : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<BytesAvailableAnswer * UnixSystem<'Thread, 'Handler>, BytesAvailableRefusal>
+        (destination : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<BytesAvailableAnswer * UnixSystem<'Thread, 'Handler, 'Address>, BytesAvailableRefusal>
         =
         Entry.call
             "UnixDescriptor.bytesAvailable"
@@ -1722,22 +1742,24 @@ module UnixDescriptor =
     /// socket: as on Linux, the call moves the datagrams that have arrived into
     /// the queue from which a receive takes them, and that move decides when
     /// the receive buffer has room again.
-    let bytesAvailable<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let bytesAvailable<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (destination : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : BytesAvailableAnswer * UnixSystem<'Thread, 'Handler>
+        (destination : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : BytesAvailableAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryBytesAvailable caller fd destination system
         |> Refusal.orRaise "UnixDescriptor.bytesAvailable" BytesAvailableRefusal.kind BytesAvailableRefusal.describe
 
     /// The errno a `FICLONE` from `source` to `destination` fails with: no
     /// filesystem this kernel answers for can share contents.
-    let private fileCloneFailure<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private fileCloneFailure<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (destination : int)
         (source : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<UnixError, FileCloneRefusal>
         =
         // Measured on Linux 6.18.5 (`copy-file-syscalls.c`, tmpfs and ext4
@@ -1827,22 +1849,24 @@ module UnixDescriptor =
         | EmulatedFileSystemType.Nfs as fileSystem -> Error (FileCloneRefusal.UnmeasuredFileSystem fileSystem)
 
     /// `tryFileClone` once `Entry` has admitted its caller.
-    let private tryFileCloneIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryFileCloneIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (destination : int)
         (source : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, FileCloneRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, FileCloneRefusal>
         =
         fileCloneFailure destination source system
         |> Result.map (fun error -> SyscallAnswer.Failed error, system)
 
     /// `fileClone`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFileClone<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFileClone<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (destination : int)
         (source : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, FileCloneRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, FileCloneRefusal>
         =
         Entry.call
             "UnixDescriptor.fileClone"
@@ -1865,20 +1889,21 @@ module UnixDescriptor =
     /// unchanged; a clone that succeeded would change the destination.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This kernel is not Linux-flavoured, and `FICLONE` is a Linux request.</exception>
-    let fileClone<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let fileClone<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (destination : int)
         (source : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryFileClone caller destination source system
         |> Refusal.orRaise "UnixDescriptor.fileClone" FileCloneRefusal.kind FileCloneRefusal.describe
 
     /// `terminalAttributes` once `Entry` has admitted its caller.
-    let private terminalAttributesIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private terminalAttributesIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : TerminalAttributesAnswer
         =
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
@@ -1923,10 +1948,11 @@ module UnixDescriptor =
     /// which depends on the object and the flavour.
     ///
     /// Changes nothing.
-    let terminalAttributes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let terminalAttributes<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : TerminalAttributesAnswer
         =
         Entry.call
@@ -1953,17 +1979,18 @@ module UnixDescriptor =
     // sleeping call holds is the thread table's.
     /// `tryClose` once `Entry` has admitted its caller, looking at the parked
     /// calls `examined` names.
-    let internal tryCloseExamining<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryCloseExamining<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (examined : ParksExamined)
         (fd : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, CloseRefusal<'Thread>>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, CloseRefusal<'Thread>>
         =
         match FileDescriptorRegistry.tryFindWithId fd (UnixSystemState.fileDescriptors system) with
         | None -> Ok (SyscallAnswer.Failed UnixError.EBADF, system)
         | Some (closingId, closing) ->
 
-        let parked () : ('Thread * ParkedSyscall) list =
+        let parked () : ('Thread * ParkedSyscall<'Address>) list =
             UnixThreadTable.byName system.Threads
             |> Map.toList
             |> List.choose (fun (thread, state) -> state.Parked |> Option.map (fun park -> thread, park.Syscall))
@@ -1980,7 +2007,7 @@ module UnixDescriptor =
         // open file table counts the holds (`OpenFileTable.holdCount`, which
         // `UnixSystem.checkInvariants` keeps equal to the parks'), so with
         // none there is no park to look at, and no thread to visit.
-        let parks : ('Thread * ParkedSyscall) list =
+        let parks : ('Thread * ParkedSyscall<'Address>) list =
             match examined with
             | ParksExamined.Every -> parked ()
             | ParksExamined.Holding ->
@@ -2227,7 +2254,7 @@ module UnixDescriptor =
                 failwith
                     $"UnixDescriptor.close: an accept or a connection transfer sleeps through fd %d{fd}, which names %A{target} rather than a socket (this is a bug in this library, or in a caller that assembled the state by hand)."
 
-        let ended (parked : ParkedSyscall) : ParkedSyscall option =
+        let ended (parked : ParkedSyscall<'Address>) : ParkedSyscall<'Address> option =
             match parked with
             | ParkedSyscall.Accept accept when drainedHere accept.Listener ->
                 Some (
@@ -2431,7 +2458,8 @@ module UnixDescriptor =
                         && (
                             match write.Call with
                             | TcpSendCall.Write -> true
-                            | TcpSendCall.Send _ -> false
+                            | TcpSendCall.Send _
+                            | TcpSendCall.SendMsg _ -> false
                         )
                     | ParkedSyscall.ConnectionRead _
                     | ParkedSyscall.PipeRead _
@@ -2591,11 +2619,12 @@ module UnixDescriptor =
         | Ok released -> Ok (SyscallAnswer.Completed 0L, released)
 
     /// `close`, with a refusal answered as the `Error` rather than raised.
-    let internal tryClose<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryClose<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, CloseRefusal<'Thread>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, CloseRefusal<'Thread>>
         =
         Entry.call
             "UnixDescriptor.close"
@@ -2650,11 +2679,11 @@ module UnixDescriptor =
     /// then reports nothing.
     ///
     /// EBADF is its only errno.
-    let close<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let close<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryClose caller fd system
         |> Refusal.orRaise "UnixDescriptor.close" CloseRefusal.kind CloseRefusal.describe
@@ -2730,20 +2759,22 @@ module UnixDescriptor =
             ||| status
 
     /// Store `registry` as `system`'s descriptor table and open file descriptions.
-    let private withRegistry<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private withRegistry<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (registry : FileDescriptorRegistry)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         UnixSystemState.withFileDescriptors registry system
 
     /// `tryFcntl` once `Entry` has admitted its caller.
-    let private tryFcntlIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryFcntlIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (command : int)
         (argument : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, FcntlRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, FcntlRefusal>
         =
         let platform = system.Machine.UnixPlatform
         let flavour = SimulatedUnixPlatform.flavour platform
@@ -2862,13 +2893,14 @@ module UnixDescriptor =
             | Some (newFd, registry) -> Ok (SyscallAnswer.Completed (int64 newFd), withRegistry registry system)
 
     /// `fcntl`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFcntl<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFcntl<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (command : int)
         (argument : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, FcntlRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, FcntlRefusal>
         =
         Entry.call
             "UnixDescriptor.fcntl"
@@ -2911,13 +2943,13 @@ module UnixDescriptor =
     /// An `F_DUPFD` whose descriptor would lie at or above the bound
     /// (`SimulatedUnixPlatform.descriptorBound`) is refused, after `EBADF` and
     /// a negative argument's `EINVAL`. Every other command is refused.
-    let fcntl<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let fcntl<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (command : int)
         (argument : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryFcntl caller fd command argument system
         |> Refusal.orRaise "UnixDescriptor.fcntl" FcntlRefusal.kind FcntlRefusal.describe
@@ -2925,12 +2957,13 @@ module UnixDescriptor =
     /// `dup2` and `dup3` once the screens peculiar to `dup3` have passed: make
     /// `newFd` name the description `oldFd` names, with `flags`, closing it
     /// first if it is open.
-    let private duplicateOnto<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private duplicateOnto<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (oldFd : int)
         (newFd : int)
         (flags : DescriptorFlags)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler>, Dup2Refusal<'Thread>>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler, 'Address>, Dup2Refusal<'Thread>>
         =
         let registry = UnixSystemState.fileDescriptors system
         let bound = SimulatedUnixPlatform.descriptorBound system.Machine.UnixPlatform
@@ -2979,11 +3012,12 @@ module UnixDescriptor =
         )
 
     /// `tryDup2` once `Entry` has admitted its caller.
-    let private tryDup2In<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryDup2In<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (oldFd : int)
         (newFd : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler>, Dup2Refusal<'Thread>>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler, 'Address>, Dup2Refusal<'Thread>>
         =
         duplicateOnto
             oldFd
@@ -2992,12 +3026,13 @@ module UnixDescriptor =
             system
 
     /// `dup2`, with a refusal answered as the `Error` rather than raised.
-    let internal tryDup2<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryDup2<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (oldFd : int)
         (newFd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<DescriptorAnswer * UnixSystem<'Thread, 'Handler>, Dup2Refusal<'Thread>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<DescriptorAnswer * UnixSystem<'Thread, 'Handler, 'Address>, Dup2Refusal<'Thread>>
         =
         Entry.call
             "UnixDescriptor.dup2"
@@ -3020,23 +3055,24 @@ module UnixDescriptor =
     ///
     /// A `newFd` at or above the bound (`SimulatedUnixPlatform.descriptorBound`)
     /// is refused, after the `EBADF`s.
-    let dup2<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let dup2<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (oldFd : int)
         (newFd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : DescriptorAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : DescriptorAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryDup2 caller oldFd newFd system
         |> Refusal.orRaise "UnixDescriptor.dup2" Dup2Refusal.kind Dup2Refusal.describe
 
     /// `tryDup3` once `Entry` has admitted its caller.
-    let private tryDup3In<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryDup3In<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (oldFd : int)
         (newFd : int)
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler>, Dup3Refusal<'Thread>>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler, 'Address>, Dup3Refusal<'Thread>>
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
         | SimulatedUnixFlavour.Darwin -> Error (Dup3Refusal.NotProvided SimulatedUnixFlavour.Darwin)
@@ -3061,13 +3097,14 @@ module UnixDescriptor =
         )
 
     /// `dup3`, with a refusal answered as the `Error` rather than raised.
-    let internal tryDup3<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryDup3<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (oldFd : int)
         (newFd : int)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<DescriptorAnswer * UnixSystem<'Thread, 'Handler>, Dup3Refusal<'Thread>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<DescriptorAnswer * UnixSystem<'Thread, 'Handler, 'Address>, Dup3Refusal<'Thread>>
         =
         Entry.call
             "UnixDescriptor.dup3"
@@ -3088,23 +3125,24 @@ module UnixDescriptor =
     /// this function throws `PlatformNotSupportedException`.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">The flavour has no `dup3`.</exception>
-    let dup3<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let dup3<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (oldFd : int)
         (newFd : int)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : DescriptorAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : DescriptorAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryDup3 caller oldFd newFd flags system
         |> Refusal.orRaise "UnixDescriptor.dup3" Dup3Refusal.kind Dup3Refusal.describe
 
     /// `setNonBlocking` once `Entry` has admitted its caller.
-    let private setNonBlockingIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private setNonBlockingIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (isNonBlocking : bool)
-        (system : ProcessView<'Thread, 'Handler>)
-        : SetNonBlockingAnswer * ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : SetNonBlockingAnswer * ProcessView<'Thread, 'Handler, 'Address>
         =
         let bit = nonBlockingBit (SimulatedUnixPlatform.flavour system.Machine.UnixPlatform)
 
@@ -3146,12 +3184,13 @@ module UnixDescriptor =
     /// A descriptor that is not open answers `EBADF`. On a Darwin kqueue the
     /// flag changes and the answer is `ENOTTY` (see
     /// `SetNonBlockingAnswer.Failed`).
-    let setNonBlocking<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let setNonBlocking<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (isNonBlocking : bool)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SetNonBlockingAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SetNonBlockingAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         Entry.call
             "UnixDescriptor.setNonBlocking"
@@ -3162,9 +3201,10 @@ module UnixDescriptor =
             system
 
     /// `isNonBlocking` once `Entry` has admitted its caller.
-    let private isNonBlockingIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private isNonBlockingIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : bool option
         =
         let bit = nonBlockingBit (SimulatedUnixPlatform.flavour system.Machine.UnixPlatform)
@@ -3188,10 +3228,11 @@ module UnixDescriptor =
     /// could make a call: not asleep in one, and not owing a return to user
     /// mode. Otherwise this function throws `InvalidOperationException`, so a
     /// client cannot ask on behalf of a sleeping thread.
-    let isNonBlocking<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let isNonBlocking<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : bool option
         =
         Entry.call

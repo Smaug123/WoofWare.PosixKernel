@@ -49,7 +49,7 @@ module TestKeventRegistration =
         }
 
     /// The socket a descriptor names in `system`, if it names one.
-    let private socketOf (fd : int) (system : UnixSystem<int, string>) : SocketId option =
+    let private socketOf (fd : int) (system : UnixSystem<int, string, unit>) : SocketId option =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) -> Some socketId
         | _ -> None
@@ -60,7 +60,7 @@ module TestKeventRegistration =
     let private measuredReadiness
         (filter : KqueueFilter)
         (socketId : SocketId)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : (int64 * bool * uint32) option
         =
         let phase = (UnixMachineState.socket socketId (Kernel.machine system)).Phase
@@ -112,7 +112,7 @@ module TestKeventRegistration =
     /// whose filter is ready and which is not already queued: the newest first among
     /// one filter's.
     let private activate
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         (socketId : SocketId)
         (filters : KqueueFilter list)
         (model : Model)
@@ -159,7 +159,7 @@ module TestKeventRegistration =
     /// for `room` entries: the entries echoed or the errno that ends the call, and the
     /// model after.
     let private applyChanges
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         (kq : int)
         (changes : Kevent list)
         (room : int)
@@ -266,7 +266,7 @@ module TestKeventRegistration =
     /// A wait on the model's kqueue `kq` for up to `room` events: what it reports, as
     /// `(fd, filter, registration, readiness)`, and the model after.
     let private wait
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         (kq : int)
         (room : int)
         (model : Model)
@@ -396,20 +396,20 @@ module TestKeventRegistration =
             ]
 
     /// The world: a listener on fd 3 at port 5000, and two kqueues on 4 and 5.
-    let private world : UnixSystem<int, string> * int * int * int =
+    let private world : UnixSystem<int, string, unit> * int * int * int =
         let l, system = KeventWorld.listenerAt 5000us KeventWorld.darwin
         let kq1, system = KeventWorld.kqueue system
         let kq2, system = KeventWorld.kqueue system
         system, l, kq1, kq2
 
     /// The open socket descriptors other than the listener, in order.
-    let private sockets (listener : int) (system : UnixSystem<int, string>) : int list =
+    let private sockets (listener : int) (system : UnixSystem<int, string, unit>) : int list =
         FileDescriptorRegistry.fds (Lone.fileDescriptors system)
         |> Map.toList
         |> List.map fst
         |> List.filter (fun fd -> fd <> listener && (socketOf fd system).IsSome)
 
-    let private kqueueStates (kqs : int list) (system : UnixSystem<int, string>) : Map<int, ModelKqueue> =
+    let private kqueueStates (kqs : int list) (system : UnixSystem<int, string, unit>) : Map<int, ModelKqueue> =
         kqs
         |> List.map (fun kq ->
             let state = KeventWorld.stateOf kq system
@@ -443,7 +443,11 @@ module TestKeventRegistration =
 
         let listenerSocket = Option.get (socketOf listener system)
 
-        let step (system : UnixSystem<int, string>, model : Model) (op : Op) : UnixSystem<int, string> * Model =
+        let step
+            (system : UnixSystem<int, string, unit>, model : Model)
+            (op : Op)
+            : UnixSystem<int, string, unit> * Model
+            =
             let open' = sockets listener system
 
             let picked (pick : int) : int option =
@@ -617,13 +621,13 @@ module TestKeventRegistration =
     // Refusals
     // ------------------------------------------------------------------
 
-    let private ready () : UnixSystem<int, string> * int * int * int =
+    let private ready () : UnixSystem<int, string, unit> * int * int * int =
         // A listener holding a connection, its client, and a kqueue.
         let system, listener, kq, _ = world
         let client, system = KeventWorld.client 5000us system
         system, listener, client, kq
 
-    let private refusalOf (kq : int) (changes : Kevent list) (system : UnixSystem<int, string>) : KeventRefusal =
+    let private refusalOf (kq : int) (changes : Kevent list) (system : UnixSystem<int, string, unit>) : KeventRefusal =
         match
             UnixKqueue.tryKevent
                 (Callers.thread 1 system)
@@ -631,7 +635,7 @@ module TestKeventRegistration =
                 (List.length changes)
                 changes
                 8
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 (TimespecArgument.Readable
                     {
                         Seconds = 0L
@@ -707,7 +711,7 @@ module TestKeventRegistration =
                             1
                             [ change ]
                             8
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             (TimespecArgument.Readable
                                 {
                                     Seconds = 0L
@@ -780,7 +784,7 @@ module TestKeventRegistration =
     let ``copying to an eventlist that is not mapped is EFAULT for an echo and refused for events`` () : unit =
         let system, listener, _, kq = ready ()
 
-        let call (changes : Kevent list) (eventlist : UserBuffer) =
+        let call (changes : Kevent list) (eventlist : UserBuffer<unit>) =
             UnixKqueue.tryKevent
                 (Callers.thread 1 system)
                 kq
@@ -846,10 +850,10 @@ module TestKeventRegistration =
         (thread : int)
         (kq : int)
         (timeout : TimespecArgument)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
-        match UnixKqueue.tryKevent (Callers.thread thread system) kq 0 [] 4 UserBuffer.Mapped timeout system with
+        match UnixKqueue.tryKevent (Callers.thread thread system) kq 0 [] 4 (UserBuffer.Mapped ()) timeout system with
         | Ok (KeventOutcome.WouldBlock _, parked) -> parked
         | other -> failwith $"expected thread %d{thread} to park, got %A{other}"
 
@@ -925,7 +929,15 @@ module TestKeventRegistration =
 
         let system =
             match
-                UnixKqueue.tryKevent (Callers.thread 1 system) kq 0 [] 1 UserBuffer.Mapped TimespecArgument.Null system
+                UnixKqueue.tryKevent
+                    (Callers.thread 1 system)
+                    kq
+                    0
+                    []
+                    1
+                    (UserBuffer.Mapped ())
+                    TimespecArgument.Null
+                    system
             with
             | Ok (KeventOutcome.WouldBlock _, parked) -> parked
             | other -> failwith $"expected a park, got %A{other}"
@@ -1273,7 +1285,7 @@ module TestKeventRegistration =
                 0
                 []
                 System.Int32.MaxValue
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 (TimespecArgument.Readable
                     {
                         Seconds = 0L

@@ -617,7 +617,7 @@ module TestNamespaceSequence =
                 )
             ]
 
-    let private boot (configuration : Configuration) : UnixSystem<int, string> =
+    let private boot (configuration : Configuration) : UnixSystem<int, string, unit> =
         let platform = platformOf configuration
         let flavour = SimulatedUnixPlatform.flavour platform
 
@@ -627,7 +627,7 @@ module TestNamespaceSequence =
             | Configuration.LinuxUser
             | Configuration.Darwin -> launch
 
-        UnixSystem.initial<int, string> platform
+        UnixSystem.initial<int, string, unit> platform
         |> Launched.fileSystem
             (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
             {
@@ -652,7 +652,7 @@ module TestNamespaceSequence =
     /// slot.
     type private World =
         {
-            System : UnixSystem<int, string>
+            System : UnixSystem<int, string, unit>
             Slots : Map<int, int>
         }
 
@@ -662,7 +662,7 @@ module TestNamespaceSequence =
     /// resolved to the descriptors they hold, and the owner it asks for to
     /// IDs. `None` for a call that names an empty slot where only a descriptor
     /// will do, which is not made.
-    let private resolve (configuration : Configuration) (world : World) (op : Op) : Syscall<int, string> option =
+    let private resolve (configuration : Configuration) (world : World) (op : Op) : Syscall<int, string, unit> option =
         let platform = platformOf configuration
         let atFdCwd = AtDirectory.atFdCwd (SimulatedUnixPlatform.flavour platform)
 
@@ -706,7 +706,7 @@ module TestNamespaceSequence =
         | Op.OpenAt (dir, path, variant) ->
             Some (Syscall.OpenAt (dirfd dir, arg path, openFlags platform variant, 0o644))
         | Op.Dup fd -> descriptor fd |> Option.map Syscall.Dup
-        | Op.Pipe -> Some (Syscall.Pipe2 (UserBuffer.Mapped, 0))
+        | Op.Pipe -> Some (Syscall.Pipe2 (UserBuffer.Mapped (), 0))
         | Op.Close slot -> Map.tryFind slot world.Slots |> Option.map Syscall.Close
         | Op.Stat (path, follow) ->
             let policy =
@@ -715,11 +715,11 @@ module TestNamespaceSequence =
                 else
                     SymlinkPolicy.NoFollowFinal
 
-            Some (Syscall.Stat (policy, arg path, UserBuffer.Mapped))
-        | Op.FStat fd -> descriptor fd |> Option.map (fun fd -> Syscall.FStat (fd, UserBuffer.Mapped))
-        | Op.FStatAt (dir, path, flags) -> Some (Syscall.FStatAt (dirfd dir, arg path, UserBuffer.Mapped, flags))
+            Some (Syscall.Stat (policy, arg path, UserBuffer.Mapped ()))
+        | Op.FStat fd -> descriptor fd |> Option.map (fun fd -> Syscall.FStat (fd, UserBuffer.Mapped ()))
+        | Op.FStatAt (dir, path, flags) -> Some (Syscall.FStatAt (dirfd dir, arg path, UserBuffer.Mapped (), flags))
         | Op.ReadDir fd -> descriptor fd |> Option.map Syscall.ReadDirectoryEntry
-        | Op.Getcwd -> Some (Syscall.GetCwd (UserBuffer.Mapped, 4096UL))
+        | Op.Getcwd -> Some (Syscall.GetCwd (UserBuffer.Mapped (), 4096UL))
         | Op.Chmod (path, mode) -> Some (Syscall.ChMod (arg path, mode))
         | Op.FChmod (fd, mode) -> descriptor fd |> Option.map (fun fd -> Syscall.FChMod (fd, mode))
         | Op.FChmodAt (dir, path, mode, flags) -> Some (Syscall.FChModAt (dirfd dir, arg path, mode, flags))
@@ -741,9 +741,9 @@ module TestNamespaceSequence =
     /// What `stepped` answered, and the system after it: `before`, the system
     /// the call was made in, where the call could change nothing.
     let private answered
-        (before : UnixSystem<int, string>)
-        (stepped : SteppedCall<int, string>)
-        : Outcome * UnixSystem<int, string>
+        (before : UnixSystem<int, string, unit>)
+        (stepped : SteppedCall<int, string, unit>)
+        : Outcome * UnixSystem<int, string, unit>
         =
         match stepped with
         | SteppedCall.MkDir (answer, after)
@@ -805,7 +805,7 @@ module TestNamespaceSequence =
 
     /// `world` after `op`, which `stepped` answered: holding each descriptor
     /// an open, a dup or a pipe made, and without the slot a close emptied.
-    let private track (op : Op) (stepped : SteppedCall<int, string>) (world : World) : World =
+    let private track (op : Op) (stepped : SteppedCall<int, string, unit>) (world : World) : World =
         match op, stepped with
         | Op.Close slot, _ ->
             { world with
@@ -836,7 +836,7 @@ module TestNamespaceSequence =
 
     /// Every defect the system's, its descriptor table's and its
     /// filesystem's invariants find.
-    let private defects (system : UnixSystem<int, string>) : string list =
+    let private defects (system : UnixSystem<int, string, unit>) : string list =
         let fileSystem = UnixSystem.fileSystem system
 
         (UnixSystem.checkInvariants system |> List.map (sprintf "%A"))
@@ -849,8 +849,8 @@ module TestNamespaceSequence =
     let private labels
         (op : Op)
         (outcome : Outcome)
-        (before : UnixSystem<int, string>)
-        (after : UnixSystem<int, string>)
+        (before : UnixSystem<int, string, unit>)
+        (after : UnixSystem<int, string, unit>)
         : Label list
         =
         let call = kindOf op

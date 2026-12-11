@@ -67,7 +67,7 @@ module TestSigcontGeneration =
     type private Replay =
         {
             Flavour : SimulatedUnixFlavour
-            System : UnixSystem<int, string>
+            System : UnixSystem<int, string, unit>
             /// The probe's `g_phase`.
             Phase : int
             /// Every handler run, as the probe's handler logs it, latest first.
@@ -91,7 +91,7 @@ module TestSigcontGeneration =
     let private signo (r : Replay) (signal : Signal) : int32 =
         Signal.toRawSignoUnder (numbering r) signal
 
-    let private withSystem (system : UnixSystem<int, string>) (r : Replay) : Replay =
+    let private withSystem (system : UnixSystem<int, string, unit>) (r : Replay) : Replay =
         { r with
             System = system
         }
@@ -155,7 +155,7 @@ module TestSigcontGeneration =
                 (returns thread >=> runFrames thread outer) r
 
     /// A call `thread` makes that answers at once, then its return to user mode.
-    let private call (thread : int) (syscall : UnixSystem<int, string> -> UnixSystem<int, string>) : Step =
+    let private call (thread : int) (syscall : UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>) : Step =
         fun r -> returns thread (withSystem (syscall r.System) r)
 
     let private signals (list : Signal list) (r : Replay) : SignalMask =

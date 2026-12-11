@@ -185,8 +185,9 @@ module UnixClock =
 
     /// `gettimeofday` once `Entry` has admitted its caller, which a call of
     /// another family reads the clock through as `gettimeofday` would.
-    let internal gettimeofdayIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : ProcessView<'Thread, 'Handler>)
+    let internal gettimeofdayIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : UnixTimestamp
         =
         truncate 1000 (UnixMachineState.realtime system.Scheduling system.Machine)
@@ -197,17 +198,19 @@ module UnixClock =
     /// This function takes no pointer for the result. The client stores the
     /// timestamp in the process's `struct timeval`, and answers for itself a
     /// pointer it cannot write.
-    let gettimeofday<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let gettimeofday<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : UnixTimestamp
         =
         Entry.call "UnixClock.gettimeofday" CallerRequirement.Running caller Shape.answer gettimeofdayIn system
 
     /// `tryClockGettime` once `Entry` has admitted its caller.
-    let private tryClockGettimeIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryClockGettimeIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (clockId : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<ClockGettimeAnswer, ClockGettimeRefusal>
         =
         let machine = system.Machine
@@ -239,10 +242,11 @@ module UnixClock =
             Ok (ClockGettimeAnswer.Completed (truncate granularity reading))
 
     /// `clockGettime`, with a refusal answered as the `Error` rather than raised.
-    let internal tryClockGettime<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryClockGettime<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (clockId : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<ClockGettimeAnswer, ClockGettimeRefusal>
         =
         Entry.call
@@ -280,10 +284,11 @@ module UnixClock =
     /// Darwin's `CLOCK_REALTIME` and `CLOCK_MONOTONIC` report whole microseconds,
     /// dropping the finer digits. Every other answered clock reports to the
     /// nanosecond.
-    let clockGettime<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let clockGettime<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (clockId : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : ClockGettimeAnswer
         =
         tryClockGettime caller clockId system

@@ -204,7 +204,7 @@ module TestDatagramSleepersProbe =
 
     // ------------------------------------------------------------ the model
 
-    type private World = UnixSystem<int, string>
+    type private World = UnixSystem<int, string, unit>
 
     /// The leader, which makes every call but the sleepers' own.
     let private leader : int = 0
@@ -222,7 +222,7 @@ module TestDatagramSleepersProbe =
         ReturnsToUser.untilResumed (Callers.thread thread system) system
 
     /// The leader's call, refused or not, and the leader back in user mode.
-    let private leaderStep (call : Syscall<int, string>) (system : World) : SteppedCall<int, string> =
+    let private leaderStep (call : Syscall<int, string, unit>) (system : World) : SteppedCall<int, string, unit> =
         match UnixSystem.tryStep (Callers.thread leader system) call system with
         | Ok stepped -> stepped
         | Error refusal -> failwith $"the leader's %A{call} was refused: %s{SyscallRefusal.describe refusal}"
@@ -241,12 +241,14 @@ module TestDatagramSleepersProbe =
         Ipv4Endpoint.ofParts Ipv4Address.loopback port
 
     let private bindTo (fd : int) (port : uint16) (system : World) : World =
-        match leaderStep (Syscall.Bind (fd, CopiedArgument.Readable (inet system (loopbackAt port)), 16u)) system with
+        match
+            leaderStep (Syscall.Bind (fd, CopiedArgument.Readable ((), inet system (loopbackAt port)), 16u)) system
+        with
         | SteppedCall.Bind (BindAnswer.Bound _, system) -> returned leader system
         | other -> failwith $"bind: %A{other}"
 
     let private portOf (fd : int) (system : World) : uint16 =
-        match leaderStep (Syscall.GetSockName (fd, UserBuffer.Mapped, 16u)) system with
+        match leaderStep (Syscall.GetSockName (fd, UserBuffer.Mapped (), 16u)) system with
         | SteppedCall.GetSockName (GetSockNameAnswer.Reported (copied, _)) -> (CopyOut.endpoint copied).Port
         | other -> failwith $"getsockname: %A{other}"
 
@@ -266,10 +268,10 @@ module TestDatagramSleepersProbe =
         let call =
             Syscall.SendTo (
                 fd,
-                CopiedArgument.Readable bytes,
+                CopiedArgument.Readable ((), bytes),
                 uint64 bytes.Length,
                 0,
-                CopiedArgument.Readable (inet system (loopbackAt port)),
+                CopiedArgument.Readable ((), inet system (loopbackAt port)),
                 16u
             )
 
@@ -280,7 +282,7 @@ module TestDatagramSleepersProbe =
     let private sendThrough (fd : int) (system : World) : World =
         let bytes = ImmutableArray.Create<byte> [| byte 'x' |]
 
-        match leaderStep (Syscall.Send (fd, CopiedArgument.Readable bytes, 1UL, 0)) system with
+        match leaderStep (Syscall.Send (fd, CopiedArgument.Readable ((), bytes), 1UL, 0)) system with
         | SteppedCall.Send (ProcessFate.Continues (WriteOutcome.Returns _, system)) -> returned leader system
         | other -> failwith $"send: %A{other}"
 
@@ -289,7 +291,7 @@ module TestDatagramSleepersProbe =
         let dontWait = flag system MessageFlag.DontWait
 
         let rec go (seen : string list) (system : World) =
-            match leaderStep (Syscall.Recv (fd, UserBuffer.Mapped, 63UL, dontWait)) system with
+            match leaderStep (Syscall.Recv (fd, UserBuffer.Mapped (), 63UL, dontWait)) system with
             | SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) ->
                 go (Encoding.ASCII.GetString (bytes.AsSpan ()) :: seen) (returned leader system)
             | SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Failed UnixError.EAGAIN), system) ->
@@ -310,8 +312,8 @@ module TestDatagramSleepersProbe =
                 fd,
                 SimulatedUnixPlatform.socketOptionLevel platform,
                 SimulatedUnixPlatform.socketErrorOption platform,
-                UserBuffer.Mapped,
-                CopiedArgument.Readable 4u
+                UserBuffer.Mapped (),
+                CopiedArgument.Readable ((), 4u)
             )
 
         match leaderStep call system with
@@ -323,24 +325,25 @@ module TestDatagramSleepersProbe =
     let private cellOf (kind : string) : uint32 =
         if kind = "cellneg" then UInt32.MaxValue else 16u
 
-    let private callOf (system : World) (kind : string) (fd : int) : Syscall<int, string> =
-        let recvFrom (count : uint64) (flags : int) (source : UserBuffer) (cell : CopiedArgument<uint32>) =
-            Syscall.RecvFrom (fd, UserBuffer.Mapped, count, flags, source, cell)
+    let private callOf (system : World) (kind : string) (fd : int) : Syscall<int, string, unit> =
+        let recvFrom (count : uint64) (flags : int) (source : UserBuffer<unit>) (cell : CopiedArgument<unit, uint32>) =
+            Syscall.RecvFrom (fd, UserBuffer.Mapped (), count, flags, source, cell)
 
         match kind with
-        | "take" -> Syscall.Recv (fd, UserBuffer.Mapped, 16UL, 0)
-        | "peek" -> Syscall.Recv (fd, UserBuffer.Mapped, 16UL, flag system MessageFlag.Peek)
-        | "zero" -> Syscall.Recv (fd, UserBuffer.Mapped, 0UL, 0)
-        | "read" -> Syscall.Read (fd, UserBuffer.Mapped, 16UL)
-        | "readzero" -> Syscall.Read (fd, UserBuffer.Mapped, 0UL)
-        | "waitall" -> Syscall.Recv (fd, UserBuffer.Mapped, 16UL, flag system MessageFlag.WaitAll)
+        | "take" -> Syscall.Recv (fd, UserBuffer.Mapped (), 16UL, 0)
+        | "peek" -> Syscall.Recv (fd, UserBuffer.Mapped (), 16UL, flag system MessageFlag.Peek)
+        | "zero" -> Syscall.Recv (fd, UserBuffer.Mapped (), 0UL, 0)
+        | "read" -> Syscall.Read (fd, UserBuffer.Mapped (), 16UL)
+        | "readzero" -> Syscall.Read (fd, UserBuffer.Mapped (), 0UL)
+        | "waitall" -> Syscall.Recv (fd, UserBuffer.Mapped (), 16UL, flag system MessageFlag.WaitAll)
         | "badbuf" -> Syscall.Recv (fd, UserBuffer.Unmapped 1UL, 16UL, 0)
-        | "from" -> recvFrom 16UL 0 UserBuffer.Mapped (CopiedArgument.Readable 16u)
-        | "fromtrunc" -> recvFrom 2UL (flag system MessageFlag.Truncate) UserBuffer.Mapped (CopiedArgument.Readable 16u)
-        | "cellnull" -> recvFrom 16UL 0 UserBuffer.Mapped (CopiedArgument.Unmapped 0UL)
-        | "cellbad" -> recvFrom 16UL 0 UserBuffer.Mapped (CopiedArgument.Unmapped 1UL)
-        | "cellneg" -> recvFrom 16UL 0 UserBuffer.Mapped (CopiedArgument.Readable UInt32.MaxValue)
-        | "addrbad" -> recvFrom 16UL 0 (UserBuffer.Unmapped 1UL) (CopiedArgument.Readable 16u)
+        | "from" -> recvFrom 16UL 0 (UserBuffer.Mapped ()) (CopiedArgument.Readable ((), 16u))
+        | "fromtrunc" ->
+            recvFrom 2UL (flag system MessageFlag.Truncate) (UserBuffer.Mapped ()) (CopiedArgument.Readable ((), 16u))
+        | "cellnull" -> recvFrom 16UL 0 (UserBuffer.Mapped ()) (CopiedArgument.Unmapped 0UL)
+        | "cellbad" -> recvFrom 16UL 0 (UserBuffer.Mapped ()) (CopiedArgument.Unmapped 1UL)
+        | "cellneg" -> recvFrom 16UL 0 (UserBuffer.Mapped ()) (CopiedArgument.Readable ((), UInt32.MaxValue))
+        | "addrbad" -> recvFrom 16UL 0 (UserBuffer.Unmapped 1UL) (CopiedArgument.Readable ((), 16u))
         | _ -> failwith $"unknown kind %s{kind}"
 
     /// A sleeper's answer, as the probe's `describe` prints it.
@@ -531,8 +534,8 @@ module TestDatagramSleepersProbe =
         // Linux call reads once its datagram has come.
         let call =
             match ParkedCall.ofThread caller system with
-            | Syscall.RecvFrom (fd, buffer, count, flags, source, CopiedArgument.Readable _) ->
-                Syscall.RecvFrom (fd, buffer, count, flags, source, CopiedArgument.Readable (cellOf sleeper.Kind))
+            | Syscall.RecvFrom (fd, buffer, count, flags, source, CopiedArgument.Readable (_, _)) ->
+                Syscall.RecvFrom (fd, buffer, count, flags, source, CopiedArgument.Readable ((), cellOf sleeper.Kind))
             | call -> call
 
         match UnixWait.tryFinish caller call system with
@@ -667,7 +670,7 @@ module TestDatagramSleepersProbe =
     /// The model's run of `row`, and where it parted from the row.
     let private replayRow (platform : SimulatedUnixPlatform) (row : Row) : Run * string list =
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.boot UnixSystem.pipedStandardStreams leader (CpuId 0)
 
         let usr1 =
@@ -693,7 +696,7 @@ module TestDatagramSleepersProbe =
 
                 match
                     leaderStep
-                        (Syscall.Connect (r, CopiedArgument.Readable (inet system (loopbackAt port)), 16u))
+                        (Syscall.Connect (r, CopiedArgument.Readable ((), inet system (loopbackAt port)), 16u))
                         system
                 with
                 | SteppedCall.Connect (SyscallOutcome.Answered (SyscallAnswer.Completed 0L), system) ->

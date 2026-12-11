@@ -23,7 +23,7 @@ module HashedValues =
             SimulatedPageSize.FourKiB
             "6.18.5-custom"
 
-    let private booted (platform : SimulatedUnixPlatform) : UnixSystem<int, unit> =
+    let private booted (platform : SimulatedUnixPlatform) : UnixSystem<int, unit, unit> =
         let launch = ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         UnixSystem.initial platform |> UnixBootImage.boot launch

@@ -252,7 +252,7 @@ module TestCredentialThreadsMeasured =
     let private requested (raw : int64) : uint32 option =
         if raw = -1L then None else Some (uint32 raw)
 
-    let private linuxSystem (start : Ids) : UnixSystem<int, string> =
+    let private linuxSystem (start : Ids) : UnixSystem<int, string, unit> =
         let credentials =
             {
                 RealUser = uid start.Users.[0]
@@ -275,21 +275,35 @@ module TestCredentialThreadsMeasured =
         |> Threads.spawn 2
 
     /// What thread `thread` reads of itself through the library.
-    let private readBack (thread : int) (system : UnixSystem<int, string>) : Ids =
+    let private readBack (thread : int) (system : UnixSystem<int, string, unit>) : Ids =
         let caller = Callers.thread thread system
 
         let users =
-            match UnixCredentials.getresuid caller UserBuffer.Mapped UserBuffer.Mapped UserBuffer.Mapped system with
+            match
+                UnixCredentials.getresuid
+                    caller
+                    (UserBuffer.Mapped ())
+                    (UserBuffer.Mapped ())
+                    (UserBuffer.Mapped ())
+                    system
+            with
             | GetIdsAnswer.Copied (r, e, s) -> [ r ; e ; s ] |> List.map UserId.toUInt32
             | other -> failwith $"getresuid answered %A{other}"
 
         let groups =
-            match UnixCredentials.getresgid caller UserBuffer.Mapped UserBuffer.Mapped UserBuffer.Mapped system with
+            match
+                UnixCredentials.getresgid
+                    caller
+                    (UserBuffer.Mapped ())
+                    (UserBuffer.Mapped ())
+                    (UserBuffer.Mapped ())
+                    system
+            with
             | GetIdsAnswer.Copied (r, e, s) -> [ r ; e ; s ] |> List.map GroupId.toUInt32
             | other -> failwith $"getresgid answered %A{other}"
 
         let supplementary =
-            match UnixCredentials.getgroups caller UserBuffer.Mapped 8 system with
+            match UnixCredentials.getgroups caller (UserBuffer.Mapped ()) 8 system with
             | GetGroupsAnswer.Copied groups -> groups |> List.map GroupId.toUInt32
             | other -> failwith $"getgroups answered %A{other}"
 
@@ -360,7 +374,7 @@ module TestCredentialThreadsMeasured =
 
         // `UnixSignal.sigaction` is glibc's sigaction(3), which refuses 33.
         let system =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         match UnixSignal.sigaction (Callers.leader system) 33 None system with
@@ -415,7 +429,7 @@ module TestCredentialThreadsMeasured =
     let private description : OpenFileDescriptionId = OpenFileDescriptionId 0L
 
     /// The park each probed call makes, as the library records it.
-    let private parkOf (flavour : SimulatedUnixFlavour) (call : string) : ParkedSyscall =
+    let private parkOf (flavour : SimulatedUnixFlavour) (call : string) : ParkedSyscall<unit> =
         match call with
         | "poll"
         | "poll-timeout" ->
@@ -446,7 +460,7 @@ module TestCredentialThreadsMeasured =
                 {
                     Epoll = description
                     MaxEvents = 1
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Deadline = None
                 }
         | "kevent" ->
@@ -455,7 +469,7 @@ module TestCredentialThreadsMeasured =
                     Kqueue = description
                     Fd = 3
                     MaxEvents = 1
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Deadline = None
                 }
         | "sigsuspend"
@@ -477,14 +491,14 @@ module TestCredentialThreadsMeasured =
             ParkedSyscall.PipeRead
                 {
                     Reader = SleepTarget.Waiting (description, 3)
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Count = 1
                 }
         | "accept" ->
             ParkedSyscall.Accept
                 {
                     Listener = SleepTarget.Waiting (description, 3)
-                    Destination = UserBuffer.Mapped
+                    Destination = UserBuffer.Mapped ()
                     DeclaredLength = (Some 16u)
                     NewSocketNonBlocking = false
                     NewSocketCloseOnExec = false

@@ -113,8 +113,8 @@ module TestStartingDirectory =
                 name "c", dir [ "w", dir [ "f", file ; "f2", file ; "d", dir [ "f", file ; "f2", file ] ] ]
             ]
 
-    let private boot (envelope : Envelope) : UnixSystem<int, string> =
-        let image : UnixBootImage<int, string> = UnixSystem.initial envelope.Platform
+    let private boot (envelope : Envelope) : UnixSystem<int, string, unit> =
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial envelope.Platform
 
         match UnixBootImage.tryWithFileSystem epoch (InodeOwner.ofProcess envelope.Credentials) seed image with
         | Ok image ->
@@ -141,12 +141,16 @@ module TestStartingDirectory =
             Directory = false
         }
 
-    let private opened (p : string) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private opened (p : string) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match Answered.openPath (UnixPath.parseOrFail context p) readOnly 0 system with
         | DescriptorAnswer.Returned fd, system -> fd, system
         | other -> failwith $"%s{context}: open(%s{p}) did not open: %O{other}"
 
-    let private completed (what : string) (answer : SyscallAnswer * UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private completed
+        (what : string)
+        (answer : SyscallAnswer * UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match answer with
         | SyscallAnswer.Completed _, system -> system
         | other -> failwith $"%s{context}: %s{what} failed: %O{other}"
@@ -158,7 +162,7 @@ module TestStartingDirectory =
 
     /// The probe's `dirfd` of each kind, made as the probe made it, and the
     /// system it was made in; `None` where this library cannot make one.
-    let private directoryArgument (kind : string) (envelope : Envelope) : (int * UnixSystem<int, string>) option =
+    let private directoryArgument (kind : string) (envelope : Envelope) : (int * UnixSystem<int, string, unit>) option =
         let system = boot envelope
         let flavour = SimulatedUnixPlatform.flavour envelope.Platform
 
@@ -173,11 +177,11 @@ module TestStartingDirectory =
         | "dir" -> Some (opened "d" system)
         | "file" -> Some (opened "f2" system)
         | "pipe" ->
-            match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+            match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
             | Ok (Pipe2Answer.Created (readFd, _), system) -> Some (readFd, system)
             | other -> failwith $"%s{context}: pipe2 did not make a pipe: %A{other}"
         | "pipe-write" ->
-            match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+            match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
             | Ok (Pipe2Answer.Created (_, writeFd), system) -> Some (writeFd, system)
             | other -> failwith $"%s{context}: pipe2 did not make a pipe: %A{other}"
         | "unlinked" ->
@@ -312,7 +316,7 @@ module TestStartingDirectory =
         let rows = atRows envelope |> Map.filter (fun (call, _, _) _ -> call = "symlinkat")
         let skipped = faccessatNotReplayed envelope
 
-        let renderedSymlink (result : Result<SyscallAnswer * UnixSystem<int, string>, SymlinkRefusal>) : string =
+        let renderedSymlink (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, SymlinkRefusal>) : string =
             match result with
             | Ok (SyscallAnswer.Completed _, _) -> "ok"
             | Ok (SyscallAnswer.Failed error, _) -> $"%A{error}"
@@ -355,7 +359,7 @@ module TestStartingDirectory =
         let skipped = faccessatNotReplayed envelope
         let atFdCwd = AtDirectory.atFdCwd (SimulatedUnixPlatform.flavour envelope.Platform)
 
-        let renderedLink (result : Result<SyscallAnswer * UnixSystem<int, string>, LinkRefusal>) : string =
+        let renderedLink (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, LinkRefusal>) : string =
             match result with
             | Ok (SyscallAnswer.Completed _, _) -> "ok"
             | Ok (SyscallAnswer.Failed error, _) -> $"%A{error}"
@@ -440,7 +444,7 @@ module TestStartingDirectory =
                                 (Callers.leader system)
                                 dirfd
                                 (pathArgument path envelope.Platform)
-                                UserBuffer.Mapped
+                                (UserBuffer.Mapped ())
                                 flags
                                 system
                             |> renderedStatus
@@ -484,7 +488,7 @@ module TestStartingDirectory =
         (textPath : string -> 'Path)
         (nullPath : 'Path)
         (call : string)
-        (answer : int -> 'Path -> int -> UnixSystem<int, string> -> string)
+        (answer : int -> 'Path -> int -> UnixSystem<int, string, unit> -> string)
         (expectedRefused : int list)
         (envelope : Envelope)
         : unit
@@ -558,7 +562,7 @@ module TestStartingDirectory =
     /// which cannot tell the null pointer from any other unreadable address.
     let private replayFlags
         (call : string)
-        (answer : int -> PathArgumentBytes -> int -> UnixSystem<int, string> -> string)
+        (answer : int -> PathArgumentBytes -> int -> UnixSystem<int, string, unit> -> string)
         (expectedRefused : int list)
         (envelope : Envelope)
         : unit
@@ -574,7 +578,7 @@ module TestStartingDirectory =
         replayFlags
             "fstatat"
             (fun dirfd path flags system ->
-                UnixPathResolution.tryFstatat (Callers.leader system) dirfd path UserBuffer.Mapped flags system
+                UnixPathResolution.tryFstatat (Callers.leader system) dirfd path (UserBuffer.Mapped ()) flags system
                 |> renderedStatus
             )
             expectedRefused
@@ -634,7 +638,13 @@ module TestStartingDirectory =
                     let flags = linuxAtEmptyPath ||| (if label.EndsWith "NOFOLLOW" then 0x100 else 0)
 
                     let actual =
-                        UnixPathResolution.tryFstatat (Callers.leader system) dirfd path UserBuffer.Mapped flags system
+                        UnixPathResolution.tryFstatat
+                            (Callers.leader system)
+                            dirfd
+                            path
+                            (UserBuffer.Mapped ())
+                            flags
+                            system
 
                     // What `fstat`, or `stat(".")` for AT_FDCWD, reports.
                     let reference =
@@ -643,11 +653,11 @@ module TestStartingDirectory =
                                 (Callers.leader system)
                                 SymlinkPolicy.Follow
                                 (PathArg.ofText ".")
-                                UserBuffer.Mapped
+                                (UserBuffer.Mapped ())
                                 system
                             |> Result.mapError FStatAtRefusal.Stat
                         else
-                            UnixPathResolution.tryFstat (Callers.leader system) dirfd UserBuffer.Mapped system
+                            UnixPathResolution.tryFstat (Callers.leader system) dirfd (UserBuffer.Mapped ()) system
                             |> Result.mapError FStatAtRefusal.Descriptor
 
                     let ok =
@@ -697,7 +707,7 @@ module TestStartingDirectory =
                             (Callers.leader system)
                             dirfd
                             (PathArg.ofText path)
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             0
                             system
 
@@ -706,7 +716,7 @@ module TestStartingDirectory =
                             (Callers.leader system)
                             dirfd
                             (PathArg.ofText path)
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             linuxAtEmptyPath
                             system
 
@@ -745,7 +755,7 @@ module TestStartingDirectory =
                                 (Callers.leader system)
                                 dirfd
                                 (pathArgument path envelope.Platform)
-                                UserBuffer.Mapped
+                                (UserBuffer.Mapped ())
                                 64
                                 system
                             |> renderedLink
@@ -800,7 +810,7 @@ module TestStartingDirectory =
                                     (Callers.leader system)
                                     dirfd
                                     (PathArg.ofText "")
-                                    UserBuffer.Mapped
+                                    (UserBuffer.Mapped ())
                                     64
                                     system
                                 |> renderedLink
@@ -823,7 +833,7 @@ module TestStartingDirectory =
                                     (Callers.leader system)
                                     dirfd
                                     (PathArg.ofText "")
-                                    UserBuffer.Mapped
+                                    (UserBuffer.Mapped ())
                                     size
                                     system
                                 |> renderedLink
@@ -849,7 +859,7 @@ module TestStartingDirectory =
                             (Callers.leader system)
                             atFdCwd
                             PathArgumentBytes.Unreadable
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             size
                             system
                         |> renderedLink
@@ -899,7 +909,7 @@ module TestStartingDirectory =
         | SimulatedUnixFlavour.Linux -> 0x200
         | SimulatedUnixFlavour.Darwin -> 0x400
 
-    let private renderedOpen (result : Result<DescriptorAnswer * UnixSystem<int, string>, OpenRefusal>) : string =
+    let private renderedOpen (result : Result<DescriptorAnswer * UnixSystem<int, string, unit>, OpenRefusal>) : string =
         match result with
         | Ok (DescriptorAnswer.Returned _, _) -> "ok"
         | Ok (DescriptorAnswer.Failed error, _) -> $"%A{error}"
@@ -967,13 +977,13 @@ module TestStartingDirectory =
         let file, system = opened "f" system
 
         let pipe, system =
-            match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+            match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
             | Ok (Pipe2Answer.Created (readFd, _), system) -> readFd, system
             | other -> failwith $"%s{context}: pipe2 did not make a pipe: %A{other}"
 
         // Bounded, so that a table that never fills fails the test rather
         // than hanging it.
-        let rec fill (opened : int) (system : UnixSystem<int, string>) =
+        let rec fill (opened : int) (system : UnixSystem<int, string, unit>) =
             if opened > bound then
                 failwith $"%s{context}: %d{opened} opens and the table is still not full at the bound %d{bound}"
 
@@ -1040,7 +1050,7 @@ module TestStartingDirectory =
 
     // ------------------------------------------------------------ mkdirat
 
-    let private renderedMkdirAt (result : Result<SyscallAnswer * UnixSystem<int, string>, PathRefusal>) : string =
+    let private renderedMkdirAt (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, PathRefusal>) : string =
         match result with
         | Ok (SyscallAnswer.Completed _, _) -> "ok"
         | Ok (SyscallAnswer.Failed error, _) -> $"%A{error}"
@@ -1088,7 +1098,7 @@ module TestStartingDirectory =
     /// under umask 022. As root, `sg`'s group is 4321, which is not the
     /// caller's. On Darwin every entry has the group of the probe's scratch
     /// directory, wheel, which its caller is not in.
-    let private mkdirAtCell (envelope : Envelope) (cwd : string) : UnixSystem<int, string> =
+    let private mkdirAtCell (envelope : Envelope) (cwd : string) : UnixSystem<int, string, unit> =
         let owner =
             match SimulatedUnixPlatform.flavour envelope.Platform with
             | SimulatedUnixFlavour.Linux -> InodeOwner.ofProcess envelope.Credentials
@@ -1146,7 +1156,7 @@ module TestStartingDirectory =
                         ]
                 ]
 
-        let image : UnixBootImage<int, string> = UnixSystem.initial envelope.Platform
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial envelope.Platform
 
         match UnixBootImage.tryWithFileSystem epoch owner seed image with
         | Ok image ->
@@ -1176,8 +1186,8 @@ module TestStartingDirectory =
     /// (its directory's, the caller's, or "both" where they are one), and
     /// where under the cell `/c` it was made.
     let private renderedCreation
-        (before : UnixSystem<int, string>)
-        (result : Result<SyscallAnswer * UnixSystem<int, string>, PathRefusal>)
+        (before : UnixSystem<int, string, unit>)
+        (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, PathRefusal>)
         : string
         =
         match result with
@@ -1359,7 +1369,10 @@ module TestStartingDirectory =
             atRemoveDir (SimulatedUnixPlatform.flavour envelope.Platform)
             |> shouldEqual printed
 
-    let private renderedUnlinkAt (result : Result<SyscallAnswer * UnixSystem<int, string>, UnlinkAtRefusal>) : string =
+    let private renderedUnlinkAt
+        (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, UnlinkAtRefusal>)
+        : string
+        =
         match result with
         | Ok (SyscallAnswer.Completed _, _) -> "ok"
         | Ok (SyscallAnswer.Failed error, _) -> $"%A{error}"
@@ -1504,7 +1517,7 @@ module TestStartingDirectory =
     /// caller's, made under umask 022. On Linux, where the probe started as
     /// root, `d` also holds root's sticky `st/` (01777), holding uid 2000's
     /// file `of` and empty directory `od/`, and the caller's file `mine`.
-    let private unlinkAtCell (envelope : Envelope) (cwd : string) : UnixSystem<int, string> =
+    let private unlinkAtCell (envelope : Envelope) (cwd : string) : UnixSystem<int, string, unit> =
         let flavour = SimulatedUnixPlatform.flavour envelope.Platform
         let caller = InodeOwner.ofProcess envelope.Credentials
         let file = SeedEntry.File (ImmutableArray<byte>.Empty, perms 0o644, None)
@@ -1580,7 +1593,7 @@ module TestStartingDirectory =
                         ]
                 ]
 
-        let image : UnixBootImage<int, string> = UnixSystem.initial envelope.Platform
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial envelope.Platform
 
         match UnixBootImage.tryWithFileSystem epoch caller seed image with
         | Ok image ->
@@ -1595,7 +1608,7 @@ module TestStartingDirectory =
 
     /// Every path under the cell `/c`, relative to it, as `unlinkat-rules.c`
     /// collects them: a directory's entries, never following a link.
-    let private cellPaths (system : UnixSystem<int, string>) : Set<string> =
+    let private cellPaths (system : UnixSystem<int, string, unit>) : Set<string> =
         let vfs = UnixSystem.fileSystem system
 
         let rec under (prefix : string) (inode : InodeNumber) : string seq =
@@ -1637,7 +1650,7 @@ module TestStartingDirectory =
 
             answer.Substring (0, at) + ":gone=" + String.Join (",", gone)
 
-    let private goneSince (before : UnixSystem<int, string>) (after : UnixSystem<int, string>) : string =
+    let private goneSince (before : UnixSystem<int, string, unit>) (after : UnixSystem<int, string, unit>) : string =
         let gone =
             Set.difference (cellPaths before) (cellPaths after) |> Set.toArray |> Array.sort
 
@@ -1645,8 +1658,8 @@ module TestStartingDirectory =
 
     /// What `unlinkat-rules.c` prints for one call made in `before`.
     let private renderedRemoval
-        (before : UnixSystem<int, string>)
-        (result : Result<SyscallAnswer * UnixSystem<int, string>, UnlinkAtRefusal>)
+        (before : UnixSystem<int, string, unit>)
+        (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, UnlinkAtRefusal>)
         : string
         =
         match result with
@@ -1658,8 +1671,8 @@ module TestStartingDirectory =
     let private plainRemoval
         (call : string)
         (path : PathArgumentBytes)
-        (system : UnixSystem<int, string>)
-        : Result<SyscallAnswer * UnixSystem<int, string>, UnlinkAtRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<SyscallAnswer * UnixSystem<int, string, unit>, UnlinkAtRefusal>
         =
         match call with
         | "unlink" -> UnixNamespace.tryUnlink (Callers.leader system) path system
@@ -1737,7 +1750,7 @@ module TestStartingDirectory =
                     let plain = field "plain=" plain |> canonicalGone
                     let path = PathArg.ofText label
 
-                    let answer (result : Result<SyscallAnswer * UnixSystem<int, string>, UnlinkAtRefusal>) =
+                    let answer (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, UnlinkAtRefusal>) =
                         match result with
                         | Ok (SyscallAnswer.Completed _, after) -> "ok", after
                         | Ok (SyscallAnswer.Failed error, after) -> $"%A{error}", after
@@ -1847,7 +1860,10 @@ module TestStartingDirectory =
 
     // ------------------------------------------------------------ renameat
 
-    let private renderedRenameAt (result : Result<SyscallAnswer * UnixSystem<int, string>, RenameRefusal>) : string =
+    let private renderedRenameAt
+        (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, RenameRefusal>)
+        : string
+        =
         match result with
         | Ok (SyscallAnswer.Completed _, _) -> "ok"
         | Ok (SyscallAnswer.Failed error, _) -> $"%A{error}"
@@ -1953,7 +1969,7 @@ module TestStartingDirectory =
     /// Linux, where the probe started as root, `d` also holds root's sticky
     /// `st/` (01777), holding uid 2000's file `of` and empty directory `od/`,
     /// and the caller's file `mine`.
-    let private renameAtCell (envelope : Envelope) (cwd : string) : UnixSystem<int, string> =
+    let private renameAtCell (envelope : Envelope) (cwd : string) : UnixSystem<int, string, unit> =
         let flavour = SimulatedUnixPlatform.flavour envelope.Platform
         let caller = InodeOwner.ofProcess envelope.Credentials
         let file = SeedEntry.File (ImmutableArray<byte>.Empty, perms 0o644, None)
@@ -2035,7 +2051,7 @@ module TestStartingDirectory =
                         ]
                 ]
 
-        let image : UnixBootImage<int, string> = UnixSystem.initial envelope.Platform
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial envelope.Platform
 
         let system =
             match UnixBootImage.tryWithFileSystem epoch caller seed image with
@@ -2082,7 +2098,7 @@ module TestStartingDirectory =
     /// Every path under the cell `/c`, relative to it, with the inode it
     /// names, never following a link, in byte order: each path is held one
     /// byte to a character, so that ordinal order is byte order.
-    let private cellInodes (system : UnixSystem<int, string>) : (string * InodeNumber) list =
+    let private cellInodes (system : UnixSystem<int, string, unit>) : (string * InodeNumber) list =
         let vfs = UnixSystem.fileSystem system
 
         let rec under (prefix : string) (inode : InodeNumber) : (string * InodeNumber) seq =
@@ -2119,8 +2135,8 @@ module TestStartingDirectory =
     /// or "ok" with the paths that went and every path whose inode is not the
     /// one it had, with the first path that had that inode.
     let private renderedRename
-        (before : UnixSystem<int, string>)
-        (result : Result<SyscallAnswer * UnixSystem<int, string>, RenameRefusal>)
+        (before : UnixSystem<int, string, unit>)
+        (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, RenameRefusal>)
         : string
         =
         match result with
@@ -2203,12 +2219,12 @@ module TestStartingDirectory =
         let pathOf (printed : string) : PathArgumentBytes =
             PathArg.ofBytes (unescapedRenameBytes printed)
 
-        let descriptor (dir : string) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+        let descriptor (dir : string) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
             match dir with
             | "cwd" -> atFdCwd flavour, system
             | dir -> opened dir system
 
-        let firstAnswer (result : Result<SyscallAnswer * UnixSystem<int, string>, 'Refusal>) =
+        let firstAnswer (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, 'Refusal>) =
             match result with
             | Ok (SyscallAnswer.Completed _, after) -> "ok", after
             | Ok (SyscallAnswer.Failed error, after) -> $"%A{error}", after
@@ -2353,8 +2369,8 @@ module TestStartingDirectory =
         let side
             (kind : string)
             (isOld : bool)
-            (system : UnixSystem<int, string>)
-            : int * PathArgumentBytes * UnixSystem<int, string>
+            (system : UnixSystem<int, string, unit>)
+            : int * PathArgumentBytes * UnixSystem<int, string, unit>
             =
             let named (oldName : string) (newName : string) = if isOld then oldName else newName
 
@@ -2368,7 +2384,7 @@ module TestStartingDirectory =
                 let fd, system = opened "f" system
                 fd, PathArg.ofText (named "f" "new"), system
             | "pipefd" ->
-                match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+                match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
                 | Ok (Pipe2Answer.Created (readFd, _), system) -> readFd, PathArg.ofText (named "f" "new"), system
                 | other -> failwith $"%s{context}: pipe2 did not make a pipe: %A{other}"
             | "nodir" -> atFdCwd flavour, PathArg.ofText (named "nxdir/f" "nxdir/new"), system
@@ -2465,7 +2481,7 @@ module TestStartingDirectory =
 
     let private renderedChange
         (describe : 'Refusal -> string)
-        (result : Result<SyscallAnswer * UnixSystem<int, string>, 'Refusal>)
+        (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, 'Refusal>)
         : string
         =
         match result with
@@ -2478,7 +2494,7 @@ module TestStartingDirectory =
         (dirfd : int)
         (path : PathArgumentBytes)
         (flags : int)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         =
         UnixPathResolution.tryFchmodat (Callers.leader system) dirfd path 0o644 flags system
         |> renderedChange FChModAtRefusal.describe
@@ -2488,14 +2504,14 @@ module TestStartingDirectory =
         (dirfd : int)
         (path : PathArgumentBytes)
         (flags : int)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         =
         UnixPathResolution.tryFchownat (Callers.leader system) dirfd path None None flags system
         |> renderedChange FChOwnAtRefusal.describe
 
     let private replayAttributeChange
         (call : string)
-        (answer : int -> PathArgumentBytes -> int -> UnixSystem<int, string> -> string)
+        (answer : int -> PathArgumentBytes -> int -> UnixSystem<int, string, unit> -> string)
         (envelope : Envelope)
         : unit
         =
@@ -2557,7 +2573,7 @@ module TestStartingDirectory =
         (dirfd : int)
         (path : NullablePathArgument)
         (flags : int)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         =
         UnixPathResolution.tryUtimensat (Callers.leader system) dirfd path TimesArgument.Null flags system
         |> renderedChange UTimensAtRefusal.describe
@@ -2639,7 +2655,10 @@ module TestStartingDirectory =
     /// `S_IFREG | 0644`, the mode the probe's `mknodat` passed.
     let private regularFileMode : int = 0o100644
 
-    let private renderedMknodAt (result : Result<SyscallAnswer * UnixSystem<int, string>, MkNodRefusal>) : string =
+    let private renderedMknodAt
+        (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, MkNodRefusal>)
+        : string
+        =
         match result with
         | Ok (SyscallAnswer.Completed _, _) -> "ok"
         | Ok (SyscallAnswer.Failed error, _) -> $"%A{error}"
@@ -2687,7 +2706,7 @@ module TestStartingDirectory =
     let private startAnswer
         (path : PathArgumentBytes)
         (dirfd : int)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : string option
         =
         let flavour = SimulatedUnixPlatform.flavour (UnixSystem.platform system)
@@ -2835,9 +2854,9 @@ module TestStartingDirectory =
         (platform : SimulatedUnixPlatform)
         (credentials : Credentials)
         (cwd : string)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
-        let image : UnixBootImage<int, string> = UnixSystem.initial platform
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
 
         let system =
             match UnixBootImage.tryWithFileSystem epoch (InodeOwner.ofProcess credentials) walkSeed image with
@@ -3019,14 +3038,14 @@ module TestStartingDirectory =
             let inCwd = walkSystem platform credentials cwd
 
             let viaStat =
-                UnixPathResolution.tryStat (Callers.leader inCwd) policy argument UserBuffer.Mapped inCwd
+                UnixPathResolution.tryStat (Callers.leader inCwd) policy argument (UserBuffer.Mapped ()) inCwd
                 |> Result.mapError FStatAtRefusal.Stat
 
             UnixPathResolution.tryFstatat
                 (Callers.leader inCwd)
                 (atFdCwd flavour)
                 argument
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 flags
                 inCwd
             |> shouldEqual viaStat
@@ -3063,9 +3082,9 @@ module TestStartingDirectory =
                     }
                 )
 
-            UnixPathResolution.tryFstatat (Callers.leader atRoot) fd argument UserBuffer.Mapped flags atRoot
+            UnixPathResolution.tryFstatat (Callers.leader atRoot) fd argument (UserBuffer.Mapped ()) flags atRoot
             |> shouldEqual (
-                UnixPathResolution.tryStat (Callers.leader heldInCwd) policy argument UserBuffer.Mapped heldInCwd
+                UnixPathResolution.tryStat (Callers.leader heldInCwd) policy argument (UserBuffer.Mapped ()) heldInCwd
                 |> Result.mapError FStatAtRefusal.Stat
             )
 
@@ -3084,8 +3103,14 @@ module TestStartingDirectory =
             let argument = PathArgumentBytes.Bytes (UnixPath.toByteString path)
             let inCwd = walkSystem platform credentials cwd
 
-            UnixNamespace.tryReadlinkat (Callers.leader inCwd) (atFdCwd flavour) argument UserBuffer.Mapped 64 inCwd
-            |> shouldEqual (UnixNamespace.tryReadlink (Callers.leader inCwd) argument UserBuffer.Mapped 64 inCwd)
+            UnixNamespace.tryReadlinkat
+                (Callers.leader inCwd)
+                (atFdCwd flavour)
+                argument
+                (UserBuffer.Mapped ())
+                64
+                inCwd
+            |> shouldEqual (UnixNamespace.tryReadlink (Callers.leader inCwd) argument (UserBuffer.Mapped ()) 64 inCwd)
 
             // Opened as root, as the descriptor properties above do, and
             // compared with readlink from the same tree, whose unowned
@@ -3119,9 +3144,9 @@ module TestStartingDirectory =
                     }
                 )
 
-            UnixNamespace.tryReadlinkat (Callers.leader atRoot) fd argument UserBuffer.Mapped 64 atRoot
+            UnixNamespace.tryReadlinkat (Callers.leader atRoot) fd argument (UserBuffer.Mapped ()) 64 atRoot
             |> shouldEqual (
-                UnixNamespace.tryReadlink (Callers.leader heldInCwd) argument UserBuffer.Mapped 64 heldInCwd
+                UnixNamespace.tryReadlink (Callers.leader heldInCwd) argument (UserBuffer.Mapped ()) 64 heldInCwd
             )
 
         Check.One (config, Prop.forAll (Arb.fromGen walkCase) property)
@@ -3195,7 +3220,7 @@ module TestStartingDirectory =
             let atRoot = withCaller (VirtualFileSystem.root (UnixSystem.fileSystem held))
             let heldInCwd = withCaller (Lone.proc held).CurrentDirectoryInode
 
-            let outcome (result : Result<DescriptorAnswer * UnixSystem<int, string>, OpenRefusal>) =
+            let outcome (result : Result<DescriptorAnswer * UnixSystem<int, string, unit>, OpenRefusal>) =
                 match result with
                 | Ok (answer, system) -> Ok (answer, UnixSystem.fileSystem system, (Lone.fileDescriptors system))
                 | Error refusal -> Error refusal
@@ -3255,7 +3280,7 @@ module TestStartingDirectory =
             let atRoot = withCaller (VirtualFileSystem.root (UnixSystem.fileSystem held))
             let heldInCwd = withCaller (Lone.proc held).CurrentDirectoryInode
 
-            let outcome (result : Result<SyscallAnswer * UnixSystem<int, string>, PathRefusal>) =
+            let outcome (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, PathRefusal>) =
                 match result with
                 | Ok (answer, system) -> Ok (answer, UnixSystem.fileSystem system)
                 | Error refusal -> Error refusal
@@ -3325,7 +3350,7 @@ module TestStartingDirectory =
             let atRoot = withCaller (VirtualFileSystem.root (UnixSystem.fileSystem held))
             let heldInCwd = withCaller (Lone.proc held).CurrentDirectoryInode
 
-            let outcome (result : Result<SyscallAnswer * UnixSystem<int, string>, MkNodRefusal>) =
+            let outcome (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, MkNodRefusal>) =
                 match result with
                 | Ok (answer, system) -> Ok (answer, UnixSystem.fileSystem system)
                 | Error refusal -> Error refusal
@@ -3362,7 +3387,7 @@ module TestStartingDirectory =
             let argument = PathArgumentBytes.Bytes (UnixPath.toByteString path)
             let flags = if removeDir then atRemoveDir flavour else 0
 
-            let plain (system : UnixSystem<int, string>) =
+            let plain (system : UnixSystem<int, string, unit>) =
                 if removeDir then
                     UnixNamespace.tryRmdir (Callers.leader system) argument system
                 else
@@ -3402,7 +3427,7 @@ module TestStartingDirectory =
             let atRoot = withCaller (VirtualFileSystem.root (UnixSystem.fileSystem held))
             let heldInCwd = withCaller (Lone.proc held).CurrentDirectoryInode
 
-            let outcome (result : Result<SyscallAnswer * UnixSystem<int, string>, UnlinkAtRefusal>) =
+            let outcome (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, UnlinkAtRefusal>) =
                 match result with
                 | Ok (answer, system) -> Ok (answer, UnixSystem.fileSystem system)
                 | Error refusal -> Error refusal
@@ -3458,7 +3483,7 @@ module TestStartingDirectory =
             // descriptor on the current directory, and one on `newDirectory`.
             let asRoot = walkSystem platform Owners.root cwd
 
-            let openedAsRoot (directory : string) (system : UnixSystem<int, string>) =
+            let openedAsRoot (directory : string) (system : UnixSystem<int, string, unit>) =
                 match Answered.openPath (UnixPath.parseOrFail context directory) readOnly 0 system with
                 | DescriptorAnswer.Returned fd, system -> fd, system
                 | other -> failwith $"%s{context}: open(%s{directory}) did not open: %O{other}"
@@ -3478,7 +3503,7 @@ module TestStartingDirectory =
             let atRoot = withCaller (VirtualFileSystem.root (UnixSystem.fileSystem held))
             let heldInCwd = withCaller (Lone.proc held).CurrentDirectoryInode
 
-            let outcome (result : Result<SyscallAnswer * UnixSystem<int, string>, RenameRefusal>) =
+            let outcome (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, RenameRefusal>) =
                 match result with
                 | Ok (answer, system) -> Ok (answer, UnixSystem.fileSystem system)
                 | Error refusal -> Error refusal
@@ -3501,7 +3526,7 @@ module TestStartingDirectory =
     /// What an attribute change left behind that a caller can observe: the
     /// answer and the filesystem, or the refusal.
     let private changed
-        (result : Result<SyscallAnswer * UnixSystem<int, string>, 'Refusal>)
+        (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, 'Refusal>)
         : Result<SyscallAnswer * VirtualFileSystem, 'Refusal>
         =
         match result with
@@ -3515,7 +3540,7 @@ module TestStartingDirectory =
         (platform : SimulatedUnixPlatform)
         (credentials : Credentials)
         (cwd : string)
-        : int * UnixSystem<int, string> * UnixSystem<int, string>
+        : int * UnixSystem<int, string, unit> * UnixSystem<int, string, unit>
         =
         // Opened as root, as the descriptor properties above do, and compared
         // with the call from the same tree, whose unowned entries are root's,
@@ -3754,7 +3779,7 @@ module TestStartingDirectory =
         (platform : SimulatedUnixPlatform)
         (credentials : Credentials)
         (held : string)
-        : int * UnixSystem<int, string>
+        : int * UnixSystem<int, string, unit>
         =
         let asRoot = walkSystem platform Owners.root "/"
 
@@ -3762,7 +3787,7 @@ module TestStartingDirectory =
             if held = "closed" then
                 999, asRoot
             elif held = "pipe" then
-                match UnixPipe.tryPipe2 (Callers.leader asRoot) 0 UserBuffer.Mapped asRoot with
+                match UnixPipe.tryPipe2 (Callers.leader asRoot) 0 (UserBuffer.Mapped ()) asRoot with
                 | Ok (Pipe2Answer.Created (readFd, _), system) -> readFd, system
                 | other -> failwith $"%s{context}: pipe2 did not make a pipe: %A{other}"
             elif held = "epoll" then

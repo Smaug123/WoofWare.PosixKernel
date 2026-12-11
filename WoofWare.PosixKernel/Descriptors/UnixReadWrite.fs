@@ -257,29 +257,30 @@ type internal WriteInto =
 /// Where a blocking `write` or `send` with room for only the first of its
 /// bytes puts those, as the call decided before it read them:
 /// `UnixReadWrite.applyWriteThenSleep` puts them there, and the call sleeps
-/// for the rest.
+/// for the rest, holding `buffer`, the caller's storage the bytes come from.
 [<RequireQualifiedAccess>]
-type internal WriteIntoThenSleep =
+type internal WriteIntoThenSleep<'Address> =
     /// The pipe `pipe`, through its write end's description `writer`, which
     /// the descriptor `fd` names.
-    | Pipe of pipe : PipeId * writer : OpenFileDescriptionId * fd : int
+    | Pipe of pipe : PipeId * writer : OpenFileDescriptionId * fd : int * buffer : UserBuffer<'Address>
     /// `connectionEnd` of `connection`, by `call`, through the description
     /// `writer`, which the descriptor `fd` names.
     | Connection of
         connection : ConnectionId *
         connectionEnd : ConnectionEnd *
-        call : TcpSendCall *
+        call : TcpSendCall<'Address> *
         writer : OpenFileDescriptionId *
-        fd : int
+        fd : int *
+        buffer : UserBuffer<'Address>
 
 /// The woken `write` or `send` a thread is asleep in, and what it writes into,
 /// as `UnixReadWrite.tryAdmitFinishWrite` found them:
 /// `UnixReadWrite.tryApplyResumedWrite` puts the next of its bytes in.
 [<RequireQualifiedAccess>]
-type internal WriteResumed =
+type internal WriteResumed<'Address> =
     /// `parked`, into the pipe `pipe`, through its write end's description
     /// `writer`, which the descriptor `fd` names.
-    | Pipe of pipe : PipeId * writer : OpenFileDescriptionId * fd : int * parked : ParkedPipeWrite
+    | Pipe of pipe : PipeId * writer : OpenFileDescriptionId * fd : int * parked : ParkedPipeWrite<'Address>
     /// `parked`, into `connectionEnd` of `connection`, which the socket
     /// `socket` is, through the description `writer`, which the descriptor
     /// `fd` names.
@@ -289,7 +290,15 @@ type internal WriteResumed =
         connectionEnd : ConnectionEnd *
         writer : OpenFileDescriptionId *
         fd : int *
-        parked : ParkedConnectionWrite
+        parked : ParkedConnectionWrite<'Address>
+
+[<RequireQualifiedAccess>]
+module internal WriteResumed =
+    /// The buffer the woken call slept holding.
+    let buffer (resumed : WriteResumed<'Address>) : UserBuffer<'Address> =
+        match resumed with
+        | WriteResumed.Pipe (_, _, _, parked) -> parked.Buffer
+        | WriteResumed.Connection (_, _, _, _, _, parked) -> parked.Buffer
 
 /// Where the bytes a `pwrite` copies go, as the call decided before it read
 /// them: `UnixReadWrite.tryApplyPWrite` puts every one of them there.
@@ -307,7 +316,7 @@ type internal PWriteInto =
 /// as `UnixReadWrite.tryAdmitWrite` answers it: the step before the copy that
 /// `UnixReadWrite.write` turns into a `CallProgress`.
 [<RequireQualifiedAccess>]
-type internal WriteAdmission =
+type internal WriteAdmission<'Address> =
     /// Answered without the buffer being read at all — a bad descriptor, an
     /// object with no write operation, a faulting address, the zero-length
     /// no-op, or a non-blocking write into a pipe with no room.
@@ -325,7 +334,7 @@ type internal WriteAdmission =
     /// `UnixReadWrite.applyWriteThenSleep` with `into`, which puts them in and
     /// sleeps for the rest. The rest is read from the caller's buffer only as
     /// room appears, as a real kernel copies it.
-    | TransferThenSleep of count : int * total : int * into : WriteIntoThenSleep
+    | TransferThenSleep of count : int * total : int * into : WriteIntoThenSleep<'Address>
 
 /// Whether a blocking `write` into a pipe or to a connected socket, asleep
 /// because it had no room for the rest of it, reaches the point at which it
@@ -333,14 +342,14 @@ type internal WriteAdmission =
 /// answers it: the step before the copy that `UnixReadWrite.finishWrite` turns
 /// into a `CallProgress`.
 [<RequireQualifiedAccess>]
-type internal WriteResumption =
+type internal WriteResumption<'Address> =
     /// Answered without the buffer being read: what the call returns.
     | Answered of answer : WriteAnswer
     /// There is room: extract the `count` bytes of the caller's buffer that
     /// start `offset` bytes in, and pass them to
     /// `UnixReadWrite.tryApplyResumedWrite` with `into`.
     /// The bytes before `offset` are in the pipe or the connection already.
-    | Transfer of offset : int * count : int * into : WriteResumed
+    | Transfer of offset : int * count : int * into : WriteResumed<'Address>
 
 /// What a write that answers `EPIPE` and raises `SIGPIPE` was writing to, as
 /// the message of an exception from this library's write functions names it.
@@ -544,7 +553,9 @@ module internal ReceiveRefusal =
 ///
 /// Its own type rather than `WriteRefusal`, as `ReceiveRefusal` is. A `send`
 /// that sleeps is woken by `UnixReadWrite.finishWrite` and finished by
-/// `UnixReadWrite.writeWithBytes`, whose refusals are `WriteRefusal`'s.
+/// `UnixReadWrite.writeWithBytes`, whose refusals are `WriteRefusal`'s; a
+/// `sendmsg` that sleeps is woken by `UnixReadWrite.finishSendMsg`, whose
+/// refusals, and those of the `sendmsgWithBytes` after it, are `Resumed`.
 [<RequireQualifiedAccess>]
 type internal SendRefusal =
     /// The buffer has no answer at the step the call reached.
@@ -587,8 +598,9 @@ type internal SendRefusal =
     /// A Darwin `sendto(2)` whose implicit bind found every port in the
     /// ephemeral range taken: what Darwin answers is not measured.
     | EphemeralPortsExhausted of range : uint16 * uint16
-    /// A `sendmsg(2)` on a socket that is not an IPv4 UDP one, whose answers
-    /// are not measured.
+    /// A `sendmsg(2)` on a socket that is neither an IPv4 UDP one nor an IPv4
+    /// stream socket that is an end of a connection, whose answers are not
+    /// measured.
     | UnmodelledSendMsg of socket : SocketId * domain : SocketDomain * kind : SocketKind
     /// The `struct msghdr` has no answer at its copy.
     | MessageBuffer of BufferRefusal
@@ -603,6 +615,9 @@ type internal SendRefusal =
     /// A Darwin `struct msghdr` whose field `field` holds `value`, wider than
     /// the field, which no Darwin header can hold.
     | HeaderFieldWidth of field : string * value : uint64
+    /// A woken `sendmsg(2)` (`UnixReadWrite.finishSendMsg`) was refused as a
+    /// woken `write(2)` is.
+    | Resumed of WriteRefusal
 
 [<RequireQualifiedAccess>]
 module internal SendRefusal =
@@ -636,7 +651,7 @@ module internal SendRefusal =
         | SendRefusal.EphemeralPortsExhausted (low, high) ->
             $"the sendto(2) binds the socket first, and every port in the ephemeral range %d{low}-%d{high} is taken. What Darwin answers then is not measured. Widen the machine's EphemeralPortRange."
         | SendRefusal.UnmodelledSendMsg (socket, domain, kind) ->
-            $"the descriptor is socket %O{socket} (%O{domain}, %O{kind}). This kernel answers sendmsg(2) on an IPv4 UDP socket only; what it answers on any other socket has not been measured."
+            $"the descriptor is socket %O{socket} (%O{domain}, %O{kind}). This kernel answers sendmsg(2) on an IPv4 UDP socket and on an IPv4 stream socket that is an end of a connection only; what it answers on any other socket has not been measured."
         | SendRefusal.MessageBuffer refusal -> $"the struct msghdr: %s{BufferRefusal.describe refusal}"
         | SendRefusal.VectorArrayBuffer refusal -> $"the iovec array: %s{BufferRefusal.describe refusal}"
         | SendRefusal.ControlData length ->
@@ -645,6 +660,7 @@ module internal SendRefusal =
             $"msg_name is NULL and msg_namelen is %d{length}, negative as an int. What Linux answers for such a header has not been measured."
         | SendRefusal.HeaderFieldWidth (field, value) ->
             $"the header's %s{field} is %d{value}, which a Darwin struct msghdr's 32-bit field cannot hold. Pass the field's 32 bits, as an unsigned number."
+        | SendRefusal.Resumed refusal -> WriteRefusal.describe refusal
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : SendRefusal) : RefusalKind =
@@ -670,6 +686,7 @@ module internal SendRefusal =
         | SendRefusal.ControlData _ -> RefusalKind.Unmodelled
         | SendRefusal.UnmeasuredNameLength _ -> RefusalKind.Unmodelled
         | SendRefusal.HeaderFieldWidth _ -> RefusalKind.OutOfRange "header"
+        | SendRefusal.Resumed refusal -> WriteRefusal.kind refusal
 
 /// What a `write(2)` or `send(2)` did, if it did not end the process (see
 /// `ProcessFate`).
@@ -765,17 +782,17 @@ type internal PWriteAdmission =
 /// Which call a `PausedWrite` is, and what it does with the bytes, as the
 /// call decided before it read them.
 [<RequireQualifiedAccess>]
-type internal PausedWriteCall =
+type internal PausedWriteCall<'Address> =
     /// A `write` through `fd`, which puts every byte into `into` and
     /// returns.
     | Write of fd : int * into : WriteInto
     /// A blocking `write` of `total` bytes, which puts these bytes, the first
     /// of them, into `into` and sleeps for the rest, or returns their count
     /// where they reset a Linux connection.
-    | WriteThenSleep of total : int * into : WriteIntoThenSleep
+    | WriteThenSleep of total : int * into : WriteIntoThenSleep<'Address>
     /// A `write` or `send` that slept, woken with room, which puts these bytes
     /// in and returns, or sleeps again for the rest.
-    | Finish of into : WriteResumed
+    | Finish of into : WriteResumed<'Address>
 
 /// A `write(2)`, or a woken `write(2)` or `send(2)`, stopped where the kernel
 /// copies from the caller's buffer: `UnixReadWrite.write` and
@@ -783,14 +800,16 @@ type internal PausedWriteCall =
 /// bytes to copy, and `UnixReadWrite.writeWithBytes` takes them and finishes
 /// the call.
 [<NoEquality ; NoComparison>]
-type PausedWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedWrite<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    =
     private
         {
             Thread : 'Thread
-            Call : PausedWriteCall
+            Call : PausedWriteCall<'Address>
+            Buffer : UserBuffer<'Address>
             Range : CopyRange
             /// The system as the call stood when it reached the copy.
-            System : ProcessView<'Thread, 'Handler>
+            System : ProcessView<'Thread, 'Handler, 'Address>
         }
 
 [<RequireQualifiedAccess>]
@@ -798,22 +817,31 @@ module PausedWrite =
     /// The bytes of the buffer the call was made with that the kernel copies
     /// next: what `UnixReadWrite.writeWithBytes` takes. Never more than one
     /// call's worth (see `TransferCountLimit`).
-    let copyRange<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (paused : PausedWrite<'Thread, 'Handler>)
+    let copyRange<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedWrite<'Thread, 'Handler, 'Address>)
         : CopyRange
         =
         paused.Range
 
+    /// The buffer the call was made with, exactly as it was given, whose bytes
+    /// `copyRange` names: for a woken call, the buffer it slept holding
+    /// (`ParkedPipeWrite.Buffer`, `ParkedConnectionWrite.Buffer`).
+    let buffer<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedWrite<'Thread, 'Handler, 'Address>)
+        : UserBuffer<'Address>
+        =
+        paused.Buffer
+
 /// Which call a `PausedSend` is, and what it does with the bytes, as the call
 /// decided before it read them.
 [<RequireQualifiedAccess>]
-type internal PausedSendCall =
+type internal PausedSendCall<'Address> =
     /// A `send`, which puts every byte into `into` and returns.
     | Send of into : WriteInto
     /// A blocking `send` of `total` bytes, which puts these bytes, the first
     /// of them, into `into` and sleeps for the rest, or returns their count
     /// where they reset a Linux connection.
-    | SendThenSleep of total : int * into : WriteIntoThenSleep
+    | SendThenSleep of total : int * into : WriteIntoThenSleep<'Address>
 
 /// A `send(2)` stopped where the kernel copies from the caller's buffer:
 /// `UnixReadWrite.send` answers it, `PausedSend.copyRange` says which bytes to
@@ -821,14 +849,14 @@ type internal PausedSendCall =
 /// A `send` that sleeps is woken as a `write` is, through
 /// `UnixReadWrite.finishWrite`.
 [<NoEquality ; NoComparison>]
-type PausedSend<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedSend<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     private
         {
             Thread : 'Thread
-            Call : PausedSendCall
+            Call : PausedSendCall<'Address>
             Range : CopyRange
             /// The system as the call stood when it reached the copy.
-            System : ProcessView<'Thread, 'Handler>
+            System : ProcessView<'Thread, 'Handler, 'Address>
         }
 
 [<RequireQualifiedAccess>]
@@ -836,8 +864,8 @@ module PausedSend =
     /// The bytes of the buffer the call was made with that the kernel copies:
     /// what `UnixReadWrite.sendWithBytes` takes. Always from the start of the
     /// buffer, and never more than one call's worth.
-    let copyRange<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (paused : PausedSend<'Thread, 'Handler>)
+    let copyRange<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedSend<'Thread, 'Handler, 'Address>)
         : CopyRange
         =
         paused.Range
@@ -848,12 +876,13 @@ module PausedSend =
 /// copy, and `UnixReadWrite.sendtoWithAddress` takes them and goes on to the
 /// copy from the caller's buffer, which is `send(2)`'s.
 [<NoEquality ; NoComparison>]
-type PausedSendToAddress<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedSendToAddress<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     private
         {
             Thread : 'Thread
             Fd : int
-            Buffer : UserBuffer
+            Buffer : UserBuffer<'Address>
             /// The count, as at most one call's worth.
             Count : int
             Flags : SendFlags
@@ -861,7 +890,7 @@ type PausedSendToAddress<'Thread, 'Handler when 'Thread : comparison and 'Handle
             Range : CopyRange
             /// The system the call was made in: everything a `sendto` does
             /// before the copy is a question.
-            System : ProcessView<'Thread, 'Handler>
+            System : ProcessView<'Thread, 'Handler, 'Address>
         }
 
 [<RequireQualifiedAccess>]
@@ -869,8 +898,8 @@ module PausedSendToAddress =
     /// The bytes of the destination buffer the kernel copies: what
     /// `UnixReadWrite.sendtoWithAddress` takes. Always from the start of the
     /// buffer, and the whole of the length the caller declared.
-    let copyRange<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (paused : PausedSendToAddress<'Thread, 'Handler>)
+    let copyRange<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedSendToAddress<'Thread, 'Handler, 'Address>)
         : CopyRange
         =
         paused.Range
@@ -890,39 +919,44 @@ type internal SendMsgName =
 /// What a `sendmsg(2)` has read and decided by a point where it stops for a
 /// copy after its header.
 [<NoEquality ; NoComparison>]
-type internal SendMsgSoFar<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type internal SendMsgSoFar<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     {
         Thread : 'Thread
         Fd : int
-        Header : MessageHeader
+        Flags : SendFlags
+        Header : MessageHeader<'Address>
         Name : SendMsgName
         /// The iovec array, once the call has read it.
-        Vectors : ImmutableArray<IoVector> option
+        Vectors : ImmutableArray<IoVector<'Address>> option
         /// The system the call was made in: everything a `sendmsg` does
         /// before its last copy is a question.
-        System : ProcessView<'Thread, 'Handler>
+        System : ProcessView<'Thread, 'Handler, 'Address>
     }
 
 /// A `sendmsg(2)` stopped where the kernel copies the caller's
 /// `struct msghdr`: `UnixReadWrite.sendmsg` answers it, and
 /// `UnixReadWrite.sendmsgWithHeader` takes the header the client read there.
 [<NoEquality ; NoComparison>]
-type PausedSendMsgHeader<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedSendMsgHeader<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     private
         {
             Thread : 'Thread
             Fd : int
-            System : ProcessView<'Thread, 'Handler>
+            Flags : SendFlags
+            System : ProcessView<'Thread, 'Handler, 'Address>
         }
 
 /// A `sendmsg(2)` stopped where the kernel copies the name its header
 /// names: `PausedSendMsgName.copyRange` says which bytes of it, and
 /// `UnixReadWrite.sendmsgWithName` takes them.
 [<NoEquality ; NoComparison>]
-type PausedSendMsgName<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedSendMsgName<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     private
         {
-            SoFar : SendMsgSoFar<'Thread, 'Handler>
+            SoFar : SendMsgSoFar<'Thread, 'Handler, 'Address>
             Range : CopyRange
         }
 
@@ -931,8 +965,8 @@ module PausedSendMsgName =
     /// The bytes of the name the kernel copies: what
     /// `UnixReadWrite.sendmsgWithName` takes. Always from the start of the
     /// name.
-    let copyRange<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (paused : PausedSendMsgName<'Thread, 'Handler>)
+    let copyRange<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedSendMsgName<'Thread, 'Handler, 'Address>)
         : CopyRange
         =
         paused.Range
@@ -941,10 +975,11 @@ module PausedSendMsgName =
 /// names: `PausedSendMsgVectors.count` says how many iovecs, and
 /// `UnixReadWrite.sendmsgWithVectors` takes them.
 [<NoEquality ; NoComparison>]
-type PausedSendMsgVectors<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedSendMsgVectors<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     private
         {
-            SoFar : SendMsgSoFar<'Thread, 'Handler>
+            SoFar : SendMsgSoFar<'Thread, 'Handler, 'Address>
             Count : int
         }
 
@@ -952,32 +987,56 @@ type PausedSendMsgVectors<'Thread, 'Handler when 'Thread : comparison and 'Handl
 module PausedSendMsgVectors =
     /// How many iovecs the kernel copies, from the start of the array: what
     /// `UnixReadWrite.sendmsgWithVectors` takes.
-    let count<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (paused : PausedSendMsgVectors<'Thread, 'Handler>)
+    let count<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedSendMsgVectors<'Thread, 'Handler, 'Address>)
         : int
         =
         paused.Count
 
-/// A `sendmsg(2)` stopped where the kernel copies the datagram's bytes from
-/// the iovecs: `PausedSendMsgBytes.copyRanges` says which bytes of each, and
-/// `UnixReadWrite.sendmsgWithBytes` takes them.
+/// Which `sendmsg(2)` a `PausedSendMsgBytes` is: the call as first made, or
+/// woken, and what it does with the bytes, as the call decided before it read
+/// them.
+[<RequireQualifiedAccess ; NoEquality ; NoComparison>]
+type internal PausedSendMsgBytesCall<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
+    /// The call as first made: the `send` of its iovecs' bytes, gathered.
+    | First of PausedSend<'Thread, 'Handler, 'Address>
+    /// The call woken (`UnixReadWrite.finishSendMsg`): the woken write of the
+    /// next of its iovecs' bytes, gathered.
+    | Woken of PausedWrite<'Thread, 'Handler, 'Address>
+
+/// A `sendmsg(2)` stopped where the kernel copies the bytes it sends from the
+/// iovecs: `PausedSendMsgBytes.copyRanges` says which bytes of each, and
+/// `UnixReadWrite.sendmsgWithBytes` takes them. `UnixReadWrite.sendmsgWithVectors`
+/// and `UnixReadWrite.sendmsgWithName` answer the call as first made, and
+/// `UnixReadWrite.finishSendMsg` the call woken from a sleep.
 [<NoEquality ; NoComparison>]
-type PausedSendMsgBytes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedSendMsgBytes<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     private
         {
-            Send : PausedSend<'Thread, 'Handler>
-            Ranges : ImmutableArray<CopyRange>
+            Call : PausedSendMsgBytesCall<'Thread, 'Handler, 'Address>
+            Ranges : ImmutableArray<UserBuffer<'Address> * CopyRange>
         }
 
 [<RequireQualifiedAccess>]
 module PausedSendMsgBytes =
     /// The bytes of each iovec the kernel copies, one range for each iovec of
-    /// the array in order, an iovec of no bytes included: what
-    /// `UnixReadWrite.sendmsgWithBytes` takes. Each is from the start of its
-    /// iovec, and every one of its bytes.
-    let copyRanges<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (paused : PausedSendMsgBytes<'Thread, 'Handler>)
-        : ImmutableArray<CopyRange>
+    /// the array in order, an iovec of no bytes included, each beside the
+    /// iovec's base exactly as the call was given it: what
+    /// `UnixReadWrite.sendmsgWithBytes` takes.
+    ///
+    /// The iovecs' bytes, gathered in order, are what the call sends, and the
+    /// kernel copies a run of them: from the first, as the call is first
+    /// made, and past those a woken call has sent already. Each range is the
+    /// part of that run its iovec holds, as a range of the iovec's own bytes;
+    /// an iovec wholly before the run has the empty range at its end, and one
+    /// wholly after it the empty range at its start. On a UDP socket, and on a
+    /// connection with room for all of it, the run is every byte of every
+    /// iovec.
+    let copyRanges<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedSendMsgBytes<'Thread, 'Handler, 'Address>)
+        : ImmutableArray<UserBuffer<'Address> * CopyRange>
         =
         paused.Ranges
 
@@ -985,27 +1044,28 @@ module PausedSendMsgBytes =
 /// caller's memory. Which comes next is each flavour's: Linux copies the name
 /// before the iovec array, and Darwin the iovec array before the name.
 [<RequireQualifiedAccess ; NoEquality ; NoComparison>]
-type SendMsgCopy<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type SendMsgCopy<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    =
     /// The name: `UnixReadWrite.sendmsgWithName` takes it.
-    | Name of paused : PausedSendMsgName<'Thread, 'Handler>
+    | Name of paused : PausedSendMsgName<'Thread, 'Handler, 'Address>
     /// The iovec array: `UnixReadWrite.sendmsgWithVectors` takes it.
-    | Vectors of paused : PausedSendMsgVectors<'Thread, 'Handler>
+    | Vectors of paused : PausedSendMsgVectors<'Thread, 'Handler, 'Address>
     /// The datagram's bytes: `UnixReadWrite.sendmsgWithBytes` takes them.
-    | Bytes of paused : PausedSendMsgBytes<'Thread, 'Handler>
+    | Bytes of paused : PausedSendMsgBytes<'Thread, 'Handler, 'Address>
 
 /// Which `recvfrom(2)` a `PausedRecvFrom` is, so that its resumption
 /// knows what to ask again.
 [<RequireQualifiedAccess>]
-type internal PausedRecvFromCall =
+type internal PausedRecvFromCall<'Address> =
     /// The call as first made, with its arguments, which is made again from
     /// the start with the cell's value.
     | Call of
         fd : int *
-        buffer : UserBuffer *
+        buffer : UserBuffer<'Address> *
         count : uint64 *
         flags : int *
-        source : UserBuffer *
-        sourceLength : UserBuffer
+        source : UserBuffer<'Address> *
+        sourceLength : UserBuffer<'Address>
     /// A call that slept and was woken, whose finishing call is made again
     /// with the cell's value: its park holds what it needs.
     | Finish
@@ -1017,16 +1077,17 @@ type internal PausedRecvFromCall =
 /// client stores first. The client then reads the cell and hands its
 /// `socklen_t` to `UnixReadWrite.recvfromWithLength`, which finishes the call.
 [<NoEquality ; NoComparison>]
-type PausedRecvFrom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedRecvFrom<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     private
         {
             Thread : 'Thread
-            Call : PausedRecvFromCall
+            Call : PausedRecvFromCall<'Address>
             Received : ImmutableArray<byte>
             /// The system the call, or its finishing call, was made in:
             /// everything either does before it reads the cell is a question,
             /// which it asks again with the cell's value.
-            System : ProcessView<'Thread, 'Handler>
+            System : ProcessView<'Thread, 'Handler, 'Address>
         }
 
 [<RequireQualifiedAccess>]
@@ -1038,8 +1099,8 @@ module PausedRecvFrom =
     /// cell, so that a cell lying inside the buffer holds what a real kernel
     /// would find there. The answer of `UnixReadWrite.recvfromWithLength`
     /// carries them again.
-    let received<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (paused : PausedRecvFrom<'Thread, 'Handler>)
+    let received<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedRecvFrom<'Thread, 'Handler, 'Address>)
         : ImmutableArray<byte>
         =
         paused.Received
@@ -1049,7 +1110,8 @@ module PausedRecvFrom =
 /// to copy, and `UnixReadWrite.pwriteWithBytes` takes them and finishes the
 /// call.
 [<NoEquality ; NoComparison>]
-type PausedPWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedPWrite<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    =
     private
         {
             Thread : 'Thread
@@ -1062,7 +1124,7 @@ type PausedPWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equ
             /// The system as the call stood when it reached the copy, which is
             /// the one it was made in: everything a `pwrite` does before the
             /// copy is a question.
-            System : ProcessView<'Thread, 'Handler>
+            System : ProcessView<'Thread, 'Handler, 'Address>
         }
 
 [<RequireQualifiedAccess>]
@@ -1070,8 +1132,8 @@ module PausedPWrite =
     /// The bytes of the buffer the call was made with that the kernel copies:
     /// what `UnixReadWrite.pwriteWithBytes` takes. Always from the start of
     /// the buffer, and never more than one call's worth.
-    let copyRange<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (paused : PausedPWrite<'Thread, 'Handler>)
+    let copyRange<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedPWrite<'Thread, 'Handler, 'Address>)
         : CopyRange
         =
         paused.Range
@@ -1394,10 +1456,11 @@ module UnixReadWrite =
 
     /// Mark the description `id` as written through
     /// (`OpenFileStatus.markWritten`), if it is still in the table.
-    let private markWritten<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private markWritten<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (id : OpenFileDescriptionId)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         match OpenFileTable.tryFind id system.Machine.OpenFiles with
         | Some _ -> UnixSystemState.mapOpenFiles (OpenFileTable.mapStatus id OpenFileStatus.markWritten) system
@@ -1416,11 +1479,12 @@ module UnixReadWrite =
     /// Darwin (`fcntl-dup.c`, WRITTEN rows): a write that returns having moved
     /// bytes marks the description, whatever it answers, and one asleep part
     /// way does not yet.
-    let private markedAfterWrite<'Answer, 'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private markedAfterWrite<'Answer, 'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (id : OpenFileDescriptionId)
         (moved : 'Answer -> bool)
-        (outcome : WriteStep<'Answer, ProcessView<'Thread, 'Handler>, 'Thread>)
-        : WriteStep<'Answer, ProcessView<'Thread, 'Handler>, 'Thread>
+        (outcome : WriteStep<'Answer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>)
+        : WriteStep<'Answer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>
         =
         match outcome with
         | WriteStep.Returns (answer, system) when moved answer -> WriteStep.Returns (answer, markWritten id system)
@@ -1435,22 +1499,24 @@ module UnixReadWrite =
     /// `outcome`, a step of a `write` through `fd` made against `system`, with
     /// the description `fd` names marked written if the call returns having
     /// moved bytes (`markedAfterWrite`).
-    let internal markedThrough<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal markedThrough<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        (outcome : WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler>, 'Thread>)
-        : WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler>, 'Thread>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        (outcome : WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>)
+        : WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>
         =
         match FileDescriptorRegistry.tryFindId fd (UnixSystemState.fileDescriptors system) with
         | Some id -> markedAfterWrite id (returnsHavingMoved 0) outcome
         | None -> outcome
 
     /// `system` with `pipeId`'s table entry replaced by `pipe`.
-    let private withPipe<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private withPipe<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pipeId : PipeId)
         (pipe : PipeState)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         { system with
             Machine =
@@ -1461,10 +1527,11 @@ module UnixReadWrite =
 
     /// What a read reaching `pipeId`'s read operation does to its timestamps:
     /// on Darwin, moves the read end's `st_atime` to now; on Linux, nothing.
-    let private touchedByRead<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private touchedByRead<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pipeId : PipeId)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         { system with
             Machine = UnixMachineState.touchedByPipeRead pipeId system.Scheduling system.Machine
@@ -1473,10 +1540,11 @@ module UnixReadWrite =
     /// What a write reaching `pipeId`'s write operation does to its timestamps:
     /// on Darwin, moves `st_mtime` and `st_ctime` of both ends to now; on
     /// Linux, nothing.
-    let private touchedByWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private touchedByWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pipeId : PipeId)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         { system with
             Machine = UnixMachineState.touchedByPipeWrite pipeId system.Scheduling system.Machine
@@ -1484,11 +1552,12 @@ module UnixReadWrite =
 
     /// `system` with `pipeId`'s buffer as a write of `count` bytes that took none
     /// of them leaves it.
-    let private leftUntaken<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private leftUntaken<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pipeId : PipeId)
         (count : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         let pipe = UnixMachineState.pipe pipeId system.Machine
 
@@ -1541,12 +1610,13 @@ module UnixReadWrite =
     /// Changes nothing: `touchedByWrite` is the caller's to apply, to every
     /// outcome but a refusal and `Broken`, `leftUntaken` to `TakesNothing` and
     /// `Sleeps`, and `broken` to `Broken`.
-    let private pipeWriteStep<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private pipeWriteStep<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pipeId : PipeId)
         (nonBlocking : bool)
         (count : int)
-        (buffer : UserBuffer)
-        (system : ProcessView<'Thread, 'Handler>)
+        (buffer : UserBuffer<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : PipeWriteStep
         =
         let pipe = UnixMachineState.pipe pipeId system.Machine
@@ -1608,7 +1678,7 @@ module UnixReadWrite =
             PipeWriteStep.TakesNothing (WriteAnswer.Failed UnixError.EFAULT)
         | UserBuffer.Opaque -> PipeWriteStep.Refused (WriteRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
         | UserBuffer.Addressless -> PipeWriteStep.Refused (WriteRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-        | UserBuffer.Mapped ->
+        | UserBuffer.Mapped _ ->
 
         if taken < count && not nonBlocking then
             // Measured on both (pipe-blocking.c section D): a blocking write
@@ -1622,12 +1692,13 @@ module UnixReadWrite =
     /// A write by `thread` into `target`, which has no reader or no peer: it
     /// answers `answer`, `EPIPE`, and raises `SIGPIPE` before it returns, which
     /// the process's disposition for the signal then decides the fate of.
-    let private broken<'Answer, 'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private broken<'Answer, 'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (answer : 'Answer)
         (thread : 'Thread)
         (target : BrokenWriteTarget)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteStep<'Answer, ProcessView<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<'Answer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, WriteRefusal>
         =
         // Measured (pipe-sigpipe.c), a worker thread's write into a pipe:
         // Linux's handler ran on the writing thread, before its write
@@ -1669,25 +1740,29 @@ module UnixReadWrite =
     /// (`tcp-recv-send.c` section N): a `send` asleep when its connection is
     /// reset answers `EPIPE` with `SIGPIPE`, or without it under
     /// `MSG_NOSIGNAL`, as 2.3's `send` that does not sleep does.
-    let private brokenFor<'Answer, 'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (call : TcpSendCall)
+    let private brokenFor<'Answer, 'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (call : TcpSendCall<'Address>)
         (answer : 'Answer)
         (thread : 'Thread)
         (target : BrokenWriteTarget)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteStep<'Answer, ProcessView<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<'Answer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, WriteRefusal>
         =
         match call with
-        | TcpSendCall.Send true -> Ok (WriteStep.Returns (answer, system))
+        | TcpSendCall.Send true
+        | TcpSendCall.SendMsg (true, _) -> Ok (WriteStep.Returns (answer, system))
         | TcpSendCall.Send false
+        | TcpSendCall.SendMsg (false, _)
         | TcpSendCall.Write -> broken answer thread target system
 
     /// The system with the UDP socket `socketId`'s pending error taken, and
     /// the error, if one is pending.
-    let private takePendingError<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private takePendingError<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socketId : SocketId)
-        (system : ProcessView<'Thread, 'Handler>)
-        : (UnixError * ProcessView<'Thread, 'Handler>) option
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : (UnixError * ProcessView<'Thread, 'Handler, 'Address>) option
         =
         match DatagramReceiver.takeError (UnixMachineState.datagramReceiver socketId system.Machine) with
         | Some error, after ->
@@ -1715,10 +1790,11 @@ module UnixReadWrite =
     /// its locks, as connect's implicit bind does. Measured on Linux,
     /// socket-unconnected-autobind.c: `127.0.0.1:0` reads back
     /// `127.0.0.1:<ephemeral>` after the failed write.
-    let private datagramAutobind<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private datagramAutobind<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socketId : SocketId)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ProcessView<'Thread, 'Handler>, DatagramAutobindFailure>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ProcessView<'Thread, 'Handler, 'Address>, DatagramAutobindFailure>
         =
         let socket = UnixMachineState.socket socketId system.Machine
 
@@ -1780,15 +1856,16 @@ module UnixReadWrite =
     /// A write of `count` bytes from `buffer`, past the buffer screen, as a
     /// datagram from the UDP socket `socketId` to `peer`, its peer: the
     /// answer it gives without the bytes, or how many to copy.
-    let private datagramWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private datagramWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socketId : SocketId)
         (peer : Ipv4Endpoint)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAdmission, ProcessView<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<WriteAdmission<'Address>, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, WriteRefusal>
         =
-        let answered (answer : WriteAnswer) (system : ProcessView<'Thread, 'Handler>) =
+        let answered (answer : WriteAnswer) (system : ProcessView<'Thread, 'Handler, 'Address>) =
             Ok (WriteStep.Returns (WriteAdmission.Answered answer, system))
 
         // The largest datagram a send takes: 65535 less the IP and UDP
@@ -1831,20 +1908,21 @@ module UnixReadWrite =
             answered (WriteAnswer.Failed UnixError.EFAULT) (SocketWake.signal socketId SocketWake.DatagramSent system)
         | UserBuffer.Opaque -> Error (WriteRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
         | UserBuffer.Addressless -> Error (WriteRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-        | UserBuffer.Mapped ->
+        | UserBuffer.Mapped _ ->
             Ok (WriteStep.Returns (WriteAdmission.Transfer (int count, WriteInto.Datagram (socketId, peer)), system))
 
     /// A write by `thread` of `count` bytes from `buffer` to `socketId`, a
     /// socket that is not an end of a connection, past the buffer screen: the
     /// socket's own answer, which the write gives without reading the buffer,
     /// or, for a connected UDP socket, how many bytes to copy.
-    let private socketWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private socketWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (socketId : SocketId)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAdmission, ProcessView<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<WriteAdmission<'Address>, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, WriteRefusal>
         =
         let socket = UnixMachineState.socket socketId system.Machine
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
@@ -1889,7 +1967,7 @@ module UnixReadWrite =
             // for a socket that has none (`datagramAutobind`). A bind that
             // finds no port answers the write itself (`Ok (Error errno)`),
             // leaving the socket unbound.
-            let bound : Result<Result<ProcessView<'Thread, 'Handler>, UnixError>, WriteRefusal> =
+            let bound : Result<Result<ProcessView<'Thread, 'Handler, 'Address>, UnixError>, WriteRefusal> =
                 match socket.Ipv4Binding with
                 | Some binding when binding.Endpoint.Port <> 0us -> Ok (Ok system)
                 | _ when not (UnconnectedSocketRules.writeBindsFirst flavour socket.Domain socket.Kind) ->
@@ -1996,25 +2074,26 @@ module UnixReadWrite =
     /// `nonBlocking` and a park otherwise. `TcpTransfer.read` states the rules;
     /// every answer is measured on both flavours (`tcp-transfer.c` section S,
     /// and `tcp-blocking.c` section R for the sleep).
-    let private readConnection<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private readConnection<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
         (descriptionId : OpenFileDescriptionId)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : int)
         (call : TcpReceiveCall)
         (nonBlocking : bool)
         (socketId : SocketId)
         (connectionId : ConnectionId)
         (connectionEnd : ConnectionEnd)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ReadOutcome * ProcessView<'Thread, 'Handler>, ConnectionCopyRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ReadOutcome * ProcessView<'Thread, 'Handler, 'Address>, ConnectionCopyRefusal>
         =
         let transfer = (UnixMachineState.connection connectionId system.Machine).Transfer
 
         let answer, wakes, after = TcpTransfer.read connectionEnd call count transfer
 
-        let committed () : ProcessView<'Thread, 'Handler> =
+        let committed () : ProcessView<'Thread, 'Handler, 'Address> =
             { system with
                 Machine =
                     UnixMachineState.withTransfer
@@ -2060,7 +2139,7 @@ module UnixReadWrite =
         | TcpReadAnswer.Bytes bytes when bytes.IsEmpty -> answered (ReadAnswer.Completed bytes)
         | TcpReadAnswer.Bytes bytes ->
             match buffer with
-            | UserBuffer.Mapped -> answered (ReadAnswer.Completed bytes)
+            | UserBuffer.Mapped _ -> answered (ReadAnswer.Completed bytes)
             | UserBuffer.Unmapped _ -> Error (ConnectionCopyRefusal.Fault socketId)
             | UserBuffer.Opaque -> Error (ConnectionCopyRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
             | UserBuffer.Addressless -> Error (ConnectionCopyRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
@@ -2092,18 +2171,19 @@ module UnixReadWrite =
     /// answer, `EAGAIN` if `nonBlocking`, `EBADF` from a socket a Darwin close
     /// has drained, and otherwise a sleep. `DatagramReceiver.receive` states
     /// the rules.
-    let private takeDatagram<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private takeDatagram<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (call : DatagramReceiveCall)
         (count : int)
         (nonBlocking : bool)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (socketId : SocketId)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<DatagramTaken * ProcessView<'Thread, 'Handler>, DatagramReceiveRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<DatagramTaken * ProcessView<'Thread, 'Handler, 'Address>, DatagramReceiveRefusal>
         =
         let receiver = UnixMachineState.datagramReceiver socketId system.Machine
 
-        let committed (after : DatagramReceiver) : ProcessView<'Thread, 'Handler> =
+        let committed (after : DatagramReceiver) : ProcessView<'Thread, 'Handler, 'Address> =
             { system with
                 Machine = UnixMachineState.withDatagramReceiver socketId after system.Machine
             }
@@ -2122,7 +2202,7 @@ module UnixReadWrite =
             else
 
             match buffer with
-            | UserBuffer.Mapped -> Ok (taken, committed after)
+            | UserBuffer.Mapped _ -> Ok (taken, committed after)
             | UserBuffer.Unmapped _ ->
                 // Measured (`udp-transfer.c` C8 and C10, in
                 // docs/plans/2026-10-18-udp-data-path): a Linux receive takes
@@ -2155,15 +2235,16 @@ module UnixReadWrite =
     /// (`docs/probes/datagram-park` row R1, and `udp-sleepers.c` in
     /// docs/plans/2026-10-18-udp-data-path): `read`, `recv` and `recvfrom`
     /// each sleep until a datagram or the ICMP error arrives.
-    let private parkDatagramReceive<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private parkDatagramReceive<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
         (descriptionId : OpenFileDescriptionId)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : int)
-        (call : ParkedDatagramReceiveCall)
-        (system : ProcessView<'Thread, 'Handler>)
-        : WakeCondition * ProcessView<'Thread, 'Handler>
+        (call : ParkedDatagramReceiveCall<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : WakeCondition * ProcessView<'Thread, 'Handler, 'Address>
         =
         let parked =
             ParkedSyscall.DatagramReceive
@@ -2181,17 +2262,18 @@ module UnixReadWrite =
     /// descriptor `fd`, which names the open file description
     /// `descriptionId`: neither writes a source nor admits `MSG_TRUNC`, and a
     /// blocking one with nothing to answer parks.
-    let private receiveDatagram<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private receiveDatagram<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
         (descriptionId : OpenFileDescriptionId)
         (call : DatagramReceiveCall)
         (count : int)
         (nonBlocking : bool)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (socketId : SocketId)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ReadOutcome * ProcessView<'Thread, 'Handler>, DatagramReceiveRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ReadOutcome * ProcessView<'Thread, 'Handler, 'Address>, DatagramReceiveRefusal>
         =
         takeDatagram call count nonBlocking buffer socketId system
         |> Result.map (fun (taken, system) ->
@@ -2220,11 +2302,12 @@ module UnixReadWrite =
 
     /// A read of up to `count` bytes taking them from `pipeId`, which holds
     /// some: the bytes, and the system after the read and whatever it set off.
-    let private takeFromPipe<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private takeFromPipe<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pipeId : PipeId)
         (count : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ImmutableArray<byte> * ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ImmutableArray<byte> * ProcessView<'Thread, 'Handler, 'Address>
         =
         let pipe = UnixMachineState.pipe pipeId system.Machine
 
@@ -2284,15 +2367,16 @@ module UnixReadWrite =
     /// where its filesystem's rule says (`UnixMachineState.afterRead`), even
     /// one that answers 0 at end-of-file or EFAULT: measured,
     /// `docs/probes/atime`. A read of no bytes moves nothing.
-    let private readFileAt<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private readFileAt<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (syscall : string)
         (fd : int)
         (inode : InodeNumber)
         (offset : int64)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<Result<ImmutableArray<byte>, UnixError> * ProcessView<'Thread, 'Handler>, BufferRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<Result<ImmutableArray<byte>, UnixError> * ProcessView<'Thread, 'Handler, 'Address>, BufferRefusal>
         =
         let entry =
             VirtualFileSystem.get "UnixReadWrite: the inode a read's descriptor names" inode system.Machine.FileSystem
@@ -2321,7 +2405,7 @@ module UnixReadWrite =
         let transfer =
             VirtualFileSystem.readTransferCount offset count (FileContents.length contents)
 
-        let accessed () : ProcessView<'Thread, 'Handler> =
+        let accessed () : ProcessView<'Thread, 'Handler, 'Address> =
             if count = 0 then
                 system
             else
@@ -2350,7 +2434,7 @@ module UnixReadWrite =
             Ok (Error UnixError.EFAULT, accessed ())
         | UserBuffer.Opaque -> Error BufferRefusal.OpaqueAtTransfer
         | UserBuffer.Addressless -> Error BufferRefusal.AddresslessAtTransfer
-        | UserBuffer.Mapped ->
+        | UserBuffer.Mapped _ ->
 
         Ok (Ok (FileContents.read offset transfer contents), accessed ())
 
@@ -2358,12 +2442,13 @@ module UnixReadWrite =
     /// description opened `through` a name, answered `answer`: one that moved
     /// bytes is reported to the inotify instances watching the device
     /// (`ChangeNotice.DeviceWritten`), and changes nothing else.
-    let private deviceWritten<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private deviceWritten<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (inode : InodeNumber)
         (through : ReachedThrough)
         (answer : WriteAnswer)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         match answer with
         // Linux's `vfs_write` raises `fsnotify_modify` only for a write that
@@ -2388,7 +2473,7 @@ module UnixReadWrite =
     /// moved bytes to inotify (`deviceWritten`).
     let private deviceWriteWithoutBytes
         (device : CharacterDevice)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : int)
         : Result<WriteAnswer option, BufferRefusal>
         =
@@ -2418,18 +2503,19 @@ module UnixReadWrite =
         | UserBuffer.Opaque -> Error BufferRefusal.OpaqueAtTransfer
         | UserBuffer.Addressless -> Error BufferRefusal.AddresslessAtTransfer
         // The whole count, as a read takes it (see `readDevice`).
-        | UserBuffer.Mapped -> Ok None
+        | UserBuffer.Mapped _ -> Ok None
 
     /// A device's own read of `count` bytes, at most one call's worth, once
     /// everything ahead of the driver has passed. Neither device in
     /// `CharacterDevice.all` keeps a position, so neither the description nor
     /// any timestamp moves.
-    let private readDevice<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private readDevice<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (device : CharacterDevice)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ReadAnswer * ProcessView<'Thread, 'Handler>, BufferRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ReadAnswer * ProcessView<'Thread, 'Handler, 'Address>, BufferRefusal>
         =
         match device with
         | CharacterDevice.Null ->
@@ -2458,7 +2544,7 @@ module UnixReadWrite =
             Ok (ReadAnswer.Failed UnixError.EFAULT, system)
         | UserBuffer.Opaque -> Error BufferRefusal.OpaqueAtTransfer
         | UserBuffer.Addressless -> Error BufferRefusal.AddresslessAtTransfer
-        | UserBuffer.Mapped ->
+        | UserBuffer.Mapped _ ->
 
         // The whole count, from the pool `getrandom` draws on: measured, every
         // count up to one call's worth is read in full (`devices.c` READ rows,
@@ -2491,17 +2577,18 @@ module UnixReadWrite =
     /// null buffer is `EFAULT`, and the next read finds nothing. Linux copies
     /// a record out after it has taken it off the queue, and destroys it
     /// whether or not the copy faulted.
-    let private takeInotifyRecords<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private takeInotifyRecords<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (instance : OpenFileDescriptionId)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ReadAnswer * ProcessView<'Thread, 'Handler>, ReadRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ReadAnswer * ProcessView<'Thread, 'Handler, 'Address>, ReadRefusal>
         =
         let state =
             OpenFileTable.inotifyState "UnixReadWrite.read" instance system.Machine.OpenFiles
 
-        let withQueue (queue : InotifyQueue) (system : ProcessView<'Thread, 'Handler>) =
+        let withQueue (queue : InotifyQueue) (system : ProcessView<'Thread, 'Handler, 'Address>) =
             UnixSystemState.mapOpenFiles
                 (OpenFileTable.setInotifyState
                     "UnixReadWrite.read"
@@ -2523,7 +2610,7 @@ module UnixReadWrite =
             Ok (ReadAnswer.Failed UnixError.EFAULT, withQueue (InotifyQueue.dropOldest state.Queue) system)
         | UserBuffer.Opaque -> Error (ReadRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
         | UserBuffer.Addressless -> Error (ReadRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-        | UserBuffer.Mapped ->
+        | UserBuffer.Mapped _ ->
 
         let bytes =
             let builder = ImmutableArray.CreateBuilder<byte> ()
@@ -2536,17 +2623,18 @@ module UnixReadWrite =
         Ok (ReadAnswer.Completed bytes, withQueue rest system)
 
     /// `tryRead` once `Entry` has admitted its caller.
-    let private tryReadIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryReadIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ReadOutcome * ProcessView<'Thread, 'Handler>, ReadRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ReadOutcome * ProcessView<'Thread, 'Handler, 'Address>, ReadRefusal>
         =
         let platform = system.Machine.UnixPlatform
 
-        let answered (answer : ReadAnswer) (system : ProcessView<'Thread, 'Handler>) =
+        let answered (answer : ReadAnswer) (system : ProcessView<'Thread, 'Handler, 'Address>) =
             Ok (ReadOutcome.Answered answer, system)
 
         if countRefused platform count then
@@ -2808,7 +2896,7 @@ module UnixReadWrite =
                 answered (ReadAnswer.Failed UnixError.EFAULT) system
             | UserBuffer.Opaque -> Error (ReadRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
             | UserBuffer.Addressless -> Error (ReadRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-            | UserBuffer.Mapped ->
+            | UserBuffer.Mapped _ ->
 
             let bytes, system = takeFromPipe pipeId count system
             answered (ReadAnswer.Completed bytes) system
@@ -2874,13 +2962,14 @@ module UnixReadWrite =
                 system)
 
     /// `read`, with a refusal answered as the `Error` rather than raised.
-    let internal tryRead<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryRead<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<ReadOutcome * UnixSystem<'Thread, 'Handler>, ReadRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<ReadOutcome * UnixSystem<'Thread, 'Handler, 'Address>, ReadRefusal>
         =
         Entry.call
             "UnixReadWrite.read"
@@ -2961,25 +3050,26 @@ module UnixReadWrite =
     ///
     /// Fails loudly if `caller` is not a thread of one of the system's
     /// processes, or is already asleep in a call.
-    let read<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let read<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ReadOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ReadOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryRead caller fd buffer count system
         |> Refusal.orRaise "UnixReadWrite.read" ReadRefusal.kind ReadRefusal.describe
 
     /// The pipe the open file description `description`, which a thread parked in
     /// `syscall` holds, names `pipeEnd` of.
-    let private parkedPipe<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private parkedPipe<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (syscall : string)
         (thread : 'Thread)
         (description : OpenFileDescriptionId)
         (pipeEnd : PipeEnd)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : PipeId
         =
         match OpenFileTable.tryFind description system.Machine.OpenFiles with
@@ -3003,9 +3093,10 @@ module UnixReadWrite =
     /// Linux re-checks its condition before it leaves its sleep, so a sleeper
     /// that finds nothing sleeps on whatever the flag says. Setting the flag
     /// wakes neither (section I).
-    let private givesUpWhenBeaten<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private givesUpWhenBeaten<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (description : OpenFileDescriptionId)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : bool
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
@@ -3016,11 +3107,12 @@ module UnixReadWrite =
     /// The socket the open file description `description`, which a thread
     /// parked in `syscall` holds, names, the connection it is an end of, and
     /// which end.
-    let private parkedConnection<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private parkedConnection<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (syscall : string)
         (thread : 'Thread)
         (description : OpenFileDescriptionId)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : SocketId * ConnectionId * ConnectionEnd
         =
         match OpenFileTable.tryFind description system.Machine.OpenFiles with
@@ -3042,18 +3134,20 @@ module UnixReadWrite =
                     $"UnixReadWrite.%s{syscall}: thread %O{thread} sleeps on open file description %O{description}, which names %A{target} rather than a connected socket (this is a bug in the caller that recorded the park)."
 
     /// Whether the open file description `description` carries `O_NONBLOCK`.
-    let private nonBlockingNow<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private nonBlockingNow<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (description : OpenFileDescriptionId)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : bool
         =
         (OpenFileTable.get "UnixReadWrite" description system.Machine.OpenFiles).NonBlocking
 
-    let private finishConnectionRead<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private finishConnectionRead<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (parked : ParkedConnectionRead)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ReadOutcome * ProcessView<'Thread, 'Handler>, ReadRefusal>
+        (parked : ParkedConnectionRead<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ReadOutcome * ProcessView<'Thread, 'Handler, 'Address>, ReadRefusal>
         =
         match parked.Socket with
         | SleepTarget.EndedByClose _ ->
@@ -3085,7 +3179,7 @@ module UnixReadWrite =
             let answer, wakes, after =
                 TcpTransfer.read connectionEnd parked.Call parked.Count transfer
 
-            let committed () : ProcessView<'Thread, 'Handler> =
+            let committed () : ProcessView<'Thread, 'Handler, 'Address> =
                 { finished with
                     Machine =
                         UnixMachineState.withTransfer
@@ -3113,7 +3207,7 @@ module UnixReadWrite =
             | TcpReadAnswer.Bytes bytes when bytes.IsEmpty -> answered (ReadAnswer.Completed bytes)
             | TcpReadAnswer.Bytes bytes ->
                 match parked.Buffer with
-                | UserBuffer.Mapped -> answered (ReadAnswer.Completed bytes)
+                | UserBuffer.Mapped _ -> answered (ReadAnswer.Completed bytes)
                 | UserBuffer.Unmapped _ -> Error (ReadRefusal.ConnectionFault socketId)
                 | UserBuffer.Opaque -> Error (ReadRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
                 | UserBuffer.Addressless -> Error (ReadRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
@@ -3137,11 +3231,12 @@ module UnixReadWrite =
 
     /// The UDP socket the open file description `description`, which a thread
     /// parked in a datagram receive in `syscall` holds, names.
-    let private parkedDatagramSocket<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private parkedDatagramSocket<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (syscall : string)
         (thread : 'Thread)
         (description : OpenFileDescriptionId)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : SocketId
         =
         match OpenFileTable.tryFind description system.Machine.OpenFiles with
@@ -3160,7 +3255,7 @@ module UnixReadWrite =
 
     /// What a woken datagram receive finds, before it takes anything.
     [<RequireQualifiedAccess>]
-    type private WokenDatagramReceive =
+    type private WokenDatagramReceive<'Address> =
         /// A Darwin close has ended it, with `EBADF`.
         | EndedByClose
         /// The socket `socket`, through the open file description it holds,
@@ -3171,7 +3266,7 @@ module UnixReadWrite =
         | Interrupted of interruption : Interruption
         /// It finds nothing, and parks again, asleep, for a new wake, with no
         /// arrival's choice: `parked` is its park, made again.
-        | SleepsAgain of parked : ParkedSyscall
+        | SleepsAgain of parked : ParkedSyscall<'Address>
 
     /// What the datagram receive `parked`, which `thread` is asleep in and
     /// which `UnixWait.wake` has woken, finds.
@@ -3183,12 +3278,13 @@ module UnixReadWrite =
     /// before it looks for a signal. Darwin's `soreceive` is the one a
     /// connected socket's read runs, where a pending signal beats bytes
     /// (`SyscallInterruption.beforeCompleting`).
-    let private wokenDatagramReceive<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private wokenDatagramReceive<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (syscall : string)
         (thread : 'Thread)
-        (parked : ParkedDatagramReceive)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WokenDatagramReceive, SyscallInterruptionRefusal>
+        (parked : ParkedDatagramReceive<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WokenDatagramReceive<'Address>, SyscallInterruptionRefusal>
         =
         match parked.Socket with
         | SleepTarget.EndedByClose _ ->
@@ -3219,11 +3315,12 @@ module UnixReadWrite =
             |> WokenDatagramReceive.SleepsAgain
             |> Ok
 
-    let private finishDatagramRead<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private finishDatagramRead<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (parked : ParkedDatagramReceive)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ReadOutcome * ProcessView<'Thread, 'Handler>, ReadRefusal>
+        (parked : ParkedDatagramReceive<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ReadOutcome * ProcessView<'Thread, 'Handler, 'Address>, ReadRefusal>
         =
         let call =
             match parked.Call with
@@ -3266,11 +3363,12 @@ module UnixReadWrite =
                 | ReadOutcome.Interrupted -> outcome, after
             )
 
-    let private finishPipeRead<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private finishPipeRead<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (parked : ParkedPipeRead)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ReadOutcome * ProcessView<'Thread, 'Handler>, ReadRefusal>
+        (parked : ParkedPipeRead<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ReadOutcome * ProcessView<'Thread, 'Handler, 'Address>, ReadRefusal>
         =
         match parked.Reader with
         | SleepTarget.EndedByClose _ ->
@@ -3316,7 +3414,7 @@ module UnixReadWrite =
                 Ok (ReadOutcome.Answered (ReadAnswer.Failed UnixError.EFAULT), finished)
             | UserBuffer.Opaque -> Error (ReadRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
             | UserBuffer.Addressless -> Error (ReadRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-            | UserBuffer.Mapped ->
+            | UserBuffer.Mapped _ ->
 
             let bytes, finished = takeFromPipe pipeId parked.Count finished
             Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), finished)
@@ -3341,11 +3439,12 @@ module UnixReadWrite =
                 Parking.parkWaiting thread parkedAgain system
             )
 
-    let private finishInotifyRead<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private finishInotifyRead<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (parked : ParkedInotifyRead)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ReadOutcome * ProcessView<'Thread, 'Handler>, ReadRefusal>
+        (parked : ParkedInotifyRead<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ReadOutcome * ProcessView<'Thread, 'Handler, 'Address>, ReadRefusal>
         =
         let finished = UnixParkState.unpark thread system
 
@@ -3382,10 +3481,11 @@ module UnixReadWrite =
                 Parking.parkWaiting thread parkedAgain system
             )
 
-    let private finishReadHolding<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private finishReadHolding<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ReadOutcome * ProcessView<'Thread, 'Handler>, ReadRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ReadOutcome * ProcessView<'Thread, 'Handler, 'Address>, ReadRefusal>
         =
         UnixThreadTable.expectParked
             "UnixReadWrite.finishRead"
@@ -3406,10 +3506,11 @@ module UnixReadWrite =
             system.Threads
 
     /// `tryFinishRead` once `Entry` has admitted its caller.
-    let internal tryFinishReadIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinishReadIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ReadOutcome * ProcessView<'Thread, 'Handler>, ReadRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ReadOutcome * ProcessView<'Thread, 'Handler, 'Address>, ReadRefusal>
         =
         let held =
             match UnixThreadTable.parkedFor thread system.Threads with
@@ -3425,10 +3526,11 @@ module UnixReadWrite =
         )
 
     /// `finishRead`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFinishRead<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinishRead<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<ReadOutcome * UnixSystem<'Thread, 'Handler>, ReadRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<ReadOutcome * UnixSystem<'Thread, 'Handler, 'Address>, ReadRefusal>
         =
         Entry.call
             "UnixReadWrite.finishRead"
@@ -3490,10 +3592,10 @@ module UnixReadWrite =
     ///
     /// `caller` must be parked in a `read` or a `recv`, and woken
     /// (`UnixWait.wake`).
-    let finishRead<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let finishRead<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ReadOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ReadOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryFinishRead caller system
         |> Refusal.orRaise "UnixReadWrite.finishRead" ReadRefusal.kind ReadRefusal.describe
@@ -3504,9 +3606,10 @@ module UnixReadWrite =
     /// not open, and `ENOTSOCK` for one that names anything but a socket
     /// (measured on both, `tcp-recv-send.c` section O, for a regular file and
     /// each end of a pipe).
-    let private socketOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private socketOf<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<OpenFileDescriptionId * OpenFileDescription * SocketId, UnixError>
         =
         match FileDescriptorRegistry.tryFindWithId fd (UnixSystemState.fileDescriptors system) with
@@ -3530,23 +3633,25 @@ module UnixReadWrite =
     /// and `ENOTSOCK`, at length 0 too, and a null buffer passes; Darwin
     /// screens nothing, which the platform's `UserBufferCheck.AtCopyTime`
     /// already says.
-    let private screenedFirst<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (buffer : UserBuffer)
+    let private screenedFirst<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (buffer : UserBuffer<'Address>)
         (count : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<bool, BufferRefusal>
         =
         UserBufferCheck.faultsBeforeOperationFor (UnixMachineState.userBufferCheck system.Machine) buffer (uint64 count)
 
     /// `tryRecv` once `Entry` has admitted its caller.
-    let private tryRecvIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryRecvIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ReadOutcome * ProcessView<'Thread, 'Handler>, ReceiveRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ReadOutcome * ProcessView<'Thread, 'Handler, 'Address>, ReceiveRefusal>
         =
         let platform = system.Machine.UnixPlatform
 
@@ -3624,14 +3729,15 @@ module UnixReadWrite =
         )
 
     /// `recv`, with a refusal answered as the `Error` rather than raised.
-    let internal tryRecv<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryRecv<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<ReadOutcome * UnixSystem<'Thread, 'Handler>, ReceiveRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<ReadOutcome * UnixSystem<'Thread, 'Handler, 'Address>, ReceiveRefusal>
         =
         Entry.call
             "UnixReadWrite.recv"
@@ -3675,26 +3781,27 @@ module UnixReadWrite =
     ///
     /// Fails loudly if `caller` is not a thread of one of the system's processes, or is
     /// already asleep in a syscall.
-    let recv<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let recv<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ReadOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ReadOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryRecv caller fd buffer count flags system
         |> Refusal.orRaise "UnixReadWrite.recv" ReceiveRefusal.kind ReceiveRefusal.describe
 
     /// `tryPread` once `Entry` has admitted its caller.
-    let private tryPreadIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryPreadIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (offset : int64)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ReadAnswer * ProcessView<'Thread, 'Handler>, PReadRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ReadAnswer * ProcessView<'Thread, 'Handler, 'Address>, PReadRefusal>
         =
         let platform = system.Machine.UnixPlatform
 
@@ -3871,14 +3978,15 @@ module UnixReadWrite =
         | Ok (Ok bytes, system) -> Ok (ReadAnswer.Completed bytes, system)
 
     /// `pread`, with a refusal answered as the `Error` rather than raised.
-    let internal tryPread<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryPread<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (offset : int64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<ReadAnswer * UnixSystem<'Thread, 'Handler>, PReadRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<ReadAnswer * UnixSystem<'Thread, 'Handler, 'Address>, PReadRefusal>
         =
         Entry.call
             "UnixReadWrite.pread"
@@ -3905,14 +4013,14 @@ module UnixReadWrite =
     ///
     /// `caller` is the thread making the call. It must be a thread of one of
     /// the system's processes, and must not be asleep in another call.
-    let pread<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let pread<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (offset : int64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ReadAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ReadAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryPread caller fd buffer count offset system
         |> Refusal.orRaise "UnixReadWrite.pread" PReadRefusal.kind PReadRefusal.describe
@@ -3920,9 +4028,10 @@ module UnixReadWrite =
     /// What a `write` will operate on, once the descriptor's access mode has
     /// been checked: a file at its description's own offset, a socket, or a
     /// pipe's write end.
-    let private writeTarget<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private writeTarget<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<WriteTarget, UnixError>
         =
         match FileDescriptorRegistry.tryFindReached fd (UnixSystemState.fileDescriptors system) with
@@ -3986,15 +4095,16 @@ module UnixReadWrite =
 
     /// `thread` asleep in a write of `count` bytes through `writer`, made through
     /// the descriptor `fd`, the first `written` of them in already.
-    let private parkWrite<'Answer, 'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private parkWrite<'Answer, 'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (writer : OpenFileDescriptionId)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : int)
         (written : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : WriteStep<'Answer, ProcessView<'Thread, 'Handler>, 'Thread>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : WriteStep<'Answer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>
         =
         let reads =
             match OpenFileTable.tryFind writer system.Machine.OpenFiles with
@@ -4021,10 +4131,11 @@ module UnixReadWrite =
     /// `connectionId` reset the connection: they reached a peer that had
     /// closed, or one that answers an arrival with a reset. The end could
     /// still send when the write took them, so the reset is theirs.
-    let private resetByOwnBytes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private resetByOwnBytes<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (connectionId : ConnectionId)
         (connectionEnd : ConnectionEnd)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : bool
         =
         TcpTransfer.hasBeenReset connectionEnd (UnixMachineState.connection connectionId system.Machine).Transfer
@@ -4032,18 +4143,19 @@ module UnixReadWrite =
     /// `thread` asleep in `call`, writing `count` bytes to `connectionEnd` of
     /// `connectionId` through `writer`, made through the descriptor `fd`, the
     /// first `written` of them taken already.
-    let private parkConnectionWrite<'Answer, 'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private parkConnectionWrite<'Answer, 'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (call : TcpSendCall)
+        (call : TcpSendCall<'Address>)
         (writer : OpenFileDescriptionId)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : int)
         (written : int)
         (connectionId : ConnectionId)
         (connectionEnd : ConnectionEnd)
-        (system : ProcessView<'Thread, 'Handler>)
-        : WriteStep<'Answer, ProcessView<'Thread, 'Handler>, 'Thread>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : WriteStep<'Answer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>
         =
         let parked =
             ParkedSyscall.ConnectionWrite
@@ -4080,10 +4192,11 @@ module UnixReadWrite =
     /// count it has taken rather than sleeping for the rest: under Linux, when
     /// those bytes reset the connection, the reset's error left pending and
     /// no signal raised.
-    let private returnsOnOwnReset<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private returnsOnOwnReset<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (connectionId : ConnectionId)
         (connectionEnd : ConnectionEnd)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : bool
         =
         // Measured on Linux 6.18.5 (`connection-write-reset.c`, sections A
@@ -4099,13 +4212,14 @@ module UnixReadWrite =
 
     /// `bytes`, which `writer` writes to `connectionId`, taken by the
     /// connection, and the wakes they raise signalled.
-    let private intoConnection<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private intoConnection<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (connectionId : ConnectionId)
         (writer : ConnectionEnd)
         (bytes : ImmutableArray<byte>)
         (transfer : TcpTransfer)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         let wakes, transfer = TcpTransfer.write writer bytes transfer
 
@@ -4121,9 +4235,10 @@ module UnixReadWrite =
 
     /// Whether a close has drained the socket the open file description
     /// `description` names (`SocketDescription.Drained`).
-    let private socketDrainedThrough<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private socketDrainedThrough<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (description : OpenFileDescriptionId)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : bool
         =
         match OpenFileTable.tryFind description system.Machine.OpenFiles with
@@ -4134,22 +4249,24 @@ module UnixReadWrite =
             failwith
                 $"UnixReadWrite: a connection write goes through open file description %O{description}, which is %A{found} rather than a live socket's (this is a bug in this library)."
 
-    /// A blocking `call` by `thread`, of `count` bytes to `connectionEnd` of
-    /// `connectionId` through `writer` and `fd`, once it has put the first
-    /// `taken` of them, fewer than all, in: the count it has taken if
-    /// `returnsOnOwnReset`, `EBADF` if a close has drained the socket, and
-    /// otherwise `thread` asleep for the rest.
-    let private tookPart<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    /// A blocking `call` by `thread`, of `count` bytes from `buffer` to
+    /// `connectionEnd` of `connectionId` through `writer` and `fd`, once it has
+    /// put the first `taken` of them, fewer than all, in: the count it has
+    /// taken if `returnsOnOwnReset`, `EBADF` if a close has drained the socket,
+    /// and otherwise `thread` asleep for the rest.
+    let private tookPart<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (call : TcpSendCall)
+        (call : TcpSendCall<'Address>)
         (writer : OpenFileDescriptionId)
         (fd : int)
+        (buffer : UserBuffer<'Address>)
         (count : int)
         (taken : int)
         (connectionId : ConnectionId)
         (connectionEnd : ConnectionEnd)
-        (system : ProcessView<'Thread, 'Handler>)
-        : WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler>, 'Thread>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>
         =
         if returnsOnOwnReset connectionId connectionEnd system then
             WriteStep.Returns (WriteAnswer.Completed (int64 taken), system)
@@ -4161,32 +4278,34 @@ module UnixReadWrite =
                 match call with
                 | TcpSendCall.Write when taken > 0 -> markWritten writer system
                 | TcpSendCall.Write
-                | TcpSendCall.Send _ -> system
+                | TcpSendCall.Send _
+                | TcpSendCall.SendMsg _ -> system
 
             WriteStep.Returns (WriteAnswer.Failed UnixError.EBADF, system)
         else
-            parkConnectionWrite thread call writer fd UserBuffer.Mapped count taken connectionId connectionEnd system
+            parkConnectionWrite thread call writer fd buffer count taken connectionId connectionEnd system
 
     /// What `call` by `thread`, through the descriptor `fd` and the description
     /// `descriptionId`, of `count` bytes (one call's worth) to `connectionEnd`
     /// of `connectionId`, which `socketId` is, answers before it reads the
     /// caller's buffer, and otherwise how many bytes to extract and where they
     /// go: see `tryAdmitWrite`.
-    let private admitConnectionWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private admitConnectionWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
         (descriptionId : OpenFileDescriptionId)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : int)
-        (call : TcpSendCall)
+        (call : TcpSendCall<'Address>)
         (nonBlocking : bool)
         (socketId : SocketId)
         (connectionId : ConnectionId)
         (connectionEnd : ConnectionEnd)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAdmission, ProcessView<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<WriteAdmission<'Address>, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, WriteRefusal>
         =
-        let withTransfer (transfer : TcpTransfer) : ProcessView<'Thread, 'Handler> =
+        let withTransfer (transfer : TcpTransfer) : ProcessView<'Thread, 'Handler, 'Address> =
             { system with
                 Machine =
                     UnixMachineState.withTransfer
@@ -4197,9 +4316,9 @@ module UnixReadWrite =
             }
 
         // The bytes taken now are read now; the rest only as room appears.
-        let reading (admission : WriteAdmission) (transfer : TcpTransfer) =
+        let reading (admission : WriteAdmission<'Address>) (transfer : TcpTransfer) =
             match buffer with
-            | UserBuffer.Mapped -> Ok (WriteStep.Returns (admission, withTransfer transfer))
+            | UserBuffer.Mapped _ -> Ok (WriteStep.Returns (admission, withTransfer transfer))
             | UserBuffer.Unmapped _ -> Error (WriteRefusal.ConnectionFault socketId)
             | UserBuffer.Opaque -> Error (WriteRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
             | UserBuffer.Addressless -> Error (WriteRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
@@ -4224,7 +4343,7 @@ module UnixReadWrite =
             reading (WriteAdmission.Transfer (taken, WriteInto.Connection (connectionId, connectionEnd))) transfer
         | ConnectionWriteStep.TakesThenSleeps (taken, transfer) ->
             let into =
-                WriteIntoThenSleep.Connection (connectionId, connectionEnd, call, descriptionId, fd)
+                WriteIntoThenSleep.Connection (connectionId, connectionEnd, call, descriptionId, fd, buffer)
 
             reading (WriteAdmission.TransferThenSleep (taken, count, into)) transfer
         // Measured on Darwin 27.0.0 (`tcp-close-drain.c`, T15, T17 and T18):
@@ -4242,13 +4361,14 @@ module UnixReadWrite =
     /// `inode`, reached `through` a name, does to the file before its copy
     /// from the caller's buffer faults at the first byte: the system the
     /// call's EFAULT is answered against.
-    let private tryWriteFaulted<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryWriteFaulted<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (inode : InodeNumber)
         (offset : int64)
         (count : int)
         (through : ReachedThrough)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ProcessView<'Thread, 'Handler>, FaultedWriteRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ProcessView<'Thread, 'Handler, 'Address>, FaultedWriteRefusal>
         =
         let platform = system.Machine.UnixPlatform
 
@@ -4278,17 +4398,18 @@ module UnixReadWrite =
     /// which describes each answer. The system that comes back is the one the
     /// copy, or the answer, is made against. `thread` is not checked here:
     /// `write` checks its caller before it reaches this step.
-    let internal tryAdmitWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryAdmitWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAdmission, ProcessView<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<WriteAdmission<'Address>, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, WriteRefusal>
         =
         let platform = system.Machine.UnixPlatform
 
-        let unchanged (admission : WriteAdmission) = WriteStep.Returns (admission, system)
+        let unchanged (admission : WriteAdmission<'Address>) = WriteStep.Returns (admission, system)
 
         if countRefused platform count then
             Ok (unchanged (WriteAdmission.Answered (WriteAnswer.Failed UnixError.EINVAL)))
@@ -4384,7 +4505,7 @@ module UnixReadWrite =
                     )
                 )
             | PipeWriteStep.TakesThenSleeps taken ->
-                let into = WriteIntoThenSleep.Pipe (pipeId, descriptionId, fd)
+                let into = WriteIntoThenSleep.Pipe (pipeId, descriptionId, fd, buffer)
                 Ok (WriteStep.Returns (WriteAdmission.TransferThenSleep (taken, count, into), system))
         | WriteTarget.File (inode, offset, through) ->
 
@@ -4417,7 +4538,7 @@ module UnixReadWrite =
                 Error (WriteRefusal.ExceedsRepresentableLength (inode, offset, count))
         | UserBuffer.Opaque -> Error (WriteRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
         | UserBuffer.Addressless -> Error (WriteRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-        | UserBuffer.Mapped ->
+        | UserBuffer.Mapped _ ->
             Ok (unchanged (WriteAdmission.Transfer (count, WriteInto.File (fd, inode, offset, through))))
 
     /// The step after the copy of a `write` or `send` its admission said to
@@ -4427,16 +4548,20 @@ module UnixReadWrite =
     ///
     /// Beside the step, the `Delivery` the bytes made if `into` is a pipe a
     /// client drains, which read them as they went in; `None` for any other.
-    let internal tryApplyWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryApplyWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (into : WriteInto)
         (bytes : ImmutableArray<byte>)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler>, 'Thread> * Delivery option, WriteRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<
+              WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread> * Delivery option,
+              WriteRefusal
+           >
         =
-        let returnsDelivering (delivery : Delivery option) (system : ProcessView<'Thread, 'Handler>) =
+        let returnsDelivering (delivery : Delivery option) (system : ProcessView<'Thread, 'Handler, 'Address>) =
             Ok (WriteStep.Returns (WriteAnswer.Completed (int64 bytes.Length), system), delivery)
 
-        let returns (system : ProcessView<'Thread, 'Handler>) = returnsDelivering None system
+        let returns (system : ProcessView<'Thread, 'Handler, 'Address>) = returnsDelivering None system
 
         match into with
         // Both devices take every byte they are given and keep none of it.
@@ -4552,16 +4677,17 @@ module UnixReadWrite =
     /// and `thread` sleeps for the rest, or the call returns their count where
     /// they reset a Linux connection. `system` must be the one the admission
     /// answered with.
-    let internal applyWriteThenSleep<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal applyWriteThenSleep<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (total : int)
-        (into : WriteIntoThenSleep)
+        (into : WriteIntoThenSleep<'Address>)
         (bytes : ImmutableArray<byte>)
-        (system : ProcessView<'Thread, 'Handler>)
-        : WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler>, 'Thread>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>
         =
         match into with
-        | WriteIntoThenSleep.Pipe (pipeId, writer, fd) ->
+        | WriteIntoThenSleep.Pipe (pipeId, writer, fd, buffer) ->
             let pipe = UnixMachineState.pipe pipeId system.Machine
 
             withPipe
@@ -4570,26 +4696,27 @@ module UnixReadWrite =
                     Buffer = PipeBuffer.writeWith total bytes pipe.Buffer
                 }
                 system
-            |> parkWrite thread writer fd UserBuffer.Mapped total bytes.Length
-        | WriteIntoThenSleep.Connection (connectionId, connectionEnd, call, writer, fd) ->
+            |> parkWrite thread writer fd buffer total bytes.Length
+        | WriteIntoThenSleep.Connection (connectionId, connectionEnd, call, writer, fd, buffer) ->
             let transfer = (UnixMachineState.connection connectionId system.Machine).Transfer
 
             system
             |> intoConnection connectionId connectionEnd bytes transfer
-            |> tookPart thread call writer fd total bytes.Length connectionId connectionEnd
+            |> tookPart thread call writer fd buffer total bytes.Length connectionId connectionEnd
 
     /// `outcome`, with the open file descriptions `held`, which the write held
     /// while it slept, released if nothing references them now: the call's
     /// reference goes as it returns, and with it the write end, if no
     /// descriptor names it any more (`open-file-references.c` section C1). A
     /// write that still sleeps, or is to be given more bytes, holds them yet.
-    let private releasedAfterWrite<'Answer, 'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private releasedAfterWrite<'Answer, 'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : string)
         (held : OpenFileDescriptionId list)
-        (outcome : WriteStep<'Answer, ProcessView<'Thread, 'Handler>, 'Thread>)
-        : WriteStep<'Answer, ProcessView<'Thread, 'Handler>, 'Thread>
+        (outcome : WriteStep<'Answer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>)
+        : WriteStep<'Answer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>
         =
-        let release (system : ProcessView<'Thread, 'Handler>) =
+        let release (system : ProcessView<'Thread, 'Handler, 'Address>) =
             ObjectLifetime.releaseUnreferencedUnrefusable caller held system
 
         match outcome with
@@ -4605,9 +4732,10 @@ module UnixReadWrite =
     /// which marked the description then (`UnixDescriptor.close`), and for a
     /// `send`, which marks none (measured on Darwin, `tcp-recv-send.c`
     /// section W).
-    let private waitingWriter<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private waitingWriter<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : (OpenFileDescriptionId * int) option
         =
         match UnixThreadTable.parkedFor thread system.Threads with
@@ -4643,11 +4771,12 @@ module UnixReadWrite =
         | None -> None
 
     /// The write `thread` is asleep in.
-    let private parkedWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private parkedWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (syscall : string)
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ParkedPipeWrite
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ParkedPipeWrite<'Address>
         =
         UnixThreadTable.expectParked
             $"UnixReadWrite.%s{syscall}"
@@ -4667,16 +4796,17 @@ module UnixReadWrite =
     /// Measured on both (pipe-blocking.c sections D and H): a write asleep
     /// with bytes in returns their count when signalled, under SA_RESTART or
     /// not, so the handlers' flags are not asked.
-    let private afterPartWritten<'Thread, 'Handler, 'Answer when 'Thread : comparison and 'Handler : equality>
+    let private afterPartWritten<'Thread, 'Handler, 'Address, 'Answer
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (pipeId : PipeId)
         (writer : OpenFileDescriptionId)
         (fd : int)
-        (parked : ParkedPipeWrite)
+        (parked : ParkedPipeWrite<'Address>)
         (givesUp : bool)
         (answered : WriteAnswer -> 'Answer)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteStep<'Answer, ProcessView<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<'Answer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, WriteRefusal>
         =
         match SyscallInterruption.interrupts thread system with
         | Error refusal -> Error (WriteRefusal.Interruption refusal)
@@ -4687,13 +4817,14 @@ module UnixReadWrite =
         | Ok _ -> Ok (parkWrite thread writer fd parked.Buffer parked.Count parked.Written system)
 
     /// `tryAdmitFinishWrite` of a write asleep on a connected socket.
-    let private admitFinishConnectionWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private admitFinishConnectionWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (parked : ParkedConnectionWrite)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteStep<WriteResumption, ProcessView<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (parked : ParkedConnectionWrite<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<WriteResumption<'Address>, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, WriteRefusal>
         =
-        let answered (answer : WriteAnswer) (system : ProcessView<'Thread, 'Handler>) =
+        let answered (answer : WriteAnswer) (system : ProcessView<'Thread, 'Handler, 'Address>) =
             Ok (WriteStep.Returns (WriteResumption.Answered answer, system))
 
         match parked.Socket with
@@ -4711,7 +4842,7 @@ module UnixReadWrite =
         let finished = UnixParkState.unpark thread system
         let remaining = parked.Count - parked.Written
 
-        let withTransfer (transfer : TcpTransfer) (system : ProcessView<'Thread, 'Handler>) =
+        let withTransfer (transfer : TcpTransfer) (system : ProcessView<'Thread, 'Handler, 'Address>) =
             { system with
                 Machine =
                     UnixMachineState.withTransfer
@@ -4819,7 +4950,7 @@ module UnixReadWrite =
         match room with
         | Some (taken, after) ->
             match parked.Buffer with
-            | UserBuffer.Mapped ->
+            | UserBuffer.Mapped _ ->
                 let into =
                     WriteResumed.Connection (socketId, connectionId, connectionEnd, writer, fd, parked)
 
@@ -4860,17 +4991,18 @@ module UnixReadWrite =
     /// `tryApplyResumedWrite` of `parked`, a write asleep on `connectionEnd` of
     /// `connectionId`, which the socket `socketId` is, made through `writer`
     /// and `fd`.
-    let private applyResumedConnectionWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private applyResumedConnectionWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (socketId : SocketId)
         (connectionId : ConnectionId)
         (connectionEnd : ConnectionEnd)
         (writer : OpenFileDescriptionId)
         (fd : int)
-        (parked : ParkedConnectionWrite)
+        (parked : ParkedConnectionWrite<'Address>)
         (bytes : ImmutableArray<byte>)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, WriteRefusal>
         =
         let transfer = (UnixMachineState.connection connectionId system.Machine).Transfer
         let system = intoConnection connectionId connectionEnd bytes transfer system
@@ -4901,10 +5033,11 @@ module UnixReadWrite =
                     system
             )
 
-    let private admitFinishWriteHolding<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private admitFinishWriteHolding<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteStep<WriteResumption, ProcessView<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<WriteResumption<'Address>, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, WriteRefusal>
         =
         match UnixThreadTable.parkedFor thread system.Threads with
         | Some (ParkedSyscall.ConnectionWrite parked) -> admitFinishConnectionWrite thread parked system
@@ -4942,7 +5075,7 @@ module UnixReadWrite =
         // without sleeping moves none (pipe-epipe-sweep.c).
         let finished = (UnixParkState.unpark thread system) |> touchedByWrite pipeId
 
-        let answered (answer : WriteAnswer) (system : ProcessView<'Thread, 'Handler>) =
+        let answered (answer : WriteAnswer) (system : ProcessView<'Thread, 'Handler, 'Address>) =
             Ok (WriteStep.Returns (WriteResumption.Answered answer, system))
 
         if not (UnixMachineState.pipeEndOpen pipeId pipe PipeEnd.Read system.Machine) then
@@ -5029,7 +5162,7 @@ module UnixReadWrite =
                 answered (WriteAnswer.Failed UnixError.EFAULT) finished
             | UserBuffer.Opaque -> Error (WriteRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
             | UserBuffer.Addressless -> Error (WriteRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-            | UserBuffer.Mapped ->
+            | UserBuffer.Mapped _ ->
                 let into = WriteResumed.Pipe (pipeId, writer, fd, parked)
                 Ok (WriteStep.Returns (WriteResumption.Transfer (parked.Written, taking, into), system))
         elif parked.Written > 0 then
@@ -5076,10 +5209,11 @@ module UnixReadWrite =
     /// extract next and where they go: the step before the copy, which
     /// `finishWrite` answers as a `CallProgress`, and which describes each
     /// answer.
-    let internal tryAdmitFinishWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryAdmitFinishWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteStep<WriteResumption, ProcessView<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<WriteResumption<'Address>, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, WriteRefusal>
         =
         let held =
             match UnixThreadTable.parkedFor thread system.Threads with
@@ -5087,7 +5221,7 @@ module UnixReadWrite =
             | None -> []
 
         // An admission that answers is the call returning.
-        let moved (written : int) (resumption : WriteResumption) : bool =
+        let moved (written : int) (resumption : WriteResumption<'Address>) : bool =
             match resumption with
             | WriteResumption.Answered answer -> returnsHavingMoved written answer
             | WriteResumption.Transfer _ -> false
@@ -5104,15 +5238,16 @@ module UnixReadWrite =
 
     /// `tryApplyResumedWrite` of `parked`, a write asleep on the pipe `pipeId`,
     /// made through `writer` and `fd`.
-    let private applyResumedPipeWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private applyResumedPipeWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (pipeId : PipeId)
         (writer : OpenFileDescriptionId)
         (fd : int)
-        (parked : ParkedPipeWrite)
+        (parked : ParkedPipeWrite<'Address>)
         (bytes : ImmutableArray<byte>)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, WriteRefusal>
         =
         let pipe = UnixMachineState.pipe pipeId system.Machine
 
@@ -5150,12 +5285,13 @@ module UnixReadWrite =
     /// (`WriteResumption.Transfer`): `bytes`, exactly the ones it named, go
     /// into what `into` writes to, and the call returns, or sleeps again for
     /// the rest. `system` must be the one the admission answered with.
-    let internal tryApplyResumedWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryApplyResumedWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (into : WriteResumed)
+        (into : WriteResumed<'Address>)
         (bytes : ImmutableArray<byte>)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, WriteRefusal>
         =
         // What the call holds while it sleeps, which it lets go of as it
         // returns, and the description a `write` marks written if it returns
@@ -5167,7 +5303,8 @@ module UnixReadWrite =
                 let marking =
                     match parked.Call with
                     | TcpSendCall.Write -> Some (writer, parked.Written)
-                    | TcpSendCall.Send _ -> None
+                    | TcpSendCall.Send _
+                    | TcpSendCall.SendMsg _ -> None
 
                 ParkedSyscall.ConnectionWrite parked, marking
 
@@ -5208,11 +5345,12 @@ module UnixReadWrite =
 
     /// `tryApplyWrite` for a `send`, whose admission names only a connected
     /// socket, with its refusals as `send`'s own.
-    let internal tryApplySend<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryApplySend<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (into : WriteInto)
         (bytes : ImmutableArray<byte>)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler>, 'Thread>, SendRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, SendRefusal>
         =
         match tryApplyWrite into bytes system with
         | Error refusal -> Error (sendRefusalOf refusal)
@@ -5244,10 +5382,11 @@ module UnixReadWrite =
     /// on Darwin. Measured (`tcp-recv-send.c` section D): with no room, a
     /// Linux `send(MSG_DONTWAIT)` on a blocking socket answers `EAGAIN`, and
     /// Darwin's sleeps until its bytes are taken.
-    let private sendTarget<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private sendTarget<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (flags : SendFlags)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<Result<SendTarget, UnixError>, SendRefusal>
         =
         match socketOf fd system with
@@ -5288,14 +5427,15 @@ module UnixReadWrite =
     /// `tryAdmitWrite` is for `write`: the step before the copy, which `send`
     /// answers as a `CallProgress`. `thread` is not checked here: `send`
     /// checks its caller before it reaches this step.
-    let internal tryAdmitSend<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryAdmitSend<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAdmission, ProcessView<'Thread, 'Handler>, 'Thread>, SendRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<WriteAdmission<'Address>, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, SendRefusal>
         =
         let platform = system.Machine.UnixPlatform
 
@@ -5348,10 +5488,11 @@ module UnixReadWrite =
     /// Only a regular file or a device reaches it: `pwrite` needs a seekable
     /// object, and a directory can only ever be opened for reading, so `pwrite`
     /// to one is the access mode's EBADF rather than a kind's EISDIR.
-    let private pwriteTarget<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private pwriteTarget<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (offset : int64)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<PWriteTarget, UnixError>
         =
         // **Ahead of the descriptor, on both flavours** — which is exactly where
@@ -5463,12 +5604,13 @@ module UnixReadWrite =
     /// Every answer `pwrite(2)` gives without reading the caller's buffer, and
     /// otherwise how many bytes to extract and where they go: the step before
     /// the copy, which `pwrite` answers as a `CallProgress`. Changes nothing.
-    let internal tryAdmitPWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryAdmitPWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (offset : int64)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<PWriteAdmission, PWriteRefusal>
         =
         let platform = system.Machine.UnixPlatform
@@ -5525,19 +5667,20 @@ module UnixReadWrite =
         | UserBuffer.Unmapped _ -> Ok (PWriteAdmission.Faults (count, inode, through))
         | UserBuffer.Opaque -> Error (PWriteRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
         | UserBuffer.Addressless -> Error (PWriteRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-        | UserBuffer.Mapped -> Ok (PWriteAdmission.Transfer (count, PWriteInto.File (inode, through)))
+        | UserBuffer.Mapped _ -> Ok (PWriteAdmission.Transfer (count, PWriteInto.File (inode, through)))
 
     /// The step after the copy of a `pwrite` through `fd` at `offset` its
     /// admission said to transfer (`PWriteAdmission.Transfer`): `bytes`,
     /// exactly the ones it named, go into `into`, and the call returns their
     /// count. `system` must be the one the admission answered with.
-    let internal tryApplyPWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryApplyPWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (offset : int64)
         (into : PWriteInto)
         (bytes : ImmutableArray<byte>)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteAnswer * ProcessView<'Thread, 'Handler>, PWriteRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteAnswer * ProcessView<'Thread, 'Handler, 'Address>, PWriteRefusal>
         =
         let written =
             match into with
@@ -5593,13 +5736,14 @@ module UnixReadWrite =
     /// faults (`PWriteAdmission.Faults`): what the write does to the file
     /// `inode` before the copy, reported under `through`, and the EFAULT it
     /// answers. `system` must be the one the admission was made against.
-    let internal tryApplyPWriteFault<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryApplyPWriteFault<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (offset : int64)
         (count : int)
         (inode : InodeNumber)
         (through : ReachedThrough)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteAnswer * ProcessView<'Thread, 'Handler>, PWriteRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteAnswer * ProcessView<'Thread, 'Handler, 'Address>, PWriteRefusal>
         =
         match tryWriteFaulted inode offset count through system with
         | Ok faulted -> Ok (WriteAnswer.Failed UnixError.EFAULT, faulted)
@@ -5611,19 +5755,21 @@ module UnixReadWrite =
     /// (`PWriteAdmission.DeviceAnswered`): `answer`, with the write reported
     /// under `through` if it moved bytes. `system` must be the one the
     /// admission was made against.
-    let internal applyPWriteDeviceAnswer<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal applyPWriteDeviceAnswer<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (answer : WriteAnswer)
         (inode : InodeNumber)
         (through : ReachedThrough)
-        (system : ProcessView<'Thread, 'Handler>)
-        : WriteAnswer * ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : WriteAnswer * ProcessView<'Thread, 'Handler, 'Address>
         =
         answer, deviceWritten inode through answer system
 
     /// A write's or a send's last step, as the call answers it.
-    let private fateOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (step : WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler>, 'Thread>)
-        : ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>
+    let private fateOf<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (step : WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>)
+        : ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
         =
         match step with
         | WriteStep.Returns (answer, system) -> ViewFate.Continues (WriteOutcome.Returns answer, system)
@@ -5637,11 +5783,12 @@ module UnixReadWrite =
     /// answered, or stopped at the copy, as `decide` says of the step's own
     /// answer, with the paused call made against the system the step answered
     /// with.
-    let private progressOf<'Admission, 'Paused, 'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private progressOf<'Admission, 'Paused, 'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : string)
-        (decide : 'Admission -> Choice<WriteAnswer, ProcessView<'Thread, 'Handler> -> 'Paused>)
-        (step : WriteStep<'Admission, ProcessView<'Thread, 'Handler>, 'Thread>)
-        : CallProgress<'Paused, ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>>
+        (decide : 'Admission -> Choice<WriteAnswer, ProcessView<'Thread, 'Handler, 'Address> -> 'Paused>)
+        (step : WriteStep<'Admission, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>)
+        : CallProgress<'Paused, ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>>
         =
         match step with
         | WriteStep.Returns (admission, system) ->
@@ -5661,29 +5808,31 @@ module UnixReadWrite =
         | WriteStep.Interrupted system -> CallProgress.Answered (ViewFate.Continues (WriteOutcome.Interrupted, system))
 
     /// `tryWrite` once `Entry` has admitted its caller.
-    let private tryWriteIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryWriteIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
               CallProgress<
-                  PausedWrite<'Thread, 'Handler>,
-                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>
+                  PausedWrite<'Thread, 'Handler, 'Address>,
+                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
                >,
               WriteRefusal
            >
         =
         let paused
-            (call : PausedWriteCall)
+            (call : PausedWriteCall<'Address>)
             (count : int)
-            (system : ProcessView<'Thread, 'Handler>)
-            : PausedWrite<'Thread, 'Handler>
+            (system : ProcessView<'Thread, 'Handler, 'Address>)
+            : PausedWrite<'Thread, 'Handler, 'Address>
             =
             {
                 Thread = thread
                 Call = call
+                Buffer = buffer
                 Range = CopyRange.fromStart count
                 System = system
             }
@@ -5703,14 +5852,18 @@ module UnixReadWrite =
         )
 
     /// `write`, with a refusal answered as the `Error` rather than raised.
-    let internal tryWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedWrite<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>,
+              CallProgress<
+                  PausedWrite<'Thread, 'Handler, 'Address>,
+                  ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+               >,
               WriteRefusal
            >
         =
@@ -5788,29 +5941,41 @@ module UnixReadWrite =
     /// Fails loudly if `caller` is not a thread of one of the system's processes, or is
     /// already asleep in a syscall.
     /// </remarks>
-    let write<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let write<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedWrite<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedWrite<'Thread, 'Handler, 'Address>,
+              ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+           >
         =
         tryWrite caller fd buffer count system
         |> Refusal.orRaise "UnixReadWrite.write" WriteRefusal.kind WriteRefusal.describe
 
     /// `tryFinishWrite` once `Entry` has admitted its caller.
-    let internal tryFinishWriteIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinishWriteIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
               CallProgress<
-                  PausedWrite<'Thread, 'Handler>,
-                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>
+                  PausedWrite<'Thread, 'Handler, 'Address>,
+                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
                >,
               WriteRefusal
            >
         =
+        match UnixThreadTable.parkedFor thread system.Threads with
+        | Some (ParkedSyscall.ConnectionWrite {
+                                                  Call = TcpSendCall.SendMsg _
+                                              }) ->
+            invalidOp
+                "UnixReadWrite.finishWrite: the thread is asleep in a sendmsg, whose bytes come from its iovecs rather than from one buffer; finish it with finishSendMsg (this is a bug in the caller)."
+        | _ -> ()
+
         tryAdmitFinishWrite thread system
         |> Result.map (
             progressOf
@@ -5823,6 +5988,7 @@ module UnixReadWrite =
                             {
                                 Thread = thread
                                 Call = PausedWriteCall.Finish into
+                                Buffer = WriteResumed.buffer into
                                 Range =
                                     {
                                         FirstByte = offset
@@ -5835,11 +6001,15 @@ module UnixReadWrite =
         )
 
     /// `finishWrite`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFinishWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinishWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedWrite<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>,
+              CallProgress<
+                  PausedWrite<'Thread, 'Handler, 'Address>,
+                  ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+               >,
               WriteRefusal
            >
         =
@@ -5913,22 +6083,31 @@ module UnixReadWrite =
     ///   taken.
     ///
     /// `caller` must be parked in a `write` or a `send`, and woken
-    /// (`UnixWait.wake`).
+    /// (`UnixWait.wake`). A `sendmsg` is finished by `finishSendMsg` instead,
+    /// and this fails with `InvalidOperationException` for one.
     /// </remarks>
-    let finishWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let finishWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedWrite<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedWrite<'Thread, 'Handler, 'Address>,
+              ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+           >
         =
         tryFinishWrite caller system
         |> Refusal.orRaise "UnixReadWrite.finishWrite" WriteRefusal.kind WriteRefusal.describe
 
     /// `tryWriteWithBytes` before `Entry.resume` hands back the system it
     /// answers in.
-    let internal tryWriteWithBytesIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryWriteWithBytesIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (bytes : ImmutableArray<byte>)
-        (paused : PausedWrite<'Thread, 'Handler>)
-        : Result<ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>> * Delivery option, WriteRefusal>
+        (paused : PausedWrite<'Thread, 'Handler, 'Address>)
+        : Result<
+              ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>> * Delivery option,
+              WriteRefusal
+           >
         =
         CallProgress.requirePaused "UnixReadWrite.writeWithBytes" "UnixReadWrite.write or finishWrite" paused
         CopyRange.require "UnixReadWrite.writeWithBytes" paused.Range bytes
@@ -5943,8 +6122,8 @@ module UnixReadWrite =
         | PausedWriteCall.WriteThenSleep (total, into) ->
             let fd =
                 match into with
-                | WriteIntoThenSleep.Pipe (_, _, fd)
-                | WriteIntoThenSleep.Connection (_, _, _, _, fd) -> fd
+                | WriteIntoThenSleep.Pipe (_, _, fd, _)
+                | WriteIntoThenSleep.Connection (_, _, _, _, fd, _) -> fd
 
             Ok (
                 applyWriteThenSleep paused.Thread total into bytes paused.System
@@ -5957,10 +6136,11 @@ module UnixReadWrite =
         |> Result.map (fun (step, delivery) -> fateOf step, delivery)
 
     /// `writeWithBytes`, with a refusal answered as the `Error` rather than raised.
-    let internal tryWriteWithBytes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryWriteWithBytes<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (bytes : ImmutableArray<byte>)
-        (paused : PausedWrite<'Thread, 'Handler>)
-        : Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler> * Delivery option, WriteRefusal>
+        (paused : PausedWrite<'Thread, 'Handler, 'Address>)
+        : Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address> * Delivery option, WriteRefusal>
         =
         Entry.resume (Shape.result (Shape.beside Shape.fate)) (tryWriteWithBytesIn bytes paused)
 
@@ -5996,35 +6176,37 @@ module UnixReadWrite =
     /// system, which is what a value is.
     /// </remarks>
     /// <exception cref="T:System.InvalidOperationException">`bytes` is not exactly `PausedWrite.copyRange`'s count long.</exception>
-    let writeWithBytes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let writeWithBytes<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (bytes : ImmutableArray<byte>)
-        (paused : PausedWrite<'Thread, 'Handler>)
-        : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler> * Delivery option
+        (paused : PausedWrite<'Thread, 'Handler, 'Address>)
+        : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address> * Delivery option
         =
         tryWriteWithBytes bytes paused
         |> Refusal.orRaise "UnixReadWrite.writeWithBytes" WriteRefusal.kind WriteRefusal.describe
 
     /// `trySend` once `Entry` has admitted its caller.
-    let private trySendIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private trySendIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
               CallProgress<
-                  PausedSend<'Thread, 'Handler>,
-                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>
+                  PausedSend<'Thread, 'Handler, 'Address>,
+                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
                >,
               SendRefusal
            >
         =
         let paused
-            (call : PausedSendCall)
+            (call : PausedSendCall<'Address>)
             (count : int)
-            (system : ProcessView<'Thread, 'Handler>)
-            : PausedSend<'Thread, 'Handler>
+            (system : ProcessView<'Thread, 'Handler, 'Address>)
+            : PausedSend<'Thread, 'Handler, 'Address>
             =
             {
                 Thread = thread
@@ -6047,15 +6229,19 @@ module UnixReadWrite =
         )
 
     /// `send`, with a refusal answered as the `Error` rather than raised.
-    let internal trySend<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySend<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedSend<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>,
+              CallProgress<
+                  PausedSend<'Thread, 'Handler, 'Address>,
+                  ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+               >,
               SendRefusal
            >
         =
@@ -6099,24 +6285,28 @@ module UnixReadWrite =
     /// Fails loudly if `caller` is not a thread of one of the system's processes, or is
     /// already asleep in a syscall.
     /// </remarks>
-    let send<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let send<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedSend<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedSend<'Thread, 'Handler, 'Address>,
+              ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+           >
         =
         trySend caller fd buffer count flags system
         |> Refusal.orRaise "UnixReadWrite.send" SendRefusal.kind SendRefusal.describe
 
     /// `trySendWithBytes` before `Entry.resume` hands back the system it
     /// answers in.
-    let private trySendWithBytesIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private trySendWithBytesIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (bytes : ImmutableArray<byte>)
-        (paused : PausedSend<'Thread, 'Handler>)
-        : Result<ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>, SendRefusal>
+        (paused : PausedSend<'Thread, 'Handler, 'Address>)
+        : Result<ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>, SendRefusal>
         =
         CallProgress.requirePaused "UnixReadWrite.sendWithBytes" "UnixReadWrite.send" paused
         CopyRange.require "UnixReadWrite.sendWithBytes" paused.Range bytes
@@ -6127,10 +6317,11 @@ module UnixReadWrite =
             applyWriteThenSleep paused.Thread total into bytes paused.System |> fateOf |> Ok
 
     /// `sendWithBytes`, with a refusal answered as the `Error` rather than raised.
-    let internal trySendWithBytes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySendWithBytes<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (bytes : ImmutableArray<byte>)
-        (paused : PausedSend<'Thread, 'Handler>)
-        : Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>, SendRefusal>
+        (paused : PausedSend<'Thread, 'Handler, 'Address>)
+        : Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>, SendRefusal>
         =
         Entry.resume (Shape.result Shape.fate) (trySendWithBytesIn bytes paused)
 
@@ -6147,10 +6338,11 @@ module UnixReadWrite =
     /// part's count instead.
     /// </remarks>
     /// <exception cref="T:System.InvalidOperationException">`bytes` is not exactly `PausedSend.copyRange`'s count long.</exception>
-    let sendWithBytes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let sendWithBytes<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (bytes : ImmutableArray<byte>)
-        (paused : PausedSend<'Thread, 'Handler>)
-        : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>
+        (paused : PausedSend<'Thread, 'Handler, 'Address>)
+        : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
         =
         trySendWithBytes bytes paused
         |> Refusal.orRaise "UnixReadWrite.sendWithBytes" SendRefusal.kind SendRefusal.describe
@@ -6162,18 +6354,19 @@ module UnixReadWrite =
     /// they go. Every rung is measured on both flavours (`udp-sendto.c` Z1
     /// and Z4, in docs/plans/2026-10-18-udp-data-path; the plan's section
     /// 2.15 lists them in order).
-    let private admitSendTo<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private admitSendTo<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socketId : SocketId)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : int)
         (declaredLength : uint32)
         (copied : ImmutableArray<byte>)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAdmission, ProcessView<'Thread, 'Handler>, 'Thread>, SendRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<WriteAdmission<'Address>, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, SendRefusal>
         =
         let platform = system.Machine.UnixPlatform
 
-        let failed (error : UnixError) (system : ProcessView<'Thread, 'Handler>) =
+        let failed (error : UnixError) (system : ProcessView<'Thread, 'Handler, 'Address>) =
             Ok (WriteStep.Returns (WriteAdmission.Answered (WriteAnswer.Failed error), system))
 
         // A Darwin sendto whose destination's copy succeeded marks the
@@ -6201,8 +6394,8 @@ module UnixReadWrite =
 
         // The socket bound, if it has no port, as a datagram send binds it.
         let bound
-            (system : ProcessView<'Thread, 'Handler>)
-            : Result<Result<ProcessView<'Thread, 'Handler>, UnixError>, SendRefusal>
+            (system : ProcessView<'Thread, 'Handler, 'Address>)
+            : Result<Result<ProcessView<'Thread, 'Handler, 'Address>, UnixError>, SendRefusal>
             =
             match (UnixMachineState.socket socketId system.Machine).Ipv4Binding with
             | Some binding when binding.Endpoint.Port <> 0us -> Ok (Ok system)
@@ -6216,7 +6409,7 @@ module UnixReadWrite =
                 | Some error -> Ok (Error error)
                 | None -> Error (SendRefusal.EphemeralPortsExhausted system.Machine.EphemeralPortRange)
 
-        let send (destination : Ipv4Endpoint) (system : ProcessView<'Thread, 'Handler>) =
+        let send (destination : Ipv4Endpoint) (system : ProcessView<'Thread, 'Handler, 'Address>) =
             datagramWrite socketId destination buffer (uint64 count) system
             |> Result.mapError sendRefusalOf
 
@@ -6345,10 +6538,11 @@ module UnixReadWrite =
 
     /// The UDP socket a `sendto` or `recvfrom` through `fd` reached, which
     /// the call found there before it stopped.
-    let private datagramSocketOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private datagramSocketOf<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (operation : string)
         (fd : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : SocketId
         =
         match socketOf fd system with
@@ -6360,18 +6554,19 @@ module UnixReadWrite =
 
     /// The rest of a `sendto` by `thread` once it holds `copied`, the bytes
     /// its copy took of the destination: what `sendtoWithAddress` answers.
-    let private sendToCopied<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private sendToCopied<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : int)
         (declaredLength : uint32)
         (copied : ImmutableArray<byte>)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
               CallProgress<
-                  PausedSend<'Thread, 'Handler>,
-                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>
+                  PausedSend<'Thread, 'Handler, 'Address>,
+                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
                >,
               SendRefusal
            >
@@ -6393,7 +6588,7 @@ module UnixReadWrite =
                                 Range = CopyRange.fromStart count
                                 System = system
                             }
-                            : PausedSend<'Thread, 'Handler>)
+                            : PausedSend<'Thread, 'Handler, 'Address>)
                         )
                     | WriteAdmission.TransferThenSleep _ ->
                         failwith
@@ -6402,21 +6597,22 @@ module UnixReadWrite =
         )
 
     /// `trySendTo` once `Entry` has admitted its caller.
-    let private trySendToIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private trySendToIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (flags : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
               CallProgress<
-                  PausedSendToAddress<'Thread, 'Handler>,
+                  PausedSendToAddress<'Thread, 'Handler, 'Address>,
                   CallProgress<
-                      PausedSend<'Thread, 'Handler>,
-                      ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>
+                      PausedSend<'Thread, 'Handler, 'Address>,
+                      ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
                    >
                >,
               SendRefusal
@@ -6494,7 +6690,7 @@ module UnixReadWrite =
         | UserBuffer.Unmapped _ -> answered (WriteAnswer.Failed UnixError.EFAULT)
         | UserBuffer.Opaque -> Error (SendRefusal.DestinationBuffer BufferRefusal.OpaqueAtTransfer)
         | UserBuffer.Addressless -> Error (SendRefusal.DestinationBuffer BufferRefusal.AddresslessAtTransfer)
-        | UserBuffer.Mapped ->
+        | UserBuffer.Mapped _ ->
             ({
                 Thread = thread
                 Fd = fd
@@ -6505,24 +6701,28 @@ module UnixReadWrite =
                 Range = CopyRange.fromStart length
                 System = system
             }
-            : PausedSendToAddress<'Thread, 'Handler>)
+            : PausedSendToAddress<'Thread, 'Handler, 'Address>)
             |> CallProgress.NeedsCopyIn
             |> Ok
 
     /// `sendto`, with a refusal answered as the `Error` rather than raised.
-    let internal trySendTo<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySendTo<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (flags : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<
               CallProgress<
-                  PausedSendToAddress<'Thread, 'Handler>,
-                  CallProgress<PausedSend<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>
+                  PausedSendToAddress<'Thread, 'Handler, 'Address>,
+                  CallProgress<
+                      PausedSend<'Thread, 'Handler, 'Address>,
+                      ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+                   >
                >,
               SendRefusal
            >
@@ -6573,18 +6773,21 @@ module UnixReadWrite =
     /// Fails loudly if `caller` is not a thread of one of the system's
     /// processes, or is already asleep in a syscall.
     /// </remarks>
-    let sendto<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let sendto<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (flags : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : CallProgress<
-              PausedSendToAddress<'Thread, 'Handler>,
-              CallProgress<PausedSend<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>
+              PausedSendToAddress<'Thread, 'Handler, 'Address>,
+              CallProgress<
+                  PausedSend<'Thread, 'Handler, 'Address>,
+                  ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+               >
            >
         =
         trySendTo caller fd buffer count flags destination declaredLength system
@@ -6592,13 +6795,14 @@ module UnixReadWrite =
 
     /// `trySendToWithAddress` before `Entry.resume` hands back the system it
     /// answers in.
-    let private trySendToWithAddressIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private trySendToWithAddressIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (copied : ImmutableArray<byte>)
-        (paused : PausedSendToAddress<'Thread, 'Handler>)
+        (paused : PausedSendToAddress<'Thread, 'Handler, 'Address>)
         : Result<
               CallProgress<
-                  PausedSend<'Thread, 'Handler>,
-                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>
+                  PausedSend<'Thread, 'Handler, 'Address>,
+                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
                >,
               SendRefusal
            >
@@ -6609,11 +6813,15 @@ module UnixReadWrite =
 
     /// `sendtoWithAddress`, with a refusal answered as the `Error` rather
     /// than raised.
-    let internal trySendToWithAddress<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySendToWithAddress<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (copied : ImmutableArray<byte>)
-        (paused : PausedSendToAddress<'Thread, 'Handler>)
+        (paused : PausedSendToAddress<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedSend<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>,
+              CallProgress<
+                  PausedSend<'Thread, 'Handler, 'Address>,
+                  ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+               >,
               SendRefusal
            >
         =
@@ -6626,43 +6834,80 @@ module UnixReadWrite =
     /// buffer, which `sendWithBytes` finishes. See `sendto`.
     /// </summary>
     /// <exception cref="T:System.InvalidOperationException">`copied` is not exactly `PausedSendToAddress.copyRange`'s count long.</exception>
-    let sendtoWithAddress<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let sendtoWithAddress<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (copied : ImmutableArray<byte>)
-        (paused : PausedSendToAddress<'Thread, 'Handler>)
-        : CallProgress<PausedSend<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>
+        (paused : PausedSendToAddress<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedSend<'Thread, 'Handler, 'Address>,
+              ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+           >
         =
         trySendToWithAddress copied paused
         |> Refusal.orRaise "UnixReadWrite.sendtoWithAddress" SendRefusal.kind SendRefusal.describe
 
-    /// Whether `socketId` is a socket `sendmsg` and `recvmsg` are modelled on:
-    /// an IPv4 UDP one.
-    let private carriesMessages<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    /// Whether `socketId` is a socket `sendmsg` is modelled on: an IPv4 UDP
+    /// one, or an IPv4 stream socket that is an end of a connection.
+    let private sendsMessages<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socketId : SocketId)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : bool
         =
         let socket = UnixMachineState.socket socketId system.Machine
-        SocketTable.receivesDatagrams socket && socket.Domain = SocketDomain.Inet
+
+        socket.Domain = SocketDomain.Inet
+        && (SocketTable.receivesDatagrams socket
+            || (SocketPhase.connectionEnd socket.Phase).IsSome)
 
     /// The iovecs `vectors` as one buffer, as a send gathers them into one
     /// datagram: the storage of the first iovec holding bytes that is not
-    /// real storage, or real storage if every one is.
-    let private gathered (vectors : ImmutableArray<IoVector>) : UserBuffer =
-        vectors
-        |> Seq.filter (fun vector -> vector.VectorLength > 0UL)
-        |> Seq.tryPick (fun vector ->
+    /// real storage, or, if every one is, the first iovec holding bytes. With
+    /// no iovec holding bytes it is NULL, from which a send of no bytes reads
+    /// nothing, as `send(2)` of none from NULL reads nothing.
+    let internal gathered (vectors : ImmutableArray<IoVector<'Address>>) : UserBuffer<'Address> =
+        // `firstMapped` is the first iovec holding bytes, while every one so
+        // far has been real storage.
+        let rec scan (index : int) (firstMapped : UserBuffer<'Address> voption) : UserBuffer<'Address> =
+            if index = vectors.Length then
+                firstMapped |> ValueOption.defaultValue (UserBuffer.Unmapped 0UL)
+            else
+
+            let vector = vectors.[index]
+
+            if vector.VectorLength = 0UL then
+                scan (index + 1) firstMapped
+            else
+
             match vector.VectorBase with
-            | UserBuffer.Mapped -> None
-            | other -> Some other
-        )
-        |> Option.defaultValue UserBuffer.Mapped
+            | UserBuffer.Mapped _ -> scan (index + 1) (firstMapped |> ValueOption.orElse (ValueSome vector.VectorBase))
+            | UserBuffer.Unmapped _
+            | UserBuffer.Opaque
+            | UserBuffer.Addressless -> vector.VectorBase
+
+        scan 0 ValueNone
+
+    /// The range `gathered` of the bytes of `vectors`, gathered in order, as a
+    /// range of each iovec's own bytes beside its base (`CopyRange.acrossVectors`).
+    /// Every length is a cut one, so fits an `int`.
+    let private vectorRanges
+        (vectors : IoVector<'Address> list)
+        (gathered : CopyRange)
+        : ImmutableArray<UserBuffer<'Address> * CopyRange>
+        =
+        let ranges =
+            CopyRange.acrossVectors (vectors |> List.map (fun vector -> int vector.VectorLength)) gathered
+
+        Seq.zip (vectors |> Seq.map (fun vector -> vector.VectorBase)) ranges
+        |> ImmutableArray.CreateRange
 
     /// What a `sendmsg` answers of its iovecs once it has copied them, or
     /// their total, the count it sends. Measured on both (`udp-msg.c` Y1 and
     /// Y6, in docs/plans/2026-10-18-udp-data-path; the plan's section 2.17).
-    let private messageTotal<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (vectors : ImmutableArray<IoVector>)
-        (system : ProcessView<'Thread, 'Handler>)
+    let private messageTotal<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (vectors : ImmutableArray<IoVector<'Address>>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<Result<int, UnixError>, SendRefusal>
         =
         let platform = system.Machine.UnixPlatform
@@ -6739,12 +6984,13 @@ module UnixReadWrite =
     /// rungs). From the bind on (Linux) or `MSG_OOB` on (Darwin) it is
     /// `sendto`'s, with the iovecs' total as the count and the name as the
     /// destination, or `send`'s without a name.
-    let rec private advanceSendMsg<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (soFar : SendMsgSoFar<'Thread, 'Handler>)
+    let rec private advanceSendMsg<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (soFar : SendMsgSoFar<'Thread, 'Handler, 'Address>)
         : Result<
               CallProgress<
-                  SendMsgCopy<'Thread, 'Handler>,
-                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>
+                  SendMsgCopy<'Thread, 'Handler, 'Address>,
+                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
                >,
               SendRefusal
            >
@@ -6756,7 +7002,7 @@ module UnixReadWrite =
         let answered (error : UnixError) =
             Ok (CallProgress.Answered (ViewFate.Continues (WriteOutcome.Returns (WriteAnswer.Failed error), system)))
 
-        let stop (copy : SendMsgCopy<'Thread, 'Handler>) = Ok (CallProgress.NeedsCopyIn copy)
+        let stop (copy : SendMsgCopy<'Thread, 'Handler, 'Address>) = Ok (CallProgress.NeedsCopyIn copy)
 
         let nameNull = header.MessageName = UserBuffer.Unmapped 0UL
 
@@ -6768,7 +7014,7 @@ module UnixReadWrite =
                 | UserBuffer.Unmapped _ -> answered UnixError.EFAULT
                 | UserBuffer.Opaque -> Error (SendRefusal.DestinationBuffer BufferRefusal.OpaqueAtTransfer)
                 | UserBuffer.Addressless -> Error (SendRefusal.DestinationBuffer BufferRefusal.AddresslessAtTransfer)
-                | UserBuffer.Mapped ->
+                | UserBuffer.Mapped _ ->
                     stop (
                         SendMsgCopy.Name
                             {
@@ -6840,7 +7086,7 @@ module UnixReadWrite =
             | UserBuffer.Unmapped _ -> answered UnixError.EFAULT
             | UserBuffer.Opaque -> Error (SendRefusal.VectorArrayBuffer BufferRefusal.OpaqueAtTransfer)
             | UserBuffer.Addressless -> Error (SendRefusal.VectorArrayBuffer BufferRefusal.AddresslessAtTransfer)
-            | UserBuffer.Mapped ->
+            | UserBuffer.Mapped _ ->
                 stop (
                     SendMsgCopy.Vectors
                         {
@@ -6850,60 +7096,94 @@ module UnixReadWrite =
                 )
 
         // The control buffer, then the send itself.
-        let send (vectors : ImmutableArray<IoVector>) (total : int) =
+        let send (vectors : ImmutableArray<IoVector<'Address>>) (total : int) =
             if header.MessageControlLength <> 0UL then
                 Error (SendRefusal.ControlData header.MessageControlLength)
             else
 
-            let socketId = datagramSocketOf "UnixReadWrite.sendmsg" soFar.Fd system
-            let buffer = gathered vectors
+            let count = oneCallsWorth system.Machine.UnixPlatform (uint64 total)
 
-            let step =
-                match soFar.Name with
-                | SendMsgName.Copied (bytes, declaredLength) ->
-                    admitSendTo socketId buffer total declaredLength bytes system
-                | SendMsgName.Absent ->
-                    socketWrite soFar.Thread socketId buffer (uint64 total) system
-                    |> Result.mapError sendRefusalOf
-                | SendMsgName.Unread ->
-                    failwith
-                        "UnixReadWrite.sendmsg: the call reached its send without reading its name (this is a bug in this library)."
+            // Each iovec, its length cut so that the lengths total the count.
+            let cut =
+                (count, List.ofSeq vectors)
+                ||> List.mapFold (fun left vector ->
+                    let taken = int (min vector.VectorLength (uint64 left))
 
-            step
-            |> Result.map (
-                progressOf
-                    "UnixReadWrite.sendmsg"
-                    (fun admission ->
-                        match admission with
-                        | WriteAdmission.Answered answer -> Choice1Of2 answer
-                        | WriteAdmission.Transfer (count, into) ->
-                            let ranges =
-                                vectors
-                                |> Seq.map (fun vector -> CopyRange.fromStart (int vector.VectorLength))
-                                |> ImmutableArray.CreateRange
+                    { vector with
+                        VectorLength = uint64 taken
+                    },
+                    left - taken
+                )
+                |> fst
 
-                            if ranges |> Seq.sumBy (fun range -> range.ByteCount) <> count then
-                                failwith
-                                    $"UnixReadWrite.sendmsg: the send copies %d{count} bytes, but its iovecs hold %d{total} (this is a bug in this library)."
-
-                            Choice2Of2 (fun system ->
-                                SendMsgCopy.Bytes
-                                    {
-                                        Send =
-                                            {
-                                                Thread = soFar.Thread
-                                                Call = PausedSendCall.Send into
-                                                Range = CopyRange.fromStart count
-                                                System = system
-                                            }
-                                        Ranges = ranges
-                                    }
-                            )
-                        | WriteAdmission.TransferThenSleep _ ->
-                            failwith
-                                "UnixReadWrite.sendmsg: a datagram send would sleep, which no UDP send does (this is a bug in this library)."
+            // The call stops for the first `taken` bytes of the iovecs,
+            // gathered; `sleeps` says whether it may then sleep for the rest.
+            let decide (sleeps : bool) (admission : WriteAdmission<'Address>) =
+                let bytes (call : PausedSendCall<'Address>) (taken : int) =
+                    Choice2Of2 (fun system ->
+                        SendMsgCopy.Bytes
+                            {
+                                Call =
+                                    PausedSendMsgBytesCall.First
+                                        {
+                                            Thread = soFar.Thread
+                                            Call = call
+                                            Range = CopyRange.fromStart taken
+                                            System = system
+                                        }
+                                Ranges = vectorRanges cut (CopyRange.fromStart taken)
+                            }
                     )
-            )
+
+                match admission with
+                | WriteAdmission.Answered answer -> Choice1Of2 answer
+                | WriteAdmission.Transfer (taken, into) -> bytes (PausedSendCall.Send into) taken
+                | WriteAdmission.TransferThenSleep (taken, total, into) when sleeps ->
+                    bytes (PausedSendCall.SendThenSleep (total, into)) taken
+                | WriteAdmission.TransferThenSleep _ ->
+                    failwith
+                        "UnixReadWrite.sendmsg: a datagram send would sleep, which no UDP send does (this is a bug in this library)."
+
+            match sendTarget soFar.Fd soFar.Flags system with
+            | Error refusal -> Error refusal
+            | Ok (Error error) -> answered error
+            // `MSG_DONTWAIT` and `MSG_NOSIGNAL` change nothing on a UDP
+            // socket, which never waits and raises no SIGPIPE.
+            | Ok (Ok (SendTarget.Datagram socketId)) ->
+                let buffer = gathered vectors
+
+                let step =
+                    match soFar.Name with
+                    | SendMsgName.Copied (bytes, declaredLength) ->
+                        admitSendTo socketId buffer count declaredLength bytes system
+                    | SendMsgName.Absent ->
+                        socketWrite soFar.Thread socketId buffer (uint64 count) system
+                        |> Result.mapError sendRefusalOf
+                    | SendMsgName.Unread ->
+                        failwith
+                            "UnixReadWrite.sendmsg: the call reached its send without reading its name (this is a bug in this library)."
+
+                step |> Result.map (progressOf "UnixReadWrite.sendmsg" (decide false))
+            // On a connection the call is `send(2)` of the iovecs' bytes,
+            // gathered: the name it copied names nothing (`tcp-sendmsg.c`
+            // T1, on both flavours).
+            | Ok (Ok (SendTarget.Connection (descriptionId, nonBlocking, socketId, connectionId, connectionEnd))) ->
+                // A send of one call's worth reads no iovec past it, so only
+                // the iovecs it sends from say what it copies from.
+                admitConnectionWrite
+                    soFar.Thread
+                    soFar.Fd
+                    descriptionId
+                    (gathered (ImmutableArray.CreateRange cut))
+                    count
+                    (TcpSendCall.SendMsg (soFar.Flags.NoSignal, cut))
+                    nonBlocking
+                    socketId
+                    connectionId
+                    connectionEnd
+                    system
+                |> Result.mapError sendRefusalOf
+                |> Result.map (progressOf "UnixReadWrite.sendmsg" (decide true))
 
         match flavour with
         | SimulatedUnixFlavour.Linux ->
@@ -6930,7 +7210,7 @@ module UnixReadWrite =
             // (Y4).
             match socketOf soFar.Fd system with
             | Error error -> answered error
-            | Ok (_, _, socketId) when not (carriesMessages socketId system) ->
+            | Ok (_, _, socketId) when not (sendsMessages socketId system) ->
                 let socket = UnixMachineState.socket socketId system.Machine
                 Error (SendRefusal.UnmodelledSendMsg (socketId, socket.Domain, socket.Kind))
             | Ok _ ->
@@ -6941,27 +7221,26 @@ module UnixReadWrite =
             | SendMsgName.Copied _ -> send vectors total
 
     /// `trySendMsg` once `Entry` has admitted its caller.
-    let private trySendMsgIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private trySendMsgIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
-        (message : UserBuffer)
+        (message : UserBuffer<'Address>)
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
               CallProgress<
-                  PausedSendMsgHeader<'Thread, 'Handler>,
-                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>
+                  PausedSendMsgHeader<'Thread, 'Handler, 'Address>,
+                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
                >,
               SendRefusal
            >
         =
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
 
-        // `MSG_DONTWAIT` and `MSG_NOSIGNAL` change nothing on a UDP socket,
-        // which never waits and raises no SIGPIPE.
         match SendFlags.decode flavour flags with
         | Error unmodelled -> Error (SendRefusal.UnmodelledFlags unmodelled)
-        | Ok _ ->
+        | Ok flags ->
 
         let answered (error : UnixError) =
             Ok (CallProgress.Answered (ViewFate.Continues (WriteOutcome.Returns (WriteAnswer.Failed error), system)))
@@ -6971,13 +7250,14 @@ module UnixReadWrite =
             | UserBuffer.Unmapped _ -> answered UnixError.EFAULT
             | UserBuffer.Opaque -> Error (SendRefusal.MessageBuffer BufferRefusal.OpaqueAtTransfer)
             | UserBuffer.Addressless -> Error (SendRefusal.MessageBuffer BufferRefusal.AddresslessAtTransfer)
-            | UserBuffer.Mapped ->
+            | UserBuffer.Mapped _ ->
                 ({
                     Thread = thread
                     Fd = fd
+                    Flags = flags
                     System = system
                 }
-                : PausedSendMsgHeader<'Thread, 'Handler>)
+                : PausedSendMsgHeader<'Thread, 'Handler, 'Address>)
                 |> CallProgress.NeedsCopyIn
                 |> Ok
 
@@ -6987,21 +7267,25 @@ module UnixReadWrite =
         | SimulatedUnixFlavour.Linux ->
             match socketOf fd system with
             | Error error -> answered error
-            | Ok (_, _, socketId) when not (carriesMessages socketId system) ->
+            | Ok (_, _, socketId) when not (sendsMessages socketId system) ->
                 let socket = UnixMachineState.socket socketId system.Machine
                 Error (SendRefusal.UnmodelledSendMsg (socketId, socket.Domain, socket.Kind))
             | Ok _ -> header ()
         | SimulatedUnixFlavour.Darwin -> header ()
 
     /// `sendmsg`, with a refusal answered as the `Error` rather than raised.
-    let internal trySendMsg<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySendMsg<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (message : UserBuffer)
+        (message : UserBuffer<'Address>)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedSendMsgHeader<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>,
+              CallProgress<
+                  PausedSendMsgHeader<'Thread, 'Handler, 'Address>,
+                  ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+               >,
               SendRefusal
            >
         =
@@ -7013,56 +7297,72 @@ module UnixReadWrite =
             (trySendMsgIn (Caller.thread caller) fd message flags)
             system
 
-    /// `sendmsg(2)` by `caller`: send one datagram through `fd`, of the bytes
-    /// of the iovecs the `struct msghdr` at `message` names, to the name it
-    /// names, with the flag word `flags`, raw, in the flavour's numbering
-    /// (`MessageFlag.number`).
+    /// `sendmsg(2)` by `caller`: send the bytes of the iovecs the
+    /// `struct msghdr` at `message` names through `fd`, with the flag word
+    /// `flags`, raw, in the flavour's numbering (`MessageFlag.number`).
     ///
     /// The call answers, or stops at the copy of the header, which
     /// `sendmsgWithHeader` takes. That answers, or stops at the next copy
-    /// (`SendMsgCopy`): the name, the iovec array or the datagram's bytes, in
+    /// (`SendMsgCopy`): the name, the iovec array or the bytes it sends, in
     /// the flavour's order. Linux copies the name before the iovec array, and
     /// Darwin the iovec array before the name; each stops for its bytes last.
     ///
-    /// The call is `sendto(2)` of the iovecs' bytes to the name, or `send(2)`
-    /// of them without one, once it has read its header, its name and its
-    /// iovecs, which each flavour checks in its own order. What each answers,
-    /// and in which order, is plan section 2.17 (`udp-msg.c`), and, briefly:
+    /// Once it has read its header, its name and its iovecs, which each
+    /// flavour checks in its own order, the call is `send(2)` of the iovecs'
+    /// bytes gathered in order, or on a UDP socket with a name, `sendto(2)` of
+    /// them to the name. A UDP socket sends them as one datagram. On a
+    /// connection the name, once copied, names nothing, and the connection
+    /// decides as it does for a `send`: how many of the bytes it takes now,
+    /// `EAGAIN`, a reset's error, and `EPIPE` with `SIGPIPE` unless
+    /// `MSG_NOSIGNAL`. A blocking call it has no room for the whole of takes
+    /// what fits and sleeps for the rest, and `finishSendMsg` finishes it once
+    /// woken. What each flavour answers, and in which order, is plan section
+    /// 2.17 (`udp-msg.c`) and `tcp-sendmsg.c` (docs/probes/tcp-sendmsg),
+    /// and, briefly:
     ///
     /// - **Linux** looks the descriptor up first. A name that is NULL, or 0
     ///   bytes long, is no name, and one longer than 128 bytes is cut to 128.
-    ///   More than 1024 iovecs is `EMSGSIZE`, and none sends an empty
-    ///   datagram.
+    ///   More than 1024 iovecs is `EMSGSIZE`, and none sends nothing: an
+    ///   empty datagram, or no bytes on a connection, which answers 0 or
+    ///   `EPIPE` as a `send` of none does.
     /// - **Darwin** copies the header and the iovecs before it looks the
     ///   descriptor up. A NULL name is no name, whatever its length. Fewer
     ///   than 1 or more than 1024 iovecs is `EMSGSIZE`, and a total above
-    ///   `INT_MAX` is `EINVAL`.
+    ///   `INT_MAX` is `EINVAL`. `MSG_DONTWAIT` changes nothing, so a blocking
+    ///   call sleeps under it, as Darwin's `send` does.
     ///
-    /// Refused: a socket that is not an IPv4 UDP one, any `msg_controllen`
-    /// but 0, and every flag `sendto` refuses.
+    /// Refused: a socket that is neither an IPv4 UDP one nor an IPv4 stream
+    /// socket that is an end of a connection, any `msg_controllen` but 0,
+    /// every flag `send` refuses, and on a connection any iovec holding bytes
+    /// that is not real storage (`UserBuffer.Mapped`), even one past what the
+    /// connection takes now, as `send` refuses such a buffer.
     ///
     /// Fails loudly if `caller` is not a thread of one of the system's
     /// processes, or is already asleep in a syscall.
-    let sendmsg<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let sendmsg<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (message : UserBuffer)
+        (message : UserBuffer<'Address>)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedSendMsgHeader<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedSendMsgHeader<'Thread, 'Handler, 'Address>,
+              ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+           >
         =
         trySendMsg caller fd message flags system
         |> Refusal.orRaise "UnixReadWrite.sendmsg" SendRefusal.kind SendRefusal.describe
 
     /// `trySendMsgWithHeader` before `Entry.resume` hands back the system it
     /// answers in.
-    let private trySendMsgWithHeaderIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (header : MessageHeader)
-        (paused : PausedSendMsgHeader<'Thread, 'Handler>)
+    let private trySendMsgWithHeaderIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (header : MessageHeader<'Address>)
+        (paused : PausedSendMsgHeader<'Thread, 'Handler, 'Address>)
         : Result<
               CallProgress<
-                  SendMsgCopy<'Thread, 'Handler>,
-                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>
+                  SendMsgCopy<'Thread, 'Handler, 'Address>,
+                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
                >,
               SendRefusal
            >
@@ -7087,6 +7387,7 @@ module UnixReadWrite =
             {
                 Thread = paused.Thread
                 Fd = paused.Fd
+                Flags = paused.Flags
                 Header = header
                 Name = SendMsgName.Unread
                 Vectors = None
@@ -7095,11 +7396,15 @@ module UnixReadWrite =
 
     /// `sendmsgWithHeader`, with a refusal answered as the `Error` rather than
     /// raised.
-    let internal trySendMsgWithHeader<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (header : MessageHeader)
-        (paused : PausedSendMsgHeader<'Thread, 'Handler>)
+    let internal trySendMsgWithHeader<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (header : MessageHeader<'Address>)
+        (paused : PausedSendMsgHeader<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<SendMsgCopy<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>,
+              CallProgress<
+                  SendMsgCopy<'Thread, 'Handler, 'Address>,
+                  ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+               >,
               SendRefusal
            >
         =
@@ -7110,23 +7415,28 @@ module UnixReadWrite =
     /// its next copy. See `sendmsg`.
     ///
     /// Fails with `ArgumentOutOfRangeException` if, under Darwin, `header`'s `MessageVectorCount` or `MessageControlLength` is wider than the field's 32 bits.
-    let sendmsgWithHeader<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (header : MessageHeader)
-        (paused : PausedSendMsgHeader<'Thread, 'Handler>)
-        : CallProgress<SendMsgCopy<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>
+    let sendmsgWithHeader<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (header : MessageHeader<'Address>)
+        (paused : PausedSendMsgHeader<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              SendMsgCopy<'Thread, 'Handler, 'Address>,
+              ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+           >
         =
         trySendMsgWithHeader header paused
         |> Refusal.orRaise "UnixReadWrite.sendmsgWithHeader" SendRefusal.kind SendRefusal.describe
 
     /// `trySendMsgWithName` before `Entry.resume` hands back the system it
     /// answers in.
-    let private trySendMsgWithNameIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private trySendMsgWithNameIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (copied : ImmutableArray<byte>)
-        (paused : PausedSendMsgName<'Thread, 'Handler>)
+        (paused : PausedSendMsgName<'Thread, 'Handler, 'Address>)
         : Result<
               CallProgress<
-                  SendMsgCopy<'Thread, 'Handler>,
-                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>
+                  SendMsgCopy<'Thread, 'Handler, 'Address>,
+                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
                >,
               SendRefusal
            >
@@ -7141,11 +7451,15 @@ module UnixReadWrite =
 
     /// `sendmsgWithName`, with a refusal answered as the `Error` rather than
     /// raised.
-    let internal trySendMsgWithName<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySendMsgWithName<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (copied : ImmutableArray<byte>)
-        (paused : PausedSendMsgName<'Thread, 'Handler>)
+        (paused : PausedSendMsgName<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<SendMsgCopy<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>,
+              CallProgress<
+                  SendMsgCopy<'Thread, 'Handler, 'Address>,
+                  ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+               >,
               SendRefusal
            >
         =
@@ -7157,23 +7471,28 @@ module UnixReadWrite =
     /// `sendmsg`.
     ///
     /// Fails with `InvalidOperationException` if `copied` is not exactly `PausedSendMsgName.copyRange`'s count long.
-    let sendmsgWithName<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let sendmsgWithName<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (copied : ImmutableArray<byte>)
-        (paused : PausedSendMsgName<'Thread, 'Handler>)
-        : CallProgress<SendMsgCopy<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>
+        (paused : PausedSendMsgName<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              SendMsgCopy<'Thread, 'Handler, 'Address>,
+              ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+           >
         =
         trySendMsgWithName copied paused
         |> Refusal.orRaise "UnixReadWrite.sendmsgWithName" SendRefusal.kind SendRefusal.describe
 
     /// `trySendMsgWithVectors` before `Entry.resume` hands back the system it
     /// answers in.
-    let private trySendMsgWithVectorsIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (vectors : ImmutableArray<IoVector>)
-        (paused : PausedSendMsgVectors<'Thread, 'Handler>)
+    let private trySendMsgWithVectorsIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (vectors : ImmutableArray<IoVector<'Address>>)
+        (paused : PausedSendMsgVectors<'Thread, 'Handler, 'Address>)
         : Result<
               CallProgress<
-                  SendMsgCopy<'Thread, 'Handler>,
-                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>
+                  SendMsgCopy<'Thread, 'Handler, 'Address>,
+                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
                >,
               SendRefusal
            >
@@ -7195,11 +7514,15 @@ module UnixReadWrite =
 
     /// `sendmsgWithVectors`, with a refusal answered as the `Error` rather
     /// than raised.
-    let internal trySendMsgWithVectors<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (vectors : ImmutableArray<IoVector>)
-        (paused : PausedSendMsgVectors<'Thread, 'Handler>)
+    let internal trySendMsgWithVectors<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (vectors : ImmutableArray<IoVector<'Address>>)
+        (paused : PausedSendMsgVectors<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<SendMsgCopy<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>,
+              CallProgress<
+                  SendMsgCopy<'Thread, 'Handler, 'Address>,
+                  ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+               >,
               SendRefusal
            >
         =
@@ -7210,22 +7533,30 @@ module UnixReadWrite =
     /// iovecs. The call answers, or stops at its next copy. See `sendmsg`.
     ///
     /// Fails with `InvalidOperationException` if `vectors` does not hold exactly `PausedSendMsgVectors.count` iovecs.
-    let sendmsgWithVectors<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (vectors : ImmutableArray<IoVector>)
-        (paused : PausedSendMsgVectors<'Thread, 'Handler>)
-        : CallProgress<SendMsgCopy<'Thread, 'Handler>, ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>>
+    let sendmsgWithVectors<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (vectors : ImmutableArray<IoVector<'Address>>)
+        (paused : PausedSendMsgVectors<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              SendMsgCopy<'Thread, 'Handler, 'Address>,
+              ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+           >
         =
         trySendMsgWithVectors vectors paused
         |> Refusal.orRaise "UnixReadWrite.sendmsgWithVectors" SendRefusal.kind SendRefusal.describe
 
     /// `trySendMsgWithBytes` before `Entry.resume` hands back the system it
     /// answers in.
-    let private trySendMsgWithBytesIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySendMsgWithBytesIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (bytes : ImmutableArray<ImmutableArray<byte>>)
-        (paused : PausedSendMsgBytes<'Thread, 'Handler>)
-        : Result<ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>, SendRefusal>
+        (paused : PausedSendMsgBytes<'Thread, 'Handler, 'Address>)
+        : Result<ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>, SendRefusal>
         =
-        CallProgress.requirePaused "UnixReadWrite.sendmsgWithBytes" "UnixReadWrite.sendmsgWithVectors" paused
+        CallProgress.requirePaused
+            "UnixReadWrite.sendmsgWithBytes"
+            "UnixReadWrite.sendmsgWithHeader or finishSendMsg"
+            paused
 
         if bytes.IsDefault then
             invalidOp
@@ -7235,32 +7566,155 @@ module UnixReadWrite =
             invalidOp
                 $"UnixReadWrite.sendmsgWithBytes: the call copies from %d{paused.Ranges.Length} iovecs, but bytes of %d{bytes.Length} were supplied. Supply one array for each range PausedSendMsgBytes.copyRanges names (this is a bug in the caller)."
 
-        Seq.iter2 (CopyRange.require "UnixReadWrite.sendmsgWithBytes") paused.Ranges bytes
+        Seq.iter2 (fun (_, range) -> CopyRange.require "UnixReadWrite.sendmsgWithBytes" range) paused.Ranges bytes
 
-        trySendWithBytesIn (ImmutableArray.CreateRange (Seq.concat bytes)) paused.Send
+        let gathered = ImmutableArray.CreateRange (Seq.concat bytes)
+
+        match paused.Call with
+        | PausedSendMsgBytesCall.First send -> trySendWithBytesIn gathered send
+        | PausedSendMsgBytesCall.Woken write ->
+            match tryWriteWithBytesIn gathered write with
+            | Error refusal -> Error (SendRefusal.Resumed refusal)
+            | Ok (fate, None) -> Ok fate
+            | Ok (_, Some delivery) ->
+                failwith
+                    $"UnixReadWrite.sendmsgWithBytes: a woken sendmsg delivered %d{delivery.Bytes.Length} bytes out of the machine, which only a write into a pipe a client drains does, and a sendmsg writes to no pipe (this is a bug in this library)."
 
     /// `sendmsgWithBytes`, with a refusal answered as the `Error` rather than
     /// raised.
-    let internal trySendMsgWithBytes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySendMsgWithBytes<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (bytes : ImmutableArray<ImmutableArray<byte>>)
-        (paused : PausedSendMsgBytes<'Thread, 'Handler>)
-        : Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>, SendRefusal>
+        (paused : PausedSendMsgBytes<'Thread, 'Handler, 'Address>)
+        : Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>, SendRefusal>
         =
         Entry.resume (Shape.result Shape.fate) (trySendMsgWithBytesIn bytes paused)
 
     /// The rest of the `sendmsg` `paused` stopped: `bytes` holds, for each
     /// range `PausedSendMsgBytes.copyRanges` names, exactly those bytes of its
-    /// iovec, in order. They are sent as one datagram, and the call returns
-    /// their count.
+    /// iovec, in order. A UDP socket sends them as one datagram, and the call
+    /// returns their count. On a connection the call is then `sendWithBytes`
+    /// of them gathered, as `sendmsg` first made it, or `writeWithBytes`, as
+    /// `finishSendMsg` woke it: it returns, or sleeps again for the rest.
     ///
     /// Fails with `InvalidOperationException` if `bytes` does not hold one array for each range, or an array is not exactly its range's count long.
-    let sendmsgWithBytes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let sendmsgWithBytes<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (bytes : ImmutableArray<ImmutableArray<byte>>)
-        (paused : PausedSendMsgBytes<'Thread, 'Handler>)
-        : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>
+        (paused : PausedSendMsgBytes<'Thread, 'Handler, 'Address>)
+        : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
         =
         trySendMsgWithBytes bytes paused
         |> Refusal.orRaise "UnixReadWrite.sendmsgWithBytes" SendRefusal.kind SendRefusal.describe
+
+    /// `tryFinishSendMsg` once `Entry` has admitted its caller.
+    let internal tryFinishSendMsgIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedSendMsgBytes<'Thread, 'Handler, 'Address>,
+                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
+               >,
+              SendRefusal
+           >
+        =
+        let vectors =
+            match UnixThreadTable.parkedFor thread system.Threads with
+            | Some (ParkedSyscall.ConnectionWrite {
+                                                      Call = TcpSendCall.SendMsg (_, vectors)
+                                                  }) -> vectors
+            | parked ->
+                invalidOp
+                    $"UnixReadWrite.finishSendMsg: the thread is asleep in %A{parked}, not in a sendmsg; finish a write or a send with finishWrite (this is a bug in the caller)."
+
+        tryAdmitFinishWrite thread system
+        |> Result.mapError SendRefusal.Resumed
+        |> Result.map (
+            progressOf
+                "UnixReadWrite.finishSendMsg"
+                (fun resumption ->
+                    match resumption with
+                    | WriteResumption.Answered answer -> Choice1Of2 answer
+                    | WriteResumption.Transfer (offset, count, into) ->
+                        let range =
+                            {
+                                FirstByte = offset
+                                ByteCount = count
+                            }
+
+                        Choice2Of2 (fun system ->
+                            {
+                                Call =
+                                    PausedSendMsgBytesCall.Woken
+                                        {
+                                            Thread = thread
+                                            Call = PausedWriteCall.Finish into
+                                            Buffer = WriteResumed.buffer into
+                                            Range = range
+                                            System = system
+                                        }
+                                Ranges = vectorRanges vectors range
+                            }
+                        )
+                )
+        )
+
+    /// `finishSendMsg`, with a refusal answered as the `Error` rather than
+    /// raised.
+    let internal tryFinishSendMsg<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedSendMsgBytes<'Thread, 'Handler, 'Address>,
+                  ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+               >,
+              SendRefusal
+           >
+        =
+        Entry.call
+            "UnixReadWrite.finishSendMsg"
+            CallerRequirement.Woken
+            caller
+            (Shape.result (Shape.progress Shape.fate))
+            (tryFinishSendMsgIn (Caller.thread caller))
+            system
+
+    /// The `sendmsg` `caller` is asleep in, woken: every answer it gives
+    /// without reading more of its iovecs, as `CallProgress.Answered`, or the
+    /// call stopped where it copies the next of their bytes, which
+    /// `sendmsgWithBytes` takes.
+    ///
+    /// A `sendmsg` on a connection is `send(2)` of its iovecs' bytes gathered
+    /// in order, and a woken one answers as `finishWrite` describes a woken
+    /// `send`, with the same `MSG_NOSIGNAL`. Where `finishWrite` would stop
+    /// at its copy, this stops at the copy of the same run of the gathered
+    /// bytes, past those the connection has taken already, and
+    /// `PausedSendMsgBytes.copyRanges` names the part of that run each iovec
+    /// holds. `sendmsgWithBytes` then answers as `writeWithBytes` does.
+    ///
+    /// The call copied its iovec array when it was made: the client copies
+    /// each range from the iovec the call copied then, at the base it held
+    /// then, which `copyRanges` names beside the range, as that storage holds
+    /// now, whatever the process's memory now holds at the iovec array. Both flavours were measured to
+    /// (`tcp-sendmsg.c`, T9).
+    ///
+    /// `caller` must be parked in a `sendmsg`, and woken (`UnixWait.wake`);
+    /// this fails with `InvalidOperationException` for any other call.
+    let finishSendMsg<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedSendMsgBytes<'Thread, 'Handler, 'Address>,
+              ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+           >
+        =
+        tryFinishSendMsg caller system
+        |> Refusal.orRaise "UnixReadWrite.finishSendMsg" SendRefusal.kind SendRefusal.describe
 
     /// A `recvfrom`'s length cell, as far as the call has read it.
     [<RequireQualifiedAccess>]
@@ -7281,10 +7735,10 @@ module UnixReadWrite =
         | Addressless
 
     /// The length cell at `sourceLength`, of which the call has read `read`.
-    let private lengthCell (sourceLength : UserBuffer) (read : uint32 option) : LengthCell =
+    let private lengthCell (sourceLength : UserBuffer<'Address>) (read : uint32 option) : LengthCell =
         match sourceLength, read with
-        | UserBuffer.Mapped, Some length -> LengthCell.Holds length
-        | UserBuffer.Mapped, None -> LengthCell.Unread
+        | UserBuffer.Mapped _, Some length -> LengthCell.Holds length
+        | UserBuffer.Mapped _, None -> LengthCell.Unread
         | UserBuffer.Unmapped 0UL, None -> LengthCell.Null
         | UserBuffer.Unmapped _, None -> LengthCell.Faults
         | UserBuffer.Opaque, None -> LengthCell.Opaque
@@ -7295,8 +7749,9 @@ module UnixReadWrite =
 
     /// What a `recvfrom`'s receive, and its writes of the source, came to.
     [<RequireQualifiedAccess ; NoEquality ; NoComparison>]
-    type private ReceivedFrom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
-        | Answered of answer : RecvFromAnswer * system : ProcessView<'Thread, 'Handler>
+    type private ReceivedFrom<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
+        | Answered of answer : RecvFromAnswer * system : ProcessView<'Thread, 'Handler, 'Address>
         /// The call stops to read the length cell, having put `received` in
         /// the caller's buffer, and is made again with what the cell holds.
         | StopsForTheCell of received : ImmutableArray<byte>
@@ -7309,21 +7764,22 @@ module UnixReadWrite =
     /// Linux's `MSG_TRUNC` or not, through a description that is
     /// non-blocking or not, and its writes of the source to `source` as
     /// `cell` allows.
-    let private receiveFrom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private receiveFrom<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (peek : bool)
         (truncate : bool)
         (count : int)
         (nonBlocking : bool)
-        (buffer : UserBuffer)
-        (source : UserBuffer)
+        (buffer : UserBuffer<'Address>)
+        (source : UserBuffer<'Address>)
         (cell : LengthCell)
         (socketId : SocketId)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ReceivedFrom<'Thread, 'Handler>, ReceiveRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ReceivedFrom<'Thread, 'Handler, 'Address>, ReceiveRefusal>
         =
         let platform = system.Machine.UnixPlatform
 
-        let answered (answer : RecvFromAnswer) (system : ProcessView<'Thread, 'Handler>) =
+        let answered (answer : RecvFromAnswer) (system : ProcessView<'Thread, 'Handler, 'Address>) =
             Ok (ReceivedFrom.Answered (answer, system))
 
         let stopsForTheCell (received : ImmutableArray<byte>) =
@@ -7343,11 +7799,11 @@ module UnixReadWrite =
                 | DatagramReceiveRefusal.Buffer refusal -> ReceiveRefusal.Buffer refusal
             )
 
-        let sourceRefusal (buffer : UserBuffer) : ReceiveRefusal option =
+        let sourceRefusal (buffer : UserBuffer<'Address>) : ReceiveRefusal option =
             match buffer with
             | UserBuffer.Opaque -> Some (ReceiveRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
             | UserBuffer.Addressless -> Some (ReceiveRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-            | UserBuffer.Mapped
+            | UserBuffer.Mapped _
             | UserBuffer.Unmapped _ -> None
 
         // Measured on both (`udp-sendto.c` Z2; the plan's section 2.15).
@@ -7395,7 +7851,7 @@ module UnixReadWrite =
             else
 
             match source with
-            | UserBuffer.Mapped -> received (PeerAddressCopy.Written (copiedOut, whole))
+            | UserBuffer.Mapped _ -> received (PeerAddressCopy.Written (copiedOut, whole))
             | UserBuffer.Unmapped _ ->
                 // Through `move_addr_to_user`, as `getsockname(2)`'s copy is:
                 // from 6.18 the length is written before the address faults.
@@ -7439,7 +7895,7 @@ module UnixReadWrite =
             | Some _, LengthCell.Opaque -> Error (ReceiveRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
             | Some from, LengthCell.Holds length ->
                 match source with
-                | UserBuffer.Mapped ->
+                | UserBuffer.Mapped _ ->
                     received (
                         PeerAddressCopy.Written (
                             SimulatedUnixPlatform.copyOutInternetSockaddr platform from length,
@@ -7462,18 +7918,22 @@ module UnixReadWrite =
 
     /// `tryRecvFrom` once `Entry` has admitted its caller, given the value of
     /// the length cell if the call has read it.
-    let private tryRecvFromIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryRecvFromIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (flags : int)
-        (source : UserBuffer)
-        (sourceLength : UserBuffer)
+        (source : UserBuffer<'Address>)
+        (sourceLength : UserBuffer<'Address>)
         (read : uint32 option)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedRecvFrom<'Thread, 'Handler>, RecvFromOutcome * ProcessView<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedRecvFrom<'Thread, 'Handler, 'Address>,
+                  RecvFromOutcome * ProcessView<'Thread, 'Handler, 'Address>
+               >,
               ReceiveRefusal
            >
         =
@@ -7481,7 +7941,7 @@ module UnixReadWrite =
         let flavour = SimulatedUnixPlatform.flavour platform
         let made = system
 
-        let answered (answer : RecvFromAnswer) (system : ProcessView<'Thread, 'Handler>) =
+        let answered (answer : RecvFromAnswer) (system : ProcessView<'Thread, 'Handler, 'Address>) =
             Ok (CallProgress.Answered (RecvFromOutcome.Answered answer, system))
 
         // The call stops to read the length cell, having put `received` in
@@ -7494,7 +7954,7 @@ module UnixReadWrite =
                 Received = received
                 System = made
             }
-            : PausedRecvFrom<'Thread, 'Handler>)
+            : PausedRecvFrom<'Thread, 'Handler, 'Address>)
             |> CallProgress.NeedsCopyIn
             |> Ok
 
@@ -7598,12 +8058,16 @@ module UnixReadWrite =
 
     /// `tryFinishRecvFromWith`, before the call's hold on the socket is let
     /// go of.
-    let private finishRecvFromHolding<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private finishRecvFromHolding<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (read : uint32 option)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedRecvFrom<'Thread, 'Handler>, RecvFromOutcome * ProcessView<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedRecvFrom<'Thread, 'Handler, 'Address>,
+                  RecvFromOutcome * ProcessView<'Thread, 'Handler, 'Address>
+               >,
               ReceiveRefusal
            >
         =
@@ -7628,7 +8092,7 @@ module UnixReadWrite =
         let made = system
         let finished = UnixParkState.unpark thread system
 
-        let answered (answer : RecvFromAnswer) (system : ProcessView<'Thread, 'Handler>) =
+        let answered (answer : RecvFromAnswer) (system : ProcessView<'Thread, 'Handler, 'Address>) =
             Ok (CallProgress.Answered (RecvFromOutcome.Answered answer, system))
 
         let read =
@@ -7685,7 +8149,7 @@ module UnixReadWrite =
                     Received = received
                     System = made
                 }
-                : PausedRecvFrom<'Thread, 'Handler>)
+                : PausedRecvFrom<'Thread, 'Handler, 'Address>)
                 |> CallProgress.NeedsCopyIn
                 |> Ok
             | Ok ReceivedFrom.Sleeps ->
@@ -7694,12 +8158,16 @@ module UnixReadWrite =
 
     /// `tryFinishRecvFrom` once `Entry` has admitted its caller, given the
     /// value of the length cell if the finishing call has read it.
-    let private tryFinishRecvFromWith<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryFinishRecvFromWith<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (read : uint32 option)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedRecvFrom<'Thread, 'Handler>, RecvFromOutcome * ProcessView<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedRecvFrom<'Thread, 'Handler, 'Address>,
+                  RecvFromOutcome * ProcessView<'Thread, 'Handler, 'Address>
+               >,
               ReceiveRefusal
            >
         =
@@ -7722,11 +8190,15 @@ module UnixReadWrite =
         )
 
     /// `tryFinishRecvFrom` once `Entry` has admitted its caller.
-    let internal tryFinishRecvFromIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinishRecvFromIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedRecvFrom<'Thread, 'Handler>, RecvFromOutcome * ProcessView<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedRecvFrom<'Thread, 'Handler, 'Address>,
+                  RecvFromOutcome * ProcessView<'Thread, 'Handler, 'Address>
+               >,
               ReceiveRefusal
            >
         =
@@ -7734,11 +8206,15 @@ module UnixReadWrite =
 
     /// `finishRecvFrom`, with a refusal answered as the `Error` rather than
     /// raised.
-    let internal tryFinishRecvFrom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinishRecvFrom<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedRecvFrom<'Thread, 'Handler>, RecvFromOutcome * UnixSystem<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedRecvFrom<'Thread, 'Handler, 'Address>,
+                  RecvFromOutcome * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
               ReceiveRefusal
            >
         =
@@ -7772,26 +8248,34 @@ module UnixReadWrite =
     /// Throws `InvalidOperationException` unless `caller` is a thread of one
     /// of the system's processes, parked in a `recvfrom` and woken.
     /// </remarks>
-    let finishRecvFrom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let finishRecvFrom<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedRecvFrom<'Thread, 'Handler>, RecvFromOutcome * UnixSystem<'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedRecvFrom<'Thread, 'Handler, 'Address>,
+              RecvFromOutcome * UnixSystem<'Thread, 'Handler, 'Address>
+           >
         =
         tryFinishRecvFrom caller system
         |> Refusal.orRaise "UnixReadWrite.finishRecvFrom" ReceiveRefusal.kind ReceiveRefusal.describe
 
     /// `recvfrom`, with a refusal answered as the `Error` rather than raised.
-    let internal tryRecvFrom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryRecvFrom<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (flags : int)
-        (source : UserBuffer)
-        (sourceLength : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (source : UserBuffer<'Address>)
+        (sourceLength : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedRecvFrom<'Thread, 'Handler>, RecvFromOutcome * UnixSystem<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedRecvFrom<'Thread, 'Handler, 'Address>,
+                  RecvFromOutcome * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
               ReceiveRefusal
            >
         =
@@ -7854,26 +8338,30 @@ module UnixReadWrite =
     /// Fails loudly if `caller` is not a thread of one of the system's
     /// processes, or is already asleep in a syscall.
     /// </remarks>
-    let recvfrom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let recvfrom<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (flags : int)
-        (source : UserBuffer)
-        (sourceLength : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedRecvFrom<'Thread, 'Handler>, RecvFromOutcome * UnixSystem<'Thread, 'Handler>>
+        (source : UserBuffer<'Address>)
+        (sourceLength : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedRecvFrom<'Thread, 'Handler, 'Address>,
+              RecvFromOutcome * UnixSystem<'Thread, 'Handler, 'Address>
+           >
         =
         tryRecvFrom caller fd buffer count flags source sourceLength system
         |> Refusal.orRaise "UnixReadWrite.recvfrom" ReceiveRefusal.kind ReceiveRefusal.describe
 
     /// `tryRecvFromWithLength` before `Entry.resume` hands back the system it
     /// answers in.
-    let internal tryRecvFromWithLengthIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryRecvFromWithLengthIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (length : uint32)
-        (paused : PausedRecvFrom<'Thread, 'Handler>)
-        : Result<RecvFromOutcome * ProcessView<'Thread, 'Handler>, ReceiveRefusal>
+        (paused : PausedRecvFrom<'Thread, 'Handler, 'Address>)
+        : Result<RecvFromOutcome * ProcessView<'Thread, 'Handler, 'Address>, ReceiveRefusal>
         =
         CallProgress.requirePaused "UnixReadWrite.recvfromWithLength" "UnixReadWrite.recvfrom" paused
 
@@ -7894,10 +8382,11 @@ module UnixReadWrite =
 
     /// `recvfromWithLength`, with a refusal answered as the `Error` rather
     /// than raised.
-    let internal tryRecvFromWithLength<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryRecvFromWithLength<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (length : uint32)
-        (paused : PausedRecvFrom<'Thread, 'Handler>)
-        : Result<RecvFromOutcome * UnixSystem<'Thread, 'Handler>, ReceiveRefusal>
+        (paused : PausedRecvFrom<'Thread, 'Handler, 'Address>)
+        : Result<RecvFromOutcome * UnixSystem<'Thread, 'Handler, 'Address>, ReceiveRefusal>
         =
         Entry.resume (Shape.result Shape.withSystem) (tryRecvFromWithLengthIn length paused)
 
@@ -7910,24 +8399,29 @@ module UnixReadWrite =
     /// process's buffer, and only then reads the cell, so that a cell lying
     /// inside the buffer holds what the call has put there.
     /// </remarks>
-    let recvfromWithLength<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let recvfromWithLength<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (length : uint32)
-        (paused : PausedRecvFrom<'Thread, 'Handler>)
-        : RecvFromOutcome * UnixSystem<'Thread, 'Handler>
+        (paused : PausedRecvFrom<'Thread, 'Handler, 'Address>)
+        : RecvFromOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryRecvFromWithLength length paused
         |> Refusal.orRaise "UnixReadWrite.recvfromWithLength" ReceiveRefusal.kind ReceiveRefusal.describe
 
     /// `tryPwrite` once `Entry` has admitted its caller.
-    let private tryPwriteIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryPwriteIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (offset : int64)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedPWrite<'Thread, 'Handler>, WriteAnswer * ProcessView<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedPWrite<'Thread, 'Handler, 'Address>,
+                  WriteAnswer * ProcessView<'Thread, 'Handler, 'Address>
+               >,
               PWriteRefusal
            >
         =
@@ -7954,15 +8448,19 @@ module UnixReadWrite =
         )
 
     /// `pwrite`, with a refusal answered as the `Error` rather than raised.
-    let internal tryPwrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryPwrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (offset : int64)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedPWrite<'Thread, 'Handler>, WriteAnswer * UnixSystem<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedPWrite<'Thread, 'Handler, 'Address>,
+                  WriteAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
               PWriteRefusal
            >
         =
@@ -8004,34 +8502,36 @@ module UnixReadWrite =
     /// `caller` is the thread making the call. It must be a thread of one of
     /// the system's processes, and must not be asleep in another call.
     /// </remarks>
-    let pwrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let pwrite<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (offset : int64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedPWrite<'Thread, 'Handler>, WriteAnswer * UnixSystem<'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<PausedPWrite<'Thread, 'Handler, 'Address>, WriteAnswer * UnixSystem<'Thread, 'Handler, 'Address>>
         =
         tryPwrite caller fd buffer count offset system
         |> Refusal.orRaise "UnixReadWrite.pwrite" PWriteRefusal.kind PWriteRefusal.describe
 
     /// `tryPwriteWithBytes` before `Entry.resume` hands back the system it
     /// answers in.
-    let private tryPwriteWithBytesIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryPwriteWithBytesIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (bytes : ImmutableArray<byte>)
-        (paused : PausedPWrite<'Thread, 'Handler>)
-        : Result<WriteAnswer * ProcessView<'Thread, 'Handler>, PWriteRefusal>
+        (paused : PausedPWrite<'Thread, 'Handler, 'Address>)
+        : Result<WriteAnswer * ProcessView<'Thread, 'Handler, 'Address>, PWriteRefusal>
         =
         CallProgress.requirePaused "UnixReadWrite.pwriteWithBytes" "UnixReadWrite.pwrite" paused
         CopyRange.require "UnixReadWrite.pwriteWithBytes" paused.Range bytes
         tryApplyPWrite paused.Fd paused.FileOffset paused.Into bytes paused.System
 
     /// `pwriteWithBytes`, with a refusal answered as the `Error` rather than raised.
-    let internal tryPwriteWithBytes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryPwriteWithBytes<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (bytes : ImmutableArray<byte>)
-        (paused : PausedPWrite<'Thread, 'Handler>)
-        : Result<WriteAnswer * UnixSystem<'Thread, 'Handler>, PWriteRefusal>
+        (paused : PausedPWrite<'Thread, 'Handler, 'Address>)
+        : Result<WriteAnswer * UnixSystem<'Thread, 'Handler, 'Address>, PWriteRefusal>
         =
         Entry.resume (Shape.result Shape.withSystem) (tryPwriteWithBytesIn bytes paused)
 
@@ -8044,22 +8544,24 @@ module UnixReadWrite =
     /// move, but the file's contents and timestamps do.
     /// </remarks>
     /// <exception cref="T:System.InvalidOperationException">`bytes` is not exactly `PausedPWrite.copyRange`'s count long.</exception>
-    let pwriteWithBytes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let pwriteWithBytes<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (bytes : ImmutableArray<byte>)
-        (paused : PausedPWrite<'Thread, 'Handler>)
-        : WriteAnswer * UnixSystem<'Thread, 'Handler>
+        (paused : PausedPWrite<'Thread, 'Handler, 'Address>)
+        : WriteAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryPwriteWithBytes bytes paused
         |> Refusal.orRaise "UnixReadWrite.pwriteWithBytes" PWriteRefusal.kind PWriteRefusal.describe
 
     /// `tryCopyFileRange` once `Entry` has admitted its caller.
-    let private tryCopyFileRangeIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryCopyFileRangeIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (inFd : int)
         (outFd : int)
         (length : uint64)
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, CopyFileRangeRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, CopyFileRangeRefusal>
         =
         // Measured on Linux 6.18.5 (`copy-file-syscalls.c`, tmpfs and ext4
         // alike) over every pair of a file opened read-only, write-only and
@@ -8219,14 +8721,15 @@ module UnixReadWrite =
         | _ -> failed UnixError.EINVAL
 
     /// `copyFileRange`, with a refusal answered as the `Error` rather than raised.
-    let internal tryCopyFileRange<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryCopyFileRange<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (inFd : int)
         (outFd : int)
         (length : uint64)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, CopyFileRangeRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, CopyFileRangeRefusal>
         =
         Entry.call
             "UnixReadWrite.copyFileRange"
@@ -8258,14 +8761,15 @@ module UnixReadWrite =
     /// stripped as a write strips them. A copy of nothing changes nothing.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This kernel is not Linux-flavoured, and only Linux has `copy_file_range`.</exception>
-    let copyFileRange<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let copyFileRange<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (inFd : int)
         (outFd : int)
         (length : uint64)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryCopyFileRange caller inFd outFd length flags system
         |> Refusal.orRaise "UnixReadWrite.copyFileRange" CopyFileRangeRefusal.kind CopyFileRangeRefusal.describe

@@ -163,7 +163,7 @@ module TestInodeOwner =
         (credentials : Credentials)
         (parentOwner : InodeOwner)
         (parentMode : int)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         let seed =
             Map.ofList [ name "p", SeedEntry.Directory (Map.empty, mode parentMode, Some parentOwner) ]
@@ -173,13 +173,13 @@ module TestInodeOwner =
         |> ok
         |> Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private ownerAt (path : string) (system : UnixSystem<int, string>) : InodeOwner =
+    let private ownerAt (path : string) (system : UnixSystem<int, string, unit>) : InodeOwner =
         match
             UnixPathResolution.tryStat
                 (Callers.leader system)
                 SymlinkPolicy.NoFollowFinal
                 (PathArg.ofPath (UnixPath.parseOrFail context path))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
         with
         | Ok (FileStatusAnswer.Reported status) ->
@@ -205,7 +205,7 @@ module TestInodeOwner =
 
     /// Create `/p/file` with `open(O_CREAT)` and `/p/dir` with `mkdir`, and
     /// report who owns each.
-    let private createBoth (system : UnixSystem<int, string>) : InodeOwner * InodeOwner =
+    let private createBoth (system : UnixSystem<int, string, unit>) : InodeOwner * InodeOwner =
         let system =
             match Answered.openPath (UnixPath.parseOrFail context "/p/file") creating 0o644 system with
             | DescriptorAnswer.Returned _, system -> system

@@ -31,7 +31,7 @@ module TestInotifyRemovedDirectory =
     /// A machine whose process stands in `gone`, which `rmdir` has removed,
     /// with an instance watching `.` (the old parent) and `gone` itself for
     /// every event, and nothing queued.
-    let private standingInRemoved () : int * UnixSystem<int, string> =
+    let private standingInRemoved () : int * UnixSystem<int, string, unit> =
         let system = boot root seed |> mkdir "gone" 0o755
         let instance, system = init1 nonblock system
         let _, system = watch instance "." graphEvents system
@@ -40,7 +40,7 @@ module TestInotifyRemovedDirectory =
         let _, system = drain instance system
         instance, system
 
-    let private completed (call : string) (result : Result<SyscallAnswer * UnixSystem<int, string>, 'r>) =
+    let private completed (call : string) (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, 'r>) =
         match result with
         | Ok (SyscallAnswer.Completed 0L, system) -> system
         | other -> failwith $"%s{call}: %A{other}"
@@ -52,7 +52,7 @@ module TestInotifyRemovedDirectory =
         =
         let instance, system = standingInRemoved ()
 
-        let calls : (string * (UnixSystem<int, string> -> UnixSystem<int, string>)) list =
+        let calls : (string * (UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>)) list =
             [
                 "chmod(.)", chmod "." 0o700
                 "utimensat(AT_FDCWD, .)",
@@ -100,7 +100,7 @@ module TestInotifyRemovedDirectory =
 
         let system = chdir "/" system
 
-        let calls : (string * (UnixSystem<int, string> -> UnixSystem<int, string>)) list =
+        let calls : (string * (UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>)) list =
             [
                 "fchmod", fchmod fd 0o700
                 "fchown", fchown fd (Some 0u) None

@@ -167,7 +167,7 @@ module TestUnblockForAnotherThread =
 
     type private World =
         {
-            System : UnixSystem<int, string>
+            System : UnixSystem<int, string, unit>
             Listener : int
             /// The epoll instance on Linux, the kqueue on Darwin.
             Port : int
@@ -186,7 +186,7 @@ module TestUnblockForAnotherThread =
     /// blocking.
     let private worldOn (flavour : SimulatedUnixFlavour) : World =
         let system =
-            (UnixSystem.initial<int, string> (HostPlatform.platformOf flavour)
+            (UnixSystem.initial<int, string, unit> (HostPlatform.platformOf flavour)
              |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0),
              threads)
             ||> List.fold (fun system name -> Threads.ensure name system)
@@ -198,7 +198,7 @@ module TestUnblockForAnotherThread =
             match
                 CopyIn.bind
                     listener
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.inet (UnixSystem.platform system) (loopback 5000us))
                     system
@@ -284,8 +284,8 @@ module TestUnblockForAnotherThread =
             | Ok (SyscallOutcome.Answered (SyscallAnswer.Completed 0L), system) -> system
             | other -> failwith $"the holder's lock: %A{other}"
 
-        let pipe (system : UnixSystem<int, string>) : int * int * UnixSystem<int, string> =
-            match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+        let pipe (system : UnixSystem<int, string, unit>) : int * int * UnixSystem<int, string, unit> =
+            match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
             | Ok (Pipe2Answer.Created (readEnd, writeEnd), system) -> readEnd, writeEnd, system
             | other -> failwith $"pipe2: %A{other}"
 
@@ -297,12 +297,12 @@ module TestUnblockForAnotherThread =
         let _, system =
             UnixDescriptor.setNonBlocking (Callers.leader system) fullWrite true system
 
-        let rec fill (chunk : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let rec fill (chunk : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             match
                 WriteOutcomes.admitThenWrite
                     (Lone.leader system)
                     fullWrite
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (ImmutableArray.CreateRange (Array.create chunk 0x61uy))
                     system
             with
@@ -330,8 +330,8 @@ module TestUnblockForAnotherThread =
 
     /// `world` with `thread` asleep in `sleep`, or `None` if the call answered
     /// at once.
-    let private asleep (world : World) (thread : int) (sleep : Sleep) (system : UnixSystem<int, string>) =
-        let parkedOrNot (what : string) (result : Result<'outcome * UnixSystem<int, string>, 'refusal>) =
+    let private asleep (world : World) (thread : int) (sleep : Sleep) (system : UnixSystem<int, string, unit>) =
+        let parkedOrNot (what : string) (result : Result<'outcome * UnixSystem<int, string, unit>, 'refusal>) =
             match result with
             | Ok (_, system) when (Lone.parkOf thread system).IsSome -> Some system
             | Ok _ -> None
@@ -363,20 +363,31 @@ module TestUnblockForAnotherThread =
                 system
             |> parkedOrNot "the poll"
         | Sleep.Accept ->
-            UnixConnection.tryAccept (Callers.thread thread system) world.Listener UserBuffer.Mapped (Some 16u) 0 system
+            UnixConnection.tryAccept
+                (Callers.thread thread system)
+                world.Listener
+                (UserBuffer.Mapped ())
+                (Some 16u)
+                0
+                system
             |> parkedOrNot "the accept"
         | Sleep.Flock ->
             UnixDescriptor.tryFlock (Callers.thread thread system) world.WaitingThrough 2 system
             |> parkedOrNot "the flock"
         | Sleep.PipeRead ->
-            UnixReadWrite.tryRead (Callers.thread thread system) world.EmptyPipeReadEnd UserBuffer.Mapped 1UL system
+            UnixReadWrite.tryRead
+                (Callers.thread thread system)
+                world.EmptyPipeReadEnd
+                (UserBuffer.Mapped ())
+                1UL
+                system
             |> parkedOrNot "the read"
         | Sleep.PipeWrite ->
             match
                 WriteOutcomes.admitThenWrite
                     thread
                     world.FullPipeWriteEnd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (ImmutableArray.Create 0x62uy)
                     system
             with
@@ -386,7 +397,7 @@ module TestUnblockForAnotherThread =
         | Sleep.EventPort ->
             match SimulatedUnixPlatform.flavour (UnixSystem.platform system) with
             | SimulatedUnixFlavour.Linux ->
-                UnixPoll.tryEpollWait (Callers.thread thread system) world.Port 8 UserBuffer.Mapped -1 system
+                UnixPoll.tryEpollWait (Callers.thread thread system) world.Port 8 (UserBuffer.Mapped ()) -1 system
                 |> parkedOrNot "the epoll_wait"
             | SimulatedUnixFlavour.Darwin ->
                 UnixKqueue.tryKevent
@@ -395,7 +406,7 @@ module TestUnblockForAnotherThread =
                     0
                     []
                     1
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     TimespecArgument.Null
                     system
                 |> parkedOrNot "the kevent"
@@ -408,15 +419,18 @@ module TestUnblockForAnotherThread =
             UnixSignal.tryPause (Callers.thread thread system) system
             |> parkedOrNot "the pause"
 
-    let private sigactionOrFail (answer : SigactionAnswer<string> * UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private sigactionOrFail
+        (answer : SigactionAnswer<string> * UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match answer with
         | SigactionAnswer.Completed _, system -> system
         | SigactionAnswer.Failed e, _ -> failwith $"sigaction: %A{e}"
 
     let private maskOrFail
         (what : string)
-        (answer : SignalMaskAnswer * UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (answer : SignalMaskAnswer * UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match answer with
         | SignalMaskAnswer.Completed _, system -> system
@@ -424,7 +438,7 @@ module TestUnblockForAnotherThread =
 
     /// `system` with the case's signal generated, failing the test if the
     /// generation did anything but leave the process running.
-    let private generate (case : Case) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private generate (case : Case) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let raw = signo case.Flavour (signalOf case.Disposition)
 
         let outcome =
@@ -447,14 +461,14 @@ module TestUnblockForAnotherThread =
     /// What the unblocker's call answered.
     [<RequireQualifiedAccess>]
     type private Unblocked =
-        | Answered of UnixSystem<int, string>
+        | Answered of UnixSystem<int, string, unit>
         | Refused of SigprocmaskRefusal<int>
 
-    let private unblock (case : Case) (system : UnixSystem<int, string>) : Unblocked =
+    let private unblock (case : Case) (system : UnixSystem<int, string, unit>) : Unblocked =
         let numbering = HostPlatform.signalNumberingOf case.Flavour
         let s = SignalMask.ofSignals numbering (Set.singleton (signalOf case.Disposition))
 
-        let answered (answer : SignalMaskAnswer * UnixSystem<int, string>) : Unblocked =
+        let answered (answer : SignalMaskAnswer * UnixSystem<int, string, unit>) : Unblocked =
             match answer with
             | SignalMaskAnswer.Completed _, system -> Unblocked.Answered system
             | SignalMaskAnswer.Failed errno, _ -> failwith $"%A{case}: the mask call failed with %O{errno}"
@@ -478,7 +492,7 @@ module TestUnblockForAnotherThread =
     /// signal, its disposition is installed, the sleeper is asleep and the
     /// signal has been generated, in the case's order. `None` where the
     /// sleeper's call answered at once.
-    let private before (case : Case) : UnixSystem<int, string> option =
+    let private before (case : Case) : UnixSystem<int, string, unit> option =
         let world = Map.find case.Flavour worlds
         let numbering = HostPlatform.signalNumberingOf case.Flavour
         let signal = signalOf case.Disposition
@@ -557,7 +571,7 @@ module TestUnblockForAnotherThread =
 
     /// What the sleeper would take, if `after` wakes it into an answer rather
     /// than into a refusal or a sleep resumed.
-    let private wokenInto (case : Case) (after : UnixSystem<int, string>) : string option =
+    let private wokenInto (case : Case) (after : UnixSystem<int, string, unit>) : string option =
         match Lone.wakes after with
         | [] -> None
         | _ ->

@@ -84,13 +84,17 @@ module TestDatagramSendMsgProbe =
 
     // ------------------------------------------------------------ calls
 
-    type private World = UnixSystem<int, string>
+    type private World = UnixSystem<int, string, unit>
 
-    let private step (call : Syscall<int, string>) (system : World) : Result<SteppedCall<int, string>, string> =
+    let private step
+        (call : Syscall<int, string, unit>)
+        (system : World)
+        : Result<SteppedCall<int, string, unit>, string>
+        =
         UnixSystem.tryStep (Callers.leader system) call system
         |> Result.mapError SyscallRefusal.describe
 
-    let private stepped (call : Syscall<int, string>) (system : World) : SteppedCall<int, string> =
+    let private stepped (call : Syscall<int, string, unit>) (system : World) : SteppedCall<int, string, unit> =
         match step call system with
         | Ok stepped -> stepped
         | Error refusal -> failwith $"%A{call} was refused: %s{refusal}"
@@ -106,7 +110,7 @@ module TestDatagramSendMsgProbe =
         | WriteAnswer.Failed error -> $"-1 %O{error}"
 
     let private boot (platform : SimulatedUnixPlatform) : World =
-        UnixSystem.initial<int, string> platform
+        UnixSystem.initial<int, string, unit> platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     let private udp (system : World) : int * World =
@@ -122,7 +126,7 @@ module TestDatagramSendMsgProbe =
 
     let private bindTo (fd : int) (endpoint : Ipv4Endpoint) (system : World) : World =
         let address =
-            CopiedArgument.Readable (ImmutableArray.Create<byte> (inet system endpoint))
+            CopiedArgument.Readable ((), ImmutableArray.Create<byte> (inet system endpoint))
 
         match stepped (Syscall.Bind (fd, address, 16u)) system with
         | SteppedCall.Bind (BindAnswer.Bound _, system) -> system
@@ -130,7 +134,7 @@ module TestDatagramSendMsgProbe =
 
     /// The address `fd` reports for itself.
     let private name (fd : int) (system : World) : Ipv4Endpoint =
-        match stepped (Syscall.GetSockName (fd, UserBuffer.Mapped, 16u)) system with
+        match stepped (Syscall.GetSockName (fd, UserBuffer.Mapped (), 16u)) system with
         | SteppedCall.GetSockName (GetSockNameAnswer.Reported (copied, _)) -> CopyOut.endpoint copied
         | other -> failwith $"getsockname: %A{other}"
 
@@ -144,7 +148,7 @@ module TestDatagramSendMsgProbe =
         let blob = inet system (Ipv4Endpoint.ofParts Ipv4Address.loopback port)
 
         match
-            stepped (Syscall.Connect (fd, CopiedArgument.Readable (ImmutableArray.Create<byte> blob), 16u)) system
+            stepped (Syscall.Connect (fd, CopiedArgument.Readable ((), ImmutableArray.Create<byte> blob), 16u)) system
         with
         | SteppedCall.Connect (SyscallOutcome.Answered answer, system) when shown answer = "0" -> system
         | other -> failwith $"connect to %d{port}: %A{other}"
@@ -153,7 +157,7 @@ module TestDatagramSendMsgProbe =
         ImmutableArray.CreateRange (Array.init length (fun _ -> byte 'd'))
 
     let private send (fd : int) (bytes : ImmutableArray<byte>) (system : World) : string * World =
-        match stepped (Syscall.Send (fd, CopiedArgument.Readable bytes, uint64 bytes.Length, 0)) system with
+        match stepped (Syscall.Send (fd, CopiedArgument.Readable ((), bytes), uint64 bytes.Length, 0)) system with
         | SteppedCall.Send (ProcessFate.Continues (WriteOutcome.Returns answer, system)) -> writeShown answer, system
         | other -> failwith $"send: %A{other}"
 
@@ -170,8 +174,8 @@ module TestDatagramSendMsgProbe =
                 fd,
                 SimulatedUnixPlatform.socketOptionLevel platform,
                 SimulatedUnixPlatform.socketErrorOption platform,
-                UserBuffer.Mapped,
-                CopiedArgument.Readable 4u
+                UserBuffer.Mapped (),
+                CopiedArgument.Readable ((), 4u)
             )
 
         match stepped call system with
@@ -179,7 +183,7 @@ module TestDatagramSendMsgProbe =
         | other -> failwith $"SO_ERROR: %A{other}"
 
     let private fionread (fd : int) (system : World) : int * World =
-        match stepped (Syscall.BytesAvailable (fd, UserBuffer.Mapped)) system with
+        match stepped (Syscall.BytesAvailable (fd, UserBuffer.Mapped ())) system with
         | SteppedCall.BytesAvailable (BytesAvailableAnswer.Reported count, system) -> count, system
         | other -> failwith $"FIONREAD: %A{other}"
 
@@ -191,7 +195,7 @@ module TestDatagramSendMsgProbe =
             |> Option.get
 
         let rec go (lengths : int list) (system : World) =
-            match stepped (Syscall.Recv (fd, UserBuffer.Mapped, 70000UL, dontWait)) system with
+            match stepped (Syscall.Recv (fd, UserBuffer.Mapped (), 70000UL, dontWait)) system with
             | SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) ->
                 go (bytes.Length :: lengths) system
             | SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Failed _), system) -> List.rev lengths, system
@@ -225,7 +229,7 @@ module TestDatagramSendMsgProbe =
 
     let private sendmsg
         (fd : int)
-        (message : CopiedArgument<SentMessage>)
+        (message : CopiedArgument<unit, SentMessage<unit>>)
         (flags : int)
         (system : World)
         : Result<string * World, string>
@@ -245,12 +249,17 @@ module TestDatagramSendMsgProbe =
     let private huge : uint64 = System.UInt64.MaxValue >>> 1
 
     /// The message of a Y1 row, from a sender beside the receiver at `rport`.
-    let private message (system : World) (inputs : Map<string, string>) (rport : uint16) : CopiedArgument<SentMessage> =
+    let private message
+        (system : World)
+        (inputs : Map<string, string>)
+        (rport : uint16)
+        : CopiedArgument<unit, SentMessage<unit>>
+        =
         let flavour = SimulatedUnixPlatform.flavour (UnixSystem.platform system)
 
         let vector (bytes : ImmutableArray<byte>) (length : uint64) =
             {
-                SentBase = CopiedArgument.Readable bytes
+                SentBase = CopiedArgument.Readable ((), bytes)
                 SentLength = length
             }
 
@@ -303,7 +312,7 @@ module TestDatagramSendMsgProbe =
         let named (family : int) (endpoint : Ipv4Endpoint) (length : uint32) =
             let buffer = Array.zeroCreate<byte> 512
             (sockaddr system family endpoint).CopyTo (buffer, 0)
-            CopiedArgument.Readable (ImmutableArray.Create<byte> buffer), length
+            CopiedArgument.Readable ((), ImmutableArray.Create<byte> buffer), length
 
         let inetFamily = SimulatedUnixPlatform.internetAddressFamily
 
@@ -321,7 +330,7 @@ module TestDatagramSendMsgProbe =
             | other -> failwith $"unknown name %s{other}"
 
         let zeros =
-            CopiedArgument.Readable (ImmutableArray.Create<byte> (Array.zeroCreate<byte> 64))
+            CopiedArgument.Readable ((), ImmutableArray.Create<byte> (Array.zeroCreate<byte> 64))
 
         let control, controlLength =
             match inputs.["control"] with
@@ -341,7 +350,7 @@ module TestDatagramSendMsgProbe =
                     if inputs.["array"] = "unmapped" then
                         CopiedArgument.Unmapped 1UL
                     else
-                        CopiedArgument.Readable vectors
+                        CopiedArgument.Readable ((), vectors)
                 SentVectorCount = count
                 SentControl = control
                 SentControlLength = controlLength
@@ -350,7 +359,7 @@ module TestDatagramSendMsgProbe =
         match inputs.["header"] with
         | "unmapped" -> CopiedArgument.Unmapped 1UL
         // A read-only header is real storage, which `sendmsg` only reads.
-        | _ -> CopiedArgument.Readable sent
+        | _ -> CopiedArgument.Readable ((), sent)
 
     /// A sender in `state`, beside a receiver at `rport`: connected to it, or
     /// erred by its own send to a port nobody holds.
@@ -420,13 +429,14 @@ module TestDatagramSendMsgProbe =
     let private single
         (system : World)
         (port : uint16)
-        (bytes : CopiedArgument<ImmutableArray<byte>>)
+        (bytes : CopiedArgument<unit, ImmutableArray<byte>>)
         (lengths : uint64 list)
-        : SentMessage
+        : SentMessage<unit>
         =
         {
             SentName =
                 CopiedArgument.Readable (
+                    (),
                     ImmutableArray.Create<byte> (inet system (Ipv4Endpoint.ofParts Ipv4Address.loopback port))
                 )
             SentNameLength = 16u
@@ -439,7 +449,7 @@ module TestDatagramSendMsgProbe =
                     }
                 )
                 |> ImmutableArray.CreateRange
-                |> CopiedArgument.Readable
+                |> (fun contents -> CopiedArgument.Readable ((), contents))
             SentVectorCount = uint64 lengths.Length
             SentControl = CopiedArgument.Unmapped 0UL
             SentControlLength = 0UL
@@ -453,7 +463,7 @@ module TestDatagramSendMsgProbe =
             match inputs.["fd"] with
             | "closed" -> 77, system
             | "pipe" ->
-                match stepped (Syscall.Pipe2 (UserBuffer.Mapped, 0)) system with
+                match stepped (Syscall.Pipe2 (UserBuffer.Mapped (), 0)) system with
                 | SteppedCall.Pipe2 (Pipe2Answer.Created (readFd, _), system) -> readFd, system
                 | other -> failwith $"pipe: %A{other}"
             | _ ->
@@ -461,32 +471,41 @@ module TestDatagramSendMsgProbe =
                 fd, system
 
         let port, system = unheldPort system
-        let message = single system port (CopiedArgument.Readable (payload 16)) [ 16UL ]
+        let message = single system port (CopiedArgument.Readable ((), payload 16)) [ 16UL ]
 
         let message =
             match inputs.["fault"] with
             | "header" -> CopiedArgument.Unmapped 1UL
             | "array" ->
-                CopiedArgument.Readable
+                CopiedArgument.Readable (
+                    (),
                     { message with
                         SentVectors = CopiedArgument.Unmapped 1UL
                     }
+                )
             | "name" ->
-                CopiedArgument.Readable
+                CopiedArgument.Readable (
+                    (),
                     { message with
                         SentName = CopiedArgument.Unmapped 1UL
                     }
+                )
             | "iovlen1025" ->
-                CopiedArgument.Readable
+                CopiedArgument.Readable (
+                    (),
                     { message with
                         SentVectorCount = 1025UL
                     }
-            | "neg0" -> CopiedArgument.Readable (single system port (CopiedArgument.Readable (payload 16)) [ negative ])
+                )
+            | "neg0" ->
+                CopiedArgument.Readable ((), single system port (CopiedArgument.Readable ((), payload 16)) [ negative ])
             | "namelenffffffff" ->
-                CopiedArgument.Readable
+                CopiedArgument.Readable (
+                    (),
                     { message with
                         SentNameLength = 0xFFFFFFFFu
                     }
+                )
             | other -> failwith $"unknown fault %s{other}"
 
         match sendmsg fd message 0 system with
@@ -509,9 +528,9 @@ module TestDatagramSendMsgProbe =
                 [ total ]
 
         let message =
-            single system rport (CopiedArgument.Readable ImmutableArray.Empty) lengths
+            single system rport (CopiedArgument.Readable ((), ImmutableArray.Empty)) lengths
 
-        match sendmsg s (CopiedArgument.Readable message) 0 system with
+        match sendmsg s (CopiedArgument.Readable ((), message)) 0 system with
         | Error _ -> Map.ofList [ "refused", "" ]
         | Ok (answer, _) -> Map.ofList [ "answer", answer ]
 
@@ -631,7 +650,7 @@ module TestDatagramSendMsgProbe =
         (dest : string)
         (rport : uint16)
         (uport : uint16)
-        : CopiedArgument<ImmutableArray<byte>> * uint32
+        : CopiedArgument<unit, ImmutableArray<byte>> * uint32
         =
         let inet = SimulatedUnixPlatform.internetAddressFamily
         let toReceiver = Ipv4Endpoint.ofParts Ipv4Address.loopback rport
@@ -639,7 +658,7 @@ module TestDatagramSendMsgProbe =
         let held (family : int) (endpoint : Ipv4Endpoint) (length : uint32) =
             let buffer = Array.zeroCreate<byte> 512
             (sockaddr system family endpoint).CopyTo (buffer, 0)
-            CopiedArgument.Readable (ImmutableArray.Create<byte> buffer), length
+            CopiedArgument.Readable ((), ImmutableArray.Create<byte> buffer), length
 
         match dest with
         | "null" -> CopiedArgument.Unmapped 0UL, 16u
@@ -696,7 +715,7 @@ module TestDatagramSendMsgProbe =
 
             let bytes =
                 if mapped then
-                    CopiedArgument.Readable (payload count)
+                    CopiedArgument.Readable ((), payload count)
                 else
                     CopiedArgument.Unmapped 1UL
 
@@ -713,6 +732,7 @@ module TestDatagramSendMsgProbe =
                     SentNameLength = declared
                     SentVectors =
                         CopiedArgument.Readable (
+                            (),
                             ImmutableArray.Create
                                 {
                                     SentBase = bytes
@@ -724,7 +744,7 @@ module TestDatagramSendMsgProbe =
                     SentControlLength = 0UL
                 }
 
-            let viaSendMsg = sendmsg s (CopiedArgument.Readable message) 0 system
+            let viaSendMsg = sendmsg s (CopiedArgument.Readable ((), message)) 0 system
 
             after s r viaSendMsg |> shouldEqual (after s r viaSendTo)
 
@@ -756,34 +776,42 @@ module TestDatagramSendMsgProbe =
         let system = boot platform
         let _, rport, system = boundAt Ipv4Address.loopback system
         let s, _, system = boundAt Ipv4Address.loopback system
-        let good = single system rport (CopiedArgument.Readable (payload 3)) [ 3UL ]
+        let good = single system rport (CopiedArgument.Readable ((), payload 3)) [ 3UL ]
 
         for message in
             [
                 CopiedArgument.Opaque
                 CopiedArgument.Addressless
-                CopiedArgument.Readable
+                CopiedArgument.Readable (
+                    (),
                     { good with
                         SentName = CopiedArgument.Opaque
                     }
-                CopiedArgument.Readable
+                )
+                CopiedArgument.Readable (
+                    (),
                     { good with
                         SentName = CopiedArgument.Addressless
                     }
-                CopiedArgument.Readable
+                )
+                CopiedArgument.Readable (
+                    (),
                     { good with
                         SentVectors = CopiedArgument.Opaque
                     }
-                CopiedArgument.Readable
+                )
+                CopiedArgument.Readable (
+                    (),
                     { good with
                         SentVectors = CopiedArgument.Addressless
                     }
+                )
             ] do
             match sendmsg s message 0 system with
             | Error _ -> ()
             | Ok (answer, _) -> failwith $"%A{message} answered %s{answer}"
 
-        match sendmsg s (CopiedArgument.Readable good) 0 system with
+        match sendmsg s (CopiedArgument.Readable ((), good)) 0 system with
         | Ok ("3", _) -> ()
         | other -> failwith $"the good message: %A{other}"
 
@@ -794,12 +822,12 @@ module TestDatagramSendMsgProbe =
         let system = boot SimulatedUnixPlatform.macOsArm64
         let _, rport, system = boundAt Ipv4Address.loopback system
         let s, _, system = boundAt Ipv4Address.loopback system
-        let good = single system rport (CopiedArgument.Readable (payload 3)) [ 3UL ]
+        let good = single system rport (CopiedArgument.Readable ((), payload 3)) [ 3UL ]
 
         let leader = Callers.leader system
 
         let paused =
-            match UnixReadWrite.sendmsg leader s UserBuffer.Mapped 0 system with
+            match UnixReadWrite.sendmsg leader s (UserBuffer.Mapped ()) 0 system with
             | CallProgress.NeedsCopyIn paused -> paused
             | other -> failwith $"sendmsg: %A{other}"
 
@@ -843,25 +871,25 @@ module TestDatagramSendMsgProbe =
                 |> List.min
 
             let header =
-                { SentMessage.header (single system rport (CopiedArgument.Readable (payload 3)) [ 3UL ]) with
+                { SentMessage.header (single system rport (CopiedArgument.Readable ((), payload 3)) [ 3UL ]) with
                     MessageNameLength = namelen
                 }
 
-            let rec toName (progress : CallProgress<SendMsgCopy<int, string>, _>) : CopyRange =
+            let rec toName (progress : CallProgress<SendMsgCopy<int, string, unit>, _>) : CopyRange =
                 match progress with
                 | CallProgress.NeedsCopyIn (SendMsgCopy.Name paused) -> PausedSendMsgName.copyRange paused
                 | CallProgress.NeedsCopyIn (SendMsgCopy.Vectors paused) ->
                     UnixReadWrite.sendmsgWithVectors
                         (ImmutableArray.Create
                             {
-                                VectorBase = UserBuffer.Mapped
+                                VectorBase = UserBuffer.Mapped ()
                                 VectorLength = 3UL
                             })
                         paused
                     |> toName
                 | other -> failwith $"a sendmsg of a name %d{namelen} long: %A{other}"
 
-            match UnixReadWrite.sendmsg leader s UserBuffer.Mapped 0 system with
+            match UnixReadWrite.sendmsg leader s (UserBuffer.Mapped ()) 0 system with
             | CallProgress.NeedsCopyIn paused ->
                 let range = UnixReadWrite.sendmsgWithHeader header paused |> toName
 

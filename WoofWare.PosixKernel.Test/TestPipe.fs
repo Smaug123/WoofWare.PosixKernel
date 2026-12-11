@@ -12,7 +12,7 @@ open WoofWare.PosixKernel
 [<RequireQualifiedAccess>]
 type PipeOp =
     /// A call made through `UnixSystem.step`.
-    | Call of Syscall<int, string>
+    | Call of Syscall<int, string, unit>
     /// `UnixDescriptor.setNonBlocking`: `fcntl(F_GETFL)`, then `fcntl(F_SETFL)`.
     | SetNonBlocking of fd : int * value : bool
     /// The readiness Linux's `poll(2)` reports for the description `fd` names.
@@ -36,21 +36,26 @@ module TestPipe =
             SimulatedUnixPlatform.macOsArm64
         ]
 
-    let private imageOn (platform : SimulatedUnixPlatform) : UnixBootImage<int, string> = UnixSystem.initial platform
+    let private imageOn (platform : SimulatedUnixPlatform) : UnixBootImage<int, string, unit> =
+        UnixSystem.initial platform
 
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         imageOn platform |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
 
-    let private flavourOf (system : UnixSystem<int, string>) : SimulatedUnixFlavour =
+    let private flavourOf (system : UnixSystem<int, string, unit>) : SimulatedUnixFlavour =
         SimulatedUnixPlatform.flavour (UnixSystem.platform system)
 
-    let private pipeOrFail (flags : int) (system : UnixSystem<int, string>) : (int * int) * UnixSystem<int, string> =
-        match UnixPipe.tryPipe2 (Callers.leader system) flags UserBuffer.Mapped system with
+    let private pipeOrFail
+        (flags : int)
+        (system : UnixSystem<int, string, unit>)
+        : (int * int) * UnixSystem<int, string, unit>
+        =
+        match UnixPipe.tryPipe2 (Callers.leader system) flags (UserBuffer.Mapped ()) system with
         | Ok (Pipe2Answer.Created (readFd, writeFd), system) -> (readFd, writeFd), system
         | other -> failwith $"pipe2 0x%x{flags} did not make a pipe: %A{other}"
 
     /// The pipes the process made, leaving out the ones it was launched with.
-    let private madePipes (system : UnixSystem<int, string>) : Map<PipeId, PipeState> =
+    let private madePipes (system : UnixSystem<int, string, unit>) : Map<PipeId, PipeState> =
         UnixSystem.pipes system
         |> Map.filter (fun _ pipe ->
             match pipe.Origin with
@@ -59,7 +64,7 @@ module TestPipe =
         )
 
     /// The pipe descriptor `fd` names an end of.
-    let private pipeOf (fd : int) (system : UnixSystem<int, string>) : PipeId =
+    let private pipeOf (fd : int) (system : UnixSystem<int, string, unit>) : PipeId =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Pipe (pipeId, _)) -> pipeId
         | other -> failwith $"fd %d{fd} is %A{other}, not a pipe end"
@@ -77,7 +82,7 @@ module TestPipe =
             }
         | PipeOrigin.Launched _ -> failwith "a launched pipe reports no inodes"
 
-    let private assertSound (context : unit -> string) (system : UnixSystem<int, string>) : unit =
+    let private assertSound (context : unit -> string) (system : UnixSystem<int, string, unit>) : unit =
         match UnixSystem.checkInvariants system with
         | [] -> ()
         | defects -> failwith $"%s{context ()}: %A{defects}"
@@ -91,10 +96,10 @@ module TestPipe =
     let private writeOrFail
         (fd : int)
         (bytes : ImmutableArray<byte>)
-        (system : UnixSystem<int, string>)
-        : WriteAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : WriteAnswer * UnixSystem<int, string, unit>
         =
-        match WriteOutcomes.admitWrite fd UserBuffer.Mapped (uint64 bytes.Length) system with
+        match WriteOutcomes.admitWrite fd (UserBuffer.Mapped ()) (uint64 bytes.Length) system with
         | Error refusal -> failwith $"admitWrite refused: %A{refusal}"
         | Ok (WriteAdmission.Answered answer, system) -> answer, system
         | Ok (WriteAdmission.Transfer (count, into), admitted) ->
@@ -112,15 +117,15 @@ module TestPipe =
     let private readOrFail
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : ReadAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : ReadAnswer * UnixSystem<int, string, unit>
         =
-        match ReadOutcomes.read fd UserBuffer.Mapped (uint64 count) system with
+        match ReadOutcomes.read fd (UserBuffer.Mapped ()) (uint64 count) system with
         | Error refusal -> failwith $"read refused: %A{refusal}"
         | Ok result -> result
 
-    let private fstatOrFail (fd : int) (system : UnixSystem<int, string>) : FileStatus =
-        match UnixPathResolution.tryFstat (Callers.leader system) fd UserBuffer.Mapped system with
+    let private fstatOrFail (fd : int) (system : UnixSystem<int, string, unit>) : FileStatus =
+        match UnixPathResolution.tryFstat (Callers.leader system) fd (UserBuffer.Mapped ()) system with
         | Ok (FileStatusAnswer.Reported status) -> status
         | other -> failwith $"fstat of fd %d{fd}: %A{other}"
 
@@ -222,7 +227,7 @@ module TestPipe =
 
                     let buffer =
                         if mapped then
-                            CopiedArgument.Readable (payload start count)
+                            CopiedArgument.Readable ((), payload start count)
                         else
                             CopiedArgument.Unmapped 8UL
 
@@ -233,7 +238,7 @@ module TestPipe =
                     (fun fd count mapped ->
                         let buffer =
                             if mapped then
-                                UserBuffer.Mapped
+                                (UserBuffer.Mapped ())
                             else
                                 UserBuffer.Unmapped 8UL
 
@@ -246,15 +251,15 @@ module TestPipe =
                 1, Gen.map (fun fd -> PipeOp.Call (Syscall.Dup fd)) fd
                 1, Gen.map (fun fd -> PipeOp.Call (Syscall.Close fd)) fd
                 1, Gen.map PipeOp.Poll fd
-                1, Gen.map (fun fd -> PipeOp.Call (Syscall.BytesAvailable (fd, UserBuffer.Mapped))) fd
-                1, Gen.map (fun fd -> PipeOp.Call (Syscall.FStat (fd, UserBuffer.Mapped))) fd
+                1, Gen.map (fun fd -> PipeOp.Call (Syscall.BytesAvailable (fd, UserBuffer.Mapped ()))) fd
+                1, Gen.map (fun fd -> PipeOp.Call (Syscall.FStat (fd, UserBuffer.Mapped ()))) fd
             ]
 
     /// `system` with `SIGPIPE`'s disposition `disposition`.
     let private withSigPipe
         (disposition : SignalDisposition<string>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         system
         |> Lone.mapProc (fun proc ->
@@ -267,8 +272,8 @@ module TestPipe =
     /// `system` with `signals` in place of its own.
     let private withSignals
         (signals : SignalState<int, string>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         system
         |> Lone.mapProc (fun proc ->
@@ -299,10 +304,10 @@ module TestPipe =
     /// answered, as `pick` reads the `SteppedCall` case that names the call;
     /// the test fails if `pick` reads nothing of it.
     let private stepAs<'Answer>
-        (pick : SteppedCall<int, string> -> 'Answer option)
-        (call : Syscall<int, string>)
-        (system : UnixSystem<int, string>)
-        : Result<'Answer, SyscallRefusal<int>>
+        (pick : SteppedCall<int, string, unit> -> 'Answer option)
+        (call : Syscall<int, string, unit>)
+        (system : UnixSystem<int, string, unit>)
+        : Result<'Answer, SyscallRefusal<int, unit>>
         =
         UnixSystem.tryStep (Callers.leader system) call system
         |> Result.map (fun stepped ->
@@ -319,10 +324,10 @@ module TestPipe =
     /// the shape `UnixSystem.step` answers it.
     let private writtenThroughSteps
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (bytes : ImmutableArray<byte>)
-        (system : UnixSystem<int, string>)
-        : Result<ProcessFate<WriteOutcome<int>, int, string>, WriteRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<ProcessFate<WriteOutcome<int>, int, string, unit>, WriteRefusal>
         =
         WriteOutcomes.admitThenWrite (Lone.leader system) fd buffer bytes system
         |> Result.map (fun step ->
@@ -338,7 +343,7 @@ module TestPipe =
 
     /// What a write's `fate` says, without the system it holds.
     let private outcomeOf
-        (fate : ProcessFate<WriteOutcome<int>, int, string>)
+        (fate : ProcessFate<WriteOutcome<int>, int, string, unit>)
         : Choice<WriteOutcome<int>, EndedProcess>
         =
         match fate with
@@ -351,9 +356,9 @@ module TestPipe =
     /// for one that answers without stopping to copy.
     let private copyAskedFor
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (count : int)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : int option
         =
         match UnixReadWrite.tryWrite (Callers.leader system) fd buffer (uint64 count) system with
@@ -371,11 +376,11 @@ module TestPipe =
     /// step that copies more from it than that fails.
     let private holdingOnly
         (count : int)
-        (buffer : CopiedArgument<ImmutableArray<byte>>)
-        : CopiedArgument<ImmutableArray<byte>>
+        (buffer : CopiedArgument<unit, ImmutableArray<byte>>)
+        : CopiedArgument<unit, ImmutableArray<byte>>
         =
         match buffer with
-        | CopiedArgument.Readable bytes -> CopiedArgument.Readable (ImmutableArray.Create (bytes, 0, count))
+        | CopiedArgument.Readable (_, bytes) -> CopiedArgument.Readable ((), ImmutableArray.Create (bytes, 0, count))
         | CopiedArgument.Unmapped _
         | CopiedArgument.Opaque
         | CopiedArgument.Addressless -> buffer
@@ -453,7 +458,7 @@ module TestPipe =
                     // depends only on their count.
                     let mapped, userBuffer, contents =
                         match buffer with
-                        | CopiedArgument.Readable bytes -> true, UserBuffer.Mapped, bytes
+                        | CopiedArgument.Readable (_, bytes) -> true, UserBuffer.Mapped (), bytes
                         | CopiedArgument.Unmapped address ->
                             false, UserBuffer.Unmapped address, ImmutableArray.Create<byte> (Array.zeroCreate count)
                         | CopiedArgument.Opaque
@@ -624,7 +629,7 @@ module TestPipe =
 
                     let mapped =
                         match buffer with
-                        | UserBuffer.Mapped -> true
+                        | UserBuffer.Mapped _ -> true
                         | UserBuffer.Unmapped _ -> false
                         | UserBuffer.Opaque
                         | UserBuffer.Addressless -> failwith $"%s{where ()}: the property makes no such buffer"
@@ -916,7 +921,7 @@ module TestPipe =
 
                 match
                     singleBitAnswer platform bit,
-                    UnixPipe.tryPipe2 (Callers.leader initial) flags UserBuffer.Mapped initial
+                    UnixPipe.tryPipe2 (Callers.leader initial) flags (UserBuffer.Mapped ()) initial
                 with
                 | Ok None, Ok (Pipe2Answer.Failed UnixError.EINVAL, after) -> after |> shouldEqual initial
                 | Ok (Some nonBlocking), Ok (Pipe2Answer.Created (readFd, writeFd), after) ->
@@ -942,7 +947,7 @@ module TestPipe =
 
             let system = systemOn platform
 
-            match UnixPipe.tryPipe2 (Callers.leader system) flags UserBuffer.Mapped system with
+            match UnixPipe.tryPipe2 (Callers.leader system) flags (UserBuffer.Mapped ()) system with
             | Ok (Pipe2Answer.Failed UnixError.EINVAL, _) when rejected -> ()
             | Ok (Pipe2Answer.Created _, _)
             | Error _ when not rejected -> ()
@@ -1075,7 +1080,7 @@ module TestPipe =
         =
         let (r, w), system = pipeOrFail 0 (systemOn SimulatedUnixPlatform.macOsArm64)
 
-        let tick (system : UnixSystem<int, string>) =
+        let tick (system : UnixSystem<int, string, unit>) =
             UnixSystem.advanceClock 1_000_000L system
 
         let times fd system =
@@ -1146,7 +1151,7 @@ module TestPipe =
             for fill in [ 0 ; 1000 ; -1 ] do
                 for nonBlocking in [ false ; true ] do
                     for count in [ 0 ; 1 ; pipeBuf ; pipeBuf + 1 ; 65536 ; 100000 ] do
-                        for buffer in [ UserBuffer.Mapped ; UserBuffer.Unmapped 0UL ; UserBuffer.Unmapped 8UL ] do
+                        for buffer in [ UserBuffer.Mapped () ; UserBuffer.Unmapped 0UL ; UserBuffer.Unmapped 8UL ] do
                             for disposition in sigPipeDispositions do
                                 let where () : string =
                                     $"%O{platform}, fill %d{fill}, O_NONBLOCK %b{nonBlocking}, count %d{count}, %A{buffer}, %A{disposition}"
@@ -1160,7 +1165,7 @@ module TestPipe =
                                     match fill with
                                     | 0 -> system
                                     | -1 ->
-                                        let rec fillUp (system : UnixSystem<int, string>) =
+                                        let rec fillUp (system : UnixSystem<int, string, unit>) =
                                             match writeOrFail w (payload 0 4096) system with
                                             | WriteAnswer.Completed _, system -> fillUp system
                                             | WriteAnswer.Failed UnixError.EAGAIN, system ->
@@ -1225,7 +1230,7 @@ module TestPipe =
         for platform in platforms do
             let (r, w), system = pipeOrFail 0 (systemOn platform)
 
-            match UnixReadWrite.tryRead (Callers.leader system) r UserBuffer.Mapped 10UL system with
+            match UnixReadWrite.tryRead (Callers.leader system) r (UserBuffer.Mapped ()) 10UL system with
             | Ok (ReadOutcome.WouldBlock _, _) -> ()
             | other -> failwith $"%O{platform}: %A{other}"
 
@@ -1248,7 +1253,9 @@ module TestPipe =
         for platform in platforms do
             let (_, w), system = pipeOrFail 0 (systemOn platform)
 
-            match WriteOutcomes.admitThenWrite (Lone.leader system) w UserBuffer.Mapped (payload 0 70000) system with
+            match
+                WriteOutcomes.admitThenWrite (Lone.leader system) w (UserBuffer.Mapped ()) (payload 0 70000) system
+            with
             | Ok (WriteStep.WouldBlock (_, after)) ->
                 match Lone.parkedIn (Lone.leader system) after with
                 | Some (ParkedSyscall.PipeWrite parked) -> (parked.Count, parked.Written) |> shouldEqual (70000, 65536)
@@ -1301,13 +1308,13 @@ module TestPipe =
                 | SimulatedUnixFlavour.Linux -> UnixError.ESPIPE
                 | SimulatedUnixFlavour.Darwin -> UnixError.EBADF
 
-            PReadUnchanged.pread r UserBuffer.Mapped 1UL 0L system
+            PReadUnchanged.pread r (UserBuffer.Mapped ()) 1UL 0L system
             |> shouldEqual (Ok (ReadAnswer.Failed UnixError.ESPIPE))
 
-            PReadUnchanged.pread w UserBuffer.Mapped 1UL 0L system
+            PReadUnchanged.pread w (UserBuffer.Mapped ()) 1UL 0L system
             |> shouldEqual (Ok (ReadAnswer.Failed tie))
 
-            match Lone.UnixReadWrite.tryAdmitPWrite r UserBuffer.Mapped 1UL 0L system with
+            match Lone.UnixReadWrite.tryAdmitPWrite r (UserBuffer.Mapped ()) 1UL 0L system with
             | Ok (PWriteAdmission.Answered (WriteAnswer.Failed error)) -> error |> shouldEqual tie
             | other -> failwith $"%O{platform}: %A{other}"
 
@@ -1350,7 +1357,7 @@ module TestPipe =
     let ``fstatfs of a pipe end is the pipe filesystem on Linux and EINVAL on Darwin`` () : unit =
         let (r, _), linux = pipeOrFail 0 (systemOn SimulatedUnixPlatform.linuxX64)
 
-        match UnixPathResolution.fstatfs (Callers.leader linux) r UserBuffer.Mapped linux with
+        match UnixPathResolution.fstatfs (Callers.leader linux) r (UserBuffer.Mapped ()) linux with
         | FileSystemStatisticsAnswer.Reported statistics ->
             FileSystemStatistics.typeFields statistics
             |> shouldEqual (FileSystemTypeFields.Linux 0x50495045L)
@@ -1358,7 +1365,7 @@ module TestPipe =
 
         let (r, _), darwin = pipeOrFail 0 (systemOn SimulatedUnixPlatform.macOsArm64)
 
-        UnixPathResolution.fstatfs (Callers.leader darwin) r UserBuffer.Mapped darwin
+        UnixPathResolution.fstatfs (Callers.leader darwin) r (UserBuffer.Mapped ()) darwin
         |> shouldEqual (FileSystemStatisticsAnswer.Failed UnixError.EINVAL)
 
     // --- FIONREAD and the terminal questions ---
@@ -1379,14 +1386,14 @@ module TestPipe =
                 |> shouldEqual (Ok (BytesAvailableAnswer.Failed UnixError.EFAULT))
 
             // The launched standard streams are pipes too, and empty.
-            UnixDescriptor.tryBytesAvailable (Callers.leader system) 1 UserBuffer.Mapped system
+            UnixDescriptor.tryBytesAvailable (Callers.leader system) 1 (UserBuffer.Mapped ()) system
             |> Result.map fst
             |> shouldEqual (Ok (BytesAvailableAnswer.Reported 0))
 
             let socketFd, system =
                 NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
-            match UnixDescriptor.tryBytesAvailable (Callers.leader system) socketFd UserBuffer.Mapped system with
+            match UnixDescriptor.tryBytesAvailable (Callers.leader system) socketFd (UserBuffer.Mapped ()) system with
             | Error (BytesAvailableRefusal.UnmodelledTarget fd) when fd = socketFd -> ()
             | other -> failwith $"%A{other}"
 
@@ -1406,7 +1413,7 @@ module TestPipe =
                 | SimulatedUnixFlavour.Linux -> 5
                 | SimulatedUnixFlavour.Darwin -> 0
 
-            UnixDescriptor.tryBytesAvailable (Callers.leader system) w UserBuffer.Mapped system
+            UnixDescriptor.tryBytesAvailable (Callers.leader system) w (UserBuffer.Mapped ()) system
             |> Result.map fst
             |> shouldEqual (Ok (BytesAvailableAnswer.Reported expected))
 
@@ -1500,7 +1507,7 @@ module TestPipe =
 
             let system = Threads.ensure 1 system
 
-            match UnixPoll.tryEpollWait (Callers.thread 1 system) fd 1 UserBuffer.Mapped 0 system with
+            match UnixPoll.tryEpollWait (Callers.thread 1 system) fd 1 (UserBuffer.Mapped ()) 0 system with
             | Ok (EpollWaitOutcome.Failed UnixError.EINVAL, _) -> ()
             | other -> failwith $"%A{other}"
 
@@ -1524,7 +1531,7 @@ module TestPipe =
             let system = closeOrFail w system
 
             // The dup holds the write end open: an empty read is not end of file.
-            match UnixReadWrite.tryRead (Callers.leader system) r UserBuffer.Mapped 1UL system with
+            match UnixReadWrite.tryRead (Callers.leader system) r (UserBuffer.Mapped ()) 1UL system with
             | Ok (ReadOutcome.WouldBlock _, _) -> ()
             | other -> failwith $"%A{other}"
 
@@ -1569,14 +1576,14 @@ module TestPipe =
     // --- the table's invariants: each defect one edit away from a sound pipe ---
 
     /// A Linux system holding one pipe with both ends open, which is sound.
-    let private withPipe (platform : SimulatedUnixPlatform) : UnixSystem<int, string> * PipeId =
+    let private withPipe (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> * PipeId =
         let (r, _), system = pipeOrFail 0 (systemOn platform)
         system, pipeOf r system
 
-    let private defectsOf (system : UnixSystem<int, string>) : UnixSystemDefect<int> list =
+    let private defectsOf (system : UnixSystem<int, string, unit>) : UnixSystemDefect<int, unit> list =
         UnixSystem.checkInvariants system
 
-    let private mapPipe (pipeId : PipeId) (f : PipeState -> PipeState) (system : UnixSystem<int, string>) =
+    let private mapPipe (pipeId : PipeId) (f : PipeState -> PipeState) (system : UnixSystem<int, string, unit>) =
         Kernel.mapMachine
             (fun machine ->
                 { machine with
@@ -1726,7 +1733,7 @@ module TestPipe =
         |> shouldEqual [ UnixSystemDefect.PipeDeviceNotOfFlavour (5L, SimulatedUnixFlavour.Darwin) ]
 
         UnixBootImage.tryWithPipeDevice (Some 5L) (imageOn SimulatedUnixPlatform.macOsArm64)
-        |> Result.map ignore<UnixBootImage<int, string>>
+        |> Result.map ignore<UnixBootImage<int, string, unit>>
         |> shouldEqual (Error (PipeDeviceRefusal.DarwinReportsZero 5L))
 
         let pipeDeviceBootedWith (device : int64 option) : int64 =

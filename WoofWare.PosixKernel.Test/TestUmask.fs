@@ -35,7 +35,7 @@ module TestUmask =
             SimulatedUnixPlatform.macOsArm64
         ]
 
-    let private fresh (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private fresh (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         UnixSystem.initial platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -49,7 +49,11 @@ module TestUmask =
 
     /// Call `umask` with each of `masks` in turn, answering what each call
     /// answered and the system after the last.
-    let private chain (masks : int list) (system : UnixSystem<int, string>) : int list * UnixSystem<int, string> =
+    let private chain
+        (masks : int list)
+        (system : UnixSystem<int, string, unit>)
+        : int list * UnixSystem<int, string, unit>
+        =
         let answers, system =
             masks
             |> List.fold
@@ -219,7 +223,7 @@ module TestUmask =
 
                 if storable then
                     let system =
-                        UnixSystem.initial<int, string> platform
+                        UnixSystem.initial<int, string, unit> platform
                         |> Launched.bootWith (Launched.umask (mode bits)) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
                     (Lone.proc system).Umask |> shouldEqual (mode bits)
@@ -227,7 +231,7 @@ module TestUmask =
                 else
                     Launched.launch UnixSystem.pipedStandardStreams 0 (CpuId 0)
                     |> ProcessLaunch.withUmask (mode bits)
-                    |> fun launch -> UnixBootImage.tryBoot launch (UnixSystem.initial<int, string> platform)
+                    |> fun launch -> UnixBootImage.tryBoot launch (UnixSystem.initial<int, string, unit> platform)
                     |> Result.map ignore
                     |> shouldEqual (
                         Error (
@@ -283,13 +287,13 @@ module TestUmask =
             Directory = false
         }
 
-    let private created (p : string) (system : UnixSystem<int, string>) : int =
+    let private created (p : string) (system : UnixSystem<int, string, unit>) : int =
         match
             UnixPathResolution.tryStat
                 (Callers.leader system)
                 SymlinkPolicy.NoFollowFinal
                 (PathArg.ofPath (UnixPath.parseOrFail context p))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
         with
         | Ok (FileStatusAnswer.Reported status) -> status.Mode &&& 0o7777

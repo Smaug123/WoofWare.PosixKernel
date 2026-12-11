@@ -41,11 +41,11 @@ module TestPeerName =
     /// `(socklen_t)-1`, which Linux reads as the `int` -1.
     let private minus1 : uint32 = System.UInt32.MaxValue
 
-    let private fresh (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private fresh (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         UnixSystem.initial platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private endpointOf (fd : int) (system : UnixSystem<int, string>) : Ipv4Endpoint =
+    let private endpointOf (fd : int) (system : UnixSystem<int, string, unit>) : Ipv4Endpoint =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) ->
             match (UnixMachineState.socket socketId (Kernel.machine system)).Ipv4Binding with
@@ -53,26 +53,26 @@ module TestPeerName =
             | None -> failwith $"fd %d{fd} is not bound"
         | other -> failwith $"fd %d{fd} names %A{other}, not a socket"
 
-    let private stream (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private stream (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
-    let private datagram (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private datagram (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         NewSocket.create SocketDomain.Inet SocketKind.Datagram SocketProtocol.Udp system
 
-    let private bindAt (fd : int) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string>) =
-        match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system with
+    let private bindAt (fd : int) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string, unit>) =
+        match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system with
         | Ok (BindAnswer.Bound _, system) -> system
         | other -> failwith $"binding fd %d{fd} to %O{endpoint} answered %A{other}"
 
-    let private connectBlob (fd : int) (blob : byte[]) (system : UnixSystem<int, string>) =
-        match CopyIn.connect fd UserBuffer.Mapped 16u blob system with
+    let private connectBlob (fd : int) (blob : byte[]) (system : UnixSystem<int, string, unit>) =
+        match CopyIn.connect fd (UserBuffer.Mapped ()) 16u blob system with
         | Ok answer -> answer
         | Error refusal -> failwith $"connect refused: %s{ConnectRefusal.describe refusal}"
 
-    let private connect (fd : int) (destination : Ipv4Endpoint) (system : UnixSystem<int, string>) =
+    let private connect (fd : int) (destination : Ipv4Endpoint) (system : UnixSystem<int, string, unit>) =
         connectBlob fd (CopyIn.inet (UnixSystem.platform system) destination) system
 
-    let private listening (address : Ipv4Endpoint) (system : UnixSystem<int, string>) =
+    let private listening (address : Ipv4Endpoint) (system : UnixSystem<int, string, unit>) =
         let fd, system = stream system
         let system = bindAt fd address system
 
@@ -80,27 +80,29 @@ module TestPeerName =
         | Ok (ListenAnswer.Listening _, system) -> fd, system
         | other -> failwith $"listen answered %A{other}"
 
-    let private accept (listener : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
-        match UnixConnection.tryAccept (Callers.thread 0 system) listener UserBuffer.Mapped (Some 16u) 0 system with
+    let private accept (listener : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
+        match
+            UnixConnection.tryAccept (Callers.thread 0 system) listener (UserBuffer.Mapped ()) (Some 16u) 0 system
+        with
         | Ok (AcceptOutcome.Accepted (fd, _), system) -> fd, system
         | other -> failwith $"accept answered %A{other}"
 
-    let private close (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private close (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Ok (SyscallAnswer.Completed _, system) -> system
         | other -> failwith $"close of fd %d{fd} answered %A{other}"
 
     /// A listener at `listenerPort`, a client connected to it whose connection
     /// is still queued, and the client's descriptor.
-    let private queued (platform : SimulatedUnixPlatform) : int * int * UnixSystem<int, string> =
+    let private queued (platform : SimulatedUnixPlatform) : int * int * UnixSystem<int, string, unit> =
         let listener, system = listening (loopback listenerPort) (fresh platform)
         let client, system = stream system
         let outcome, system = connect client (loopback listenerPort) system
         outcome |> shouldEqual (SyscallAnswer.Completed 0L)
         listener, client, system
 
-    let private ask (fd : int) (declared : uint32) (system : UnixSystem<int, string>) =
-        UnixSocket.tryGetpeername (Callers.leader system) fd UserBuffer.Mapped declared system
+    let private ask (fd : int) (declared : uint32) (system : UnixSystem<int, string, unit>) =
+        UnixSocket.tryGetpeername (Callers.leader system) fd (UserBuffer.Mapped ()) declared system
 
     let private reported
         (platform : SimulatedUnixPlatform)
@@ -168,8 +170,8 @@ module TestPeerName =
                     fd
                     level
                     optionName
-                    UserBuffer.Mapped
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
+                    (UserBuffer.Mapped ())
                     (Some 4u)
                     system
             with
@@ -239,7 +241,7 @@ module TestPeerName =
                 WriteOutcomes.admitThenWrite
                     (Lone.leader system)
                     client
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (ImmutableArray.Create<byte> (Array.zeroCreate 10))
                     system
             with
@@ -261,8 +263,8 @@ module TestPeerName =
                     client
                     level
                     optionName
-                    UserBuffer.Mapped
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
+                    (UserBuffer.Mapped ())
                     (Some 4u)
                     system
             with
