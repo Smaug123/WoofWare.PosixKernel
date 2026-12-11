@@ -7101,7 +7101,6 @@ module UnixReadWrite =
                 Error (SendRefusal.ControlData header.MessageControlLength)
             else
 
-            let buffer = gathered vectors
             let count = oneCallsWorth system.Machine.UnixPlatform (uint64 total)
 
             // Each iovec, its length cut so that the lengths total the count.
@@ -7151,6 +7150,8 @@ module UnixReadWrite =
             // `MSG_DONTWAIT` and `MSG_NOSIGNAL` change nothing on a UDP
             // socket, which never waits and raises no SIGPIPE.
             | Ok (Ok (SendTarget.Datagram socketId)) ->
+                let buffer = gathered vectors
+
                 let step =
                     match soFar.Name with
                     | SendMsgName.Copied (bytes, declaredLength) ->
