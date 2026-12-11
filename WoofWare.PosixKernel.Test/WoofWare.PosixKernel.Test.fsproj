@@ -143,6 +143,7 @@
     <Compile Include="TestUnionCaseOrder.fs" />
     <Compile Include="RecordLabels.fs" />
     <Compile Include="TestSurface.fs" />
+    <Compile Include="TestUnionsRequireQualifiedAccess.fs" />
     <Compile Include="TestSyscall.fs" />
     <Compile Include="TestStepOracle.fs" />
     <Compile Include="TestRecordLabels.fs" />
