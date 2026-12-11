@@ -2935,7 +2935,9 @@ module TestMultiProcessFuzz =
                                 UnixDescriptor.tryCloseExamining UnixDescriptor.ParksExamined.Every fd view
 
                             UnixDescriptor.tryCloseExamining UnixDescriptor.ParksExamined.Holding fd view
-                            |> shouldEqual reference
+                            |> Expect.equal
+                                (fun () -> $"process %O{pid}'s close of %d{fd}, examining only its holders")
+                                reference
 
                             match reference with
                             | Error refusal -> cover $"refused %s{caseName refusal}"
