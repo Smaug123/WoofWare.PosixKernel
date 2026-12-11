@@ -8161,23 +8161,30 @@ module UnixReadWrite =
               ReceiveRefusal
            >
         =
-        let held =
-            match UnixThreadTable.parkedFor thread system.Threads with
-            | Some parked -> ParkedSyscall.descriptions parked
-            | None -> []
+        // A call stopped for its length cell is still parked.
+        let returnedIn
+            (release : ProcessView<'Thread, 'Handler, 'Address> -> ProcessView<'Thread, 'Handler, 'Address>)
+            (progress :
+                CallProgress<
+                    PausedRecvFrom<'Thread, 'Handler, 'Address>,
+                    RecvFromOutcome * ProcessView<'Thread, 'Handler, 'Address>
+                 >)
+            : CallProgress<
+                  PausedRecvFrom<'Thread, 'Handler, 'Address>,
+                  RecvFromOutcome * ProcessView<'Thread, 'Handler, 'Address>
+               >
+            =
+            progress
+            |> CallProgress.mapAnswered (fun (outcome, after) -> outcome, release after)
 
         // The call's reference to the socket goes as it returns, and with it
         // the socket, if no descriptor names it any more, as a read's does.
-        finishRecvFromHolding thread read system
-        |> Result.map (fun progress ->
-            match progress with
-            | CallProgress.NeedsCopyIn _ -> progress
-            | CallProgress.Answered (outcome, after) ->
-                CallProgress.Answered (
-                    outcome,
-                    ObjectLifetime.releaseUnreferencedUnrefusable "UnixReadWrite.finishRecvFrom" held after
-                )
-        )
+        ObjectLifetime.finishReleasingParkWith
+            "UnixReadWrite.finishRecvFrom"
+            thread
+            returnedIn
+            (finishRecvFromHolding thread read)
+            system
 
     /// `tryFinishRecvFrom` once `Entry` has admitted its caller.
     let internal tryFinishRecvFromIn<'Thread, 'Handler, 'Address
