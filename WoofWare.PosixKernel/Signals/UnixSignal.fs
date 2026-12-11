@@ -860,6 +860,11 @@ module UnixSignal =
         tryOnReturnToUser caller system
         |> Refusal.orRaise "UnixSignal.onReturnToUser" ReturnToUserRefusal.kind ReturnToUserRefusal.describe
 
+    /// Whether the thread whose state is `state` owes a return to user mode:
+    /// it carries the mark `Entry` refuses a call for
+    /// (`UnixThreadTable.requireIssuer`), which no parked thread carries.
+    let private owes<'Address> (state : UnixThreadState<'Address>) : bool = state.Owes.IsSome
+
     /// `owesReturn` once `Entry` has admitted the process.
     let private owesReturnIn<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
@@ -867,10 +872,8 @@ module UnixSignal =
         (system : ProcessReading<'Thread, 'Handler, 'Address>)
         : bool
         =
-        // The mark `Entry` refuses a call for (`UnixThreadTable.requireIssuer`),
-        // which no parked thread carries.
         match UnixThreadTable.tryFind thread system.Threads with
-        | Some state -> state.Owes.IsSome
+        | Some state -> owes state
         | None -> false
 
     /// Whether the thread that `caller` names must make a return to user mode
@@ -900,6 +903,31 @@ module UnixSignal =
         : bool
         =
         Entry.query "UnixSignal.owesReturn" (Caller.processId caller) (owesReturnIn (Caller.thread caller)) system
+
+    /// `owingReturn` once `Entry` has admitted the process.
+    let private owingReturnIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : ProcessReading<'Thread, 'Handler, 'Address>)
+        : Set<'Thread>
+        =
+        (UnixThreadTable.byName system.Threads, Set.empty)
+        ||> Map.foldBack (fun thread state owing -> if owes state then Set.add thread owing else owing)
+
+    /// The threads of the process `pid` of which `owesReturn` answers `true`:
+    /// every thread that must return to user mode before it makes another
+    /// call. Asks the process once, however many threads it has, so a client
+    /// that checks every thread before each instruction asks this rather than
+    /// `owesReturn` of each. Changes nothing.
+    ///
+    /// Throws `InvalidOperationException` if the system holds no process
+    /// `pid`, which is a bug in the client.
+    let owingReturn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (pid : ProcessId)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Set<'Thread>
+        =
+        Entry.query "UnixSignal.owingReturn" pid owingReturnIn system
 
     /// `sigreturn` once `Entry` has admitted its caller.
     let private sigreturnIn<'Thread, 'Handler, 'Address

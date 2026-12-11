@@ -102,6 +102,7 @@ Besides the syscalls, a client calls these between them (the system argument is 
 | whether one sleeping thread could go on | `UnixWait.satisfied (caller : Caller)` | `Set<WakePrimitive> option` |
 | finishing a woken thread's call | `UnixWait.finish (caller : Caller) (call : Syscall)` | `FinishedCall` |
 | whether a thread owes a return to user mode | `UnixSignal.owesReturn (caller : Caller)` | `bool` |
+| which of a process's threads owe a return to user mode | `UnixSignal.owingReturn (pid : ProcessId)` | `Set<'Thread>` |
 | when sleeping calls time out | `UnixWait.deadlines` | `int64 list` |
 | another process starting | `UnixSystem.launch (launch : ProcessLaunch)` | `ProcessId * UnixSystem` |
 | every way the tables disagree | `UnixSystem.checkInvariants` | `UnixSystemDefect list` |
@@ -1056,6 +1057,7 @@ Until the thread has returned, any other call it makes throws `InvalidOperationE
 So the client's loop is: make the call, or finish it with `UnixWait.finish` once it is woken; return to user mode, running the handlers that return pushes; and on `InterruptedCall.Restarts` make the call again.
 A call by one thread can leave another owing its return, so before a thread runs more of its own code, the client asks `UnixSignal.owesReturn caller`, and returns the thread to user mode where it answers `true`.
 It answers `true` exactly when any call the thread made now would throw for the return it owes, and changes nothing; it answers `false` for a thread asleep in a call, which owes nothing until the call has answered, and for a name that is no thread of the process.
+A client that checks every thread of a process before each instruction asks `UnixSignal.owingReturn pid` instead, which names the threads of which `owesReturn` answers `true`, and asks the process once rather than once for each thread.
 `onReturnToUser` may be asked at any other time the thread is in no syscall, as at a preemption point, and answers `Resumes None` for a thread that takes nothing.
 
 A signal whose default terminates the process ends it where the library applies the default: at generation, when some thread can take it (from `kill`, `pthreadKill`, or a write that raises `SIGPIPE`), and otherwise when a thread that blocked it can take it, as the thread returns to user mode (from `onReturnToUser`): after a mask call or a `sigreturn` that unblocks it, or from a `sigsuspend` whose temporary mask lets it through.

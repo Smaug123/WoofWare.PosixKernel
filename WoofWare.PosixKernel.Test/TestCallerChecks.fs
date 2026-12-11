@@ -637,6 +637,9 @@ module TestCallerChecks =
                 (fun caller system -> UnixWait.satisfied caller system |> ignore<Set<WakePrimitive> option>)
             query "UnixSignal.owesReturn" (fun caller system -> UnixSignal.owesReturn caller system |> ignore<bool>)
             query
+                "UnixSignal.owingReturn"
+                (fun caller system -> UnixSignal.owingReturn (Caller.processId caller) system |> ignore<Set<int>>)
+            query
                 "UnixSystem.leader"
                 (fun caller system -> UnixSystem.leader (Caller.processId caller) system |> ignore<int>)
             query
