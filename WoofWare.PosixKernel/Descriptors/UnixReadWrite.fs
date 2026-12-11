@@ -7167,11 +7167,13 @@ module UnixReadWrite =
             // gathered: the name it copied names nothing (`tcp-sendmsg.c`
             // T1, on both flavours).
             | Ok (Ok (SendTarget.Connection (descriptionId, nonBlocking, socketId, connectionId, connectionEnd))) ->
+                // A send of one call's worth reads no iovec past it, so only
+                // the iovecs it sends from say what it copies from.
                 admitConnectionWrite
                     soFar.Thread
                     soFar.Fd
                     descriptionId
-                    buffer
+                    (gathered (ImmutableArray.CreateRange cut))
                     count
                     (TcpSendCall.SendMsg (soFar.Flags.NoSignal, cut))
                     nonBlocking

@@ -23,9 +23,12 @@ module TestParkedAddress =
     /// A connected TCP pair on a Linux system, both ends blocking: the
     /// client's descriptor, then the accepted one. Every address the setup
     /// passes is `setup`.
-    let private connected () : int * int * World =
-        let system : World =
-            UnixSystem.initial<int, string, string> SimulatedUnixPlatform.linuxArm64
+    let private connectedWith<'Address when 'Address : equality>
+        (setup : 'Address)
+        : int * int * UnixSystem<int, string, 'Address>
+        =
+        let system =
+            UnixSystem.initial<int, string, 'Address> SimulatedUnixPlatform.linuxArm64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.ensure 1
 
@@ -38,7 +41,7 @@ module TestParkedAddress =
 
         let system =
             match
-                CopyIn.bindAs leader listener (UserBuffer.Mapped "setup") 16u (CopyIn.inet platform endpoint) system
+                CopyIn.bindAs leader listener (UserBuffer.Mapped setup) 16u (CopyIn.inet platform endpoint) system
             with
             | Ok (BindAnswer.Bound _, system) -> system
             | other -> failwith $"bind: %A{other}"
@@ -53,14 +56,17 @@ module TestParkedAddress =
 
         let system =
             match
-                CopyIn.connectAs leader client (UserBuffer.Mapped "setup") 16u (CopyIn.inet platform endpoint) system
+                CopyIn.connectAs leader client (UserBuffer.Mapped setup) 16u (CopyIn.inet platform endpoint) system
             with
             | Ok (SyscallAnswer.Completed 0L, system) -> system
             | other -> failwith $"connect: %A{other}"
 
-        match UnixConnection.tryAccept leader listener (UserBuffer.Mapped "setup") (Some 16u) 0 system with
+        match UnixConnection.tryAccept leader listener (UserBuffer.Mapped setup) (Some 16u) 0 system with
         | Ok (AcceptOutcome.Accepted (accepted, _), system) -> client, accepted, system
         | other -> failwith $"accept: %A{other}"
+
+    /// `connectedWith` the address "setup".
+    let private connected () : int * int * World = connectedWith "setup"
 
     [<Test>]
     let ``a blocking read that sleeps holds the address it was given`` () : unit =
@@ -226,3 +232,98 @@ module TestParkedAddress =
                 (Arb.zip (ArbMap.defaults |> ArbMap.arbitrary<NonNull<string>>, Arb.fromGen (Gen.choose (2, 4))))
                 (fun (prefix, iovecs) -> property prefix iovecs)
         )
+
+    /// A Linux `sendmsg` sends one call's worth of its iovecs' bytes at most,
+    /// so an iovec wholly past that is never read: its storage, opaque here,
+    /// neither stops the copy nor is the buffer the call sleeps holding.
+    [<Test>]
+    let ``a sendmsg past one call's worth reads nothing of the iovecs beyond it`` () : unit =
+        let client, _, system = connected ()
+        let leader = Callers.leader system
+
+        let header : MessageHeader<string> =
+            {
+                MessageName = UserBuffer.Unmapped 0UL
+                MessageNameLength = 0u
+                MessageVectors = UserBuffer.Mapped "iovecs"
+                MessageVectorCount = 2UL
+                MessageControl = UserBuffer.Unmapped 0UL
+                MessageControlLength = 0UL
+            }
+
+        let vectors =
+            ImmutableArray.Create<IoVector<string>> (
+                {
+                    VectorBase = UserBuffer.Mapped "big"
+                    VectorLength = 0x80000000UL
+                },
+                {
+                    VectorBase = UserBuffer.Opaque
+                    VectorLength = 1UL
+                }
+            )
+
+        let rec copied (progress : CallProgress<SendMsgCopy<int, string, string>, _>) =
+            match progress with
+            | CallProgress.NeedsCopyIn (SendMsgCopy.Vectors paused) ->
+                copied (UnixReadWrite.sendmsgWithVectors vectors paused)
+            | CallProgress.NeedsCopyIn (SendMsgCopy.Bytes paused) -> paused
+            | other -> failwith $"the sendmsg answered %A{other}"
+
+        let paused =
+            match UnixReadWrite.sendmsg leader client (UserBuffer.Mapped "header") 0 system with
+            | CallProgress.NeedsCopyIn paused -> copied (UnixReadWrite.sendmsgWithHeader header paused)
+            | other -> failwith $"the sendmsg answered %A{other}"
+
+        let ranges = PausedSendMsgBytes.copyRanges paused
+        fst ranges.[0] |> shouldEqual (UserBuffer.Mapped "big")
+        (snd ranges.[1]).ByteCount |> shouldEqual 0
+
+        let bytes =
+            ranges
+            |> Seq.map (fun (_, range) -> ImmutableArray.Create<byte> (Array.zeroCreate<byte> range.ByteCount))
+            |> ImmutableArray.CreateRange
+
+        match UnixReadWrite.sendmsgWithBytes bytes paused with
+        | ProcessFate.Continues (WriteOutcome.WouldBlock _, system) ->
+            match Lone.parkedIn 0 system with
+            | Some (ParkedSyscall.ConnectionWrite write) -> write.Buffer |> shouldEqual (UserBuffer.Mapped "big")
+            | other -> failwith $"the sendmsg is parked as %A{other}"
+
+            UnixSystem.checkInvariants system |> shouldEqual []
+        | other -> failwith $"the sendmsg did not sleep: %A{other}"
+
+    /// A token unequal to itself, a NaN, is still the one a sleeping
+    /// `sendmsg` holds: the park is no defect.
+    [<Test>]
+    let ``a sendmsg that sleeps holding a NaN token is no defect`` () : unit =
+        let client, _, system = connectedWith nan
+        let chunk = ImmutableArray.Create<byte> (Array.zeroCreate<byte> (16 * 1024 * 1024))
+
+        let message : SentMessage<float> =
+            {
+                SentName = CopiedArgument.Unmapped 0UL
+                SentNameLength = 0u
+                SentVectors =
+                    CopiedArgument.Readable (
+                        nan,
+                        ImmutableArray.Create
+                            {
+                                SentBase = CopiedArgument.Readable (nan, chunk)
+                                SentLength = uint64 chunk.Length
+                            }
+                    )
+                SentVectorCount = 1UL
+                SentControl = CopiedArgument.Unmapped 0UL
+                SentControlLength = 0UL
+            }
+
+        match
+            UnixSystem.tryStep
+                (Callers.leader system)
+                (Syscall.SendMsg (client, CopiedArgument.Readable (nan, message), 0))
+                system
+        with
+        | Ok (SteppedCall.SendMsg (ProcessFate.Continues (WriteOutcome.WouldBlock _, system))) ->
+            UnixSystem.checkInvariants system |> shouldEqual []
+        | other -> failwith $"the sendmsg did not sleep: %A{other}"

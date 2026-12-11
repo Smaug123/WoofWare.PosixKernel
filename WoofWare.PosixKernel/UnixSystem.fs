@@ -4176,7 +4176,13 @@ module UnixSystem =
                             List.sumBy (fun (vector : IoVector<'Address>) -> bigint vector.VectorLength) vectors
                             <> bigint write.Count
                             || List.length vectors > 1024
-                            || write.Buffer <> UnixReadWrite.gathered (ImmutableArray.CreateRange vectors)
+                            // Reflexive, so that a token unequal to itself,
+                            // such as a NaN, is still the one the park holds.
+                            || not (
+                                LanguagePrimitives.GenericEqualityER
+                                    write.Buffer
+                                    (UnixReadWrite.gathered (ImmutableArray.CreateRange vectors))
+                            )
                             ->
                             [ UnixSystemDefect.ParkedSendMsgVectors (caller thread, write.Count, vectors) ]
                         | TcpSendCall.SendMsg _
