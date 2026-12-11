@@ -314,8 +314,11 @@ module internal SentMessage =
 ///
 /// A call that sleeps is finished later by `UnixWait.finish`, which takes the
 /// same case again. The client gives that case what the process's memory holds
-/// when the call is finished, because a woken write copies the rest of its
-/// bytes, and a woken Linux `recvfrom` reads its length cell, only then.
+/// when the call is finished, because a woken write to a pipe copies the rest
+/// of its bytes, and a woken Linux `recvfrom` reads its length cell, only
+/// then. A woken write, send or `sendmsg` to a connection reads none of it:
+/// it names the storage it copies from by the address it was given
+/// (`ConnectionWriteCopy`).
 ///
 /// `Nanosleep`, `ClockNanosleep`, `Select`, `PSelect`, `SigWait`,
 /// `SigWaitInfo`, `SigTimedWait` and `RecvMsg` are reserved: this kernel does not model those calls yet, their

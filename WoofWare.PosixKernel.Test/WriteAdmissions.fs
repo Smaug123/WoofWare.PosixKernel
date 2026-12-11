@@ -400,13 +400,13 @@ module internal WriteOutcomes =
 
     /// The woken `sendmsg` of `caller`, whose iovecs are of `lengths` bytes
     /// holding `payload` gathered, finished through `UnixWait.tryFinish` as a
-    /// client finishes it; held to the library's public protocol
-    /// (`UnixReadWrite.finishSendMsg`, and if it stops at the copy,
-    /// `sendmsgWithBytes` of the bytes each of
-    /// `PausedSendMsgBytes.copyRanges` names of its iovec), which must answer
-    /// the same, and to `stepsThenFinishWrite`, the woken `send` of the
-    /// gathered bytes, which must too. A refusal of a woken write is answered
-    /// as the `WriteRefusal`.
+    /// client finishes it, given no message, and, if it stops at the copy,
+    /// resumed with `sendmsgWithBytes` of the bytes each of
+    /// `PausedSendMsgBytes.copyRanges` names of its iovec; held to the
+    /// family's own protocol (`UnixReadWrite.finishSendMsg`, then the same),
+    /// which must answer the same, and to `stepsThenFinishWrite`, the woken
+    /// `send` of the gathered bytes, which must too. A refusal of a woken
+    /// write is answered as the `WriteRefusal`.
     let finishSendMsgAs<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
         (lengths : int list)
@@ -414,41 +414,47 @@ module internal WriteOutcomes =
         (system : UnixSystem<'Thread, 'Handler, unit>)
         : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread>, WriteRefusal>
         =
-        let sent = ParkedCall.sentMessage lengths payload
+        let starts = List.scan (+) 0 lengths
+
+        // The bytes each range names of its iovec. Every iovec's base is the
+        // same `unit` token, so an iovec is known by its place.
+        let resumed (paused : PausedSendMsgBytes<'Thread, 'Handler, unit>) =
+            let ranges =
+                PausedSendMsgBytes.copyRanges paused
+                |> Seq.map snd
+                |> ImmutableArray.CreateRange
+
+            if ranges.Length <> lengths.Length then
+                failwith $"finishSendMsg named %d{ranges.Length} ranges of %d{lengths.Length} iovecs"
+
+            let bytes =
+                Seq.zip3 starts lengths ranges
+                |> Seq.map (fun (start, length, range) ->
+                    if
+                        range.FirstByte < 0
+                        || range.ByteCount < 0
+                        || range.FirstByte + range.ByteCount > length
+                    then
+                        failwith $"finishSendMsg named %A{range} of an iovec of %d{length} bytes"
+
+                    ImmutableArray.Create (payload, start + range.FirstByte, range.ByteCount)
+                )
+                |> ImmutableArray.CreateRange
+
+            UnixReadWrite.trySendMsgWithBytes bytes paused
 
         let actual =
-            match UnixWait.tryFinish caller (Syscall.SendMsg (0, CopiedArgument.Readable ((), sent), 0)) system with
-            | Ok (FinishedCall.ConnectionWrite fate) -> Ok (stepOf fate)
+            match UnixWait.tryFinish caller (Syscall.SendMsg (0, CopiedArgument.Opaque, 0)) system with
+            | Ok (FinishedCall.ConnectionWrite (CallProgress.Answered fate)) -> Ok (stepOf fate)
+            | Ok (FinishedCall.ConnectionWrite (CallProgress.NeedsCopyIn (ConnectionWriteCopy.SendMsg paused))) ->
+                resumed paused |> Result.map stepOf
             | Ok other -> failwith $"a woken sendmsg finished as %A{other}"
             | Error (FinishRefusal.SendMsg refusal) -> Error refusal
             | Error other -> failwith $"a woken sendmsg was refused as %A{other}"
 
-        let starts = List.scan (+) 0 lengths
-
         let throughFinish =
             UnixReadWrite.tryFinishSendMsg caller system
-            |> CallProgress.resumeWith (fun paused ->
-                let ranges = PausedSendMsgBytes.copyRanges paused
-
-                if ranges.Length <> lengths.Length then
-                    failwith $"finishSendMsg named %d{ranges.Length} ranges of %d{lengths.Length} iovecs"
-
-                let bytes =
-                    Seq.zip3 starts lengths ranges
-                    |> Seq.map (fun (start, length, range) ->
-                        if
-                            range.FirstByte < 0
-                            || range.ByteCount < 0
-                            || range.FirstByte + range.ByteCount > length
-                        then
-                            failwith $"finishSendMsg named %A{range} of an iovec of %d{length} bytes"
-
-                        ImmutableArray.Create (payload, start + range.FirstByte, range.ByteCount)
-                    )
-                    |> ImmutableArray.CreateRange
-
-                UnixReadWrite.trySendMsgWithBytes bytes paused
-            )
+            |> CallProgress.resumeWith resumed
             |> Result.map stepOf
 
         if throughFinish <> actual then

@@ -635,7 +635,11 @@ module TestUnixWaitFinish =
         match UnixWait.tryFinish caller (ParkedCall.ofThread caller system) system with
         | Error _ -> Some system
         | Ok (FinishedCall.PipeWrite fate)
-        | Ok (FinishedCall.ConnectionWrite fate) -> write fate
+        | Ok (FinishedCall.ConnectionWrite (CallProgress.Answered fate)) -> write fate
+        | Ok (FinishedCall.ConnectionWrite (CallProgress.NeedsCopyIn copy)) ->
+            match ParkedCall.resume copy with
+            | Ok fate -> write fate
+            | Error _ -> Some system
         | Ok (FinishedCall.EpollWait (outcome, after)) -> answered (UnionCaseName.ofValue outcome = "WouldBlock") after
         | Ok (FinishedCall.Kevent (outcome, after)) -> answered (UnionCaseName.ofValue outcome = "WouldBlock") after
         | Ok (FinishedCall.Flock (outcome, after)) -> answered (UnionCaseName.ofValue outcome = "WouldBlock") after
@@ -897,6 +901,9 @@ module TestUnixWaitFinish =
 
         labelled "misuse: a write that copies given" |> shouldBeGreaterThan 0
         labelled "misuse: a write that copies nothing given" |> shouldBeGreaterThan 0
+
+        labelled "misuse: a write to a connection given a buffer it never reads"
+        |> shouldBeGreaterThan 0
 
         labelled "misuse: a recvfrom that reads its length cell given"
         |> shouldBeGreaterThan 0

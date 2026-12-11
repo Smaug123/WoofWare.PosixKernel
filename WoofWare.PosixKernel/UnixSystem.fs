@@ -647,11 +647,14 @@ type UnixSystemDefect<'Thread, 'Address> =
     /// bytes with `written` of them taken, where a sleeping write has taken at
     /// least none and fewer than all.
     | ParkedConnectionTransferProgress of thread : Caller<'Thread> * count : int * written : int
-    /// A thread is asleep in a `sendmsg` on a connection whose iovec lengths
-    /// (`TcpSendCall.SendMsg`) no call could have recorded: one is negative,
-    /// together they are not the call's `count`, which the call cuts them to,
-    /// or there are more than the 1024 iovecs either flavour takes.
-    | ParkedSendMsgLengths of thread : Caller<'Thread> * count : int * lengths : int list
+    /// A thread is asleep in a `sendmsg` on a connection whose iovecs
+    /// (`TcpSendCall.SendMsg`) no call could have recorded: their lengths
+    /// together are not the call's `count`, which the call cuts them to,
+    /// there are more than the 1024 iovecs either flavour takes, or the
+    /// park's `ParkedConnectionWrite.Buffer` is not the one they gather into
+    /// (the first with bytes to send that is not real storage, or else the
+    /// first with bytes to send).
+    | ParkedSendMsgVectors of thread : Caller<'Thread> * count : int * vectors : IoVector<'Address> list
     /// A thread's park records an ordinal at or above the next one to mint, so
     /// some future park would repeat it, and the two waiters' order would be
     /// unspecified.
@@ -2010,7 +2013,12 @@ module UnixSystem =
                     | SendMsgCopy.Bytes paused ->
                         let vectors = readable "iovec array" sent.SentVectors
 
-                        match SentMessage.bytesOf operation (PausedSendMsgBytes.copyRanges paused) vectors with
+                        let ranges =
+                            PausedSendMsgBytes.copyRanges paused
+                            |> Seq.map snd
+                            |> ImmutableArray.CreateRange
+
+                        match SentMessage.bytesOf operation ranges vectors with
                         | Ok bytes -> UnixReadWrite.trySendMsgWithBytes bytes paused
                         | Error unreadable ->
                             failwith
@@ -4160,19 +4168,28 @@ module UnixSystem =
                                 )
                             ]
 
-                    let lengths =
+                    // Summed unbounded, so that no lengths wrap round to the
+                    // count.
+                    let vectors =
                         match write.Call with
-                        | TcpSendCall.SendMsg (_, lengths) when
-                            List.exists (fun length -> length < 0) lengths
-                            || List.sumBy int64 lengths <> int64 write.Count
-                            || List.length lengths > 1024
+                        | TcpSendCall.SendMsg (_, vectors) when
+                            List.sumBy (fun (vector : IoVector<'Address>) -> bigint vector.VectorLength) vectors
+                            <> bigint write.Count
+                            || List.length vectors > 1024
+                            // Reflexive, so that a token unequal to itself,
+                            // such as a NaN, is still the one the park holds.
+                            || not (
+                                LanguagePrimitives.GenericEqualityER
+                                    write.Buffer
+                                    (UnixReadWrite.gathered (ImmutableArray.CreateRange vectors))
+                            )
                             ->
-                            [ UnixSystemDefect.ParkedSendMsgLengths (caller thread, write.Count, lengths) ]
+                            [ UnixSystemDefect.ParkedSendMsgVectors (caller thread, write.Count, vectors) ]
                         | TcpSendCall.SendMsg _
                         | TcpSendCall.Write
                         | TcpSendCall.Send _ -> []
 
-                    progress @ lengths @ connectionTarget thread write.Socket
+                    progress @ vectors @ connectionTarget thread write.Socket
             )
 
 

@@ -92,13 +92,28 @@ type FinishedConnect<'Thread, 'Handler, 'Address
     // (`docs/design/connect-park-options.md`).
     internal | FinishedConnect
 
+/// Where a woken `write(2)`, `send(2)` or `sendmsg(2)` to a connected socket
+/// stops to copy its next bytes from the caller's memory, as
+/// `UnixWait.finish` answers it: each names the storage it copies from as the
+/// call was given it.
+[<RequireQualifiedAccess>]
+[<NoEquality ; NoComparison>]
+type ConnectionWriteCopy<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
+    /// A `write` or `send`: `PausedWrite.buffer` and `PausedWrite.copyRange`
+    /// say which bytes to copy, and `UnixReadWrite.writeWithBytes` takes them.
+    | Write of paused : PausedWrite<'Thread, 'Handler, 'Address>
+    /// A `sendmsg`: `PausedSendMsgBytes.copyRanges` says which bytes of each
+    /// iovec to copy, and `UnixReadWrite.sendmsgWithBytes` takes them.
+    | SendMsg of paused : PausedSendMsgBytes<'Thread, 'Handler, 'Address>
+
 /// What a woken thread's call answered once `UnixWait.finish` finished it: one
 /// case for each kind of call a thread parks in, named as that kind's
 /// `ParkedSyscall` case is, holding exactly what that kind's own finishing
-/// function answers. A write stops partway to copy from the process's buffer,
-/// but `finish` never stops partway: for a write, the case holds what the
-/// write's resumption answers, given the bytes in the buffer of the `Syscall`
-/// that `finish` was given.
+/// function answers. A write to a connected socket may stop partway, to copy
+/// from the process's memory (`ConnectionWriteCopy`); a write to a pipe never
+/// does: its case holds what the write's resumption answers, given the bytes
+/// in the buffer of the `Syscall` that `finish` was given.
 ///
 /// As those answers do, it may hold the call's answer, the thread asleep in
 /// the call again, waiting for a new wake, or the call interrupted by a signal
@@ -133,11 +148,15 @@ type FinishedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Han
     /// `UnixReadWrite.finishRead` answers it.
     | ConnectionRead of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// A `write(2)` or `send(2)` to a connected socket, as
-    /// `UnixReadWrite.finishWrite` answers it, or
-    /// `UnixReadWrite.writeWithBytes` after it; or a `sendmsg(2)` to one, as
-    /// `UnixReadWrite.finishSendMsg` answers it, or
-    /// `UnixReadWrite.sendmsgWithBytes` after it.
-    | ConnectionWrite of fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+    /// `UnixReadWrite.finishWrite` answers it, or a `sendmsg(2)` to one, as
+    /// `UnixReadWrite.finishSendMsg` answers it: the call's fate, or the call
+    /// stopped where it copies its next bytes.
+    | ConnectionWrite of
+        progress :
+            CallProgress<
+                ConnectionWriteCopy<'Thread, 'Handler, 'Address>,
+                ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+             >
     /// A `sigsuspend(2)`, `rt_sigsuspend(2)` or `pause(2)`, as
     /// `UnixSignal.finishSigsuspend` answers it.
     | SigSuspend of outcome : SigsuspendOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
@@ -181,7 +200,9 @@ type internal ViewFinishedCall<'View, 'Thread, 'Handler, 'Address
     | PipeRead of outcome : ReadOutcome * view : 'View
     | PipeWrite of fate : ViewFate<WriteOutcome<'Thread>, 'View>
     | ConnectionRead of outcome : ReadOutcome * view : 'View
-    | ConnectionWrite of fate : ViewFate<WriteOutcome<'Thread>, 'View>
+    | ConnectionWrite of
+        progress :
+            CallProgress<ConnectionWriteCopy<'Thread, 'Handler, 'Address>, ViewFate<WriteOutcome<'Thread>, 'View>>
     | SigSuspend of outcome : SigsuspendOutcome * view : 'View
     | InotifyRead of outcome : ReadOutcome * view : 'View
     | DatagramRead of outcome : ReadOutcome * view : 'View
@@ -212,10 +233,9 @@ type internal FinishRefusal<'Address> =
     /// The thread is parked in `parked`, which no call of the `Syscall` case
     /// given parks a thread in.
     | NotTheParkedCall of parked : ParkedSyscall<'Address>
-    /// The thread is parked in `parked`, a write, a `sendmsg` or a
-    /// `recvfrom` that stopped to copy from a buffer, a `struct msghdr`, an
-    /// iovec array or a length cell it was made with as readable, which the
-    /// `Syscall` now gives as `buffer`.
+    /// The thread is parked in `parked`, a write to a pipe or a `recvfrom`
+    /// that stopped to copy from a buffer or a length cell it was made with
+    /// as readable, which the `Syscall` now gives as `buffer`.
     | UnreadableBuffer of parked : ParkedSyscall<'Address> * buffer : UserBuffer<'Address>
 
 [<RequireQualifiedAccess>]
@@ -699,7 +719,8 @@ module UnixWait =
         | ViewFinishedCall.PipeWrite fate -> shapes.Map Shape.fate fate |> FinishedCall.PipeWrite
         | ViewFinishedCall.ConnectionRead (outcome, view) ->
             shapes.Map Shape.withSystem (outcome, view) |> FinishedCall.ConnectionRead
-        | ViewFinishedCall.ConnectionWrite fate -> shapes.Map Shape.fate fate |> FinishedCall.ConnectionWrite
+        | ViewFinishedCall.ConnectionWrite progress ->
+            shapes.Map (Shape.progress Shape.fate) progress |> FinishedCall.ConnectionWrite
         | ViewFinishedCall.SigSuspend (outcome, view) ->
             shapes.Map Shape.withSystem (outcome, view) |> FinishedCall.SigSuspend
         | ViewFinishedCall.InotifyRead (outcome, view) ->
@@ -757,10 +778,20 @@ module UnixWait =
             | _, _ -> false
         | _, _ -> false
 
-    /// The woken `write` or `send` `thread` is parked in, finished by
+    /// `progress`, its paused call wrapped as `wrap` says.
+    let private pausedAs<'Paused, 'Wrapped, 'Answer>
+        (wrap : 'Paused -> 'Wrapped)
+        (progress : CallProgress<'Paused, 'Answer>)
+        : CallProgress<'Wrapped, 'Answer>
+        =
+        match progress with
+        | CallProgress.Answered answer -> CallProgress.Answered answer
+        | CallProgress.NeedsCopyIn paused -> CallProgress.NeedsCopyIn (wrap paused)
+
+    /// The woken `write` to a pipe `thread` is parked in, finished by
     /// `UnixReadWrite`'s finishing body, and, where that stops at its copy,
     /// resumed with the bytes it names of the buffer `call` holds.
-    let private tryFinishWriteIn<'Thread, 'Handler, 'Address
+    let private tryFinishPipeWriteIn<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (parked : ParkedSyscall<'Address>)
         (call : Syscall<'Thread, 'Handler, 'Address>)
@@ -774,12 +805,10 @@ module UnixWait =
         | Ok (CallProgress.NeedsCopyIn paused) ->
             let buffer =
                 match call with
-                | Syscall.Write (_, buffer, _)
-                | Syscall.Send (_, buffer, _, _)
-                | Syscall.SendTo (_, buffer, _, _, _, _) -> buffer
+                | Syscall.Write (_, buffer, _) -> buffer
                 | _ ->
                     failwith
-                        $"UnixWait.finish: the thread is parked in %A{parked}, a write, but was admitted with a Syscall that is not a write, a send or a sendto (this is a bug in this library)."
+                        $"UnixWait.finish: the thread is parked in %A{parked}, a write to a pipe, but was admitted with a Syscall that is not a write (this is a bug in this library)."
 
             match buffer with
             | CopiedArgument.Readable (_, contents) ->
@@ -798,44 +827,6 @@ module UnixWait =
             | CopiedArgument.Opaque
             | CopiedArgument.Addressless ->
                 Error (FinishRefusal.UnreadableBuffer (parked, CopiedArgument.userBuffer buffer))
-
-    /// The woken `sendmsg` `thread` is parked in, finished by
-    /// `UnixReadWrite`'s finishing body, and, where that stops at its copy,
-    /// resumed with the bytes it names of the iovecs `call` holds.
-    let private tryFinishSendMsgIn<'Thread, 'Handler, 'Address
-        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
-        (parked : ParkedSyscall<'Address>)
-        (call : Syscall<'Thread, 'Handler, 'Address>)
-        (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler, 'Address>)
-        : Result<ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>, FinishRefusal<'Address>>
-        =
-        match UnixReadWrite.tryFinishSendMsgIn thread system with
-        | Error refusal -> Error (FinishRefusal.SendMsg refusal)
-        | Ok (CallProgress.Answered fate) -> Ok fate
-        | Ok (CallProgress.NeedsCopyIn paused) ->
-            let message =
-                match call with
-                | Syscall.SendMsg (_, message, _) -> message
-                | _ ->
-                    failwith
-                        $"UnixWait.finish: the thread is parked in %A{parked}, a sendmsg, but was admitted with a Syscall that is not a sendmsg (this is a bug in this library)."
-
-            // The call read its header and its iovec array from readable
-            // storage before it slept; a `Syscall` that gives either as
-            // anything else describes another call.
-            match message with
-            | CopiedArgument.Readable (_, sent) ->
-                match sent.SentVectors with
-                | CopiedArgument.Readable (_, vectors) ->
-                    match SentMessage.bytesOf "UnixWait.finish" (PausedSendMsgBytes.copyRanges paused) vectors with
-                    | Error unreadable ->
-                        Error (FinishRefusal.UnreadableBuffer (parked, CopiedArgument.userBuffer unreadable))
-                    | Ok bytes ->
-                        UnixReadWrite.trySendMsgWithBytesIn bytes paused
-                        |> Result.mapError FinishRefusal.SendMsg
-                | unreadable -> Error (FinishRefusal.UnreadableBuffer (parked, CopiedArgument.userBuffer unreadable))
-            | unreadable -> Error (FinishRefusal.UnreadableBuffer (parked, CopiedArgument.userBuffer unreadable))
 
     /// The woken `recvfrom` `thread` is parked in, finished by
     /// `UnixReadWrite`'s finishing body, and, where that stops for its length
@@ -921,7 +912,7 @@ module UnixWait =
             |> Result.map ViewFinishedCall.PipeRead
             |> Result.mapError FinishRefusal.Read
         | ParkedSyscall.PipeWrite _ ->
-            tryFinishWriteIn parked call thread system
+            tryFinishPipeWriteIn parked call thread system
             |> Result.map ViewFinishedCall.PipeWrite
         | ParkedSyscall.ConnectionRead _ ->
             UnixReadWrite.tryFinishReadIn thread system
@@ -930,11 +921,13 @@ module UnixWait =
         | ParkedSyscall.ConnectionWrite {
                                             Call = TcpSendCall.SendMsg _
                                         } ->
-            tryFinishSendMsgIn parked call thread system
-            |> Result.map ViewFinishedCall.ConnectionWrite
+            UnixReadWrite.tryFinishSendMsgIn thread system
+            |> Result.map (pausedAs ConnectionWriteCopy.SendMsg >> ViewFinishedCall.ConnectionWrite)
+            |> Result.mapError FinishRefusal.SendMsg
         | ParkedSyscall.ConnectionWrite _ ->
-            tryFinishWriteIn parked call thread system
-            |> Result.map ViewFinishedCall.ConnectionWrite
+            UnixReadWrite.tryFinishWriteIn thread system
+            |> Result.map (pausedAs ConnectionWriteCopy.Write >> ViewFinishedCall.ConnectionWrite)
+            |> Result.mapError FinishRefusal.Write
         | ParkedSyscall.SigSuspend ->
             UnixSignal.tryFinishSigsuspendIn thread system
             |> Result.map ViewFinishedCall.SigSuspend
@@ -982,21 +975,24 @@ module UnixWait =
     /// `call` is the `Syscall` that the thread made, in the form
     /// `UnixSystem.step` takes, but holding what the process's memory holds
     /// now, as the client reads it. A client that made the call through the
-    /// call's own function builds the matching `Syscall` case here. Three calls
-    /// read it. A woken write copies its next bytes from its buffer as the
-    /// buffer is when the call is finished: `finish` hands the bytes of
-    /// `call`'s buffer to the write's resumption (`UnixReadWrite.writeWithBytes`),
-    /// so it never stops partway. A woken `sendmsg` copies them from its
-    /// iovecs: `finish` hands the bytes each of
-    /// `PausedSendMsgBytes.copyRanges` names of the iovec of `call`'s message
-    /// in the same place to its resumption (`UnixReadWrite.sendmsgWithBytes`).
-    /// The call copied its iovec array when it was made, so the client builds
-    /// `call`'s message and iovec array as they were then, each iovec's base
-    /// holding what that storage holds now.
-    /// A woken Linux `recvfrom` reads its length
-    /// cell once its datagram has arrived: `finish` hands what `call`'s cell
-    /// holds to its resumption (`UnixReadWrite.recvfromWithLength`). Every
-    /// other call is finished without reading `call`'s arguments.
+    /// call's own function builds the matching `Syscall` case here. Two calls
+    /// read its arguments. A woken write to a pipe copies its next bytes from
+    /// its buffer as the buffer is when the call is finished: `finish` hands
+    /// the bytes of `call`'s buffer to the write's resumption
+    /// (`UnixReadWrite.writeWithBytes`), so it never stops partway. A woken
+    /// Linux `recvfrom` reads its length cell once its datagram has arrived:
+    /// `finish` hands what `call`'s cell holds to its resumption
+    /// (`UnixReadWrite.recvfromWithLength`). Every other call is finished
+    /// from its park, without reading what `call`'s arguments hold, though
+    /// `call`'s case must still be the call's, and a `sendto` standing for a
+    /// `send` must still give a NULL destination.
+    ///
+    /// A woken write, send or `sendmsg` to a connected socket names the
+    /// storage it copies from as it was given it when it was made, and
+    /// `finish` stops it there (`ConnectionWriteCopy`) for the client to copy
+    /// from that storage as it holds now. A `sendmsg` copied its iovec array
+    /// when it was made, so it copies from each iovec's base as the call
+    /// found it then, whatever the iovec array holds now.
     ///
     /// So it answers as that function would: the call's answer, which clears the
     /// park; the thread parked again, asleep, for a new wake, where what woke it
@@ -1015,13 +1011,12 @@ module UnixWait =
     /// for a send to one, or `Syscall.SendTo` with a NULL destination, which is
     /// that send; `Syscall.SendMsg` for a `sendmsg` to one; and `Syscall.Read`,
     /// `Syscall.Recv` or `Syscall.RecvFrom` for a receive on a UDP socket made
-    /// by that call). For a write that copies, throws
+    /// by that call). For a write to a pipe that copies, throws
     /// `InvalidOperationException` if `call`'s buffer holds contents that end
     /// before the bytes it copies, as `step` does, and `UnmodelledException`
     /// if `call` gives the buffer as anything but readable, which it was when
-    /// the call was made; likewise for a `sendmsg`'s header, iovec array and
-    /// each iovec it copies from, and for a `recvfrom`'s length cell. Otherwise it throws what the family's finishing
-    /// function throws.
+    /// the call was made; likewise for a `recvfrom`'s length cell. Otherwise
+    /// it throws what the family's finishing function throws.
     let finish<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (call : Syscall<'Thread, 'Handler, 'Address>)

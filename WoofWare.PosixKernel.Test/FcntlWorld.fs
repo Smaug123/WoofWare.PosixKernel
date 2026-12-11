@@ -182,12 +182,12 @@ module internal FcntlWorld =
         | Error fault -> failwith $"could not build the system: %A{fault}"
 
     /// `fcntl`, which must not be refused.
-    let fcntl
+    let fcntl<'Address when 'Address : equality>
         (fd : int)
         (command : int)
         (argument : int)
-        (system : UnixSystem<int, string, unit>)
-        : SyscallAnswer * UnixSystem<int, string, unit>
+        (system : UnixSystem<int, string, 'Address>)
+        : SyscallAnswer * UnixSystem<int, string, 'Address>
         =
         match UnixDescriptor.tryFcntl (Callers.leader system) fd command argument system with
         | Ok answered -> answered
