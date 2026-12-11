@@ -321,7 +321,7 @@ module TestSocketErrorAgainstHost =
                 Length = untouched lengthCell (Option.defaultValue declaredLength overwritten)
             },
             system
-        | Ok (GetSockOptAnswer.Reported copied, system) ->
+        | Ok (GetSockOptAnswer.Reported (OptionValue.Copied copied), system) ->
             let bytes = Array.create 8 sentinel
             copied.CopyTo bytes
 

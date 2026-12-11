@@ -162,7 +162,7 @@ module TestKeventMeasured =
 
             s.Step (fun system ->
                 match KeventWorld.readSocketError socket system with
-                | GetSockOptAnswer.Reported (OptionValue.Int 61), system -> system
+                | GetSockOptAnswer.Reported (OptionValue.Copied (OptionValue.Int 61)), system -> system
                 | other, _ -> failwith $"expected ECONNREFUSED from SO_ERROR, got %A{other}"
             )
 
@@ -186,7 +186,7 @@ module TestKeventMeasured =
 
             s.Step (fun system ->
                 match KeventWorld.readSocketError socket system with
-                | GetSockOptAnswer.Reported (OptionValue.Int 0), system -> system
+                | GetSockOptAnswer.Reported (OptionValue.Copied (OptionValue.Int 0)), system -> system
                 | other, _ -> failwith $"expected no pending error, got %A{other}"
             )
 

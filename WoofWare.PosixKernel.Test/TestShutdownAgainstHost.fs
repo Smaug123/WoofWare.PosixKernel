@@ -2108,10 +2108,10 @@ module TestShutdownAgainstHost =
                         (Some 4u)
                         system
                 with
-                | Ok (GetSockOptAnswer.Reported (OptionValue.Int 0), after) ->
+                | Ok (GetSockOptAnswer.Reported (OptionValue.Copied (OptionValue.Int 0)), after) ->
                     system <- after
                     "0"
-                | Ok (GetSockOptAnswer.Reported (OptionValue.Int raw), after) ->
+                | Ok (GetSockOptAnswer.Reported (OptionValue.Copied (OptionValue.Int raw)), after) ->
                     system <- after
 
                     match UnixError.ofRawErrnoUnder (SimulatedUnixPlatform.rawErrnoNumbering platform) raw with

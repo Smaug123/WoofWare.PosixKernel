@@ -154,8 +154,8 @@ module TestListenerTeardown =
         : string * UnixSystem<int, string, unit>
         =
         match KeventWorld.readSocketError fd system with
-        | GetSockOptAnswer.Reported (OptionValue.Int 0), system -> "0", system
-        | GetSockOptAnswer.Reported (OptionValue.Int raw), system ->
+        | GetSockOptAnswer.Reported (OptionValue.Copied (OptionValue.Int 0)), system -> "0", system
+        | GetSockOptAnswer.Reported (OptionValue.Copied (OptionValue.Int raw)), system ->
             let numbering = SimulatedUnixPlatform.rawErrnoNumbering (UnixSystem.platform system)
 
             match UnixError.ofRawErrnoUnder numbering raw with

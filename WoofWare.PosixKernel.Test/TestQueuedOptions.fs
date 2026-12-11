@@ -137,7 +137,7 @@ module TestQueuedOptions =
                 read
                 system
         with
-        | Ok (GetSockOptAnswer.Reported bytes, _) when bytes.Length = int size ->
+        | Ok (GetSockOptAnswer.Reported (OptionValue.Copied bytes), _) when bytes.Length = int size ->
             let field (offset : int) =
                 BitConverter.ToInt32 (bytes.AsSpan().Slice (offset, 4))
 

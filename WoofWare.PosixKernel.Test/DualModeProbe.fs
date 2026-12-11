@@ -105,7 +105,7 @@ module DualModeProbe =
                 read
                 libc.System
         with
-        | Result.Ok (GetSockOptAnswer.Reported bytes, system) ->
+        | Result.Ok (GetSockOptAnswer.Reported (OptionValue.Copied bytes), system) ->
             libc.System <- system
             Answer.Ok, SimulatedUnixPlatform.decodeCInt libc.Platform bytes 0
         | Result.Ok (GetSockOptAnswer.Failed (error, _), system) ->

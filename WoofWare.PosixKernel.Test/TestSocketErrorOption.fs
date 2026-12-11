@@ -155,11 +155,17 @@ module TestSocketErrorOption =
             let fd, system = refused platform
 
             let answer, system = readErrorPlainly fd system
-            answer |> shouldEqual (OptionValue.reported (refusedErrno platform) (4u))
+
+            answer
+            |> shouldEqual (OptionValue.reported GetSockOptStores.ValueThenLength (refusedErrno platform) (4u))
+
             phaseOf fd system |> shouldEqual (SocketPhase.Refused RefusalError.Reported)
 
             let answer, after = readErrorPlainly fd system
-            answer |> shouldEqual (OptionValue.reported (0) (4u))
+
+            answer
+            |> shouldEqual (OptionValue.reported GetSockOptStores.ValueThenLength (0) (4u))
+
             after |> shouldEqual system
 
     /// Every phase holding no pending refusal reads 0, and the read changes
@@ -231,7 +237,7 @@ module TestSocketErrorOption =
             for label, fd, system in cases do
                 let answer, after = readErrorPlainly fd system
 
-                if answer <> OptionValue.reported (0) (4u) then
+                if answer <> OptionValue.reported GetSockOptStores.ValueThenLength (0) (4u) then
                     failwith $"%O{platform} %s{label}: expected zero, got %A{answer}"
 
                 if after <> system then
@@ -255,7 +261,7 @@ module TestSocketErrorOption =
     /// buffer is not null. Every row measured on a freshly refused socket.
     let private readRows : ReadRow list =
         let reported (platform : SimulatedUnixPlatform) (length : uint32) =
-            OptionValue.reported (refusedErrno platform) (length)
+            OptionValue.reported GetSockOptStores.ValueThenLength (refusedErrno platform) (length)
 
         let efault = GetSockOptAnswer.Failed (UnixError.EFAULT, None)
         let taken, kept = false, true

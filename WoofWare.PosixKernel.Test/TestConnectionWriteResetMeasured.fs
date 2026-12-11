@@ -206,8 +206,8 @@ module TestConnectionWriteResetMeasured =
 
     let private soError (fd : int) (system : UnixSystem<int, string, unit>) : string * UnixSystem<int, string, unit> =
         match KeventWorld.readSocketError fd system with
-        | GetSockOptAnswer.Reported (OptionValue.Int 0), system -> "0", system
-        | GetSockOptAnswer.Reported (OptionValue.Int raw), system ->
+        | GetSockOptAnswer.Reported (OptionValue.Copied (OptionValue.Int 0)), system -> "0", system
+        | GetSockOptAnswer.Reported (OptionValue.Copied (OptionValue.Int raw)), system ->
             match
                 UnixError.ofRawErrnoUnder (SimulatedUnixPlatform.rawErrnoNumbering (UnixSystem.platform system)) raw
             with

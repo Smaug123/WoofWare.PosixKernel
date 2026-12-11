@@ -175,7 +175,8 @@ module TestPeerName =
                     (Some 4u)
                     system
             with
-            | Ok (GetSockOptAnswer.Reported (OptionValue.Int error), system) when error <> 0 -> system
+            | Ok (GetSockOptAnswer.Reported (OptionValue.Copied (OptionValue.Int error)), system) when error <> 0 ->
+                system
             | other -> failwith $"SO_ERROR answered %A{other}"
 
         ask fd 16u system |> shouldEqual expected
@@ -268,7 +269,8 @@ module TestPeerName =
                     (Some 4u)
                     system
             with
-            | Ok (GetSockOptAnswer.Reported (OptionValue.Int error), system) when error <> 0 -> system
+            | Ok (GetSockOptAnswer.Reported (OptionValue.Copied (OptionValue.Int error)), system) when error <> 0 ->
+                system
             | other -> failwith $"SO_ERROR on the reset client answered %A{other}"
 
         ask client 16u system |> shouldEqual expected

@@ -169,9 +169,11 @@ module TestSocketAddressing =
         | Error _ -> Answer.Refused, system
         | Ok (SteppedCall.SetSockOpt (SetSockOptAnswer.Set, after)) -> Answer.Succeeded, after
         | Ok (SteppedCall.SetSockOpt (SetSockOptAnswer.Failed error, after)) -> Answer.Failed error, after
-        | Ok (SteppedCall.GetSockOpt (GetSockOptAnswer.Reported bytes, after)) when bytes.Length = 4 ->
+        | Ok (SteppedCall.GetSockOpt (GetSockOptAnswer.Reported (OptionValue.Copied bytes), after)) when
+            bytes.Length = 4
+            ->
             Answer.Read (SimulatedUnixPlatform.decodeCInt (UnixSystem.platform system) bytes 0), after
-        | Ok (SteppedCall.GetSockOpt (GetSockOptAnswer.Reported bytes, _)) ->
+        | Ok (SteppedCall.GetSockOpt (GetSockOptAnswer.Reported (OptionValue.Copied bytes), _)) ->
             failwith $"getsockopt reported %d{bytes.Length} bytes"
         | Ok (SteppedCall.GetSockOpt (GetSockOptAnswer.Failed (error, _), after)) -> Answer.Failed error, after
         | Ok (SteppedCall.Bind (BindAnswer.Bound _, after)) -> Answer.Succeeded, after
@@ -239,10 +241,13 @@ module TestSocketAddressing =
         let throughSteps =
             Lone.UnixSocket.tryGetsockoptLength fd level name (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) read system
 
-        // The bytes a report copies out, compared by content.
-        let view (answer : GetSockOptAnswer) : Choice<byte list, UnixError * uint32 option> =
+        // The bytes a report copies out, compared by content, beside the order
+        // it stores them in.
+        let view (answer : GetSockOptAnswer) : Choice<string * byte list, UnixError * uint32 option> =
             match answer with
-            | GetSockOptAnswer.Reported bytes -> Choice1Of2 (List.ofSeq bytes)
+            | GetSockOptAnswer.Reported stores ->
+                let (OptionValue.Copied bytes) = stores
+                Choice1Of2 (UnionCaseName.ofValue stores, List.ofSeq bytes)
             | GetSockOptAnswer.Failed (error, lengthOverwritten) -> Choice2Of2 (error, lengthOverwritten)
 
         match answered, throughSteps with

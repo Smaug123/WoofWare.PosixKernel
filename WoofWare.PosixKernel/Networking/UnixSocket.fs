@@ -417,37 +417,46 @@ type internal GetSockOptAdmission =
     /// answer for a null value buffer.
     | SkipLength
 
+/// The two stores of a `getsockopt(2)` that succeeded, in the order the kernel
+/// makes them: `copiedOut` at the start of the process's value buffer, and
+/// its length, `copiedOut.Length` as a `socklen_t`, in the process's length
+/// cell. The client makes them in this order, so that where the value buffer
+/// and the cell overlap, the bytes they share end as the kernel leaves them.
+///
+/// `copiedOut` is the start of the option's value, cut to the length that the
+/// process declared. The value is a C `int`, or for `SO_LINGER` a
+/// `struct linger`, in the simulated machine's byte order. When `copiedOut`
+/// is empty, the value buffer stays as it was, the length stored is 0, and
+/// the order makes no difference.
+[<RequireQualifiedAccess ; NoComparison>]
+type GetSockOptStores =
+    // Measured on Linux 6.12.111, 6.17.13 and 6.18.5 and Darwin 27.2.0
+    // (docs/probes/overlapping-output-order): Darwin stores the value first
+    // for every option; Linux stores the value first for SO_REUSEADDR,
+    // SO_ERROR and SO_LINGER, and the length first for TCP_NODELAY and
+    // IPV6_V6ONLY.
+    /// The kernel stores the value, then the length, so the length wins the
+    /// bytes the two share.
+    | ValueThenLength of copiedOut : ImmutableArray<byte>
+    /// The kernel stores the length, then the value, so the value wins the
+    /// bytes the two share.
+    | LengthThenValue of copiedOut : ImmutableArray<byte>
+
 /// What a `getsockopt(2)` answered.
 [<RequireQualifiedAccess ; NoComparison>]
 type GetSockOptAnswer =
-    // The store order below is measured on Linux 6.12.111, 6.17.13 and 6.18.5
-    // and Darwin 27.2.0 (docs/probes/overlapping-output-order).
     /// The process's call returns 0. This library has stored nothing: the
-    /// client stores `copiedOut` at the start of the process's value buffer,
-    /// and its length, as a `socklen_t`, in the process's length cell (see
-    /// "What every client does" in the README).
-    ///
-    /// When the value buffer and the cell overlap, the store that the kernel
-    /// makes second wins the bytes they share. Darwin stores the value first
-    /// for every option here, so the length wins. Linux stores the value first
-    /// for `SO_REUSEADDR`, `SO_ERROR` and `SO_LINGER`, and the length first for
-    /// `TCP_NODELAY` and `IPV6_V6ONLY`, the two options whose faulting copy
-    /// finds the length already written, as `Failed` says. This library does
-    /// not choose an order for the client.
-    ///
-    /// `copiedOut` is the start of the option's value, cut to the length that
-    /// the process declared. The value is a C `int`, or for `SO_LINGER` a
-    /// `struct linger`, in the simulated machine's byte order. When
-    /// `copiedOut` is empty, the value buffer stays as it was, and the length
-    /// stored is 0.
-    | Reported of copiedOut : ImmutableArray<byte>
+    /// client makes `stores`, in their order (see "What every client does" in
+    /// the README).
+    | Reported of stores : GetSockOptStores
     /// The process's call returns -1 and sets errno to `error`. The value
     /// buffer stays as it was.
     ///
-    /// When `lengthOverwritten` is `Some`, the kernel wrote that length to the
-    /// process's length cell before it found the fault, and the client stores
-    /// it there even though the call failed. Only Linux does this, and only
-    /// for `TCP_NODELAY` and `IPV6_V6ONLY`.
+    /// When `lengthOverwritten` is `Some`, the kernel stored that length in the
+    /// process's length cell before its store of the value faulted, and the
+    /// client stores it there even though the call failed. Only an option
+    /// whose successful call answers `GetSockOptStores.LengthThenValue` does
+    /// this.
     ///
     /// A call that fails while copying out has still read the option. For
     /// `SO_ERROR`, that read takes the pending error: see
@@ -3104,13 +3113,31 @@ module UnixSocket =
                     | SocketPhase.Refused RefusalError.Reported
                     | SocketPhase.DatagramPeer _ -> ints [ 0 ], system
 
+            // Linux's TCP and IPv6 layers store the length before they copy the
+            // value; its socket layer, and Darwin everywhere, copy the value
+            // first. Measured through overlapping buffers
+            // (docs/probes/overlapping-output-order), and through a null and an
+            // unmapped value buffer at lengths 1 to 16, where a value that
+            // faults leaves the length stored.
+            let lengthFirst =
+                match flavour, option with
+                | SimulatedUnixFlavour.Linux, (ModelledOption.NoDelay | ModelledOption.Ipv6Only) -> true
+                | SimulatedUnixFlavour.Linux, _
+                | SimulatedUnixFlavour.Darwin, _ -> false
+
+            let reported (copiedOut : ImmutableArray<byte>) : GetSockOptAnswer =
+                if lengthFirst then
+                    GetSockOptAnswer.Reported (GetSockOptStores.LengthThenValue copiedOut)
+                else
+                    GetSockOptAnswer.Reported (GetSockOptStores.ValueThenLength copiedOut)
+
             match declaredLength with
             | None ->
                 // Darwin, through a null value buffer: nothing is copied, and the
                 // length written back is 0, whatever the cell held (measured at
                 // 2, 4 and -1) -- unless the cell faults.
                 match length with
-                | UserBuffer.Mapped _ -> Ok (GetSockOptAnswer.Reported ImmutableArray.Empty, system)
+                | UserBuffer.Mapped _ -> Ok (reported ImmutableArray.Empty, system)
                 | UserBuffer.Unmapped _ -> Ok (GetSockOptAnswer.Failed (UnixError.EFAULT, None), system)
                 | UserBuffer.Opaque -> Error (SocketOptionRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
                 | UserBuffer.Addressless -> Error (SocketOptionRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
@@ -3118,18 +3145,8 @@ module UnixSocket =
 
             let count = int (min declaredLength (uint32 encoded.Length))
 
-            // Linux's TCP and IPv6 layers write the length back before they copy
-            // the value, so a value that faults leaves it written: measured
-            // through a null and an unmapped value buffer at lengths 1 to 16.
-            // Its socket layer, and Darwin everywhere, copy the value first.
-            let lengthFirst =
-                match flavour, option with
-                | SimulatedUnixFlavour.Linux, (ModelledOption.NoDelay | ModelledOption.Ipv6Only) -> true
-                | SimulatedUnixFlavour.Linux, _
-                | SimulatedUnixFlavour.Darwin, _ -> false
-
             if count = 0 then
-                Ok (GetSockOptAnswer.Reported ImmutableArray.Empty, system)
+                Ok (reported ImmutableArray.Empty, system)
             else
 
             match value with
@@ -3140,7 +3157,7 @@ module UnixSocket =
                 Ok (GetSockOptAnswer.Failed (UnixError.EFAULT, overwritten), system)
             | UserBuffer.Opaque -> Error (SocketOptionRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
             | UserBuffer.Addressless -> Error (SocketOptionRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-            | UserBuffer.Mapped _ -> Ok (GetSockOptAnswer.Reported (ImmutableArray.Create (encoded, 0, count)), system)
+            | UserBuffer.Mapped _ -> Ok (reported (ImmutableArray.Create (encoded, 0, count)), system)
 
         match tryAdmitGetSockOpt fd level optionName value length system with
         | Error refusal ->
@@ -3568,7 +3585,7 @@ module UnixSocket =
     /// <remarks>
     /// `value` and `length` are the client's descriptions of the process's
     /// value buffer and length cell (see `UserBuffer`), not their contents.
-    /// The answer carries what the client stores into them
+    /// The answer carries what the client stores into them, and in which order
     /// (`GetSockOptAnswer`); this library stores nothing.
     ///
     /// Every answer that the call gives before the kernel reads the length

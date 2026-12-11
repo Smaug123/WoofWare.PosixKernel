@@ -543,26 +543,84 @@ module TestSockNameFaultLength =
         | SimulatedUnixFlavour.Linux -> common
         | SimulatedUnixFlavour.Darwin -> Set.add "SO_LINGER_SEC" common
 
-    /// A successful getsockopt stores the value and the length in the order in
-    /// which the model's faulting getsockopt of the same option, at the same
-    /// declared length, says the kernel does: the length first exactly when
-    /// the fault finds it already written.
+    /// A fresh socket of `recording`'s kernel that carries the option `label`,
+    /// with that option's level and name.
+    let private optionSocket
+        (recording : OverlapRecording)
+        (label : string)
+        : int * int * int * UnixSystem<int, string, unit>
+        =
+        let domain, level, name = optionOf recording.Platform label
+
+        let system : UnixSystem<int, string, unit> =
+            UnixSystem.initial recording.Platform
+            |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+
+        let fd, system =
+            NewSocket.create domain SocketKind.Stream SocketProtocol.Default system
+
+        fd, level, name, system
+
+    /// The probe's name for the order of `stores`, and the bytes they copy out.
+    let private orderOf (stores : GetSockOptStores) : string * int =
+        match stores with
+        | GetSockOptStores.ValueThenLength copiedOut -> "addr-first", copiedOut.Length
+        | GetSockOptStores.LengthThenValue copiedOut -> "length-first", copiedOut.Length
+
+    /// What a successful getsockopt of `label` answers at `declared`, through
+    /// a value buffer and a length cell of real storage.
+    let private succeeding (recording : OverlapRecording) (label : string) (declared : uint32) : GetSockOptStores =
+        let fd, level, name, system = optionSocket recording label
+
+        match SockOptCalls.get fd level name (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) declared system with
+        | Ok (GetSockOptAnswer.Reported stores, _) -> stores
+        | other -> failwith $"%s{recording.Resource} %s{label} at %d{declared}: the get answered %A{other}"
+
+    /// A successful getsockopt answers its two stores in the order every
+    /// decisive row of the recording made them, and copies out as many bytes
+    /// as each control found stored and reported.
     [<Test>]
-    let ``a successful getsockopt stores in the model's fault order for every recorded option`` () : unit =
+    let ``a successful getsockopt answers the recorded store order for every recorded option`` () : unit =
         for recording in overlapRecordings.Force () do
             let rows = decisive recording
 
             for label in recordedOptions recording.Platform do
-                let domain, level, name = optionOf recording.Platform label
+                let verdicts = rows |> Map.tryFind label |> Option.defaultValue []
 
-                let system : UnixSystem<int, string, unit> =
-                    UnixSystem.initial recording.Platform
-                    |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+                (recording.Resource, label, List.isEmpty verdicts)
+                |> shouldEqual (recording.Resource, label, false)
 
-                let fd, system =
-                    NewSocket.create domain SocketKind.Stream SocketProtocol.Default system
+                for declared, verdict in verdicts do
+                    let order, _ = orderOf (succeeding recording label declared)
 
-                let modelOrder (declared : uint32) : string =
+                    (recording.Resource, label, declared, verdict)
+                    |> shouldEqual (recording.Resource, label, declared, order)
+
+                for line in recording.Lines do
+                    match line with
+                    | OverlapLine.Control (call, declared, _, _, stored, reported, _, _) when call = label ->
+                        let _, copied = orderOf (succeeding recording label declared)
+
+                        (recording.Resource, label, declared, stored, reported)
+                        |> shouldEqual (recording.Resource, label, declared, copied, string copied)
+                    | OverlapLine.Control _
+                    | OverlapLine.Overlap _ -> ()
+
+    /// A getsockopt whose value faults has stored exactly the stores that
+    /// precede the value's in the order its successful call answers: the
+    /// length where the length comes first, and nothing where the value does.
+    [<Test>]
+    let ``a faulting getsockopt stores the prefix of its successful order`` () : unit =
+        for recording in overlapRecordings.Force () do
+            for label in recordedOptions recording.Platform do
+                let fd, level, name, system = optionSocket recording label
+
+                for declared in [ 1u .. 16u ] @ [ 64u ] do
+                    let expected =
+                        match succeeding recording label declared with
+                        | GetSockOptStores.LengthThenValue copiedOut -> Some (uint32 copiedOut.Length)
+                        | GetSockOptStores.ValueThenLength _ -> None
+
                     match
                         SockOptCalls.get
                             fd
@@ -573,20 +631,59 @@ module TestSockNameFaultLength =
                             declared
                             system
                     with
-                    | Ok (GetSockOptAnswer.Failed (UnixError.EFAULT, Some _), _) -> "length-first"
-                    | Ok (GetSockOptAnswer.Failed (UnixError.EFAULT, None), _) -> "addr-first"
+                    | Ok (GetSockOptAnswer.Failed (UnixError.EFAULT, stored), _) ->
+                        (recording.Resource, label, declared, stored)
+                        |> shouldEqual (recording.Resource, label, declared, expected)
                     | other ->
                         failwith
                             $"%s{recording.Resource} %s{label} at %d{declared}: the faulting get answered %A{other}"
 
-                let verdicts = rows |> Map.tryFind label |> Option.defaultValue []
+    /// The options the model answers a getsockopt of are exactly the ones each
+    /// recording measured the store order of: any other is refused as
+    /// unmodelled, so the model states no order that was not measured.
+    [<Test>]
+    let ``every option getsockopt answers has a recorded store order`` () : unit =
+        for recording in overlapRecordings.Force () do
+            let platform = recording.Platform
 
-                (recording.Resource, label, List.isEmpty verdicts)
-                |> shouldEqual (recording.Resource, label, false)
+            let fd, _, _, system = optionSocket recording "SO_REUSEADDR"
 
-                for declared, verdict in verdicts do
-                    (recording.Resource, label, declared, verdict)
-                    |> shouldEqual (recording.Resource, label, declared, modelOrder declared)
+            let levels =
+                [
+                    0
+                    SimulatedUnixPlatform.socketOptionLevel platform
+                    SimulatedUnixPlatform.tcpOptionLevel platform
+                    SimulatedUnixPlatform.ipv6OptionLevel platform
+                    17
+                ]
+                |> List.distinct
+
+            let answered =
+                [
+                    for level in levels do
+                        for name in 0..0x1100 do
+                            match
+                                Lone.UnixSocket.tryAdmitGetSockOpt
+                                    fd
+                                    level
+                                    name
+                                    (UserBuffer.Mapped ())
+                                    (UserBuffer.Mapped ())
+                                    system
+                            with
+                            | Error (SocketOptionRefusal.UnmodelledOption _) -> ()
+                            | _ -> yield level, name
+                ]
+                |> Set.ofList
+
+            let recorded =
+                recordedOptions platform
+                |> Set.map (fun label ->
+                    let _, level, name = optionOf platform label
+                    level, name
+                )
+
+            (recording.Resource, answered) |> shouldEqual (recording.Resource, recorded)
 
     /// The Linux overlap recordings must lie on both sides of 6.18, or the
     /// comparison could not tell the versioned rule from one that ignored the
