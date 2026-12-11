@@ -8,11 +8,6 @@ open WoofWare.PosixKernel
 [<RequireQualifiedAccess>]
 module internal FinishOracle =
 
-    /// The bytes of `ParkedCall.buffer` that `range` names: what `finish`
-    /// copies of the buffer of the `Syscall` `ParkedCall.ofPark` makes.
-    let private bytesOf (range : CopyRange) : ImmutableArray<byte> =
-        ImmutableArray.Create<byte> (Array.init range.ByteCount (fun i -> byte (range.FirstByte + i)))
-
     /// What a woken write's finish came to, as a label: "NeedsCopyIn" first
     /// where the family's finishing function stopped at its copy, then the
     /// case of its outcome, or "ProcessEnded".
@@ -28,11 +23,11 @@ module internal FinishOracle =
 
         if stopped then $"NeedsCopyIn %s{outcome}" else outcome
 
-    /// What the family's functions answer for the woken write `caller` is
-    /// parked in: `finishWrite`, and where that stops at its copy,
-    /// `writeWithBytes` of the bytes `bytesOf` gives, which must deliver
-    /// nothing out of the machine; and whether it stopped.
-    let private familyWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    /// What the family's functions answer for the woken write to a pipe
+    /// `caller` is parked in: `finishWrite`, and where that stops at its copy,
+    /// `writeWithBytes` of the bytes `ParkedCall.bytesOf` gives, which must
+    /// deliver nothing out of the machine; and whether it stopped.
+    let private familyPipeWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
         (system : UnixSystem<'Thread, 'Handler, unit>)
         : bool * Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>, WriteRefusal>
@@ -42,7 +37,7 @@ module internal FinishOracle =
         | Ok (CallProgress.Answered fate) -> false, Ok fate
         | Ok (CallProgress.NeedsCopyIn paused) ->
             let resumed =
-                UnixReadWrite.tryWriteWithBytes (bytesOf (PausedWrite.copyRange paused)) paused
+                UnixReadWrite.tryWriteWithBytes (ParkedCall.bytesOf (PausedWrite.copyRange paused)) paused
                 |> Result.map (fun (fate, delivery) ->
                     match delivery with
                     | None -> fate
@@ -51,35 +46,59 @@ module internal FinishOracle =
 
             true, resumed
 
-    /// What the family's functions answer for the woken `sendmsg` `caller` is
-    /// parked in, whose iovecs are of `lengths` bytes: `finishSendMsg`, and
-    /// where that stops at its copy, `sendmsgWithBytes` of the bytes each of
-    /// `PausedSendMsgBytes.copyRanges` names of the iovecs `ParkedCall.ofPark`
-    /// makes, which hold `bytesOf` the gathered bytes; and whether it
-    /// stopped.
-    let private familySendMsg<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (caller : Caller<'Thread>)
-        (lengths : int list)
-        (system : UnixSystem<'Thread, 'Handler, unit>)
-        : bool * Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>, SendRefusal>
+    /// `progress`, its paused call wrapped as `wrap` says.
+    let private pausedAs<'Paused, 'Wrapped, 'Answer>
+        (wrap : 'Paused -> 'Wrapped)
+        (progress : CallProgress<'Paused, 'Answer>)
+        : CallProgress<'Wrapped, 'Answer>
         =
-        match UnixReadWrite.tryFinishSendMsg caller system with
-        | Error refusal -> false, Error refusal
-        | Ok (CallProgress.Answered fate) -> false, Ok fate
-        | Ok (CallProgress.NeedsCopyIn paused) ->
-            let bytes =
-                Seq.map2
-                    (fun (start : int) (range : CopyRange) ->
-                        bytesOf
-                            { range with
-                                FirstByte = start + range.FirstByte
-                            }
-                    )
-                    (List.scan (+) 0 lengths)
-                    (PausedSendMsgBytes.copyRanges paused)
-                |> ImmutableArray.CreateRange
+        match progress with
+        | CallProgress.Answered answer -> CallProgress.Answered answer
+        | CallProgress.NeedsCopyIn paused -> CallProgress.NeedsCopyIn (wrap paused)
 
-            true, UnixReadWrite.trySendMsgWithBytes bytes paused
+    /// What a woken write, send or `sendmsg` to a connection stopped to copy:
+    /// the buffer and range of a write or send, or each iovec's base and
+    /// range of a `sendmsg`.
+    type private ConnectionWriteCopied =
+        | Buffer of buffer : UserBuffer<unit> * range : CopyRange
+        | Vectors of ranges : (UserBuffer<unit> * CopyRange) list
+
+    /// A woken connection write's progress as a value to compare: what it
+    /// stopped to copy, if it did, and what it came to once resumed with the
+    /// bytes `ParkedCall.resume` gives, or that resumption's refusal.
+    let private connectionWriteSeen<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (progress :
+            CallProgress<
+                ConnectionWriteCopy<'Thread, 'Handler, unit>,
+                ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>
+             >)
+        : ConnectionWriteCopied option * Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>, string>
+        =
+        match progress with
+        | CallProgress.Answered fate -> None, Ok fate
+        | CallProgress.NeedsCopyIn copy ->
+            let copied =
+                match copy with
+                | ConnectionWriteCopy.Write paused ->
+                    ConnectionWriteCopied.Buffer (PausedWrite.buffer paused, PausedWrite.copyRange paused)
+                | ConnectionWriteCopy.SendMsg paused ->
+                    ConnectionWriteCopied.Vectors (List.ofSeq (PausedSendMsgBytes.copyRanges paused))
+
+            Some copied, ParkedCall.resume copy
+
+    /// A finish of a connection write as `connectionWriteSeen` sees it, or its
+    /// refusal. Fails the test for an answer of another case.
+    let private connectionWriteFinished<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (finished : Result<FinishedCall<'Thread, 'Handler, unit>, FinishRefusal<unit>>)
+        : Result<
+              ConnectionWriteCopied option * Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>, string>,
+              FinishRefusal<unit>
+           >
+        =
+        match finished with
+        | Ok (FinishedCall.ConnectionWrite progress) -> Ok (connectionWriteSeen progress)
+        | Ok other -> failwith $"finishing a connection write answered FinishedCall.%s{UnionCaseName.ofValue other}"
+        | Error refusal -> Error refusal
 
     /// The system a finish left the caller's process in, if the process
     /// carries on.
@@ -101,10 +120,13 @@ module internal FinishOracle =
         | FinishedCall.DatagramReceive (FinishedDatagramReceive.Read (_, system))
         | FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom (_, system))
         | FinishedCall.Futex (_, system) -> Some system
-        | FinishedCall.PipeWrite (ProcessFate.Continues (_, system))
-        | FinishedCall.ConnectionWrite (ProcessFate.Continues (_, system)) -> Some system
-        | FinishedCall.PipeWrite _
-        | FinishedCall.ConnectionWrite _ -> None
+        | FinishedCall.PipeWrite (ProcessFate.Continues (_, system)) -> Some system
+        | FinishedCall.PipeWrite _ -> None
+        | FinishedCall.ConnectionWrite progress ->
+            match connectionWriteSeen progress with
+            | _, Ok (ProcessFate.Continues (_, system)) -> Some system
+            | _, Ok (ProcessFate.ProcessEnded _)
+            | _, Error _ -> None
         | FinishedCall.Sleep _
         | FinishedCall.FifoOpen _
         | FinishedCall.Select _
@@ -176,6 +198,39 @@ module internal FinishOracle =
             None
         else
             Some $"answered %A{fate}, where the family's functions answered %A{family}"
+
+    /// Where a connection write's progress, as `connectionWriteSeen` sees it,
+    /// differs from the family's.
+    let private sameConnectionWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (
+            copied : ConnectionWriteCopied option,
+            fate : Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>, string>
+        )
+        (
+            familyCopied : ConnectionWriteCopied option,
+            familyFate : Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>, string>
+        )
+        : string option
+        =
+        if copied <> familyCopied then
+            Some $"stopped to copy %A{copied}, where the family's function stopped to copy %A{familyCopied}"
+        elif fate <> familyFate then
+            Some $"came to %A{fate} once resumed, where the family's function came to %A{familyFate}"
+        else
+            None
+
+    /// What a woken connection write came to, as a label, as `writeLabel`
+    /// makes it, or "NeedsCopyIn refused" for a resumption refused.
+    let private connectionWriteLabel<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (
+            copied : ConnectionWriteCopied option,
+            fate : Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>, string>
+        )
+        : string
+        =
+        match fate with
+        | Ok fate -> writeLabel copied.IsSome fate
+        | Error _ -> "NeedsCopyIn refused"
 
     /// `UnixWait.tryFinish` of `caller` in `system`, given the `Syscall`
     /// `ParkedCall.ofPark` makes of its park, held to the finishing function of
@@ -389,7 +444,7 @@ module internal FinishOracle =
                     sameOutcome
                     (fst >> UnionCaseName.ofValue)
             | ParkedSyscall.PipeWrite _ ->
-                let stopped, family = familyWrite caller system
+                let stopped, family = familyPipeWrite caller system
 
                 held
                     caller
@@ -408,10 +463,20 @@ module internal FinishOracle =
                     family
                     sameFate
                     (writeLabel stopped)
-            | ParkedSyscall.ConnectionWrite {
-                                                Call = TcpSendCall.SendMsg (_, lengths)
-                                            } ->
-                let stopped, family = familySendMsg caller lengths system
+            | ParkedSyscall.ConnectionWrite write ->
+                // The family's own finishing function: `finishSendMsg` for a
+                // `sendmsg`, and `finishWrite` for a write or send.
+                let family =
+                    match write.Call with
+                    | TcpSendCall.SendMsg _ ->
+                        UnixReadWrite.tryFinishSendMsg caller system
+                        |> Result.map (pausedAs ConnectionWriteCopy.SendMsg)
+                        |> Result.mapError FinishRefusal.SendMsg
+                    | TcpSendCall.Write
+                    | TcpSendCall.Send _ ->
+                        UnixReadWrite.tryFinishWrite caller system
+                        |> Result.map (pausedAs ConnectionWriteCopy.Write)
+                        |> Result.mapError FinishRefusal.Write
 
                 held
                     caller
@@ -419,37 +484,13 @@ module internal FinishOracle =
                     finished
                     (fun finished ->
                         match finished with
-                        | FinishedCall.ConnectionWrite fate -> Some fate
+                        | FinishedCall.ConnectionWrite progress -> Some (connectionWriteSeen progress)
                         | _ -> None
                     )
-                    (fun refusal ->
-                        match refusal with
-                        | FinishRefusal.SendMsg refusal -> Some refusal
-                        | _ -> None
-                    )
-                    family
-                    sameFate
-                    (writeLabel stopped)
-            | ParkedSyscall.ConnectionWrite _ ->
-                let stopped, family = familyWrite caller system
-
-                held
-                    caller
-                    kind
-                    finished
-                    (fun finished ->
-                        match finished with
-                        | FinishedCall.ConnectionWrite fate -> Some fate
-                        | _ -> None
-                    )
-                    (fun refusal ->
-                        match refusal with
-                        | FinishRefusal.Write refusal -> Some refusal
-                        | _ -> None
-                    )
-                    family
-                    sameFate
-                    (writeLabel stopped)
+                    Some
+                    (family |> Result.map connectionWriteSeen)
+                    sameConnectionWrite
+                    connectionWriteLabel
             | ParkedSyscall.SigSuspend ->
                 held
                     caller
@@ -631,11 +672,13 @@ module internal FinishOracle =
     /// What `UnixWait.finish` of the woken thread `caller` does with a `Syscall`
     /// that does not describe its call, failing the test unless: it refuses
     /// every `Syscall` of a case that parks no thread where `caller` is parked,
-    /// `ArgumentException` naming `call`; and, for a write, it refuses a buffer
-    /// given as anything but readable where it copies, `UnmodelledException`,
-    /// and fails with `InvalidOperationException` for contents that end before
-    /// what it copies, and answers as `agree` checks, whatever the buffer, where
-    /// it does not copy. Answers a label of each of those it reached.
+    /// `ArgumentException` naming `call`; for a write to a pipe, it refuses a
+    /// buffer given as anything but readable where it copies,
+    /// `UnmodelledException`, and fails with `InvalidOperationException` for
+    /// contents that end before what it copies, and answers as `agree`
+    /// checks, whatever the buffer, where it does not copy; and a write, send
+    /// or `sendmsg` to a connection answers the same whatever its arguments
+    /// hold. Answers a label of each of those it reached.
     let refusesMisuse<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
         (system : UnixSystem<'Thread, 'Handler, unit>)
@@ -688,191 +731,130 @@ module internal FinishOracle =
 
         let mismatched = $"misuse: %s{UnionCaseName.ofValue parked} given another call"
 
-        // A `send` finishes as the `sendto` with no destination that is the
-        // same call would, given what `whole` answered for the `send`.
-        let sendAsSendTo (whole : Result<FinishedCall<'Thread, 'Handler, unit>, FinishRefusal<unit>>) : string list =
-            match (ParkedCall.ofPark parked : Syscall<'Thread, 'Handler, unit>) with
-            | Syscall.Send (fd, buffer, count, flags) ->
-                let sendto : Syscall<'Thread, 'Handler, unit> =
-                    Syscall.SendTo (fd, buffer, count, flags, CopiedArgument.Unmapped 0UL, 0u)
+        // A write, send or `sendmsg` to a connection reads none of the
+        // `Syscall`'s arguments: given each of `calls`, it answers as `whole`,
+        // given them opaque, did.
+        let readsNoArguments
+            (whole : Result<FinishedCall<'Thread, 'Handler, unit>, FinishRefusal<unit>>)
+            (calls : (string * Syscall<'Thread, 'Handler, unit>) list)
+            : unit
+            =
+            let seen = connectionWriteFinished whole
 
-                let answered = UnixWait.tryFinish caller sendto system
+            for what, call in calls do
+                let answered = connectionWriteFinished (UnixWait.tryFinish caller call system)
 
-                match whole, answered with
-                | Ok (FinishedCall.ConnectionWrite fate), Ok (FinishedCall.ConnectionWrite fate') when fate = fate' ->
+                if answered <> seen then
+                    fail $"answered %A{answered} given %s{what}, and %A{seen} given its arguments opaque"
+
+        // `finishWrite`, which finishes a write or a send, refuses a
+        // `sendmsg`; and `finishSendMsg` refuses a write or a send.
+        let refusesOtherFamily () : string =
+            match parked with
+            | ParkedSyscall.ConnectionWrite {
+                                                Call = TcpSendCall.SendMsg _
+                                            } ->
+                try
+                    UnixReadWrite.finishWrite caller system
+                    |> ignore<
+                        CallProgress<
+                            PausedWrite<'Thread, 'Handler, unit>,
+                            ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>
+                         >
+                        >
+
+                    fail "finishWrite of a sendmsg did not throw"
+                with :? System.InvalidOperationException as e when e.Message.Contains "finishSendMsg" ->
                     ()
-                | Error refusal, Error refusal' when refusal = refusal' -> ()
-                | _ -> fail $"answered %A{answered} given %A{sendto}, and %A{whole} given the send it is"
 
-                [ "a send finished as a sendto with no destination" ]
-            | _ -> []
+                "misuse: finishWrite of a sendmsg"
+            | _ ->
+                try
+                    UnixReadWrite.finishSendMsg caller system
+                    |> ignore<
+                        CallProgress<
+                            PausedSendMsgBytes<'Thread, 'Handler, unit>,
+                            ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>
+                         >
+                        >
+
+                    fail "finishSendMsg of a write did not throw"
+                with :? System.InvalidOperationException as e when e.Message.Contains "finishWrite" ->
+                    ()
+
+                "misuse: finishSendMsg of a write"
+
+        let unreadable () =
+            [
+                CopiedArgument.Unmapped 0x1000UL
+                CopiedArgument.Opaque
+                CopiedArgument.Addressless
+            ]
 
         match parked with
         | ParkedSyscall.ConnectionWrite {
                                             Call = TcpSendCall.SendMsg _
                                         } ->
             let whole = UnixWait.tryFinish caller (ParkedCall.ofPark parked) system
+            let otherFamily = refusesOtherFamily ()
 
-            let sent =
-                match (ParkedCall.ofPark parked : Syscall<'Thread, 'Handler, unit>) with
-                | Syscall.SendMsg (_, CopiedArgument.Readable (_, sent), _) -> sent
-                | other -> failwith $"FinishOracle.refusesMisuse: %A{parked} is not a sendmsg, but %A{other}"
-
-            let vectors =
-                match sent.SentVectors with
-                | CopiedArgument.Readable (_, vectors) -> vectors
-                | other -> failwith $"FinishOracle.refusesMisuse: ParkedCall gave the iovec array as %A{other}"
-
-            let withMessage (message : CopiedArgument<unit, SentMessage<unit>>) : Syscall<'Thread, 'Handler, unit> =
-                Syscall.SendMsg (0, message, 0)
-
-            let withVectors (vectors : CopiedArgument<unit, ImmutableArray<SentVector<unit>>>) =
-                withMessage (
-                    CopiedArgument.Readable (
-                        (),
-                        { sent with
-                            SentVectors = vectors
-                        }
+            readsNoArguments
+                whole
+                [
+                    for message in unreadable () do
+                        $"the header %A{message}", Syscall.SendMsg (0, message, 0)
+                    "a readable header naming other iovecs",
+                    Syscall.SendMsg (
+                        0,
+                        CopiedArgument.Readable ((), ParkedCall.sentMessage [ 3 ; 4 ] (ParkedCall.buffer 7)),
+                        0
                     )
-                )
-
-            let withBase (index : int) (contents : CopiedArgument<unit, ImmutableArray<byte>>) =
-                withVectors (
-                    CopiedArgument.Readable (
-                        (),
-                        vectors.SetItem (
-                            index,
-                            { vectors.[index] with
-                                SentBase = contents
-                            }
-                        )
-                    )
-                )
-
-            let unreadable () =
-                [
-                    CopiedArgument.Unmapped 0x1000UL
-                    CopiedArgument.Opaque
-                    CopiedArgument.Addressless
                 ]
 
-            // `finishWrite`, which finishes a write or a send from one buffer,
-            // refuses the call.
-            try
-                UnixReadWrite.finishWrite caller system
-                |> ignore<
-                    CallProgress<
-                        PausedWrite<'Thread, 'Handler, unit>,
-                        ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>
-                     >
-                    >
-
-                fail "finishWrite of a sendmsg did not throw"
-            with :? System.InvalidOperationException as e when e.Message.Contains "finishSendMsg" ->
-                ()
-
-            let sameAsWhole (what : string) (call : Syscall<'Thread, 'Handler, unit>) =
-                match whole, UnixWait.tryFinish caller call system with
-                | Ok (FinishedCall.ConnectionWrite fate), Ok (FinishedCall.ConnectionWrite fate') when fate = fate' ->
-                    ()
-                | Error refusal, Error refusal' when refusal = refusal' -> ()
-                | _, answered -> fail $"answered %A{answered} given %s{what}, and %A{whole} given readable storage"
-
-            let refusesUnreadable (what : string) (call : Syscall<'Thread, 'Handler, unit>) (given : UserBuffer<unit>) =
-                match UnixWait.tryFinish caller call system with
-                | Error (FinishRefusal.UnreadableBuffer (refused, buffer)) when refused = parked && buffer = given -> ()
-                | other -> fail $"given %s{what} as %A{given}, answered %A{other}, not UnreadableBuffer"
-
-            match UnixReadWrite.tryFinishSendMsg caller system with
-            | Ok (CallProgress.NeedsCopyIn paused) ->
-                let ranges = PausedSendMsgBytes.copyRanges paused
-
-                for message in unreadable () do
-                    refusesUnreadable "the header" (withMessage message) (CopiedArgument.userBuffer message)
-
-                for array in unreadable () do
-                    refusesUnreadable "the iovec array" (withVectors array) (CopiedArgument.userBuffer array)
-
-                let copied = ranges |> Seq.findIndex (fun range -> range.ByteCount > 0)
-
-                for contents in unreadable () do
-                    refusesUnreadable
-                        "an iovec it copies from"
-                        (withBase copied contents)
-                        (CopiedArgument.userBuffer contents)
-
-                let range = ranges.[copied]
-
-                let short =
-                    match vectors.[copied].SentBase with
-                    | CopiedArgument.Readable (_, contents) ->
-                        ImmutableArray.Create (contents, 0, range.FirstByte + range.ByteCount - 1)
-                    | other -> failwith $"FinishOracle.refusesMisuse: ParkedCall gave an iovec as %A{other}"
-
-                try
-                    UnixWait.finish caller (withBase copied (CopiedArgument.Readable ((), short))) system
-                    |> ignore<FinishedCall<'Thread, 'Handler, unit>>
-
-                    fail $"given an iovec of %d{short.Length} bytes, short of %A{range}, did not throw"
-                with :? System.InvalidOperationException as e when e.Message.Contains "hold only" ->
-                    ()
-
-                // An iovec the call copies nothing from now may name anything.
-                let untouched =
-                    ranges
-                    |> Seq.indexed
-                    |> Seq.filter (fun (_, range) -> range.ByteCount = 0)
-                    |> Seq.map fst
-                    |> List.ofSeq
-
-                for index in untouched do
-                    sameAsWhole
-                        "an iovec it does not copy from as unmapped"
-                        (withBase index (CopiedArgument.Unmapped 0x1000UL))
-
-                [
-                    mismatched
-                    "misuse: finishWrite of a sendmsg"
-                    "misuse: a sendmsg that copies given storage it cannot copy from"
-                    if not untouched.IsEmpty then
-                        "misuse: a sendmsg that copies, given an iovec it does not copy from as unmapped"
-                ]
-            | Ok (CallProgress.Answered _)
-            | Error _ ->
-                sameAsWhole "an unmapped header" (withMessage (CopiedArgument.Unmapped 0x1000UL))
-
-                [
-                    mismatched
-                    "misuse: finishWrite of a sendmsg"
-                    "misuse: a sendmsg that copies nothing given a header it cannot copy from"
-                ]
-        | ParkedSyscall.PipeWrite _
+            [
+                mismatched
+                otherFamily
+                "misuse: a sendmsg to a connection given a message it never reads"
+            ]
         | ParkedSyscall.ConnectionWrite _ ->
             let whole = UnixWait.tryFinish caller (ParkedCall.ofPark parked) system
+            let otherFamily = refusesOtherFamily ()
 
-            // `finishSendMsg`, which finishes a sendmsg from its iovecs,
-            // refuses the call.
-            try
-                UnixReadWrite.finishSendMsg caller system
-                |> ignore<
-                    CallProgress<
-                        PausedSendMsgBytes<'Thread, 'Handler, unit>,
-                        ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>
-                     >
-                    >
+            readsNoArguments
+                whole
+                [
+                    for buffer in CopiedArgument.Readable ((), ParkedCall.buffer 3) :: unreadable () do
+                        $"the buffer %A{buffer}", writeWith parked buffer
+                ]
 
-                fail "finishSendMsg of a write did not throw"
-            with :? System.InvalidOperationException as e when e.Message.Contains "finishWrite" ->
-                ()
+            // A `send` finishes as the `sendto` with no destination that is
+            // the same call would.
+            let sendto =
+                match (ParkedCall.ofPark parked : Syscall<'Thread, 'Handler, unit>) with
+                | Syscall.Send (fd, buffer, count, flags) ->
+                    readsNoArguments
+                        whole
+                        [
+                            "the sendto with no destination it is",
+                            Syscall.SendTo (fd, buffer, count, flags, CopiedArgument.Unmapped 0UL, 0u)
+                        ]
+
+                    [ "a send finished as a sendto with no destination" ]
+                | _ -> []
+
+            [
+                mismatched
+                otherFamily
+                "misuse: a write to a connection given a buffer it never reads"
+                yield! sendto
+            ]
+        | ParkedSyscall.PipeWrite _ ->
+            let whole = UnixWait.tryFinish caller (ParkedCall.ofPark parked) system
+            let otherFamily = refusesOtherFamily ()
 
             match UnixReadWrite.tryFinishWrite caller system with
             | Ok (CallProgress.NeedsCopyIn paused) ->
-                for buffer in
-                    [
-                        CopiedArgument.Unmapped 0x1000UL
-                        CopiedArgument.Opaque
-                        CopiedArgument.Addressless
-                    ] do
+                for buffer in unreadable () do
                     match UnixWait.tryFinish caller (writeWith parked buffer) system with
                     | Error (FinishRefusal.UnreadableBuffer (refused, given)) when
                         refused = parked && given = CopiedArgument.userBuffer buffer
@@ -893,9 +875,8 @@ module internal FinishOracle =
 
                 [
                     mismatched
-                    "misuse: finishSendMsg of a write"
+                    otherFamily
                     "misuse: a write that copies given a buffer it cannot copy from"
-                    yield! sendAsSendTo whole
                 ]
             | Ok (CallProgress.Answered _)
             | Error _ ->
@@ -903,9 +884,7 @@ module internal FinishOracle =
                     UnixWait.tryFinish caller (writeWith parked (CopiedArgument.Unmapped 0x1000UL)) system
 
                 match whole, unread with
-                | Ok (FinishedCall.PipeWrite fate), Ok (FinishedCall.PipeWrite fate')
-                | Ok (FinishedCall.ConnectionWrite fate), Ok (FinishedCall.ConnectionWrite fate') when fate = fate' ->
-                    ()
+                | Ok (FinishedCall.PipeWrite fate), Ok (FinishedCall.PipeWrite fate') when fate = fate' -> ()
                 | Error refusal, Error refusal' when refusal = refusal' -> ()
                 | _ ->
                     fail
@@ -913,9 +892,8 @@ module internal FinishOracle =
 
                 [
                     mismatched
-                    "misuse: finishSendMsg of a write"
+                    otherFamily
                     "misuse: a write that copies nothing given a buffer it cannot copy from"
-                    yield! sendAsSendTo whole
                 ]
         | ParkedSyscall.DatagramReceive {
                                             Call = ParkedDatagramReceiveCall.ReceiveFrom _

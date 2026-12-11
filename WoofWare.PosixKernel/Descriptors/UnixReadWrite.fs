@@ -268,7 +268,7 @@ type internal WriteIntoThenSleep<'Address> =
     | Connection of
         connection : ConnectionId *
         connectionEnd : ConnectionEnd *
-        call : TcpSendCall *
+        call : TcpSendCall<'Address> *
         writer : OpenFileDescriptionId *
         fd : int *
         buffer : UserBuffer<'Address>
@@ -291,6 +291,14 @@ type internal WriteResumed<'Address> =
         writer : OpenFileDescriptionId *
         fd : int *
         parked : ParkedConnectionWrite<'Address>
+
+[<RequireQualifiedAccess>]
+module internal WriteResumed =
+    /// The buffer the woken call slept holding.
+    let buffer (resumed : WriteResumed<'Address>) : UserBuffer<'Address> =
+        match resumed with
+        | WriteResumed.Pipe (_, _, _, parked) -> parked.Buffer
+        | WriteResumed.Connection (_, _, _, _, _, parked) -> parked.Buffer
 
 /// Where the bytes a `pwrite` copies go, as the call decided before it read
 /// them: `UnixReadWrite.tryApplyPWrite` puts every one of them there.
@@ -798,6 +806,7 @@ type PausedWrite<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Hand
         {
             Thread : 'Thread
             Call : PausedWriteCall<'Address>
+            Buffer : UserBuffer<'Address>
             Range : CopyRange
             /// The system as the call stood when it reached the copy.
             System : ProcessView<'Thread, 'Handler, 'Address>
@@ -813,6 +822,15 @@ module PausedWrite =
         : CopyRange
         =
         paused.Range
+
+    /// The buffer the call was made with, exactly as it was given, whose bytes
+    /// `copyRange` names: for a woken call, the buffer it slept holding
+    /// (`ParkedPipeWrite.Buffer`, `ParkedConnectionWrite.Buffer`).
+    let buffer<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedWrite<'Thread, 'Handler, 'Address>)
+        : UserBuffer<'Address>
+        =
+        paused.Buffer
 
 /// Which call a `PausedSend` is, and what it does with the bytes, as the call
 /// decided before it read them.
@@ -998,13 +1016,14 @@ type PausedSendMsgBytes<'Thread, 'Handler, 'Address
     private
         {
             Call : PausedSendMsgBytesCall<'Thread, 'Handler, 'Address>
-            Ranges : ImmutableArray<CopyRange>
+            Ranges : ImmutableArray<UserBuffer<'Address> * CopyRange>
         }
 
 [<RequireQualifiedAccess>]
 module PausedSendMsgBytes =
     /// The bytes of each iovec the kernel copies, one range for each iovec of
-    /// the array in order, an iovec of no bytes included: what
+    /// the array in order, an iovec of no bytes included, each beside the
+    /// iovec's base exactly as the call was given it: what
     /// `UnixReadWrite.sendmsgWithBytes` takes.
     ///
     /// The iovecs' bytes, gathered in order, are what the call sends, and the
@@ -1017,7 +1036,7 @@ module PausedSendMsgBytes =
     /// iovec.
     let copyRanges<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (paused : PausedSendMsgBytes<'Thread, 'Handler, 'Address>)
-        : ImmutableArray<CopyRange>
+        : ImmutableArray<UserBuffer<'Address> * CopyRange>
         =
         paused.Ranges
 
@@ -1723,7 +1742,7 @@ module UnixReadWrite =
     /// `MSG_NOSIGNAL`, as 2.3's `send` that does not sleep does.
     let private brokenFor<'Answer, 'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
-        (call : TcpSendCall)
+        (call : TcpSendCall<'Address>)
         (answer : 'Answer)
         (thread : 'Thread)
         (target : BrokenWriteTarget)
@@ -4127,7 +4146,7 @@ module UnixReadWrite =
     let private parkConnectionWrite<'Answer, 'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (call : TcpSendCall)
+        (call : TcpSendCall<'Address>)
         (writer : OpenFileDescriptionId)
         (fd : int)
         (buffer : UserBuffer<'Address>)
@@ -4238,7 +4257,7 @@ module UnixReadWrite =
     let private tookPart<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (call : TcpSendCall)
+        (call : TcpSendCall<'Address>)
         (writer : OpenFileDescriptionId)
         (fd : int)
         (buffer : UserBuffer<'Address>)
@@ -4278,7 +4297,7 @@ module UnixReadWrite =
         (descriptionId : OpenFileDescriptionId)
         (buffer : UserBuffer<'Address>)
         (count : int)
-        (call : TcpSendCall)
+        (call : TcpSendCall<'Address>)
         (nonBlocking : bool)
         (socketId : SocketId)
         (connectionId : ConnectionId)
@@ -5813,6 +5832,7 @@ module UnixReadWrite =
             {
                 Thread = thread
                 Call = call
+                Buffer = buffer
                 Range = CopyRange.fromStart count
                 System = system
             }
@@ -5968,6 +5988,7 @@ module UnixReadWrite =
                             {
                                 Thread = thread
                                 Call = PausedWriteCall.Finish into
+                                Buffer = WriteResumed.buffer into
                                 Range =
                                     {
                                         FirstByte = offset
@@ -6866,6 +6887,20 @@ module UnixReadWrite =
 
         scan 0 ValueNone
 
+    /// The range `gathered` of the bytes of `vectors`, gathered in order, as a
+    /// range of each iovec's own bytes beside its base (`CopyRange.acrossVectors`).
+    /// Every length is a cut one, so fits an `int`.
+    let private vectorRanges
+        (vectors : IoVector<'Address> list)
+        (gathered : CopyRange)
+        : ImmutableArray<UserBuffer<'Address> * CopyRange>
+        =
+        let ranges =
+            CopyRange.acrossVectors (vectors |> List.map (fun vector -> int vector.VectorLength)) gathered
+
+        Seq.zip (vectors |> Seq.map (fun vector -> vector.VectorBase)) ranges
+        |> ImmutableArray.CreateRange
+
     /// What a `sendmsg` answers of its iovecs once it has copied them, or
     /// their total, the count it sends. Measured on both (`udp-msg.c` Y1 and
     /// Y6, in docs/plans/2026-10-18-udp-data-path; the plan's section 2.17).
@@ -7069,12 +7104,16 @@ module UnixReadWrite =
             let buffer = gathered vectors
             let count = oneCallsWorth system.Machine.UnixPlatform (uint64 total)
 
-            // Each iovec's length, cut so that they total the count.
-            let lengths =
+            // Each iovec, its length cut so that the lengths total the count.
+            let cut =
                 (count, List.ofSeq vectors)
                 ||> List.mapFold (fun left vector ->
                     let taken = int (min vector.VectorLength (uint64 left))
-                    taken, left - taken
+
+                    { vector with
+                        VectorLength = uint64 taken
+                    },
+                    left - taken
                 )
                 |> fst
 
@@ -7093,7 +7132,7 @@ module UnixReadWrite =
                                             Range = CopyRange.fromStart taken
                                             System = system
                                         }
-                                Ranges = CopyRange.acrossVectors lengths (CopyRange.fromStart taken)
+                                Ranges = vectorRanges cut (CopyRange.fromStart taken)
                             }
                     )
 
@@ -7134,7 +7173,7 @@ module UnixReadWrite =
                     descriptionId
                     buffer
                     count
-                    (TcpSendCall.SendMsg (soFar.Flags.NoSignal, lengths))
+                    (TcpSendCall.SendMsg (soFar.Flags.NoSignal, cut))
                     nonBlocking
                     socketId
                     connectionId
@@ -7524,7 +7563,7 @@ module UnixReadWrite =
             invalidOp
                 $"UnixReadWrite.sendmsgWithBytes: the call copies from %d{paused.Ranges.Length} iovecs, but bytes of %d{bytes.Length} were supplied. Supply one array for each range PausedSendMsgBytes.copyRanges names (this is a bug in the caller)."
 
-        Seq.iter2 (CopyRange.require "UnixReadWrite.sendmsgWithBytes") paused.Ranges bytes
+        Seq.iter2 (fun (_, range) -> CopyRange.require "UnixReadWrite.sendmsgWithBytes" range) paused.Ranges bytes
 
         let gathered = ImmutableArray.CreateRange (Seq.concat bytes)
 
@@ -7578,11 +7617,11 @@ module UnixReadWrite =
               SendRefusal
            >
         =
-        let lengths =
+        let vectors =
             match UnixThreadTable.parkedFor thread system.Threads with
             | Some (ParkedSyscall.ConnectionWrite {
-                                                      Call = TcpSendCall.SendMsg (_, lengths)
-                                                  }) -> lengths
+                                                      Call = TcpSendCall.SendMsg (_, vectors)
+                                                  }) -> vectors
             | parked ->
                 invalidOp
                     $"UnixReadWrite.finishSendMsg: the thread is asleep in %A{parked}, not in a sendmsg; finish a write or a send with finishWrite (this is a bug in the caller)."
@@ -7609,10 +7648,11 @@ module UnixReadWrite =
                                         {
                                             Thread = thread
                                             Call = PausedWriteCall.Finish into
+                                            Buffer = WriteResumed.buffer into
                                             Range = range
                                             System = system
                                         }
-                                Ranges = CopyRange.acrossVectors lengths range
+                                Ranges = vectorRanges vectors range
                             }
                         )
                 )
@@ -7655,8 +7695,8 @@ module UnixReadWrite =
     ///
     /// The call copied its iovec array when it was made: the client copies
     /// each range from the iovec the call copied then, at the base it held
-    /// then, as that storage holds now, whatever the process's memory now
-    /// holds at the iovec array. Both flavours were measured to
+    /// then, which `copyRanges` names beside the range, as that storage holds
+    /// now, whatever the process's memory now holds at the iovec array. Both flavours were measured to
     /// (`tcp-sendmsg.c`, T9).
     ///
     /// `caller` must be parked in a `sendmsg`, and woken (`UnixWait.wake`);

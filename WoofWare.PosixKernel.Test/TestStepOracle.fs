@@ -371,7 +371,12 @@ module TestStepOracle =
                     | SendMsgCopy.Bytes paused ->
                         let bytes =
                             Seq.map2
-                                (fun (range : CopyRange) (vector : SentVector<unit>) ->
+                                (fun (buffer : UserBuffer<unit>, range : CopyRange) (vector : SentVector<unit>) ->
+                                    // Each range names its iovec's own base.
+                                    if buffer <> bufferOf vector.SentBase then
+                                        failwith
+                                            $"sendmsg named %A{buffer} to copy %A{range} from, where the iovec's base is %A{vector.SentBase}"
+
                                     if range.ByteCount = 0 then
                                         ImmutableArray.Empty
                                     else

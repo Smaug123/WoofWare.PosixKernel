@@ -120,7 +120,7 @@ module TestBlockingConnection =
 
     type private Call =
         | Reading of connectionEnd : ConnectionEnd * count : int * call : TcpReceiveCall
-        | Writing of connectionEnd : ConnectionEnd * payload : byte list * written : int * call : TcpSendCall
+        | Writing of connectionEnd : ConnectionEnd * payload : byte list * written : int * call : TcpSendCall<unit>
 
     type private Park =
         {
@@ -339,7 +339,7 @@ module TestBlockingConnection =
 
     /// The end `connectionEnd`'s description marked written if `call` is a
     /// write that moved bytes, under Darwin.
-    let private marking (connectionEnd : ConnectionEnd) (call : TcpSendCall) (moved : bool) (r : Reference) =
+    let private marking (connectionEnd : ConnectionEnd) (call : TcpSendCall<unit>) (moved : bool) (r : Reference) =
         match call with
         | TcpSendCall.Write when moved && not r.Linux ->
             { r with
@@ -363,7 +363,7 @@ module TestBlockingConnection =
         (thread : int)
         (fd : int)
         (count : int)
-        (call : TcpSendCall)
+        (call : TcpSendCall<unit>)
         (dontWait : bool)
         (r : Reference)
         : Seen * Reference
@@ -624,7 +624,7 @@ module TestBlockingConnection =
 
     /// Whether a call by `call` answering `seen` raises `SIGPIPE`: an `EPIPE`
     /// does, unless the call is a `send` or a `sendmsg` with `MSG_NOSIGNAL`.
-    let private raises (call : TcpSendCall) (seen : Seen) : bool =
+    let private raises (call : TcpSendCall<unit>) (seen : Seen) : bool =
         match seen, call with
         | Seen.Failed UnixError.EPIPE, TcpSendCall.Send true
         | Seen.Failed UnixError.EPIPE, TcpSendCall.SendMsg (true, _) -> false
@@ -1473,7 +1473,19 @@ module TestBlockingConnection =
                 | BlockingConnectionOp.SendMsg (thread, fd, lengths, noSignal, dontWait) ->
                     let count = List.sum lengths
                     let bytes = payload reference.Writes count
-                    let call = TcpSendCall.SendMsg (noSignal, lengths)
+
+                    let call =
+                        TcpSendCall.SendMsg (
+                            noSignal,
+                            lengths
+                            |> List.map (fun length ->
+                                {
+                                    VectorBase = UserBuffer.Mapped ()
+                                    VectorLength = uint64 length
+                                }
+                            )
+                        )
+
                     let expected, after = referenceWrite thread fd count call dontWait reference
 
                     let flags =
@@ -1908,10 +1920,10 @@ module TestBlockingConnection =
                         | Call.Writing (_, payload, _, call) ->
                             let finished =
                                 match call with
-                                | TcpSendCall.SendMsg (_, lengths) ->
+                                | TcpSendCall.SendMsg (_, vectors) ->
                                     WriteOutcomes.finishSendMsgAs
                                         (Callers.thread thread system)
-                                        lengths
+                                        (vectors |> List.map (fun vector -> int vector.VectorLength))
                                         (ImmutableArray.CreateRange payload)
                                         (Woken.thread thread system)
                                 | TcpSendCall.Write
@@ -4228,7 +4240,8 @@ module TestBlockingConnection =
     /// (`fcntl-dup.c`, WRITTEN rows; `tcp-sendmsg.c`, T8).
     [<Test>]
     let ``Darwin: a close that ends a send having taken some marks nothing`` () : unit =
-        for call in [ TcpSendCall.Write ; TcpSendCall.Send false ; TcpSendCall.SendMsg (false, []) ] do
+        for call in
+            ([ TcpSendCall.Write ; TcpSendCall.Send false ; TcpSendCall.SendMsg (false, []) ] : TcpSendCall<unit> list) do
             let client, _, system = pair (systemOn SimulatedUnixPlatform.macOsArm64 false)
             let connection = connectionOf client system
             let copy, system = KeventWorld.dup client system
@@ -4262,7 +4275,8 @@ module TestBlockingConnection =
     /// description written` holds for a call that never slept).
     [<Test>]
     let ``Darwin: a woken write marks its description as it returns, and a woken send does not`` () : unit =
-        for call in [ TcpSendCall.Write ; TcpSendCall.Send false ; TcpSendCall.SendMsg (false, []) ] do
+        for call in
+            ([ TcpSendCall.Write ; TcpSendCall.Send false ; TcpSendCall.SendMsg (false, []) ] : TcpSendCall<unit> list) do
             let client, server, system = pair (systemOn SimulatedUnixPlatform.macOsArm64 false)
             let connection = connectionOf client system
 

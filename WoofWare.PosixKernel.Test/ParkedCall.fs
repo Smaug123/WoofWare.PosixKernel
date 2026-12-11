@@ -44,9 +44,11 @@ module internal ParkedCall =
 
     /// A `Syscall` of a case that parks a thread in `parked`, or, for a reserved
     /// park, of the reserved case naming the same call. Only its case is
-    /// meant: its arguments are placeholders, except that a write's buffer
-    /// holds `buffer` of the write's whole count, and a `sendmsg`'s iovecs
-    /// hold it gathered (`sentMessage`).
+    /// meant: its arguments are placeholders, except that a write to a pipe's
+    /// buffer holds `buffer` of the write's whole count. A write, send or
+    /// `sendmsg` to a connection holds its buffer or message as
+    /// `CopiedArgument.Opaque`: `UnixWait.finish` reads none of it, but stops
+    /// the woken call to copy from the storage it slept naming (`resume`).
     let ofPark<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (parked : ParkedSyscall<unit>)
         : Syscall<'Thread, 'Handler, unit>
@@ -68,13 +70,10 @@ module internal ParkedCall =
         | ParkedSyscall.PipeWrite write ->
             Syscall.Write (0, CopiedArgument.Readable ((), buffer write.Count), uint64 write.Count)
         | ParkedSyscall.ConnectionWrite write ->
-            let contents = CopiedArgument.Readable ((), buffer write.Count)
-
             match write.Call with
-            | TcpSendCall.Write -> Syscall.Write (0, contents, uint64 write.Count)
-            | TcpSendCall.Send _ -> Syscall.Send (0, contents, uint64 write.Count, 0)
-            | TcpSendCall.SendMsg (_, lengths) ->
-                Syscall.SendMsg (0, CopiedArgument.Readable ((), sentMessage lengths (buffer write.Count)), 0)
+            | TcpSendCall.Write -> Syscall.Write (0, CopiedArgument.Opaque, uint64 write.Count)
+            | TcpSendCall.Send _ -> Syscall.Send (0, CopiedArgument.Opaque, uint64 write.Count, 0)
+            | TcpSendCall.SendMsg _ -> Syscall.SendMsg (0, CopiedArgument.Opaque, 0)
         | ParkedSyscall.SigSuspend -> Syscall.Pause
         | ParkedSyscall.Futex _ ->
             Syscall.Futex (0UL, 0, 0, CopiedArgument.Readable ((), 0u), TimespecArgument.Null, 0u)
@@ -127,3 +126,32 @@ module internal ParkedCall =
         match tryOfThread caller system with
         | Some call -> call
         | None -> failwith $"ParkedCall.ofThread: %O{caller} is not parked"
+
+    /// The bytes of a buffer, each its offset into the buffer, that `range`
+    /// names: of `buffer`, the same range of it.
+    let bytesOf (range : CopyRange) : ImmutableArray<byte> =
+        ImmutableArray.Create<byte> (Array.init range.ByteCount (fun i -> byte (range.FirstByte + i)))
+
+    /// The woken write, send or `sendmsg` to a connection `copy` stopped,
+    /// resumed with the bytes it names of each buffer it names, each of which
+    /// holds its offsets (`bytesOf`): the call's fate, or the resumption's
+    /// refusal, described. Fails the test if the resumption delivers bytes out
+    /// of the machine, which no write to a connection does.
+    let resume<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (copy : ConnectionWriteCopy<'Thread, 'Handler, unit>)
+        : Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>, string>
+        =
+        match copy with
+        | ConnectionWriteCopy.Write paused ->
+            match UnixReadWrite.tryWriteWithBytes (bytesOf (PausedWrite.copyRange paused)) paused with
+            | Ok (fate, None) -> Ok fate
+            | Ok (_, Some delivery) -> failwith $"ParkedCall.resume: a woken connection write delivered %A{delivery}"
+            | Error refusal -> Error $"%A{refusal}"
+        | ConnectionWriteCopy.SendMsg paused ->
+            let bytes =
+                PausedSendMsgBytes.copyRanges paused
+                |> Seq.map (snd >> bytesOf)
+                |> ImmutableArray.CreateRange
+
+            UnixReadWrite.trySendMsgWithBytes bytes paused
+            |> Result.mapError (fun refusal -> $"%A{refusal}")

@@ -343,13 +343,16 @@ module TestCallProgress =
                 |> Seq.map (fun (m : Reflection.MethodInfo) -> $"%s{t.Name}.%s{m.Name}")
             )
             // What a paused call says of itself resumes nothing, and nor does
-            // a case of the union of the copies a `sendmsg` stops at next.
+            // a case of the union of the copies a `sendmsg` stops at next, or
+            // of the union of a woken connection write's.
             |> Seq.filter (fun (name : string) ->
                 not (name.Contains ".copyRange")
+                && name <> "PausedWrite.buffer"
                 && name <> "PausedRecvFrom.received"
                 && name <> "PausedSendMsgVectors.count"
                 && name <> "PausedPoll.count"
                 && not (name.StartsWith ("SendMsgCopy", StringComparison.Ordinal))
+                && not (name.StartsWith ("ConnectionWriteCopy", StringComparison.Ordinal))
             )
             |> Set.ofSeq
 
