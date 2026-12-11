@@ -963,18 +963,10 @@ module UnixKqueue =
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<KeventOutcome * ProcessView<'Thread, 'Handler, 'Address>, KeventRefusal>
         =
-        let held =
-            match UnixThreadTable.parkedFor thread system.Threads with
-            | Some parked -> ParkedSyscall.descriptions parked
-            | None -> []
-
         // A drain ends the wait while the kqueue may have no descriptor left
         // (`kqueue-kevent.c` section E1), and the call's reference to it goes
         // as it returns.
-        finishKeventHolding thread system
-        |> Result.map (fun (outcome, after) ->
-            outcome, ObjectLifetime.releaseUnreferencedUnrefusable "UnixKqueue.finishKevent" held after
-        )
+        ObjectLifetime.finishReleasingPark "UnixKqueue.finishKevent" thread (finishKeventHolding thread) system
 
     /// `finishKevent`, with a refusal answered as the `Error` rather than raised.
     let internal tryFinishKevent<'Thread, 'Handler, 'Address
