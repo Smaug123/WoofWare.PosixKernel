@@ -54,6 +54,7 @@ module TestLibraryIsHostFree =
                 "System.Collections.Immutable"
                 "System.Memory"
                 "System.Runtime"
+                "System.Runtime.Numerics"
                 "System.Text.Encoding.Extensions"
                 "System.Threading"
             ]

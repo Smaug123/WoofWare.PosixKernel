@@ -102,6 +102,9 @@ System.MemoryExtensions::IndexOfAnyInRange
 System.MemoryExtensions::SequenceCompareTo
 System.MemoryExtensions::SequenceEqual
 System.MemoryExtensions::StartsWith
+System.Numerics.BigInteger::.ctor
+System.Numerics.BigInteger::get_Zero
+System.Numerics.BigInteger::op_Addition
 System.Object::.ctor
 System.Object::Equals
 System.Object::GetHashCode
