@@ -22,9 +22,13 @@ module TestMultiProcess =
 
     /// A machine of `platform` with `count` processes, the first booted and
     /// the rest launched, and their process IDs in that order.
-    let private machineOf (platform : SimulatedUnixPlatform) (count : int) : ProcessId list * UnixSystem<int, string> =
+    let private machineOf
+        (platform : SimulatedUnixPlatform)
+        (count : int)
+        : ProcessId list * UnixSystem<int, string, unit>
+        =
         let first =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let machine = Machines.ofSystem first
@@ -36,7 +40,7 @@ module TestMultiProcess =
             | Error refusal -> failwith $"launch: %s{ProcessCreationRefusal.describe refusal}"
         )
 
-    let private viewOf (pid : ProcessId) (machine : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private viewOf (pid : ProcessId) (machine : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match Machines.focus pid machine with
         | Some view -> view
         | None -> failwith $"no process %O{pid}"
@@ -44,15 +48,15 @@ module TestMultiProcess =
     /// `f` in the view of `pid`, written back.
     let private inProcess
         (pid : ProcessId)
-        (f : UnixSystem<int, string> -> 'a * UnixSystem<int, string>)
-        (machine : UnixSystem<int, string>)
-        : 'a * UnixSystem<int, string>
+        (f : UnixSystem<int, string, unit> -> 'a * UnixSystem<int, string, unit>)
+        (machine : UnixSystem<int, string, unit>)
+        : 'a * UnixSystem<int, string, unit>
         =
         match Machines.inView pid f machine with
         | Some answered -> answered
         | None -> failwith $"no process %O{pid}"
 
-    let private assertClean (machine : UnixSystem<int, string>) : unit = Machines.assertClean machine
+    let private assertClean (machine : UnixSystem<int, string, unit>) : unit = Machines.assertClean machine
 
     let private platforms : SimulatedUnixPlatform list =
         [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ]
@@ -64,7 +68,7 @@ module TestMultiProcess =
         let platform = SimulatedUnixPlatform.linuxX64
 
         let first =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         // A thread of the first process takes the next thread ID, so the
@@ -102,7 +106,7 @@ module TestMultiProcess =
         let platform = SimulatedUnixPlatform.macOsArm64
 
         let first =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.processId (ProcessId.parseOrFail context 500)
             |> Launched.leaderThreadId 9000UL
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
@@ -130,7 +134,7 @@ module TestMultiProcess =
     let ``Darwin refuses a process ID at PID_MAX, and stops at it rather than wrapping`` () : unit =
         let platform = SimulatedUnixPlatform.macOsArm64
 
-        UnixSystem.initial<int, string> platform
+        UnixSystem.initial<int, string, unit> platform
         |> UnixBootImage.tryWithProcessId (ProcessId.parseOrFail context ProcessIdTable.darwinPidMax)
         |> Result.map ignore
         |> shouldEqual (
@@ -143,7 +147,7 @@ module TestMultiProcess =
         )
 
         let first =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.processId (ProcessId.parseOrFail context (ProcessIdTable.darwinPidMax - 1))
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -158,7 +162,7 @@ module TestMultiProcess =
         // The leader takes UInt64.MaxValue - 1, so the counter is left at
         // UInt64.MaxValue, beyond which what Darwin does is unmeasured.
         let first =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.leaderThreadId (System.UInt64.MaxValue - 1UL)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -168,7 +172,7 @@ module TestMultiProcess =
 
         // One below, the launch takes the counter's last ID, and the next is refused.
         let first =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.leaderThreadId (System.UInt64.MaxValue - 2UL)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -191,7 +195,7 @@ module TestMultiProcess =
 
         // pid_max 301 leaves 300 alone free once the first process is 299.
         let first =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.processId (ProcessId.parseOrFail context 299)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> UnixSystem.writePidMaxSysctl 301
@@ -228,8 +232,8 @@ module TestMultiProcess =
     let private bindAt
         (pid : ProcessId)
         (port : uint16)
-        (view : UnixSystem<int, string>)
-        : BindAnswer * UnixSystem<int, string>
+        (view : UnixSystem<int, string, unit>)
+        : BindAnswer * UnixSystem<int, string, unit>
         =
         let fd, view = KeventWorld.streamIn pid true view
 
@@ -237,7 +241,7 @@ module TestMultiProcess =
             CopyIn.bindAs
                 (Caller.make pid (Proc.leader pid view))
                 fd
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 16u
                 (CopyIn.inet (UnixSystem.platform view) (KeventWorld.loopback port))
                 view
@@ -274,7 +278,7 @@ module TestMultiProcess =
         for platform in platforms do
             let pids, machine = machineOf platform 2
 
-            let opened (pid : ProcessId) (view : UnixSystem<int, string>) =
+            let opened (pid : ProcessId) (view : UnixSystem<int, string, unit>) =
                 match
                     OpenFlagWords.openPathIn
                         pid
@@ -308,12 +312,12 @@ module TestMultiProcess =
             // first open is 3.
             fds |> shouldEqual [ 3 ; 3 ]
 
-            let write (pid : ProcessId) (text : string) (view : UnixSystem<int, string>) =
+            let write (pid : ProcessId) (text : string) (view : UnixSystem<int, string, unit>) =
                 match
                     WriteOutcomes.admitThenWriteDeliveringAs
                         (Caller.make pid 0)
                         1
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         (ImmutableArray.CreateRange (System.Text.Encoding.ASCII.GetBytes text))
                         view
                 with
@@ -340,24 +344,24 @@ module TestMultiProcess =
     let private mkdir
         (pid : ProcessId)
         (path : string)
-        (view : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (view : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         Answered.mkdir (Caller.make pid (Proc.leader pid view)) (PathArg.ofText path) 0o755 view
 
     let private chdir
         (pid : ProcessId)
         (path : string)
-        (view : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (view : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         Answered.chdir (Caller.make pid (Proc.leader pid view)) (PathArg.ofText path) view
 
     let private rmdir
         (pid : ProcessId)
         (path : string)
-        (view : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (view : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         match UnixNamespace.tryRmdir (Caller.make pid (Proc.leader pid view)) (PathArg.ofText path) view with
         | Ok answered -> answered

@@ -30,8 +30,8 @@ module TestFutexBitset =
 
     /// One process with threads 0 to `threads - 1`, on a kernel with the
     /// probe's 48-bit user address space, booted at `bootNanoseconds`.
-    let private bootAt (bootTime : UnixTimestamp) (threads : int) : ProcessId * UnixSystem<int, string> =
-        let configure (image : UnixBootImage<int, string>) : UnixBootImage<int, string> =
+    let private bootAt (bootTime : UnixTimestamp) (threads : int) : ProcessId * UnixSystem<int, string, unit> =
+        let configure (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
             image
             |> UnixBootImage.withUserAddressLimit ObservedUserAddressLimit.Arm64FortyEightBit
             |> UnixBootImage.withBootTime bootTime
@@ -40,7 +40,7 @@ module TestFutexBitset =
         | [ pid ], system -> pid, system
         | pids, _ -> failwith $"expected one process, got %A{pids}"
 
-    let private boot (threads : int) : ProcessId * UnixSystem<int, string> =
+    let private boot (threads : int) : ProcessId * UnixSystem<int, string, unit> =
         bootAt
             (UnixTimestamp.createOrFail
                 "TestFutexBitset"
@@ -62,7 +62,7 @@ module TestFutexBitset =
     /// The instant `ms` milliseconds after `system`'s present, on the clock a
     /// bitset wait with `op` measures its deadline on, as the probe's
     /// `deadline_ms` names it from the row's start.
-    let private deadlineAfter (op : int) (ms : int64) (system : UnixSystem<int, string>) : TimespecArgument =
+    let private deadlineAfter (op : int) (ms : int64) (system : UnixSystem<int, string, unit>) : TimespecArgument =
         let onClock =
             if op &&& UnixFutex.FutexClockRealtime <> 0 then
                 bootNanoseconds
@@ -78,11 +78,11 @@ module TestFutexBitset =
         (at : uint64)
         (op : int)
         (value : int)
-        (word : CopiedArgument<uint32>)
+        (word : CopiedArgument<unit, uint32>)
         (timeout : TimespecArgument)
         (val3 : uint32)
-        (system : UnixSystem<int, string>)
-        : SyscallOutcome * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallOutcome * UnixSystem<int, string, unit>
         =
         match UnixSystem.step (Caller.make pid thread) (Syscall.Futex (at, op, value, word, timeout, val3)) system with
         | SteppedCall.Futex (outcome, system) -> outcome, system
@@ -97,10 +97,10 @@ module TestFutexBitset =
         (bitset : uint32)
         (word : uint32)
         (timeout : TimespecArgument)
-        (system : UnixSystem<int, string>)
-        : SyscallOutcome * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallOutcome * UnixSystem<int, string, unit>
         =
-        futex pid thread address op 0 (CopiedArgument.Readable word) timeout bitset system
+        futex pid thread address op 0 (CopiedArgument.Readable ((), word)) timeout bitset system
 
     /// `thread` waits at `address` on a word that holds what it expects, and
     /// must park.
@@ -110,8 +110,8 @@ module TestFutexBitset =
         (op : int)
         (bitset : uint32)
         (timeout : TimespecArgument)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match waitOn pid thread op bitset 0u timeout system with
         | SyscallOutcome.WouldBlock _, system -> system
@@ -124,8 +124,8 @@ module TestFutexBitset =
         (op : int)
         (n : int)
         (bitset : uint32)
-        (system : UnixSystem<int, string>)
-        : int64 * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int64 * UnixSystem<int, string, unit>
         =
         match futex pid 0 address op n CopiedArgument.Addressless TimespecArgument.Null bitset system with
         | SyscallOutcome.Answered (SyscallAnswer.Completed count), system -> count, system
@@ -134,8 +134,8 @@ module TestFutexBitset =
     let private finish
         (pid : ProcessId)
         (thread : int)
-        (system : UnixSystem<int, string>)
-        : SyscallOutcome * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallOutcome * UnixSystem<int, string, unit>
         =
         let caller = Caller.make pid thread
 
@@ -144,7 +144,11 @@ module TestFutexBitset =
         | other -> failwith $"finish answered %s{UnionCaseName.ofValue other}"
 
     /// The threads of `pid` that `UnixWait.wake` wakes, and the system after.
-    let private sweep (pid : ProcessId) (system : UnixSystem<int, string>) : int list * UnixSystem<int, string> =
+    let private sweep
+        (pid : ProcessId)
+        (system : UnixSystem<int, string, unit>)
+        : int list * UnixSystem<int, string, unit>
+        =
         let woken, system = UnixWait.wake system
 
         woken
@@ -153,14 +157,14 @@ module TestFutexBitset =
         |> List.sort,
         system
 
-    let private usr1 (system : UnixSystem<int, string>) : int32 =
+    let private usr1 (system : UnixSystem<int, string, unit>) : int32 =
         Signal.toRawSignoUnder (SimulatedUnixPlatform.signalNumbering (UnixSystem.platform system)) Signal.SIGUSR1
 
     let private install
         (pid : ProcessId)
         (disposition : SignalDisposition<string>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match UnixSignal.sigaction (Caller.make pid 0) (usr1 system) (Some disposition) system with
         | SigactionAnswer.Completed _, system -> system
@@ -173,12 +177,12 @@ module TestFutexBitset =
             }
 
     /// USR1 sent by `pid`'s thread 0 to its thread 1.
-    let private kill (pid : ProcessId) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private kill (pid : ProcessId) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixSignal.pthreadKill (Caller.make pid 0) 1 (usr1 system) system with
         | ProcessFate.Continues (KillAnswer.Completed KillOutcome.ProcessRuns, system) -> system
         | other -> failwith $"pthread_kill answered %A{other}"
 
-    let private parkedTimeout (pid : ProcessId) (thread : int) (system : UnixSystem<int, string>) : FutexTimeout =
+    let private parkedTimeout (pid : ProcessId) (thread : int) (system : UnixSystem<int, string, unit>) : FutexTimeout =
         match Proc.parkedIn (Caller.make pid thread) system with
         | Some (ParkedSyscall.Futex wait) -> wait.FutexTimeout
         | other -> failwith $"thread %d{thread} is parked in %A{other}, not a futex wait"
@@ -255,14 +259,14 @@ module TestFutexBitset =
 
     /// The probe's addresses: where each lies, what the caller's memory there
     /// is, and the value a wait expects.
-    let private probeAddress (name : string) : uint64 * CopiedArgument<uint32> * int =
+    let private probeAddress (name : string) : uint64 * CopiedArgument<unit, uint32> * int =
         let beyond = 0x0001000000000000UL
 
         match name with
-        | "match" -> address, CopiedArgument.Readable 0u, 0
-        | "mismatch" -> address, CopiedArgument.Readable 0u, 7
-        | "misaligned" -> address + 1UL, CopiedArgument.Readable 0u, 0
-        | "misaligned-mismatch" -> address + 1UL, CopiedArgument.Readable 0u, 7
+        | "match" -> address, CopiedArgument.Readable ((), 0u), 0
+        | "mismatch" -> address, CopiedArgument.Readable ((), 0u), 7
+        | "misaligned" -> address + 1UL, CopiedArgument.Readable ((), 0u), 0
+        | "misaligned-mismatch" -> address + 1UL, CopiedArgument.Readable ((), 0u), 7
         | "unmapped" -> 0x2000UL, CopiedArgument.Unmapped 0x2000UL, 0
         | "unmapped-misaligned" -> 0x2001UL, CopiedArgument.Unmapped 0x2001UL, 0
         | "null" -> 0UL, CopiedArgument.Unmapped 0UL, 0
@@ -278,7 +282,7 @@ module TestFutexBitset =
     let private probeTimeout
         (op : int)
         (name : string)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : TimespecArgument * int64 option
         =
         match name with
@@ -308,12 +312,12 @@ module TestFutexBitset =
                         let timeout, _ = probeTimeout op timeoutName system
 
                         let call () =
-                            futex pid 0 address op 7 (CopiedArgument.Readable 0u) timeout any system
+                            futex pid 0 address op 7 (CopiedArgument.Readable ((), 0u)) timeout any system
 
                         // Linux answered a command without FUTEX_PRIVATE_FLAG
                         // past its screens, which this kernel does not model.
                         if op &&& 128 = 0 && (errno = "EAGAIN" || errno = "0") then
-                            (fun () -> call () |> ignore<SyscallOutcome * UnixSystem<int, string>>)
+                            (fun () -> call () |> ignore<SyscallOutcome * UnixSystem<int, string, unit>>)
                             |> shouldFail<UnmodelledException>
 
                             yield line
@@ -608,7 +612,7 @@ module TestFutexBitset =
 
         (fun () ->
             waitOn pid 1 realtimeWait any 0u (readable 0L 0L) system
-            |> ignore<SyscallOutcome * UnixSystem<int, string>>
+            |> ignore<SyscallOutcome * UnixSystem<int, string, unit>>
         )
         |> shouldFail<UnmodelledException>
 
@@ -628,7 +632,7 @@ module TestFutexBitset =
         (op : int)
         (restart : bool)
         (timed : bool)
-        : ProcessId * SyscallOutcome * UnixSystem<int, string>
+        : ProcessId * SyscallOutcome * UnixSystem<int, string, unit>
         =
         let pid, system = boot 2
         let system = install pid (handler restart) system

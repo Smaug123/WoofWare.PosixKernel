@@ -450,9 +450,9 @@ module TestProtectedFiles =
         (protection : ProtectedFiles)
         (credentials : Credentials)
         (vfs : VirtualFileSystem)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> UnixBootImage.tryWithProtectedFiles protection
             |> Configured.expectOk ProtectedFilesRefusal.describe
@@ -482,9 +482,14 @@ module TestProtectedFiles =
         | DescriptorAnswer.Returned _ -> "ok"
         | DescriptorAnswer.Failed error -> $"%A{error}"
 
-    let private statText (policy : SymlinkPolicy) (p : string) (system : UnixSystem<int, string>) : string =
+    let private statText (policy : SymlinkPolicy) (p : string) (system : UnixSystem<int, string, unit>) : string =
         match
-            UnixPathResolution.tryStat (Callers.leader system) policy (PathArg.ofPath (path p)) UserBuffer.Mapped system
+            UnixPathResolution.tryStat
+                (Callers.leader system)
+                policy
+                (PathArg.ofPath (path p))
+                (UserBuffer.Mapped ())
+                system
             |> ok
         with
         | FileStatusAnswer.Reported _ -> "ok"
@@ -507,14 +512,14 @@ module TestProtectedFiles =
     let private openText
         (flags : OpenFlags)
         (p : string)
-        (system : UnixSystem<int, string>)
-        : string * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
         =
         match OpenFlagWords.openPath (PathArg.ofPath (path p)) flags 0o644 system with
         | Ok (answer, after) -> descriptorText answer, after
         | Error refusal -> failwith $"open(%s{p}) was refused: %A{refusal}"
 
-    let private exists (p : string) (system : UnixSystem<int, string>) : bool =
+    let private exists (p : string) (system : UnixSystem<int, string, unit>) : bool =
         match
             PathWalk.resolveExisting
                 (SimulatedUnixPlatform.pathLimits (UnixSystem.platform system))
@@ -529,7 +534,7 @@ module TestProtectedFiles =
         | Error (PathFailure.Errno UnixError.ENOENT) -> false
         | Error error -> failwith $"%s{p}: %O{error}"
 
-    let private contentsOf (p : string) (system : UnixSystem<int, string>) : int64 =
+    let private contentsOf (p : string) (system : UnixSystem<int, string, unit>) : int64 =
         match
             VirtualFileSystem.tryGetContent (inodeAt (UnixSystem.fileSystem system) p) (UnixSystem.fileSystem system)
         with
@@ -592,7 +597,7 @@ module TestProtectedFiles =
                 UnixNamespace.tryReadlink
                     (Callers.leader system)
                     (PathArg.ofPath (path "/s/lf"))
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     4096
                     system
                 |> ok
@@ -777,7 +782,7 @@ module TestProtectedFiles =
                             (Callers.leader system)
                             SymlinkPolicy.Follow
                             (PathArg.ofPath (path start))
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             system
                     with
                     | Error (StatRefusal.Path (PathRefusal.ProtectedSymlinkCacheDependent (_, _, refusedAt, limit))) ->
@@ -805,7 +810,7 @@ module TestProtectedFiles =
         | DescriptorAnswer.Returned _ -> WalkOutcome.Answered None
         | DescriptorAnswer.Failed error -> WalkOutcome.Answered (Some error)
 
-    let private ofStep (result : Result<SteppedCall<int, string>, SyscallRefusal<int>>) : WalkOutcome =
+    let private ofStep (result : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>) : WalkOutcome =
         match result with
         | Ok stepped ->
             match Stepped.syscallAnswer stepped with
@@ -832,7 +837,7 @@ module TestProtectedFiles =
         | Error (ReadLinkRefusal.Path refusal) -> WalkOutcome.Refused refusal
         | Error refusal -> WalkOutcome.Unexpected $"%A{refusal}"
 
-    let private ofOpen (result : Result<DescriptorAnswer * UnixSystem<int, string>, OpenRefusal>) : WalkOutcome =
+    let private ofOpen (result : Result<DescriptorAnswer * UnixSystem<int, string, unit>, OpenRefusal>) : WalkOutcome =
         match result with
         | Ok (answer, _) -> ofDescriptorAnswer answer
         | Error (OpenRefusal.Path refusal) -> WalkOutcome.Refused refusal
@@ -852,7 +857,11 @@ module TestProtectedFiles =
         let linuxAtSymlinkNoFollow = 0x100
         let linuxAtEAccess = 0x200
 
-        let step (call : Syscall<int, string>) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let step
+            (call : Syscall<int, string, unit>)
+            (system : UnixSystem<int, string, unit>)
+            : UnixSystem<int, string, unit>
+            =
             match
                 UnixSystem.tryStep (Callers.thread 0 system) call system
                 |> Result.map Stepped.syscallAnswer
@@ -860,8 +869,8 @@ module TestProtectedFiles =
             | Ok (Some (SyscallAnswer.Completed _, Some after)) -> after
             | other -> failwith $"setting up, %A{call}: %A{other}"
 
-        let system : UnixSystem<int, string> =
-            let booted : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
+            let booted : UnixSystem<int, string, unit> =
                 UnixSystem.initial linux
                 |> UnixBootImage.tryWithProtectedFiles
                     { ProtectedFiles.off with
@@ -899,7 +908,7 @@ module TestProtectedFiles =
                         (Callers.leader system)
                         SymlinkPolicy.Follow
                         (bytes p)
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         system
                     |> ofStatus
                 )
@@ -910,7 +919,7 @@ module TestProtectedFiles =
                         (Callers.leader system)
                         SymlinkPolicy.NoFollowFinal
                         (bytes (p + "/"))
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         system
                     |> ofStatus
                 )
@@ -921,7 +930,7 @@ module TestProtectedFiles =
                             (Callers.leader system)
                             atFdCwd
                             (bytes p)
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             0
                             system
                     with
@@ -932,7 +941,9 @@ module TestProtectedFiles =
                 )
                 "statfs",
                 (fun p ->
-                    match UnixPathResolution.tryStatfs (Callers.leader system) (bytes p) UserBuffer.Mapped system with
+                    match
+                        UnixPathResolution.tryStatfs (Callers.leader system) (bytes p) (UserBuffer.Mapped ()) system
+                    with
                     | Ok (FileSystemStatisticsAnswer.Reported _) -> WalkOutcome.Answered None
                     | Ok (FileSystemStatisticsAnswer.Failed error) -> WalkOutcome.Answered (Some error)
                     | Error (StatFsRefusal.Path refusal) -> WalkOutcome.Refused refusal
@@ -975,7 +986,12 @@ module TestProtectedFiles =
                 // except through a trailing separator.
                 "readlink of p/",
                 (fun p ->
-                    UnixNamespace.tryReadlink (Callers.leader system) (bytes (p + "/")) UserBuffer.Mapped 64 system
+                    UnixNamespace.tryReadlink
+                        (Callers.leader system)
+                        (bytes (p + "/"))
+                        (UserBuffer.Mapped ())
+                        64
+                        system
                     |> ofReadLink
                 )
                 "readlinkat of p/",
@@ -984,7 +1000,7 @@ module TestProtectedFiles =
                         (Callers.leader system)
                         atFdCwd
                         (bytes (p + "/"))
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         64
                         system
                     |> ofReadLink
@@ -1276,7 +1292,7 @@ module TestProtectedFiles =
 
     [<Test>]
     let ``a Darwin machine refuses every sysctl but Off`` () =
-        let image : UnixBootImage<int, string> =
+        let image : UnixBootImage<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.macOsArm64
 
         let system = Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
@@ -1302,7 +1318,7 @@ module TestProtectedFiles =
 
                         if protection <> ProtectedFiles.off then
                             UnixBootImage.tryWithProtectedFiles protection image
-                            |> Result.map ignore<UnixBootImage<int, string>>
+                            |> Result.map ignore<UnixBootImage<int, string, unit>>
                             |> shouldEqual (
                                 Error (ProtectedFilesRefusal.NoSuchSysctls (protection, SimulatedUnixFlavour.Darwin))
                             )
@@ -1323,7 +1339,7 @@ module TestProtectedFiles =
 
     [<Test>]
     let ``a Linux machine starts with every sysctl Off and admits any setting`` () =
-        let image : UnixBootImage<int, string> = UnixSystem.initial linux
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial linux
 
         UnixSystem.protectedFiles (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image)
         |> shouldEqual ProtectedFiles.off

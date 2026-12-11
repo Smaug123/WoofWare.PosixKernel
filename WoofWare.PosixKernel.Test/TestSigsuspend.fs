@@ -17,7 +17,7 @@ open WoofWare.PosixKernel
 [<Parallelizable(ParallelScope.All)>]
 module TestSigsuspend =
 
-    let private boot (flavour : SimulatedUnixFlavour) : UnixSystem<int, string> =
+    let private boot (flavour : SimulatedUnixFlavour) : UnixSystem<int, string, unit> =
         UnixSystem.initial (HostPlatform.platformOf flavour)
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -58,7 +58,7 @@ module TestSigsuspend =
     type private Replay =
         {
             Flavour : SimulatedUnixFlavour
-            System : UnixSystem<int, string>
+            System : UnixSystem<int, string, unit>
             /// What the row's child has printed, latest first.
             Printed : string list
             /// What the row's parent prints ahead of the child's output, latest
@@ -94,7 +94,7 @@ module TestSigsuspend =
 
     let private hex (mask : SignalMask) : string = $"%x{SignalMask.toWord mask}"
 
-    let private maskIn (thread : int) (system : UnixSystem<int, string>) : SignalMask =
+    let private maskIn (thread : int) (system : UnixSystem<int, string, unit>) : SignalMask =
         SignalState.maskOf thread (Lone.proc system).Signals
 
     let private print (text : string) : Step =
@@ -133,7 +133,7 @@ module TestSigsuspend =
 
     /// The thread the probe makes a call from: the main thread, or, while it
     /// is in its call, the helper (`with_helper`).
-    let private sender (system : UnixSystem<int, string>) : Caller<int> =
+    let private sender (system : UnixSystem<int, string, unit>) : Caller<int> =
         match Lone.parkedIn main system with
         | None -> Callers.thread main system
         | Some _ -> Callers.thread helper system
@@ -177,12 +177,12 @@ module TestSigsuspend =
 
             let rec returnThen
                 (continuation :
-                    UnixSystem<int, string>
+                    UnixSystem<int, string, unit>
                         -> (Signal * SignalMask * SignalMask) list
-                        -> Result<UnixSystem<int, string> * (Signal * SignalMask * SignalMask) list, Stop>)
-                (system : UnixSystem<int, string>)
+                        -> Result<UnixSystem<int, string, unit> * (Signal * SignalMask * SignalMask) list, Stop>)
+                (system : UnixSystem<int, string, unit>)
                 (ran : (Signal * SignalMask * SignalMask) list)
-                : Result<UnixSystem<int, string> * (Signal * SignalMask * SignalMask) list, Stop>
+                : Result<UnixSystem<int, string, unit> * (Signal * SignalMask * SignalMask) list, Stop>
                 =
                 match UnixSignal.tryOnReturnToUser (Callers.thread main system) system with
                 | Error refusal -> failwith $"onReturnToUser refused: %A{refusal}"
@@ -204,9 +204,9 @@ module TestSigsuspend =
 
             and runFrames
                 (frames : HandlerFrame<int, string> list)
-                (system : UnixSystem<int, string>)
+                (system : UnixSystem<int, string, unit>)
                 (ran : (Signal * SignalMask * SignalMask) list)
-                : Result<UnixSystem<int, string> * (Signal * SignalMask * SignalMask) list, Stop>
+                : Result<UnixSystem<int, string, unit> * (Signal * SignalMask * SignalMask) list, Stop>
                 =
                 match frames with
                 | [] -> Ok (system, ran)
@@ -325,7 +325,7 @@ module TestSigsuspend =
                             }
             | Some other -> failwith $"the main thread is parked in %A{other}"
 
-    let private afterKill (outcome : ProcessFate<KillAnswer, int, string>) : Step =
+    let private afterKill (outcome : ProcessFate<KillAnswer, int, string, unit>) : Step =
         fun r ->
             match outcome with
             | ProcessFate.Continues (KillAnswer.Failed errno, _) -> failwith $"the send failed with %O{errno}"
@@ -340,7 +340,7 @@ module TestSigsuspend =
                 | ProcessTermination.Signaled (signal, _) -> Error (Stop.Killed (signal, r))
                 | other -> failwith $"the process ended by %O{other}"
 
-    let private kill (r : Replay) (signal : Signal) : ProcessFate<KillAnswer, int, string> =
+    let private kill (r : Replay) (signal : Signal) : ProcessFate<KillAnswer, int, string, unit> =
         let pid = ProcessId.toInt32 (Lone.pid r.System)
 
         match UnixSignal.tryKill (sender r.System) pid (signo r signal) r.System with
@@ -518,7 +518,7 @@ module TestSigsuspend =
     /// reaches this one, and while the child's one thread is in its call no
     /// thread of the child can make one, so the signal is generated for the
     /// process as `kill` generates it once it has checked its arguments.
-    let private parentKill (r : Replay) (signal : Signal) : ProcessFate<KillAnswer, int, string> =
+    let private parentKill (r : Replay) (signal : Signal) : ProcessFate<KillAnswer, int, string, unit> =
         match
             Lone.ProcessSignal.generate
                 SignalSender.Kill
@@ -928,7 +928,7 @@ module TestSigsuspend =
                 else
                     ModelDisposition.Catch (someSignals () |> Set.filter (unmaskable >> not), rng.Next 3 = 0)
 
-            let install (signal : Signal) (disposition : ModelDisposition) (system : UnixSystem<int, string>) =
+            let install (signal : Signal) (disposition : ModelDisposition) (system : UnixSystem<int, string, unit>) =
                 let installed =
                     match disposition with
                     | ModelDisposition.Ignore when signal = Signal.SIGWINCH && rng.Next 2 = 0 ->
@@ -954,7 +954,7 @@ module TestSigsuspend =
                 | SigactionAnswer.Completed _, system -> system
                 | SigactionAnswer.Failed errno, _ -> failwith $"sigaction: %O{errno}"
 
-            let returnToUser (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+            let returnToUser (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
                 // A sigsuspend a signal interrupted fails with EINTR whatever
                 // SA_RESTART says, and its return runs a handler.
                 match UnixSignal.tryOnReturnToUser (Callers.thread main system) system with
@@ -967,7 +967,7 @@ module TestSigsuspend =
             let setmask = MaskHow.setMask numbering
             let everyBit = maskOfWord flavour (everyBitWord flavour)
 
-            let withMask (thread : int) (mask : SignalMask) (system : UnixSystem<int, string>) =
+            let withMask (thread : int) (mask : SignalMask) (system : UnixSystem<int, string, unit>) =
                 match UnixSignal.pthreadSigmask (Callers.thread thread system) setmask (Some mask) system with
                 | SignalMaskAnswer.Completed _, system -> system
                 | SignalMaskAnswer.Failed errno, _ -> failwith $"pthread_sigmask: %O{errno}"
@@ -1073,7 +1073,7 @@ module TestSigsuspend =
 
             let suspendWith
                 (temporary : Set<Signal>)
-                (outcome : Result<SigsuspendOutcome * UnixSystem<int, string>, SigsuspendRefusal>)
+                (outcome : Result<SigsuspendOutcome * UnixSystem<int, string, unit>, SigsuspendRefusal>)
                 =
                 model <-
                     { model with
@@ -1307,8 +1307,8 @@ module TestSigsuspend =
 
     let private withSignals
         (signals : SignalState<int, string>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         system
         |> Lone.mapProc (fun proc ->
@@ -1319,7 +1319,7 @@ module TestSigsuspend =
 
     /// `system`'s signals once `thread` has entered `sigsuspend` with an empty
     /// mask.
-    let private suspended (thread : int) (system : UnixSystem<int, string>) : SignalState<int, string> =
+    let private suspended (thread : int) (system : UnixSystem<int, string, unit>) : SignalState<int, string> =
         SignalState.suspend (Kernel.signalNumbering system) thread SignalMask.empty (Lone.proc system).Signals
 
     [<Test>]
@@ -1452,7 +1452,7 @@ module TestSigsuspend =
         // finishing answers that without asking; this is the classification
         // any other reader of a park gets.
         for flavour in [ SimulatedUnixFlavour.Linux ; SimulatedUnixFlavour.Darwin ] do
-            SyscallInterruption.ruleOf flavour ParkedSyscall.SigSuspend
+            SyscallInterruption.ruleOf flavour ParkedSyscall<unit>.SigSuspend
             |> shouldEqual SignalRestartRule.FailsWithEintr
 
     [<Test>]
@@ -1472,12 +1472,15 @@ module TestSigsuspend =
             let cont = SignalMask.ofSignals numbering (Set.singleton Signal.SIGCONT)
             let contSigno = Signal.toRawSignoUnder numbering Signal.SIGCONT
 
-            let sigactionOrFail (answer : SigactionAnswer<string> * UnixSystem<int, string>) : UnixSystem<int, string> =
+            let sigactionOrFail
+                (answer : SigactionAnswer<string> * UnixSystem<int, string, unit>)
+                : UnixSystem<int, string, unit>
+                =
                 match answer with
                 | SigactionAnswer.Completed _, system -> system
                 | SigactionAnswer.Failed e, _ -> failwith $"sigaction: %A{e}"
 
-            let maskOrFail (answer : SignalMaskAnswer * UnixSystem<int, string>) : UnixSystem<int, string> =
+            let maskOrFail (answer : SignalMaskAnswer * UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
                 match answer with
                 | SignalMaskAnswer.Completed _, system -> system
                 | SignalMaskAnswer.Failed e, _ -> failwith $"pthread_sigmask: %A{e}"
@@ -1489,7 +1492,7 @@ module TestSigsuspend =
                 | Ok (SpawnAnswer.Spawned _, system) -> system
                 | other -> failwith $"spawn: %A{other}"
 
-            let setMask (thread : int) (system : UnixSystem<int, string>) =
+            let setMask (thread : int) (system : UnixSystem<int, string, unit>) =
                 UnixSignal.pthreadSigmask (Callers.thread thread system) (MaskHow.setMask numbering) (Some cont) system
 
             let blocking =
@@ -1533,12 +1536,12 @@ module TestSigsuspend =
 
         Assert.Throws<PlatformNotSupportedException> (fun () ->
             UnixSignal.rtSigsuspend (Callers.thread main darwin) SignalMask.Empty 8UL darwin
-            |> ignore<SigsuspendOutcome * UnixSystem<int, string>>
+            |> ignore<SigsuspendOutcome * UnixSystem<int, string, unit>>
         )
         |> ignore
 
         Assert.Throws<PlatformNotSupportedException> (fun () ->
             UnixSystem.step (Callers.thread main darwin) (Syscall.RtSigSuspend (SignalMask.Empty, 8UL)) darwin
-            |> ignore<SteppedCall<int, string>>
+            |> ignore<SteppedCall<int, string, unit>>
         )
         |> ignore

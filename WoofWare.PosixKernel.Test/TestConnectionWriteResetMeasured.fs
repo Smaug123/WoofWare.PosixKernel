@@ -102,9 +102,9 @@ module TestConnectionWriteResetMeasured =
 
     /// A system on `platform` with threads 0 and 1, `SIGPIPE` and `SIGUSR1`
     /// caught, without `SA_RESTART`, as the probe has them.
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.ensure 1
 
@@ -126,7 +126,7 @@ module TestConnectionWriteResetMeasured =
 
     /// A connected pair on `system`, both blocking: the connecting socket's
     /// descriptor (the probe's `c`), then the accepted one's (`p`).
-    let private pair (system : UnixSystem<int, string>) : int * int * UnixSystem<int, string> =
+    let private pair (system : UnixSystem<int, string, unit>) : int * int * UnixSystem<int, string, unit> =
         let listener, system = KeventWorld.listenerAt port system
         let client, system = KeventWorld.stream false system
 
@@ -143,13 +143,18 @@ module TestConnectionWriteResetMeasured =
 
         client, server, system
 
-    let private shut (fd : int) (how : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private shut (fd : int) (how : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixConnection.tryShutdown (Callers.leader system) fd how system with
         | Ok (ShutdownAnswer.Shut, after) -> after
         | other -> failwith $"shutdown(%d{fd}, %d{how}): %A{other}"
 
     /// The probe's peer states: `p` with nothing done, closed, or shut down.
-    let private peerIn (peer : string) (server : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private peerIn
+        (peer : string)
+        (server : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match peer with
         | "open" -> system
         | "close" -> KeventWorld.close server system
@@ -158,7 +163,11 @@ module TestConnectionWriteResetMeasured =
         | other -> failwith $"unknown peer state %s{other}"
 
     /// `thread` returns to user mode, running every handler it takes.
-    let rec private returnToUser (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let rec private returnToUser
+        (thread : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match UnixSignal.tryOnReturnToUser (Callers.thread thread system) system with
         | Ok (ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system)) -> system
         | Ok (ProcessFate.Continues (ReturnToUserOutcome.RunHandlers (frames, None), system)) ->
@@ -173,8 +182,8 @@ module TestConnectionWriteResetMeasured =
     /// `SIGPIPE`s it raised.
     let private answered
         (exact : int)
-        (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int>, WriteRefusal>)
-        : string * int * UnixSystem<int, string>
+        (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>)
+        : string * int * UnixSystem<int, string, unit>
         =
         let shown (answer : WriteAnswer) : string =
             match answer with
@@ -192,10 +201,10 @@ module TestConnectionWriteResetMeasured =
         ImmutableArray.CreateRange (Seq.init count (fun i -> byte (i % 251)))
 
     /// The woken write of thread 1, finished, given `bytes`.
-    let private finish (bytes : ImmutableArray<byte>) (system : UnixSystem<int, string>) =
+    let private finish (bytes : ImmutableArray<byte>) (system : UnixSystem<int, string, unit>) =
         WriteOutcomes.finishWrite 1 (fun offset count -> ImmutableArray.Create (bytes, offset, count)) system
 
-    let private soError (fd : int) (system : UnixSystem<int, string>) : string * UnixSystem<int, string> =
+    let private soError (fd : int) (system : UnixSystem<int, string, unit>) : string * UnixSystem<int, string, unit> =
         match KeventWorld.readSocketError fd system with
         | GetSockOptAnswer.Reported (OptionValue.Int 0), system -> "0", system
         | GetSockOptAnswer.Reported (OptionValue.Int raw), system ->
@@ -246,7 +255,7 @@ module TestConnectionWriteResetMeasured =
         let bytes = bytesOf count
 
         let asleep, slept, (answer, sigPipe, system) =
-            match WriteOutcomes.admitThenWrite 1 client UserBuffer.Mapped bytes system with
+            match WriteOutcomes.admitThenWrite 1 client (UserBuffer.Mapped ()) bytes system with
             | Ok (WriteStep.WouldBlock (_, parked)) ->
                 match Lone.wake parked with
                 // Asleep only until the reset its own bytes provoked, which
@@ -276,7 +285,7 @@ module TestConnectionWriteResetMeasured =
             UnixDescriptor.setNonBlocking (Callers.leader system) client true system
 
         let second, secondSigPipe, _ =
-            WriteOutcomes.admitThenWrite 1 client UserBuffer.Mapped (bytesOf 100) system
+            WriteOutcomes.admitThenWrite 1 client (UserBuffer.Mapped ()) (bytesOf 100) system
             |> answered 100
 
         {
@@ -376,7 +385,7 @@ module TestConnectionWriteResetMeasured =
                 let bytes = bytesOf (8 <<< 20)
 
                 let outcome =
-                    match WriteOutcomes.admitThenWrite 1 client UserBuffer.Mapped bytes system with
+                    match WriteOutcomes.admitThenWrite 1 client (UserBuffer.Mapped ()) bytes system with
                     | Ok (WriteStep.WouldBlock (_, parked)) ->
                         let parked = Lone.waking [ 1 ] parked
                         finish bytes parked
@@ -414,7 +423,7 @@ module TestConnectionWriteResetMeasured =
         let bytes = bytesOf (16 <<< 20)
 
         let system =
-            match WriteOutcomes.admitThenWrite 1 client UserBuffer.Mapped bytes system with
+            match WriteOutcomes.admitThenWrite 1 client (UserBuffer.Mapped ()) bytes system with
             | Ok (WriteStep.WouldBlock (_, system)) -> system
             | other -> failwith $"expected the write to sleep, got %A{other}"
 
@@ -423,9 +432,9 @@ module TestConnectionWriteResetMeasured =
         let _, system =
             UnixDescriptor.setNonBlocking (Callers.leader system) server true system
 
-        let rec drain (total : int64) (system : UnixSystem<int, string>) =
+        let rec drain (total : int64) (system : UnixSystem<int, string, unit>) =
             match
-                UnixReadWrite.tryRead (Callers.thread 0 system) server UserBuffer.Mapped (uint64 (1 <<< 22)) system
+                UnixReadWrite.tryRead (Callers.thread 0 system) server (UserBuffer.Mapped ()) (uint64 (1 <<< 22)) system
             with
             | Ok (ReadOutcome.Answered (ReadAnswer.Completed got), system) when got.Length > 0 ->
                 drain (total + int64 got.Length) system

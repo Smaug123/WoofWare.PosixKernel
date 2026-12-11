@@ -127,7 +127,7 @@ module TestPortHolders =
     type private Walk =
         {
             Flavour : SimulatedUnixFlavour
-            System : UnixSystem<int, string>
+            System : UnixSystem<int, string, unit>
             Sockets : Map<int, WalkSocket>
             /// Oldest first, by the order the connects made them.
             Connections : Map<int, Connection>
@@ -524,22 +524,26 @@ module TestPortHolders =
     // The kernel's side
     // ------------------------------------------------------------------
 
-    let private socketOf (fd : int) (system : UnixSystem<int, string>) : SocketDescription =
+    let private socketOf (fd : int) (system : UnixSystem<int, string, unit>) : SocketDescription =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) -> UnixMachineState.socket socketId (Kernel.machine system)
         | other -> failwith $"fd %d{fd} is %A{other}, not a socket"
 
     /// Where the socket behind `fd` reports itself bound.
-    let private boundAt (fd : int) (system : UnixSystem<int, string>) : Ipv4Endpoint option =
+    let private boundAt (fd : int) (system : UnixSystem<int, string, unit>) : Ipv4Endpoint option =
         (socketOf fd system).Ipv4Binding |> Option.map (fun binding -> binding.Endpoint)
 
     /// A call's answer, without the system it leaves.
-    let private brief<'answer, 'refusal> (result : Result<'answer * UnixSystem<int, string>, 'refusal>) : string =
+    let private brief<'answer, 'refusal> (result : Result<'answer * UnixSystem<int, string, unit>, 'refusal>) : string =
         match result with
         | Ok (answer, _) -> $"%A{answer}"
         | Error refusal -> $"refused: %A{refusal}"
 
-    let private newSocket (reuse : bool) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private newSocket
+        (reuse : bool)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         let fd, system =
             NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
@@ -562,7 +566,12 @@ module TestPortHolders =
 
                 let system =
                     match
-                        CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet platform (loopback (listenerPort i))) system
+                        CopyIn.bind
+                            fd
+                            (UserBuffer.Mapped ())
+                            16u
+                            (CopyIn.inet platform (loopback (listenerPort i)))
+                            system
                     with
                     | Ok (BindAnswer.Bound _, system) -> system
                     | other -> failwith $"binding listener %d{i}: %A{other}"
@@ -789,7 +798,7 @@ module TestPortHolders =
             failwith
                 $"%s{name}, %A{op}: %s{what}\n  the walk held %A{walk.Sockets}\n  and %A{walk.Connections}\n  the kernel held %A{sockets}"
 
-        let withSocket (fd : int) (socket : WalkSocket) (system : UnixSystem<int, string>) : Walk =
+        let withSocket (fd : int) (socket : WalkSocket) (system : UnixSystem<int, string, unit>) : Walk =
             { walk with
                 System = system
                 Sockets = Map.add fd socket walk.Sockets
@@ -844,7 +853,7 @@ module TestPortHolders =
                     cover $"%s{name} bind: admitted beside %s{holder.Label}"
 
             match
-                CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) candidate) system,
+                CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) candidate) system,
                 verdict
             with
             | Ok (BindAnswer.Bound _, system), Judged.Clear ->
@@ -871,7 +880,7 @@ module TestPortHolders =
             match
                 CopyIn.bind
                     fd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.inet (UnixSystem.platform system) (Ipv4Endpoint.ofParts address 0us))
                     system,
@@ -993,7 +1002,12 @@ module TestPortHolders =
                 | _ -> []
 
             let answer =
-                CopyIn.connect fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) destination) system
+                CopyIn.connect
+                    fd
+                    (UserBuffer.Mapped ())
+                    16u
+                    (CopyIn.inet (UnixSystem.platform system) destination)
+                    system
 
             if not (List.isEmpty droppedBy) then
                 for holder in droppedBy do
@@ -1192,7 +1206,7 @@ module TestPortHolders =
             let listenerFd, reuse = walk.Listeners.[listener]
 
             match
-                UnixConnection.tryAccept (Callers.thread 0 system) listenerFd UserBuffer.Mapped (Some 16u) 0 system
+                UnixConnection.tryAccept (Callers.thread 0 system) listenerFd (UserBuffer.Mapped ()) (Some 16u) 0 system
             with
             | Ok (AcceptOutcome.Accepted (accepted, _), system) ->
                 let connection = walk.Connections.[id]

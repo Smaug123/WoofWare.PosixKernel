@@ -149,9 +149,9 @@ module TestReceiveSendMeasured =
                 | "socket-idle" -> client
                 | other -> failwith $"the probe named target %s{other}"
 
-            let buffer (name : string) : UserBuffer =
+            let buffer (name : string) : UserBuffer<unit> =
                 match name with
-                | "mapped" -> UserBuffer.Mapped
+                | "mapped" -> UserBuffer.Mapped ()
                 | "null" -> UserBuffer.Unmapped 0UL
                 | "minus1" -> UserBuffer.Unmapped UInt64.MaxValue
                 | other -> failwith $"the probe named buffer %s{other}"
@@ -162,7 +162,7 @@ module TestReceiveSendMeasured =
             for row in rows flavour "O" do
                 match row with
                 | [ "p-fionread-after" ; count ] ->
-                    UnixDescriptor.tryBytesAvailable (Callers.leader system) server UserBuffer.Mapped system
+                    UnixDescriptor.tryBytesAvailable (Callers.leader system) server (UserBuffer.Mapped ()) system
                     |> Result.map fst
                     |> shouldEqual (Ok (BytesAvailableAnswer.Reported (int count)))
                 | [ targetName ; bufferName ; length ; recvText ; sendText ; sigpipe ] ->

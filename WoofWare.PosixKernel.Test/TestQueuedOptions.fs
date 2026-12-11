@@ -51,8 +51,8 @@ module TestQueuedOptions =
         |> Array.toList
 
     /// A booted system of `platform`, with threads 1 to 4.
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
-        UnixSystem.initial<int, string> platform
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
+        UnixSystem.initial<int, string, unit> platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> fun system -> ([ 1..4 ], system) ||> List.foldBack Threads.ensure
 
@@ -88,30 +88,55 @@ module TestQueuedOptions =
         (fd : int)
         (level : int, option : int)
         (value : ImmutableArray<byte>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let supplied =
-            match Lone.UnixSocket.tryAdmitSetSockOpt fd level option UserBuffer.Mapped (uint32 value.Length) system with
+            match
+                Lone.UnixSocket.tryAdmitSetSockOpt fd level option (UserBuffer.Mapped ()) (uint32 value.Length) system
+            with
             | Ok (SetSockOptAdmission.Transfer count) -> Some (ImmutableArray.Create (value, 0, count))
             | other -> failwith $"setsockopt(%d{level}, %d{option}) on fd %d{fd} was admitted as %A{other}"
 
         match
-            Lone.UnixSocket.trySetsockoptBytes fd level option UserBuffer.Mapped (uint32 value.Length) supplied system
+            Lone.UnixSocket.trySetsockoptBytes
+                fd
+                level
+                option
+                (UserBuffer.Mapped ())
+                (uint32 value.Length)
+                supplied
+                system
         with
         | Ok (SetSockOptAnswer.Set, system) -> system
         | other -> failwith $"setsockopt(%d{level}, %d{option}) of %A{value} on fd %d{fd}: %A{other}"
 
     /// The probe's `get`, printed as it prints it.
-    let private get (fd : int) (level : int, option : int, linger : bool) (system : UnixSystem<int, string>) : string =
+    let private get
+        (fd : int)
+        (level : int, option : int, linger : bool)
+        (system : UnixSystem<int, string, unit>)
+        : string
+        =
         let size = if linger then 8u else 4u
 
         let read =
-            match Lone.UnixSocket.tryAdmitGetSockOpt fd level option UserBuffer.Mapped UserBuffer.Mapped system with
+            match
+                Lone.UnixSocket.tryAdmitGetSockOpt fd level option (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) system
+            with
             | Ok GetSockOptAdmission.ReadLength -> Some size
             | other -> failwith $"getsockopt(%d{level}, %d{option}) on fd %d{fd} was admitted as %A{other}"
 
-        match Lone.UnixSocket.tryGetsockoptLength fd level option UserBuffer.Mapped UserBuffer.Mapped read system with
+        match
+            Lone.UnixSocket.tryGetsockoptLength
+                fd
+                level
+                option
+                (UserBuffer.Mapped ())
+                (UserBuffer.Mapped ())
+                read
+                system
+        with
         | Ok (GetSockOptAnswer.Reported bytes, _) when bytes.Length = int size ->
             let field (offset : int) =
                 BitConverter.ToInt32 (bytes.AsSpan().Slice (offset, 4))
@@ -124,7 +149,7 @@ module TestQueuedOptions =
 
     /// A blocking socket connected to the listener at `port` by a blocking
     /// connect, as the probe's `connect_to` makes one.
-    let private connectTo (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private connectTo (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         let fd, system = KeventWorld.stream false system
 
         match KeventWorld.connect fd port system with
@@ -221,7 +246,7 @@ module TestQueuedOptions =
             UnixConnection.tryAccept
                 (Callers.thread 1 system)
                 listener
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 (Some UInt32.MaxValue)
                 0
                 system
@@ -237,7 +262,7 @@ module TestQueuedOptions =
                 UnixDescriptor.setNonBlocking (Callers.leader system) client true system
 
             let read =
-                match ReadOutcomes.read client UserBuffer.Mapped 16UL system with
+                match ReadOutcomes.read client (UserBuffer.Mapped ()) 16UL system with
                 | Ok (ReadAnswer.Completed bytes, _) -> $"%d{bytes.Length}"
                 | Ok (ReadAnswer.Failed UnixError.ECONNRESET, _) -> "-1 ECONNRESET"
                 | other -> failwith $"the client's read: %A{other}"

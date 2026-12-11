@@ -50,7 +50,7 @@ module TestDeviceDescriptors =
 
     /// A Linux machine whose root holds a regular file `f`, holding five bytes,
     /// and whose process is the flavour's default unprivileged user, or root.
-    let private bootedAs (root : bool) : UnixSystem<int, string> =
+    let private bootedAs (root : bool) : UnixSystem<int, string, unit> =
         let seed =
             Map.ofList
                 [
@@ -62,7 +62,7 @@ module TestDeviceDescriptors =
                     )
                 ]
 
-        let image : UnixBootImage<int, string> = UnixSystem.initial linux
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial linux
 
         let configure =
             if root then
@@ -74,7 +74,7 @@ module TestDeviceDescriptors =
         | Ok image -> Launched.bootWith configure UnixSystem.pipedStandardStreams 0 (CpuId 0) image
         | Error fault -> failwith $"booting failed: %A{fault}"
 
-    let private booted : UnixSystem<int, string> = bootedAs false
+    let private booted : UnixSystem<int, string, unit> = bootedAs false
 
     let private pathOf (device : CharacterDevice) : string =
         match device with
@@ -87,8 +87,8 @@ module TestDeviceDescriptors =
     let private openWith
         (flags : OpenFlags)
         (path : string)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         match OpenFlagWords.openPath (PathArg.ofText path) flags 0o644 system with
         | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
@@ -97,12 +97,12 @@ module TestDeviceDescriptors =
     let private openDevice
         (device : CharacterDevice)
         (access : FileAccessMode)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         openWith (opening access) (pathOf device) system
 
-    let private assertSound (system : UnixSystem<int, string>) : unit =
+    let private assertSound (system : UnixSystem<int, string, unit>) : unit =
         UnixSystem.checkInvariants system |> shouldEqual []
 
     let private deviceGen : Gen<CharacterDevice> = Gen.elements CharacterDevice.all
@@ -130,10 +130,10 @@ module TestDeviceDescriptors =
 
     let private readOf
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (count : uint64)
-        (system : UnixSystem<int, string>)
-        : ReadAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : ReadAnswer * UnixSystem<int, string, unit>
         =
         match UnixReadWrite.tryRead (Callers.thread thread system) fd buffer count system with
         | Ok (ReadOutcome.Answered answer, system) -> answer, system
@@ -141,19 +141,19 @@ module TestDeviceDescriptors =
 
     let private getRandomOf
         (count : uint64)
-        (system : UnixSystem<int, string>)
-        : ImmutableArray<byte> * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : ImmutableArray<byte> * UnixSystem<int, string, unit>
         =
-        match UnixEntropy.tryGetRandom (Callers.thread 0 system) UserBuffer.Mapped count 0u system with
+        match UnixEntropy.tryGetRandom (Callers.thread 0 system) (UserBuffer.Mapped ()) count 0u system with
         | Ok (GetRandomAnswer.Completed draw, system) -> EntropyDraw.bytes draw, system
         | other -> failwith $"getrandom(%d{count}): expected bytes, got %A{other}"
 
     let private admitWriteOf
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (count : uint64)
-        (system : UnixSystem<int, string>)
-        : WriteAdmission * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : WriteAdmission<unit> * UnixSystem<int, string, unit>
         =
         match Lone.UnixReadWrite.tryAdmitWrite thread fd buffer count system with
         | Ok (WriteStep.Returns (admission, system)) -> admission, system
@@ -183,7 +183,7 @@ module TestDeviceDescriptors =
                     (Callers.leader system)
                     SymlinkPolicy.Follow
                     (PathArg.ofText (pathOf device))
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     system
 
             let fd, opened = openWith flags (pathOf device) system
@@ -203,11 +203,11 @@ module TestDeviceDescriptors =
                 (Callers.leader opened)
                 SymlinkPolicy.Follow
                 (PathArg.ofText (pathOf device))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 opened
             |> shouldEqual before
 
-            UnixPathResolution.tryFstat (Callers.leader opened) fd UserBuffer.Mapped opened
+            UnixPathResolution.tryFstat (Callers.leader opened) fd (UserBuffer.Mapped ()) opened
             |> Result.mapError (sprintf "%A")
             |> shouldEqual (before |> Result.mapError (sprintf "%A"))
 
@@ -269,7 +269,7 @@ module TestDeviceDescriptors =
             | other -> failwith $"%A{access} as uid 1000: expected EACCES, got %A{other}"
 
             openDevice CharacterDevice.Null access narrowed
-            |> ignore<int * UnixSystem<int, string>>
+            |> ignore<int * UnixSystem<int, string, unit>>
 
     [<Test>]
     let ``a description that names a node as something it is not breaks the invariants`` () : unit =
@@ -279,7 +279,7 @@ module TestDeviceDescriptors =
                     (Callers.leader booted)
                     SymlinkPolicy.Follow
                     (PathArg.ofText path)
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     booted
             with
             | Ok (FileStatusAnswer.Reported status) -> status.Inode
@@ -348,7 +348,7 @@ module TestDeviceDescriptors =
                     (Callers.leader booted)
                     SymlinkPolicy.Follow
                     (PathArg.ofText "/dev/urandom")
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     booted
             with
             | Ok (FileStatusAnswer.Reported status) -> status.Inode
@@ -402,14 +402,14 @@ module TestDeviceDescriptors =
         for device in CharacterDevice.all do
             let fd, system = openDevice device FileAccessMode.ReadOnly booted
 
-            UnixPathResolution.fstatfs (Callers.leader system) fd UserBuffer.Mapped system
+            UnixPathResolution.fstatfs (Callers.leader system) fd (UserBuffer.Mapped ()) system
             |> shouldEqual (Answered.statfs (Callers.leader system) (PathArg.ofText (pathOf device)) system)
 
     // ------------------------------------------------------------------ read
 
     [<Test>]
     let ``a read of null answers 0 without touching the buffer`` () : unit =
-        let property (count : uint64) (buffer : UserBuffer) (access : FileAccessMode) =
+        let property (count : uint64) (buffer : UserBuffer<unit>) (access : FileAccessMode) =
             let fd, system = openDevice CharacterDevice.Null access booted
             let answer, after = readOf fd buffer count system
 
@@ -423,7 +423,7 @@ module TestDeviceDescriptors =
         let bufferGen =
             Gen.elements
                 [
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     UserBuffer.Unmapped 0UL
                     UserBuffer.Unmapped 16UL
                     UserBuffer.Opaque
@@ -447,7 +447,7 @@ module TestDeviceDescriptors =
             let fd, system = openDevice device FileAccessMode.ReadOnly booted
 
             for count in [ System.UInt64.MaxValue ; 0x7FFF_FFFF_FFFF_FFFFUL ] do
-                let answer, after = readOf fd UserBuffer.Mapped count system
+                let answer, after = readOf fd (UserBuffer.Mapped ()) count system
                 answer |> shouldEqual (ReadAnswer.Failed UnixError.EFAULT)
                 after |> shouldEqual system
 
@@ -462,7 +462,7 @@ module TestDeviceDescriptors =
                 ((ImmutableArray<byte>.Empty, system), steps)
                 ||> List.fold (fun (sofar, system) (throughDevice, count) ->
                     if throughDevice then
-                        let answer, system = readOf fd UserBuffer.Mapped count system
+                        let answer, system = readOf fd (UserBuffer.Mapped ()) count system
 
                         match readBytes answer with
                         | Ok bytes ->
@@ -501,7 +501,7 @@ module TestDeviceDescriptors =
                 0x8000_0000UL
                 0x1_0000_0000UL
             ] do
-            match readOf fd UserBuffer.Mapped count system with
+            match readOf fd (UserBuffer.Mapped ()) count system with
             | ReadAnswer.Drawn draw, _ -> EntropyDraw.count draw |> shouldEqual (int maxTransfer)
             | other -> failwith $"read of %d{count}: expected a draw, got %A{other}"
 
@@ -550,15 +550,17 @@ module TestDeviceDescriptors =
             let fd, system = openDevice CharacterDevice.URandom FileAccessMode.ReadOnly booted
             let made = PendingSignal.make thread pending system
 
-            let read (system : UnixSystem<int, string>) =
+            let read (system : UnixSystem<int, string, unit>) =
                 if pread then
                     match
-                        UnixReadWrite.tryPread (Callers.thread thread system) fd UserBuffer.Mapped count 0L system
+                        UnixReadWrite.tryPread (Callers.thread thread system) fd (UserBuffer.Mapped ()) count 0L system
                     with
                     | Ok (answer, _) -> answer
                     | Error refusal -> failwith $"pread: %A{refusal}"
                 else
-                    match UnixReadWrite.tryRead (Callers.thread thread system) fd UserBuffer.Mapped count system with
+                    match
+                        UnixReadWrite.tryRead (Callers.thread thread system) fd (UserBuffer.Mapped ()) count system
+                    with
                     | Ok (ReadOutcome.Answered answer, _) -> answer
                     | other -> failwith $"read: %A{other}"
 
@@ -596,7 +598,7 @@ module TestDeviceDescriptors =
             let made = PendingSignal.make thread pending system
             let bytes = ImmutableArray.CreateRange (Seq.init count byte)
 
-            let whole (system : UnixSystem<int, string>) : WriteAnswer =
+            let whole (system : UnixSystem<int, string, unit>) : WriteAnswer =
                 if positioned then
                     match WriteOutcomes.admitThenPwrite thread fd bytes 0L system with
                     | Ok (answer, _) -> answer
@@ -613,7 +615,7 @@ module TestDeviceDescriptors =
             let returned = PendingSignal.returned thread pending made
 
             if positioned then
-                match Lone.UnixReadWrite.tryAdmitPWrite fd UserBuffer.Mapped (uint64 count) 0L returned with
+                match Lone.UnixReadWrite.tryAdmitPWrite fd (UserBuffer.Mapped ()) (uint64 count) 0L returned with
                 | Ok (PWriteAdmission.Transfer (transfer, _)) -> transfer |> shouldEqual count
                 | Ok (PWriteAdmission.Answered answer) -> answer |> shouldEqual (WriteAnswer.Completed 0L)
                 | Ok (PWriteAdmission.DeviceAnswered _ as answered) ->
@@ -621,7 +623,7 @@ module TestDeviceDescriptors =
                 | Ok (PWriteAdmission.Faults _ as faults) -> failwith $"a mapped buffer faulted: %A{faults}"
                 | Error other -> failwith $"admitPWrite: %A{other}"
             else
-                match Lone.UnixReadWrite.tryAdmitWrite thread fd UserBuffer.Mapped (uint64 count) returned with
+                match Lone.UnixReadWrite.tryAdmitWrite thread fd (UserBuffer.Mapped ()) (uint64 count) returned with
                 | Ok (WriteStep.Returns (WriteAdmission.Transfer (transfer, _), _)) -> transfer |> shouldEqual count
                 | Ok (WriteStep.Returns (WriteAdmission.Answered answer, _)) ->
                     answer |> shouldEqual (WriteAnswer.Completed 0L)
@@ -654,12 +656,12 @@ module TestDeviceDescriptors =
         let pending = PendingSignal.CaughtForTransferrer
         let bytes = ImmutableArray.CreateRange (Seq.init count byte)
 
-        let transfers : (string * FileAccessMode * (int -> UnixSystem<int, string> -> int64)) list =
+        let transfers : (string * FileAccessMode * (int -> UnixSystem<int, string, unit> -> int64)) list =
             [
                 "read",
                 FileAccessMode.ReadOnly,
                 fun fd system ->
-                    match readOf fd UserBuffer.Mapped (uint64 count) system |> fst with
+                    match readOf fd (UserBuffer.Mapped ()) (uint64 count) system |> fst with
                     | ReadAnswer.Drawn draw -> int64 (EntropyDraw.count draw)
                     | other -> failwith $"read: %A{other}"
                 "pread",
@@ -669,7 +671,7 @@ module TestDeviceDescriptors =
                         UnixReadWrite.tryPread
                             (Callers.thread thread system)
                             fd
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             (uint64 count)
                             0L
                             system
@@ -694,7 +696,7 @@ module TestDeviceDescriptors =
                     match
                         UnixEntropy.tryGetRandom
                             (Callers.thread thread system)
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             (uint64 count)
                             GetRandomFlags.Insecure
                             system
@@ -721,7 +723,7 @@ module TestDeviceDescriptors =
         let fd, system = openDevice CharacterDevice.Null FileAccessMode.WriteOnly booted
         let system = PendingSignal.make thread PendingSignal.CaughtForTransferrer system
 
-        admitWriteOf fd UserBuffer.Mapped 65536UL system
+        admitWriteOf fd (UserBuffer.Mapped ()) 65536UL system
         |> fst
         |> shouldEqual (WriteAdmission.Answered (WriteAnswer.Completed 65536L))
 
@@ -729,7 +731,7 @@ module TestDeviceDescriptors =
     let ``a reader a signal is deliverable to reads null, or faults, only once it has taken the signal`` () : unit =
         let pending = PendingSignal.CaughtForTransferrer
 
-        let readOnce (device : CharacterDevice) (buffer : UserBuffer) : ReadAnswer =
+        let readOnce (device : CharacterDevice) (buffer : UserBuffer<unit>) : ReadAnswer =
             let fd, system = openDevice device FileAccessMode.ReadOnly booted
             let made = PendingSignal.make thread pending system
 
@@ -738,7 +740,7 @@ module TestDeviceDescriptors =
 
             readOf fd buffer 65536UL (PendingSignal.returned thread pending made) |> fst
 
-        readOnce CharacterDevice.Null UserBuffer.Mapped
+        readOnce CharacterDevice.Null (UserBuffer.Mapped ())
         |> shouldEqual (ReadAnswer.Completed ImmutableArray.Empty)
 
         readOnce CharacterDevice.URandom (UserBuffer.Unmapped 0UL)
@@ -748,7 +750,7 @@ module TestDeviceDescriptors =
     let ``a read through a descriptor opened for writing only is EBADF`` () : unit =
         for device in CharacterDevice.all do
             let fd, system = openDevice device FileAccessMode.WriteOnly booted
-            let answer, after = readOf fd UserBuffer.Mapped 16UL system
+            let answer, after = readOf fd (UserBuffer.Mapped ()) 16UL system
             answer |> shouldEqual (ReadAnswer.Failed UnixError.EBADF)
             after |> shouldEqual system
 
@@ -759,9 +761,9 @@ module TestDeviceDescriptors =
 
             let nonBlocking = NonBlocking.set fd system
 
-            fst (readOf fd UserBuffer.Mapped 64UL nonBlocking)
+            fst (readOf fd (UserBuffer.Mapped ()) 64UL nonBlocking)
             |> readBytes
-            |> shouldEqual (fst (readOf fd UserBuffer.Mapped 64UL system) |> readBytes)
+            |> shouldEqual (fst (readOf fd (UserBuffer.Mapped ()) 64UL system) |> readBytes)
 
     // ------------------------------------------------------------------ pread
 
@@ -772,7 +774,9 @@ module TestDeviceDescriptors =
         let property (device : CharacterDevice) (count : uint64) (offset : int64) =
             let fd, system = openDevice device FileAccessMode.ReadOnly booted
 
-            match UnixReadWrite.tryPread (Callers.thread thread system) fd UserBuffer.Mapped count offset system with
+            match
+                UnixReadWrite.tryPread (Callers.thread thread system) fd (UserBuffer.Mapped ()) count offset system
+            with
             | Error refusal -> failwith $"pread refused: %A{refusal}"
             | Ok (answer, after) ->
 
@@ -817,17 +821,29 @@ module TestDeviceDescriptors =
         for device in CharacterDevice.all do
             let fd, system = openDevice device FileAccessMode.ReadOnly booted
 
-            UnixReadWrite.tryPread (Callers.thread thread system) fd UserBuffer.Mapped System.UInt64.MaxValue -1L system
+            UnixReadWrite.tryPread
+                (Callers.thread thread system)
+                fd
+                (UserBuffer.Mapped ())
+                System.UInt64.MaxValue
+                -1L
+                system
             |> shouldEqual (Ok (ReadAnswer.Failed UnixError.EINVAL, system))
 
-            UnixReadWrite.tryPread (Callers.thread thread system) fd UserBuffer.Mapped System.UInt64.MaxValue 0L system
+            UnixReadWrite.tryPread
+                (Callers.thread thread system)
+                fd
+                (UserBuffer.Mapped ())
+                System.UInt64.MaxValue
+                0L
+                system
             |> shouldEqual (Ok (ReadAnswer.Failed UnixError.EFAULT, system))
 
     // ------------------------------------------------------------------ write
 
     [<Test>]
     let ``a write to null answers the count without reading the buffer`` () : unit =
-        let property (count : uint64) (buffer : UserBuffer) (access : FileAccessMode) =
+        let property (count : uint64) (buffer : UserBuffer<unit>) (access : FileAccessMode) =
             let fd, system = openDevice CharacterDevice.Null access booted
             let admission, after = admitWriteOf fd buffer count system
 
@@ -843,7 +859,7 @@ module TestDeviceDescriptors =
         let bufferGen =
             Gen.elements
                 [
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     UserBuffer.Unmapped 0UL
                     UserBuffer.Unmapped 16UL
                     UserBuffer.Opaque
@@ -863,7 +879,7 @@ module TestDeviceDescriptors =
 
     [<Test>]
     let ``a write to urandom reads the buffer, answers the count, and leaves the pool alone`` () : unit =
-        let property (count : uint64) (buffer : UserBuffer) =
+        let property (count : uint64) (buffer : UserBuffer<unit>) =
             let fd, system = openDevice CharacterDevice.URandom FileAccessMode.ReadWrite booted
 
             match Lone.UnixReadWrite.tryAdmitWrite thread fd buffer count system with
@@ -882,7 +898,7 @@ module TestDeviceDescriptors =
                     | _ -> failwith $"%A{buffer} of %d{count}: expected a transfer, got %A{answer}"
                 | WriteAdmission.TransferThenSleep _ -> failwith "a device write never sleeps"
                 | WriteAdmission.Transfer (transfer, into) ->
-                    buffer |> shouldEqual UserBuffer.Mapped
+                    buffer |> shouldEqual (UserBuffer.Mapped ())
                     transfer |> shouldEqual (int count)
 
                     let bytes = ImmutableArray.CreateRange (Seq.init transfer byte)
@@ -892,9 +908,9 @@ module TestDeviceDescriptors =
                         answer |> shouldEqual (WriteAnswer.Completed (int64 transfer))
                         // Bytes written to the device are not what it reads back:
                         // the next read is the one the write did not precede.
-                        fst (readOf fd UserBuffer.Mapped 32UL written)
+                        fst (readOf fd (UserBuffer.Mapped ()) 32UL written)
                         |> readBytes
-                        |> shouldEqual (fst (readOf fd UserBuffer.Mapped 32UL system) |> readBytes)
+                        |> shouldEqual (fst (readOf fd (UserBuffer.Mapped ()) 32UL system) |> readBytes)
 
                         assertSound written
                     | other -> failwith $"write: %A{other}"
@@ -903,7 +919,7 @@ module TestDeviceDescriptors =
         let bufferGen =
             Gen.elements
                 [
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     UserBuffer.Unmapped 0UL
                     UserBuffer.Unmapped 16UL
                     UserBuffer.Opaque
@@ -916,7 +932,7 @@ module TestDeviceDescriptors =
         for device in CharacterDevice.all do
             let fd, system = openDevice device FileAccessMode.WriteOnly booted
 
-            admitWriteOf fd UserBuffer.Mapped System.UInt64.MaxValue system
+            admitWriteOf fd (UserBuffer.Mapped ()) System.UInt64.MaxValue system
             |> fst
             |> shouldEqual (WriteAdmission.Answered (WriteAnswer.Failed UnixError.EFAULT))
 
@@ -925,7 +941,7 @@ module TestDeviceDescriptors =
         let property (device : CharacterDevice) (count : uint64) (offset : int64) =
             let fd, system = openDevice device FileAccessMode.WriteOnly booted
 
-            match Lone.UnixReadWrite.tryAdmitPWrite fd UserBuffer.Mapped count offset system with
+            match Lone.UnixReadWrite.tryAdmitPWrite fd (UserBuffer.Mapped ()) count offset system with
             | Error refusal -> failwith $"admitPWrite refused: %A{refusal}"
             | Ok admission ->
 
@@ -1066,7 +1082,7 @@ module TestDeviceDescriptors =
             for access in [ FileAccessMode.ReadOnly ; FileAccessMode.WriteOnly ] do
                 let fd, system = openDevice device access booted
 
-                for destination in [ UserBuffer.Mapped ; UserBuffer.Unmapped 0UL ; UserBuffer.Opaque ] do
+                for destination in [ UserBuffer.Mapped () ; UserBuffer.Unmapped 0UL ; UserBuffer.Opaque ] do
                     UnixDescriptor.tryBytesAvailable (Callers.leader system) fd destination system
                     |> Result.map fst
                     |> shouldEqual (Ok (BytesAvailableAnswer.Failed expected))
@@ -1124,7 +1140,7 @@ module TestDeviceDescriptors =
     let ``two descriptions of one device contend under flock, and two devices do not`` () : unit =
         let lockExclusiveNonBlocking = 2 ||| 4
 
-        let flock (fd : int) (system : UnixSystem<int, string>) =
+        let flock (fd : int) (system : UnixSystem<int, string, unit>) =
             match UnixDescriptor.tryFlock (Callers.thread thread system) fd lockExclusiveNonBlocking system with
             | Ok (SyscallOutcome.Answered answer, system) -> answer, system
             | other -> failwith $"flock(%d{fd}): %A{other}"
@@ -1224,7 +1240,7 @@ module TestDeviceDescriptors =
 
             assertSound closed
 
-            fst (readOf copy UserBuffer.Mapped 8UL closed)
+            fst (readOf copy (UserBuffer.Mapped ()) 8UL closed)
             |> readBytes
             |> Result.map (fun bytes -> bytes.Length)
             |> shouldEqual (Ok (if device = CharacterDevice.Null then 0 else 8))

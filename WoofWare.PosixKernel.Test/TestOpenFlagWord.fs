@@ -313,7 +313,11 @@ module TestOpenFlagWord =
 
     /// `probeSystem`, with the process running as `caller` rather than as the
     /// user who owns the files.
-    let private probeSystemAs (caller : Credentials) (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private probeSystemAs
+        (caller : Credentials)
+        (platform : SimulatedUnixPlatform)
+        : UnixSystem<int, string, unit>
+        =
         let credentials = probeOwner platform
 
         let bits (mode : int) = PermissionBits.parseOrFail context mode
@@ -340,7 +344,7 @@ module TestOpenFlagWord =
                     )
                 ]
 
-        let system : UnixBootImage<int, string> = UnixSystem.initial platform
+        let system : UnixBootImage<int, string, unit> = UnixSystem.initial platform
 
         match
             UnixBootImage.tryWithFileSystem
@@ -364,7 +368,7 @@ module TestOpenFlagWord =
     /// real kernels and two files here; and `ld -> d`, which is
     /// `opendir-word.c`'s `l`. Only `O_UNIQUE`, which the library
     /// refuses, reads a link count.
-    let private probeSystem (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private probeSystem (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         probeSystemAs (probeOwner platform) platform
 
     let private argument (column : string) : PathArgumentBytes =
@@ -375,14 +379,14 @@ module TestOpenFlagWord =
         | other -> PathArg.ofText other
 
     /// What became of `f` and `nx`, in the probe's notation.
-    let private aftermath (system : UnixSystem<int, string>) : string =
+    let private aftermath (system : UnixSystem<int, string, unit>) : string =
         let size (path : string) : int64 option =
             match
                 UnixPathResolution.tryStat
                     (Callers.leader system)
                     SymlinkPolicy.NoFollowFinal
                     (PathArg.ofText path)
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     system
             with
             | Ok (FileStatusAnswer.Reported status) -> Some status.Size
@@ -394,7 +398,7 @@ module TestOpenFlagWord =
         truncated + created
 
     /// What `fcntl(fd, command)` answers, as the probe prints it.
-    let private flagWord (fd : int) (command : int) (system : UnixSystem<int, string>) : string =
+    let private flagWord (fd : int) (command : int) (system : UnixSystem<int, string, unit>) : string =
         match UnixDescriptor.tryFcntl (Callers.leader system) fd command 0 system with
         | Ok (SyscallAnswer.Completed word, _) -> $"0x%x{word}"
         | Ok (SyscallAnswer.Failed error, _) -> $"%A{error}"
@@ -557,8 +561,8 @@ module TestOpenFlagWord =
     let private parsedEntryPoint
         (flags : OpenFlags)
         (path : PathArgumentBytes)
-        (system : UnixSystem<int, string>)
-        : Result<DescriptorAnswer * UnixSystem<int, string>, OpenRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<DescriptorAnswer * UnixSystem<int, string, unit>, OpenRefusal>
         =
         match Lone.UnixPathResolution.copyIn path system with
         | Error error -> Ok (DescriptorAnswer.Failed error, system)

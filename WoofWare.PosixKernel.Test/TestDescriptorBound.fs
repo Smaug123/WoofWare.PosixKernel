@@ -18,7 +18,7 @@ module TestDescriptorBound =
 
     /// `run`'s system with `f` open at 3, and every descriptor from 4 below
     /// `last + 1` a dup of it.
-    let private filledTo (last : int) (run : FcntlWorld.Run) : UnixSystem<int, string> =
+    let private filledTo (last : int) (run : FcntlWorld.Run) : UnixSystem<int, string, unit> =
         let system = FcntlWorld.system run
 
         let file, system =
@@ -113,7 +113,7 @@ module TestDescriptorBound =
 
             let twoLeft = filledTo (bound - 3) run
 
-            match UnixPipe.tryPipe2 (Callers.leader twoLeft) 0 UserBuffer.Mapped twoLeft with
+            match UnixPipe.tryPipe2 (Callers.leader twoLeft) 0 (UserBuffer.Mapped ()) twoLeft with
             | Ok (Pipe2Answer.Created (r, w), after) ->
                 (r, w) |> shouldEqual (bound - 2, bound - 1)
                 UnixSystem.checkInvariants after |> shouldEqual []
@@ -121,7 +121,7 @@ module TestDescriptorBound =
 
             let oneLeft = filledTo (bound - 2) run
 
-            match UnixPipe.tryPipe2 (Callers.leader oneLeft) 0 UserBuffer.Mapped oneLeft with
+            match UnixPipe.tryPipe2 (Callers.leader oneLeft) 0 (UserBuffer.Mapped ()) oneLeft with
             | Error (Pipe2Refusal.DescriptorLimit refusal) -> refusal |> shouldEqual (refusalAt bound bound)
             | other -> failwith $"%s{run.Name}: pipe2 with one left: %A{other}"
 
@@ -141,7 +141,13 @@ module TestDescriptorBound =
 
             let system =
                 match
-                    UnixConnection.tryAccept (Callers.thread 1 system) listening UserBuffer.Mapped (Some 16u) 0 system
+                    UnixConnection.tryAccept
+                        (Callers.thread 1 system)
+                        listening
+                        (UserBuffer.Mapped ())
+                        (Some 16u)
+                        0
+                        system
                 with
                 | Ok (AcceptOutcome.WouldBlock _, system) -> system
                 | other -> failwith $"accept on an empty listener: %A{other}"
@@ -260,13 +266,13 @@ module TestDescriptorBound =
 
             let launch = Map.ofList [ bound - 1, LaunchDescriptor.Drained ]
 
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.boot launch 0 (CpuId 0)
             |> UnixSystem.checkInvariants
             |> shouldEqual []
 
             ProcessLaunch.create (Map.ofList [ bound, LaunchDescriptor.Drained ]) 0 (CpuId 0)
-            |> fun launch -> UnixBootImage.tryBoot launch (UnixSystem.initial<int, string> platform)
+            |> fun launch -> UnixBootImage.tryBoot launch (UnixSystem.initial<int, string, unit> platform)
             |> Result.map ignore
             |> shouldEqual (Error (BootRefusal.Launch (LaunchRefusal.DescriptorAtOrAboveBound (bound, bound))))
 

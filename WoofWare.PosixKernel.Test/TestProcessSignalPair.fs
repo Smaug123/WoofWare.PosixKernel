@@ -81,8 +81,8 @@ module TestProcessSignalPair =
     let rec private runHandlers
         (thread : int)
         (frames : HandlerFrame<int, string> list)
-        (system : UnixSystem<int, string>)
-        : string list * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string list * UnixSystem<int, string, unit>
         =
         ((List.empty, system), frames)
         ||> List.fold (fun (started, system) frame ->
@@ -97,8 +97,8 @@ module TestProcessSignalPair =
     /// running every handler it takes.
     and private returnRecording
         (thread : int)
-        (system : UnixSystem<int, string>)
-        : string list * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string list * UnixSystem<int, string, unit>
         =
         match UnixSignal.tryOnReturnToUser (Callers.thread thread system) system with
         | Ok (ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system)) -> [], system
@@ -109,7 +109,10 @@ module TestProcessSignalPair =
     /// The leader asleep in `poll`, woken and its call finished: `eintr` and the
     /// handlers its return ran if the poll failed with EINTR, or nothing and
     /// `asleep` if it slept on or restarted.
-    let private leaderPollEnds (system : UnixSystem<int, string>) : string * string list * UnixSystem<int, string> =
+    let private leaderPollEnds
+        (system : UnixSystem<int, string, unit>)
+        : string * string list * UnixSystem<int, string, unit>
+        =
         let _, system = UnixWait.wake system
         let caller = Callers.thread leaderThread system
 
@@ -137,7 +140,7 @@ module TestProcessSignalPair =
             | other, _ -> failwith $"the leader's poll: %A{other}"
         | None -> failwith "the leader is not asleep in its poll"
 
-    let private leaderPolls (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private leaderPolls (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match PollCall.poll (Callers.thread leaderThread system) [] -1 system with
         | PollOutcome.WouldBlock _, system -> system
         | other, _ -> failwith $"the leader's poll did not sleep: %A{other}"
@@ -156,7 +159,7 @@ module TestProcessSignalPair =
 
         let booted = if row.Idler then Threads.spawn idler booted else booted
 
-        let install (signal : Signal) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let install (signal : Signal) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             let action = SignalDisposition.Catch (SignalCatch.ofHandler (nameOf signal))
 
             match
@@ -213,7 +216,7 @@ module TestProcessSignalPair =
                     (Callers.thread sender system)
                     (if row.SameProcessor then CpuId 1 else CpuId 2)
 
-        let kill (signal : Signal) (system : UnixSystem<int, string>) =
+        let kill (signal : Signal) (system : UnixSystem<int, string, unit>) =
             UnixSignal.tryKill
                 (Callers.thread sender system)
                 (ProcessId.toInt32 (Lone.pid system))

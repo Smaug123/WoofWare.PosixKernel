@@ -29,7 +29,7 @@ module TestEntry =
     /// Each of the systems the table runs over, with a thread in each state:
     /// the leader 0 running, 1 parked and asleep, 2 parked and woken, and 7 no
     /// thread at all.
-    let private systems () : (string * UnixSystem<int, string> * (int * ThreadState) list) list =
+    let private systems () : (string * UnixSystem<int, string, unit> * (int * ThreadState) list) list =
         [
             "Linux", SimulatedUnixPlatform.linuxX64
             "Darwin", SimulatedUnixPlatform.macOsArm64
@@ -92,13 +92,13 @@ module TestEntry =
             Enter :
                 CallerRequirement
                     -> Caller<int>
-                    -> UnixSystem<int, string>
-                    -> (ProcessView<int, string> -> unit)
+                    -> UnixSystem<int, string, unit>
+                    -> (ProcessView<int, string, unit> -> unit)
                     -> bool
         }
 
     /// A view other than `view`, for a body to answer with.
-    let private changed (view : ProcessView<int, string>) : ProcessView<int, string> =
+    let private changed (view : ProcessView<int, string, unit>) : ProcessView<int, string, unit> =
         Proc.unview view |> UnixSystem.advanceClock 1L |> Proc.view view.ProcessId
 
     let private same<'T when 'T : not struct> (expected : 'T) (actual : 'T) : bool =
@@ -106,14 +106,18 @@ module TestEntry =
 
     /// Whether `left` is the kernel `answered`, the view a body answered with,
     /// puts back into: a new value, with the view's process and machine.
-    let private putBack (answered : ProcessView<int, string> option ref) (left : UnixSystem<int, string>) : bool =
+    let private putBack
+        (answered : ProcessView<int, string, unit> option ref)
+        (left : UnixSystem<int, string, unit>)
+        : bool
+        =
         match answered.Value with
         | Some view -> left = Proc.unview view
         | None -> false
 
     /// The process `view` is the view of, ended: how, and the view of it with
     /// no thread or descriptor left.
-    let private ended (view : ProcessView<int, string>) : EndedProcess * ProcessView<int, string> =
+    let private ended (view : ProcessView<int, string, unit>) : EndedProcess * ProcessView<int, string, unit> =
         match UnixThreadLifecycle.tryEndProcess (ProcessTermination.Signaled (Signal.SIGKILL, false)) view with
         | Ok ended -> ended
         | Error refusal -> failwith $"ending the process: %s{ProcessEndRefusal.describe refusal}"
@@ -121,9 +125,9 @@ module TestEntry =
     /// Whether `left` is the kernel `answered`, the view a body answered as
     /// its process ended, leaves without that process.
     let private leftWithout
-        (answered : (EndedProcess * ProcessView<int, string>) option ref)
+        (answered : (EndedProcess * ProcessView<int, string, unit>) option ref)
         (ended : EndedProcess)
-        (left : UnixSystem<int, string>)
+        (left : UnixSystem<int, string, unit>)
         : bool
         =
         match answered.Value with
@@ -420,7 +424,7 @@ module TestEntry =
                                         else
                                             refusal requirement state
 
-                                    let seen = ResizeArray<ProcessView<int, string>> ()
+                                    let seen = ResizeArray<ProcessView<int, string, unit>> ()
 
                                     let outcome =
                                         try
@@ -486,7 +490,7 @@ module TestEntry =
                         Entry.resume
                             (Shape.result (Shape.progress Shape.withSystem))
                             (Ok (CallProgress.NeedsCopyIn sentinel)
-                            : Result<CallProgress<obj, obj * ProcessView<int, string>>, obj>)
+                            : Result<CallProgress<obj, obj * ProcessView<int, string, unit>>, obj>)
                      with
                      | Ok (CallProgress.NeedsCopyIn paused) -> same sentinel paused
                      | Ok (CallProgress.Answered ((_ : obj), _))

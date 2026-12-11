@@ -66,10 +66,10 @@ module TestCredentialSetxid =
         (flavour : SimulatedUnixFlavour)
         (credentials : Credentials)
         (others : Other list)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         let booted =
-            UnixSystem.initial<int, string> (platformOf flavour)
+            UnixSystem.initial<int, string, unit> (platformOf flavour)
             |> Launched.bootWith
                 (Launched.credentials credentials
                  >> ProcessLaunch.withCoreDumps CoreDumps.Suppressed)
@@ -93,7 +93,12 @@ module TestCredentialSetxid =
             | SimulatedUnixFlavour.Linux -> SignalNumbering.Linux
             | SimulatedUnixFlavour.Darwin -> SignalNumbering.Darwin
 
-        let block (thread : int) (signal : Signal) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let block
+            (thread : int)
+            (signal : Signal)
+            (system : UnixSystem<int, string, unit>)
+            : UnixSystem<int, string, unit>
+            =
             let mask = SignalMask.ofSignals numbering (Set.singleton signal)
 
             match
@@ -102,7 +107,7 @@ module TestCredentialSetxid =
             | SignalMaskAnswer.Completed _, system -> system
             | SignalMaskAnswer.Failed error, _ -> failwith $"rt_sigprocmask: %O{error}"
 
-        let blockUser2 (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let blockUser2 (thread : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             let mask = SignalMask.ofSignals numbering (Set.singleton Signal.SIGUSR2)
 
             match
@@ -146,8 +151,8 @@ module TestCredentialSetxid =
     /// C library's signal's refusal if it is one, and otherwise described.
     let private make
         (request : Request)
-        (system : UnixSystem<int, string>)
-        : Result<SyscallAnswer * UnixSystem<int, string>, Choice<SetxidSignalRefusal, string>>
+        (system : UnixSystem<int, string, unit>)
+        : Result<SyscallAnswer * UnixSystem<int, string, unit>, Choice<SetxidSignalRefusal, string>>
         =
         let caller = Callers.leader system
 
@@ -213,11 +218,11 @@ module TestCredentialSetxid =
 
     /// The threads' parks, what each owes, and its mask: what a credential call
     /// must leave as it found it.
-    let private threadsOf (system : UnixSystem<int, string>) =
+    let private threadsOf (system : UnixSystem<int, string, unit>) =
         Lone.threadMap system
         |> Map.map (fun _ state -> UnixThreadState.park state, state.Owes)
 
-    let private masksOf (system : UnixSystem<int, string>) : Map<int, SignalMask> =
+    let private masksOf (system : UnixSystem<int, string, unit>) : Map<int, SignalMask> =
         Lone.threadMap system
         |> Map.map (fun thread _ -> SignalState.maskOf thread (Lone.proc system).Signals)
 
@@ -227,7 +232,7 @@ module TestCredentialSetxid =
         =
         // The caller's own mask does not matter: glibc signals only the other
         // threads (measured, the "blocked" rows).
-        let leaderBlocking (blocks : bool) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let leaderBlocking (blocks : bool) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             if blocks then
                 let mask =
                     SignalMask.ofSignals SignalNumbering.Linux (Set.singleton (Signal.RealTime 1))

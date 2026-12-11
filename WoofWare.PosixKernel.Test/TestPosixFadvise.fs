@@ -49,9 +49,9 @@ module TestPosixFadvise =
                 )
             ]
 
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         match
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> UnixBootImage.tryWithFileSystem createdAt Owners.linuxDefault seed
         with
         | Ok image ->
@@ -63,7 +63,7 @@ module TestPosixFadvise =
                 image
         | Error fault -> failwith $"the fixture's own seed did not boot: %O{fault}."
 
-    let private inodeOf (system : UnixSystem<int, string>) (path : string) : InodeNumber =
+    let private inodeOf (system : UnixSystem<int, string, unit>) (path : string) : InodeNumber =
         match
             PathWalk.resolveExisting
                 (SimulatedUnixPlatform.pathLimits (UnixSystem.platform system))
@@ -80,8 +80,8 @@ module TestPosixFadvise =
     let private openedAt
         (path : string)
         (mode : FileAccessMode)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let fd, registry =
             FileDescriptorRegistry.openFile
@@ -95,7 +95,7 @@ module TestPosixFadvise =
 
         fd, Lone.withFileDescriptors registry system
 
-    let private withEpoll (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private withEpoll (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         let fd, registry =
             FileDescriptorRegistry.createEpoll
                 (SimulatedUnixPlatform.flavour (UnixSystem.platform system))
@@ -103,7 +103,7 @@ module TestPosixFadvise =
 
         fd, Lone.withFileDescriptors registry system
 
-    let private socket (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private socket (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
     /// Linux's `POSIX_FADV_*` numbers for the advice values the rows use.

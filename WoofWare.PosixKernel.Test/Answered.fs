@@ -12,8 +12,8 @@ module internal Answered =
         (path : UnixPath)
         (flags : OpenFlags)
         (mode : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : DescriptorAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : DescriptorAnswer * UnixSystem<'Thread, 'Handler, unit>
         =
         match OpenFlagWords.openPath (PathArg.ofPath path) flags mode system with
         | Ok answer -> answer
@@ -23,8 +23,8 @@ module internal Answered =
     let unlink<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
         (path : UnixPath)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, unit>
         =
         match UnixNamespace.tryUnlink caller (PathArg.ofPath path) system with
         | Ok answer -> answer
@@ -34,8 +34,8 @@ module internal Answered =
     let rmdir<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
         (path : UnixPath)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, unit>
         =
         match UnixNamespace.tryRmdir caller (PathArg.ofPath path) system with
         | Ok answer -> answer
@@ -46,8 +46,8 @@ module internal Answered =
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
         (mode : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, unit>
         =
         match UnixNamespace.tryMkdir caller path mode system with
         | Ok answer -> answer
@@ -57,8 +57,8 @@ module internal Answered =
     let chdir<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, unit>
         =
         match UnixPathResolution.tryChdir caller path system with
         | Ok answer -> answer
@@ -68,10 +68,10 @@ module internal Answered =
     let statfs<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, unit>)
         : FileSystemStatisticsAnswer
         =
-        match UnixPathResolution.tryStatfs caller path UserBuffer.Mapped system with
+        match UnixPathResolution.tryStatfs caller path (UserBuffer.Mapped ()) system with
         | Ok answer -> answer
         | Error refusal -> failwith $"statfs was refused: %s{StatFsRefusal.describe refusal}"
 
@@ -96,8 +96,8 @@ module internal Answered =
     let dup<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : DescriptorAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : DescriptorAnswer * UnixSystem<'Thread, 'Handler, unit>
         =
         match UnixDescriptor.tryDup caller fd system with
         | Ok answer -> answer

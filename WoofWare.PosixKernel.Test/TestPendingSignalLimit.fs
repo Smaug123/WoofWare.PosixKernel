@@ -395,8 +395,8 @@ module TestPendingSignalLimit =
 
     /// A Linux machine whose processes each have `limit`, and the first of
     /// them, which blocks the probe's signals and catches them.
-    let private bootWith (limit : uint64) : UnixSystem<int, string> =
-        let blockAndCatch (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private bootWith (limit : uint64) : UnixSystem<int, string, unit> =
+        let blockAndCatch (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             let leader = Callers.leader system
 
             let system =
@@ -426,8 +426,8 @@ module TestPendingSignalLimit =
         (pid : ProcessId)
         (method : string)
         (signal : Signal)
-        (system : UnixSystem<int, string>)
-        : string * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
         =
         let caller = Caller.make pid 0
         let signo = Signal.toRawSignoUnder numbering signal
@@ -451,8 +451,8 @@ module TestPendingSignalLimit =
     let private takeOne
         (pid : ProcessId)
         (signal : Signal)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let leader = Caller.make pid 0
         let only = SignalMask.ofSignals numbering (Set.singleton signal)
@@ -474,7 +474,7 @@ module TestPendingSignalLimit =
 
     /// The probe's `sigq=` for the default user: every instance charged to it,
     /// in every process, over the first process's limit.
-    let private sigq (pid : ProcessId) (limit : uint64) (system : UnixSystem<int, string>) : string =
+    let private sigq (pid : ProcessId) (limit : uint64) (system : UnixSystem<int, string, unit>) : string =
         let user = (UnixSystem.credentials pid system).RealUser
 
         let count =
@@ -484,7 +484,7 @@ module TestPendingSignalLimit =
         $"sigq=%d{count}/%d{limit}"
 
     /// What the first process holds, as `drainedOf` states the probe's.
-    let private drained (pid : ProcessId) (system : UnixSystem<int, string>) : string list =
+    let private drained (pid : ProcessId) (system : UnixSystem<int, string, unit>) : string list =
         SignalState.queued (UnixSystem.signals pid system)
         |> List.map (fun queued ->
             let pid =
@@ -711,7 +711,7 @@ module TestPendingSignalLimit =
 
     [<Test>]
     let ``a Linux process starts with the default limit, and a launch sets another`` () : unit =
-        let defaulted : UnixSystem<int, string> =
+        let defaulted : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -728,12 +728,12 @@ module TestPendingSignalLimit =
         let configured = ProcessLaunch.withPendingSignalLimit 4UL launch
 
         Assert.Throws<PlatformNotSupportedException> (fun () ->
-            UnixBootImage.boot configured (UnixSystem.initial<int, string> SimulatedUnixPlatform.macOsArm64)
-            |> ignore<UnixSystem<int, string>>
+            UnixBootImage.boot configured (UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64)
+            |> ignore<UnixSystem<int, string, unit>>
         )
         |> ignore<PlatformNotSupportedException>
 
-        let booted : UnixSystem<int, string> =
+        let booted : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.macOsArm64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 

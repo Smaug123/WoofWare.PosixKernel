@@ -37,20 +37,20 @@ module TestUnprivilegedPortStartMeasured =
 
     /// A Linux machine whose unprivileged port start is `start`, its range at
     /// the default, with a process of uid 1000.
-    let private machine (start : uint16) : UnixSystem<int, string> =
+    let private machine (start : uint16) : UnixSystem<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
         |> UnixBootImage.tryWithUnprivilegedPortStart start
         |> Configured.expectOk UnprivilegedPortStartRefusal.describe
         |> Launched.bootWith (Launched.credentials unprivileged) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private close (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private close (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Ok (SyscallAnswer.Completed 0L, system) -> system
         | other -> failwith $"closing fd %d{fd}: %A{other}"
 
     /// What a bind of `port` from a fresh socket of the probe's `kind`
     /// answers, as the probe prints it; and the system with the socket closed.
-    let private bindOne (kind : string) (port : uint16) (system : UnixSystem<int, string>) =
+    let private bindOne (kind : string) (port : uint16) (system : UnixSystem<int, string, unit>) =
         let platform = UnixSystem.platform system
 
         let domain, socketKind, protocol, blob, length =
@@ -90,7 +90,7 @@ module TestUnprivilegedPortStartMeasured =
         let fd, system = NewSocket.create domain socketKind protocol system
 
         let answer, system =
-            match CopyIn.bind fd UserBuffer.Mapped length blob system with
+            match CopyIn.bind fd (UserBuffer.Mapped ()) length blob system with
             | Ok (BindAnswer.Bound _, system) -> "OK", system
             | Ok (BindAnswer.Failed error, system) -> $"%A{error}", system
             | Error refusal -> $"refused (%s{BindRefusal.describe refusal})", system
@@ -135,7 +135,7 @@ module TestUnprivilegedPortStartMeasured =
         |> List.exists (fun line -> line = "defaults: range=32768 60999 unprivileged_start=1024")
         |> shouldEqual true
 
-        UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> UnixSystem.unprivilegedPortStart
         |> shouldEqual UnixSystem.defaultUnprivilegedPortStart
@@ -147,7 +147,7 @@ module TestUnprivilegedPortStartMeasured =
     /// (`docs/probes/privileged-port`), and its privileged ports end at 1024.
     [<Test>]
     let ``Darwin refuses an unprivileged port start, having no such setting`` () : unit =
-        let image = UnixSystem.initial<int, string> SimulatedUnixPlatform.macOsArm64
+        let image = UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
 
         for start in [ 0us ; 1023us ; 1024us ; 1025us ; UInt16.MaxValue ] do
             match UnixBootImage.tryWithUnprivilegedPortStart start image with

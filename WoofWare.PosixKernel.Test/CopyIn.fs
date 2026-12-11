@@ -95,14 +95,15 @@ module internal CopyIn =
     /// The bytes `syscall`'s copy-in by the process `pid` takes from `blob`: as
     /// many as `tryAdmitSockaddrCopy` answers `Transfer` with, and none
     /// otherwise.
-    let private admittedIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private admittedIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
         (syscall : SockaddrCopySyscall)
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
         (blob : byte[])
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : ImmutableArray<byte>
         =
         match UnixSocket.tryAdmitSockaddrCopy syscall fd destination declaredLength (Proc.view pid system) with
@@ -111,13 +112,13 @@ module internal CopyIn =
         | Error _ -> ImmutableArray.Empty
 
     /// `admittedIn` the only process.
-    let admitted<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let admitted<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (syscall : SockaddrCopySyscall)
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
         (blob : byte[])
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : ImmutableArray<byte>
         =
         admittedIn (Lone.pid system) syscall fd destination declaredLength blob system
@@ -146,14 +147,14 @@ module internal CopyIn =
     /// `UnixSocket.bind`, and if it stops at the copy, `bindWithAddress` of the
     /// bytes of `blob` its `copyRange` names. Held to the internal steps it is
     /// made of: admitting the copy, then `tryBindBytes` of what it takes.
-    let bindAs<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let bindAs<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
         (blob : byte[])
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<BindAnswer * UnixSystem<'Thread, 'Handler>, BindRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<BindAnswer * UnixSystem<'Thread, 'Handler, 'Address>, BindRefusal>
         =
         let pid = Caller.processId caller
 
@@ -175,27 +176,27 @@ module internal CopyIn =
         agreeing "bind" expected actual
 
     /// `bind(2)` as the process's leader makes it: `bindAs`.
-    let bind<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let bind<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
         (blob : byte[])
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<BindAnswer * UnixSystem<'Thread, 'Handler>, BindRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<BindAnswer * UnixSystem<'Thread, 'Handler, 'Address>, BindRefusal>
         =
         bindAs (Callers.leader system) fd destination declaredLength blob system
 
     /// `connect(2)` as `caller` makes it, through the library's public
     /// protocol, held to the internal steps it is made of, as `bindAs` is, and
     /// failing the test if the call sleeps.
-    let connectAs<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let connectAs<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
         (blob : byte[])
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, ConnectRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, ConnectRefusal>
         =
         let pid = Caller.processId caller
 
@@ -218,13 +219,13 @@ module internal CopyIn =
         agreeing "connect" expected actual
 
     /// `connect(2)` as the process's leader makes it: `connectAs`.
-    let connect<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let connect<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (declaredLength : uint32)
         (blob : byte[])
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, ConnectRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, ConnectRefusal>
         =
         connectAs (Callers.leader system) fd destination declaredLength blob system
 

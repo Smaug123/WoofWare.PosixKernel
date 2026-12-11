@@ -166,10 +166,10 @@ module internal LinuxReadiness =
     ///
     /// `poll(2)`, an epoll `ADD` or `MOD`, and `epoll_wait`'s re-poll of a
     /// pending entry each poll their targets so.
-    let polled<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let polled<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (targetId : OpenFileDescriptionId)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         match OpenFileTable.tryFind targetId system.Machine.OpenFiles with
         | Some ({
@@ -291,11 +291,11 @@ module internal EpollReadyList =
     ///
     /// Loudly partial in `epollId`: callers hold a live epoll instance's description in
     /// hand.
-    let drain<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let drain<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (epollId : OpenFileDescriptionId)
         (maxCount : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : (uint64 * uint32) list * ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : (uint64 * uint32) list * ProcessView<'Thread, 'Handler, 'Address>
         =
         if maxCount <= 0 then
             failwith
@@ -641,10 +641,11 @@ module internal KqueueQueue =
 
     /// The kqueue state of the open file description `kqueue`. Loudly partial:
     /// every caller has just resolved it as a live kqueue.
-    let private stateOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private stateOf<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (operation : string)
         (kqueue : OpenFileDescriptionId)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : KqueueState
         =
         match OpenFileTable.tryFind kqueue system.Machine.OpenFiles with
@@ -655,11 +656,12 @@ module internal KqueueQueue =
             failwith
                 $"KqueueQueue.%s{operation}: %O{kqueue} names %A{other} rather than a live kqueue (this is a bug in the caller, which resolved it as one)."
 
-    let private withState<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private withState<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (kqueue : OpenFileDescriptionId)
         (state : KqueueState)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         UnixSystemState.mapOpenFiles (OpenFileTable.setKqueueState kqueue state) system
 
@@ -692,11 +694,12 @@ module internal KqueueQueue =
     /// Activate the registration `key` of the kqueue `kqueue`: queue it at the
     /// tail if its filter is ready now and it is not queued already. What an
     /// `EV_ADD` does, of a new registration and of an existing one alike.
-    let activateRegistration<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let activateRegistration<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (kqueue : OpenFileDescriptionId)
         (key : int * KqueueFilter)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         let state = stateOf "activateRegistration" kqueue system
 
@@ -868,11 +871,11 @@ module internal KqueueQueue =
     /// Returns the reports in order, and the system with the queue as the walk
     /// left it. Loudly partial: `kqueue` must be a live kqueue, and `maxCount`
     /// positive.
-    let drain<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let drain<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (kqueue : OpenFileDescriptionId)
         (maxCount : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : KqueueReport list * ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : KqueueReport list * ProcessView<'Thread, 'Handler, 'Address>
         =
         if maxCount <= 0 then
             failwith
@@ -1059,11 +1062,11 @@ module internal SocketWake =
     /// Called with the socket already in the state the event left it in,
     /// since a kqueue registration is activated only if its filter is then
     /// ready.
-    let signal<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let signal<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socketId : SocketId)
         (wake : SocketWake)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         let system =
             UnixSystemState.mapOpenFiles
@@ -1083,11 +1086,12 @@ module internal SocketWake =
     ///
     /// Called with the connection already in the state the transfer left it
     /// in, as `signal` is.
-    let internal signalTransfer<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal signalTransfer<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (connectionId : ConnectionId)
         (wakes : TcpWake list)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         (system, wakes)
         ||> List.fold (fun system wake ->

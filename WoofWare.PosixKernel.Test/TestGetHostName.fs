@@ -36,20 +36,21 @@ module TestGetHostName =
     /// `length` bytes of 'h', the name the probe sets.
     let private hs (length : int) : UnixByteString = nameOf (Array.create length (byte 'h'))
 
-    let private imageOn (platform : SimulatedUnixPlatform) : UnixBootImage<int, string> = UnixSystem.initial platform
+    let private imageOn (platform : SimulatedUnixPlatform) : UnixBootImage<int, string, unit> =
+        UnixSystem.initial platform
 
-    let private boot (image : UnixBootImage<int, string>) : UnixSystem<int, string> =
+    let private boot (image : UnixBootImage<int, string, unit>) : UnixSystem<int, string, unit> =
         Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
 
-    let private bootNamed (platform : SimulatedUnixPlatform) (name : UnixByteString) : UnixSystem<int, string> =
+    let private bootNamed (platform : SimulatedUnixPlatform) (name : UnixByteString) : UnixSystem<int, string, unit> =
         imageOn platform
         |> UnixBootImage.tryWithHostName name
         |> Configured.expectOk HostNameRefusal.describe
         |> boot
 
     let private ask
-        (system : UnixSystem<int, string>)
-        (destination : UserBuffer)
+        (system : UnixSystem<int, string, unit>)
+        (destination : UserBuffer<unit>)
         (capacity : uint64)
         : Result<GetHostNameAnswer, GetHostNameRefusal>
         =
@@ -306,9 +307,9 @@ module TestGetHostName =
         flush ()
         List.rev result
 
-    let private destinationOf (kind : string) : UserBuffer =
+    let private destinationOf (kind : string) : UserBuffer<unit> =
         match kind with
-        | "mapped" -> UserBuffer.Mapped
+        | "mapped" -> UserBuffer.Mapped ()
         | "null" -> UserBuffer.Unmapped 0UL
         // A page the probe mapped `PROT_NONE` or `PROT_READ`: storage this
         // caller cannot write, at an address other than zero.
@@ -485,7 +486,7 @@ module TestGetHostName =
             let name = Array.init length (fun i -> byte (1 + (i * 7) % 0xA9))
             let system = bootNamed platform (nameOf name)
 
-            match transcription flavour name capacity, ask system UserBuffer.Mapped (uint64 capacity) with
+            match transcription flavour name capacity, ask system (UserBuffer.Mapped ()) (uint64 capacity) with
             | None, Error GetHostNameRefusal.StoresBeforeTheBuffer -> ()
             | Some (ret, placed), Ok answer ->
                 fst (errnoName answer) |> shouldEqual ret
@@ -541,8 +542,8 @@ module TestGetHostName =
             let caller = Callers.thread 0 system
 
             for capacity in [ 1UL ; 9UL ; 10UL ; 300UL ] do
-                match UnixSystem.step caller (Syscall.GetHostName (UserBuffer.Mapped, capacity)) system with
+                match UnixSystem.step caller (Syscall.GetHostName (UserBuffer.Mapped (), capacity)) system with
                 | SteppedCall.GetHostName answer ->
                     flatten answer
-                    |> shouldEqual (flatten (UnixHostName.getHostName caller UserBuffer.Mapped capacity system))
+                    |> shouldEqual (flatten (UnixHostName.getHostName caller (UserBuffer.Mapped ()) capacity system))
                 | other -> failwith $"%O{platform}: step answered %A{other}"

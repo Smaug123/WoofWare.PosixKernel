@@ -69,7 +69,7 @@ module TestConnectSearchHoldersMeasured =
         (platform : SimulatedUnixPlatform)
         (extra : Ipv4Address list)
         (low : uint16, high : uint16)
-        : UnixSystem<int, string> * int * int
+        : UnixSystem<int, string, unit> * int * int
         =
         let system =
             UnixSystem.initial platform
@@ -80,14 +80,14 @@ module TestConnectSearchHoldersMeasured =
             |> Configured.expectOk EphemeralPortRangeRefusal.describe
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-        let listenAt (port : uint16) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+        let listenAt (port : uint16) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
             let fd, system =
                 NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
             let system = ReuseAddress.set true fd system
 
             let system =
-                match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet platform (loopback port)) system with
+                match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform (loopback port)) system with
                 | Ok (BindAnswer.Bound _, system) -> system
                 | other -> failwith $"binding the listener at %d{port}: %A{other}"
 
@@ -99,51 +99,61 @@ module TestConnectSearchHoldersMeasured =
         let y, system = listenAt listenerY system
         system, x, y
 
-    let private newSocket (reuse : bool) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private newSocket
+        (reuse : bool)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         let fd, system =
             NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
         fd, (if reuse then ReuseAddress.set true fd system else system)
 
-    let private bindOrFail (fd : int) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string>) =
-        match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system with
+    let private bindOrFail (fd : int) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string, unit>) =
+        match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system with
         | Ok (BindAnswer.Bound _, system) -> system
         | other -> failwith $"binding %s{Ipv4Endpoint.toString endpoint}: %A{other}"
 
     let private connect
         (fd : int)
         (port : uint16)
-        (system : UnixSystem<int, string>)
-        : Result<SyscallAnswer * UnixSystem<int, string>, ConnectRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<SyscallAnswer * UnixSystem<int, string, unit>, ConnectRefusal>
         =
-        CopyIn.connect fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) (loopback port)) system
+        CopyIn.connect fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) (loopback port)) system
 
-    let private connectOrFail (fd : int) (port : uint16) (system : UnixSystem<int, string>) =
+    let private connectOrFail (fd : int) (port : uint16) (system : UnixSystem<int, string, unit>) =
         match connect fd port system with
         | Ok (SyscallAnswer.Completed 0L, system) -> system
         | other -> failwith $"connecting fd %d{fd} to %d{port}: %A{other}"
 
-    let private acceptOrFail (listener : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
-        match UnixConnection.tryAccept (Callers.thread 0 system) listener UserBuffer.Mapped (Some 16u) 0 system with
+    let private acceptOrFail
+        (listener : int)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
+        match
+            UnixConnection.tryAccept (Callers.thread 0 system) listener (UserBuffer.Mapped ()) (Some 16u) 0 system
+        with
         | Ok (AcceptOutcome.Accepted (accepted, _), system) -> accepted, system
         | other -> failwith $"accepting on fd %d{listener}: %A{other}"
 
-    let private closeOrFail (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private closeOrFail (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Ok (SyscallAnswer.Completed 0L, system) -> system
         | other -> failwith $"closing fd %d{fd}: %A{other}"
 
     /// The endpoint the socket behind `fd` reports, as the probe prints it.
-    let private nameOf (fd : int) (system : UnixSystem<int, string>) : string =
-        match UnixSocket.tryGetsockname (Callers.leader system) fd UserBuffer.Mapped 16u system with
+    let private nameOf (fd : int) (system : UnixSystem<int, string, unit>) : string =
+        match UnixSocket.tryGetsockname (Callers.leader system) fd (UserBuffer.Mapped ()) 16u system with
         | Ok (GetSockNameAnswer.Reported (bytes, _)) ->
             match (SimulatedUnixPlatform.decodeInternetSockaddr (UnixSystem.platform system) bytes).Endpoint with
             | Some endpoint -> Ipv4Endpoint.toString endpoint
             | None -> failwith $"fd %d{fd}: the reported name decodes to no endpoint"
         | other -> failwith $"getsockname on fd %d{fd}: %A{other}"
 
-    let private portOf (fd : int) (system : UnixSystem<int, string>) : uint16 =
-        match UnixSocket.tryGetsockname (Callers.leader system) fd UserBuffer.Mapped 16u system with
+    let private portOf (fd : int) (system : UnixSystem<int, string, unit>) : uint16 =
+        match UnixSocket.tryGetsockname (Callers.leader system) fd (UserBuffer.Mapped ()) 16u system with
         | Ok (GetSockNameAnswer.Reported (bytes, _)) ->
             match (SimulatedUnixPlatform.decodeInternetSockaddr (UnixSystem.platform system) bytes).Endpoint with
             | Some endpoint -> endpoint.Port
@@ -163,12 +173,12 @@ module TestConnectSearchHoldersMeasured =
         (kind : string)
         (at : Ipv4Endpoint)
         (x : int)
-        (system : UnixSystem<int, string>)
-        : string * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
         =
         let fd, system = newSocket (kind.EndsWith 'r') system
 
-        let connected (system : UnixSystem<int, string>) =
+        let connected (system : UnixSystem<int, string, unit>) =
             let system = connectOrFail fd listenerX system
             let _server, system = acceptOrFail x system
             system
@@ -353,7 +363,7 @@ module TestConnectSearchHoldersMeasured =
                             )
                             system
 
-                    let refusedFrom (system : UnixSystem<int, string>) : uint16 * UnixSystem<int, string> =
+                    let refusedFrom (system : UnixSystem<int, string, unit>) : uint16 * UnixSystem<int, string, unit> =
                         let fd, system = newSocket false system
 
                         match connect fd closedPort system with

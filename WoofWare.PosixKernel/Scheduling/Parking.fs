@@ -16,7 +16,8 @@ type internal ExclusiveWaitQueue =
 [<RequireQualifiedAccess>]
 module internal WakeMemo =
     /// A memo that remembers no sweep, so the next `UnixWait.wake` sweeps.
-    let none<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> : WakeMemo<'Thread, 'Handler> =
+    let none<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        : WakeMemo<'Thread, 'Handler, 'Address> =
         {
             Remembered = ValueNone
         }
@@ -45,9 +46,10 @@ module internal WakeMemo =
     /// Whether `processes` holds, under the same IDs, every process's state
     /// and threads that `remembered` read, the same values rather than equal
     /// ones.
-    let private sameSlots<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (remembered : RememberedSweep<'Thread, 'Handler>)
-        (processes : ProcessTable<'Thread, 'Handler>)
+    let private sameSlots<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (remembered : RememberedSweep<'Thread, 'Handler, 'Address>)
+        (processes : ProcessTable<'Thread, 'Handler, 'Address>)
         : bool
         =
         let read = ProcessTable.slots remembered.Processes
@@ -70,10 +72,11 @@ module internal WakeMemo =
     /// process's state and threads that `remembered` read, the same values
     /// rather than equal ones: whether everything a wake condition reads but
     /// the clock, and which threads sleep, are as `remembered` found them.
-    let internal readsSame<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (remembered : RememberedSweep<'Thread, 'Handler>)
+    let internal readsSame<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (remembered : RememberedSweep<'Thread, 'Handler, 'Address>)
         (machine : UnixMachineState)
-        (processes : ProcessTable<'Thread, 'Handler>)
+        (processes : ProcessTable<'Thread, 'Handler, 'Address>)
         : bool
         =
         // `sameSlots`, which allocates, only when the process map is another
@@ -92,11 +95,12 @@ module internal WakeMemo =
     /// everything else the same and the clock short of every deadline, each
     /// primitive holds or does not exactly as it did, and the sweep's answer
     /// is the same.
-    let internal covers<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (remembered : RememberedSweep<'Thread, 'Handler>)
+    let internal covers<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (remembered : RememberedSweep<'Thread, 'Handler, 'Address>)
         (machine : UnixMachineState)
         (scheduling : UnixSchedulingState)
-        (processes : ProcessTable<'Thread, 'Handler>)
+        (processes : ProcessTable<'Thread, 'Handler, 'Address>)
         : bool
         =
         (match remembered.EarliestDeadline with
@@ -189,11 +193,12 @@ module internal Parking =
     /// otherwise accepts a re-park of the same syscall by a woken thread, which
     /// puts it asleep again, moves it to the back of park order and lets go of
     /// the holds the earlier park took.
-    let internal park<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal park<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (parked : ParkedSyscall)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (parked : ParkedSyscall<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         let (ParkOrdinal.ParkOrdinal ordinal) = system.Machine.NextParkOrdinal
         let state = UnixThreadTable.get thread system.Threads
@@ -217,11 +222,12 @@ module internal Parking =
     /// Park `thread` in `parked`, as `park` does, for a call that sleeps
     /// because nothing its wake condition waits for, a signal aside, holds
     /// yet. A Debug build fails loudly if something does.
-    let internal parkWaiting<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal parkWaiting<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (parked : ParkedSyscall)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (parked : ParkedSyscall<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         let asleep = park thread parked system
 

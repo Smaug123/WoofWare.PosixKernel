@@ -235,14 +235,14 @@ module TestSocketAddress =
 
     /// `UnixSystem.tryStep` of `call` by the process's leader in `system`.
     let private stepped
-        (call : Syscall<int, string>)
-        (system : UnixSystem<int, string>)
-        : Result<SteppedCall<int, string>, SyscallRefusal<int>>
+        (call : Syscall<int, string, unit>)
+        (system : UnixSystem<int, string, unit>)
+        : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>
         =
         UnixSystem.tryStep (Callers.leader system) call system
 
     /// Fails the test: `call` answered `other`, which is not its own case.
-    let private unexpected<'a> (call : Syscall<int, string>) (other : SteppedCall<int, string>) : 'a =
+    let private unexpected<'a> (call : Syscall<int, string, unit>) (other : SteppedCall<int, string, unit>) : 'a =
         failwith $"Syscall.%s{UnionCaseName.ofValue call} answered SteppedCall.%s{UnionCaseName.ofValue other}"
 
     /// Fails the test unless `answered`, what `UnixSystem.tryStep` answered
@@ -255,19 +255,19 @@ module TestSocketAddress =
         (level : int)
         (name : int)
         (value : ImmutableArray<byte>)
-        (answered : Result<SteppedCall<int, string>, SyscallRefusal<int>>)
-        (system : UnixSystem<int, string>)
+        (answered : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>)
+        (system : UnixSystem<int, string, unit>)
         : unit
         =
         let supplied =
-            match Lone.UnixSocket.tryAdmitSetSockOpt fd level name UserBuffer.Mapped 4u system with
+            match Lone.UnixSocket.tryAdmitSetSockOpt fd level name (UserBuffer.Mapped ()) 4u system with
             | Ok (SetSockOptAdmission.Transfer count) -> Some (ImmutableArray.Create (value, 0, count))
             | Ok SetSockOptAdmission.NoCopy
             | Ok (SetSockOptAdmission.Answered _)
             | Error _ -> None
 
         let throughSteps =
-            Lone.UnixSocket.trySetsockoptBytes fd level name UserBuffer.Mapped 4u supplied system
+            Lone.UnixSocket.trySetsockoptBytes fd level name (UserBuffer.Mapped ()) 4u supplied system
 
         match answered, throughSteps with
         | Ok (SteppedCall.SetSockOpt (answer, after)), Ok (stepsAnswer, stepsAfter) when
@@ -287,11 +287,11 @@ module TestSocketAddress =
         (fd : int)
         (blob : byte[])
         (length : uint32)
-        (answered : Result<SteppedCall<int, string>, SyscallRefusal<int>>)
-        (system : UnixSystem<int, string>)
+        (answered : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>)
+        (system : UnixSystem<int, string, unit>)
         : unit
         =
-        let throughSteps = CopyIn.bind fd UserBuffer.Mapped length blob system
+        let throughSteps = CopyIn.bind fd (UserBuffer.Mapped ()) length blob system
 
         match answered, throughSteps with
         | Ok (SteppedCall.Bind (answer, after)), Ok (stepsAnswer, stepsAfter) when
@@ -312,11 +312,11 @@ module TestSocketAddress =
         (fd : int)
         (blob : byte[])
         (length : uint32)
-        (answered : Result<SteppedCall<int, string>, SyscallRefusal<int>>)
-        (system : UnixSystem<int, string>)
+        (answered : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>)
+        (system : UnixSystem<int, string, unit>)
         : unit
         =
-        let throughSteps = CopyIn.connect fd UserBuffer.Mapped length blob system
+        let throughSteps = CopyIn.connect fd (UserBuffer.Mapped ()) length blob system
 
         match answered, throughSteps with
         | Ok (SteppedCall.Connect (SyscallOutcome.Answered answer, after)), Ok (stepsAnswer, stepsAfter) when
@@ -335,7 +335,7 @@ module TestSocketAddress =
         (call : string)
         (fd : int)
         (answered : SocketAddress)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : unit
         =
         let platform = UnixSystem.platform system
@@ -353,7 +353,7 @@ module TestSocketAddress =
             failwith
                 $"%s{call} on a %O{domain} socket answered %s{SocketAddress.toString answered}, which is not in the socket's own family"
 
-        let getsockname = Syscall.GetSockName (fd, UserBuffer.Mapped, 128u)
+        let getsockname = Syscall.GetSockName (fd, UserBuffer.Mapped (), 128u)
 
         match stepped getsockname system with
         | Ok (SteppedCall.GetSockName (GetSockNameAnswer.Reported (copiedOut, _))) ->
@@ -378,7 +378,7 @@ module TestSocketAddress =
             let fdOf (slot : int) (fds : int list) : int option =
                 if fds.IsEmpty then None else Some fds.[slot % fds.Length]
 
-            let familyNumber (fd : int) (family : Family) (system : UnixSystem<int, string>) : int =
+            let familyNumber (fd : int) (family : Family) (system : UnixSystem<int, string, unit>) : int =
                 match family with
                 | Family.Inet -> SimulatedUnixPlatform.internetAddressFamily
                 | Family.Inet6 -> SimulatedUnixPlatform.internetV6AddressFamily platform
@@ -392,7 +392,7 @@ module TestSocketAddress =
                         | SocketDomain.Unix -> SimulatedUnixPlatform.internetAddressFamily
                     | other -> failwith $"fd %d{fd} names %A{other}"
 
-            let step (fds : int list, system : UnixSystem<int, string>) (op : Op) =
+            let step (fds : int list, system : UnixSystem<int, string, unit>) (op : Op) =
                 match op with
                 | Op.NewSocket (shape, v6Only) ->
                     let domain, kind, protocol = NewSocket.requests.[shape]
@@ -415,7 +415,7 @@ module TestSocketAddress =
                                     ImmutableArray.CreateRange (SimulatedUnixPlatform.encodeCInt platform value)
 
                                 let setsockopt =
-                                    Syscall.SetSockOpt (fd, level, name, CopiedArgument.Readable bytes, 4u)
+                                    Syscall.SetSockOpt (fd, level, name, CopiedArgument.Readable ((), bytes), 4u)
 
                                 let answered = stepped setsockopt system
                                 requireSetAlike fd level name bytes answered system
@@ -436,7 +436,7 @@ module TestSocketAddress =
                             sockaddr platform (familyNumber fd family system) addresses.[address] port
 
                         let bind =
-                            Syscall.Bind (fd, CopiedArgument.Readable (ImmutableArray.Create<byte> blob), length)
+                            Syscall.Bind (fd, CopiedArgument.Readable ((), ImmutableArray.Create<byte> blob), length)
 
                         let answered = stepped bind system
                         requireBoundAlike fd blob length answered system
@@ -477,7 +477,7 @@ module TestSocketAddress =
                         let blob = sockaddr platform family addresses.[address] port
 
                         let connect =
-                            Syscall.Connect (fd, CopiedArgument.Readable (ImmutableArray.Create<byte> blob), length)
+                            Syscall.Connect (fd, CopiedArgument.Readable ((), ImmutableArray.Create<byte> blob), length)
 
                         let answered = stepped connect system
                         requireConnectedAlike fd blob length answered system

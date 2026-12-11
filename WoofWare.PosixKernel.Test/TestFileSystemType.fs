@@ -39,7 +39,7 @@ module TestFileSystemType =
     /// The machine a simulated process boots with on `flavour`'s platform,
     /// configured with the mount `mount`.
     let private machineMounting (flavour : SimulatedUnixFlavour) (mount : EmulatedMount option) : UnixMachineState =
-        (UnixSystem.initial<int, string> (HostPlatform.platformOf flavour)
+        (UnixSystem.initial<int, string, unit> (HostPlatform.platformOf flavour)
          |> UnixBootImage.tryWithMount mount
          |> Configured.expectOk MountRefusal.describe
          |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
@@ -226,8 +226,8 @@ module TestFileSystemType =
                 name "loop", link "loop"
             ]
 
-    let private systemWith (platform : SimulatedUnixPlatform) (mount : EmulatedMount) : UnixSystem<int, string> =
-        let image : UnixBootImage<int, string> =
+    let private systemWith (platform : SimulatedUnixPlatform) (mount : EmulatedMount) : UnixSystem<int, string, unit> =
+        let image : UnixBootImage<int, string, unit> =
             UnixSystem.initial platform
             |> UnixBootImage.tryWithMount (Some mount)
             |> Configured.expectOk MountRefusal.describe
@@ -256,7 +256,11 @@ module TestFileSystemType =
             Directory = false
         }
 
-    let private openPath (path : string) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private openPath
+        (path : string)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         match Answered.openPath (UnixPath.parseOrFail context path) reading 0 system with
         | DescriptorAnswer.Returned fd, system -> fd, system
         | DescriptorAnswer.Failed error, _ -> failwith $"test bug: open %s{path} failed with %O{error}"
@@ -264,15 +268,15 @@ module TestFileSystemType =
     /// `fstatfs` on the file, the directory and the root, and `statfs` on each
     /// of their paths and through the link: every one of them is on the one
     /// mount, so every one has the same answer.
-    let private everyAnswerOnTheMount (system : UnixSystem<int, string>) : FileSystemStatisticsAnswer list =
+    let private everyAnswerOnTheMount (system : UnixSystem<int, string, unit>) : FileSystemStatisticsAnswer list =
         let fileFd, system = openPath "/f" system
         let dirFd, system = openPath "/d" system
         let rootFd, system = openPath "/" system
 
         [
-            UnixPathResolution.fstatfs (Callers.leader system) fileFd UserBuffer.Mapped system
-            UnixPathResolution.fstatfs (Callers.leader system) dirFd UserBuffer.Mapped system
-            UnixPathResolution.fstatfs (Callers.leader system) rootFd UserBuffer.Mapped system
+            UnixPathResolution.fstatfs (Callers.leader system) fileFd (UserBuffer.Mapped ()) system
+            UnixPathResolution.fstatfs (Callers.leader system) dirFd (UserBuffer.Mapped ()) system
+            UnixPathResolution.fstatfs (Callers.leader system) rootFd (UserBuffer.Mapped ()) system
             Answered.statfs (Callers.leader system) (PathArg.ofPath (UnixPath.parseOrFail context "/f")) system
             Answered.statfs (Callers.leader system) (PathArg.ofPath (UnixPath.parseOrFail context "/d")) system
             Answered.statfs (Callers.leader system) (PathArg.ofPath (UnixPath.parseOrFail context "/")) system
@@ -431,9 +435,9 @@ module TestFileSystemType =
         // Both directions, because a guard that only ever refused one of them
         // would leave the other pair silently constructible.
         for flavour, fsType in everyIncoherentPair do
-            UnixSystem.initial<int, string> (HostPlatform.platformOf flavour)
+            UnixSystem.initial<int, string, unit> (HostPlatform.platformOf flavour)
             |> UnixBootImage.tryWithMount (Some (EmulatedMount.defaultOf fsType))
-            |> Result.map ignore<UnixBootImage<int, string>>
+            |> Result.map ignore<UnixBootImage<int, string, unit>>
             |> shouldEqual (Error (MountRefusal.NotReportableUnder (fsType, flavour)))
 
     [<Test>]
@@ -564,7 +568,7 @@ module TestFileSystemType =
                 let system = systemWith platform mount
 
                 for fd in [ 0 ; 1 ; 2 ] do
-                    UnixPathResolution.fstatfs (Callers.leader system) fd UserBuffer.Mapped system
+                    UnixPathResolution.fstatfs (Callers.leader system) fd (UserBuffer.Mapped ()) system
                     |> shouldEqual (measuredNotOnAMount flavour PseudoFileSystem.Pipe)
 
                 FileSystemStatistics.ofObject platform mount (OpenFileObject.Socket (SocketId 3L))
@@ -580,7 +584,7 @@ module TestFileSystemType =
                 systemWith platform (EmulatedMount.defaultFor (SimulatedUnixPlatform.flavour platform))
 
             for fd in [ -1 ; 3 ; 4242 ; Int32.MaxValue ; Int32.MinValue ] do
-                UnixPathResolution.fstatfs (Callers.leader system) fd UserBuffer.Mapped system
+                UnixPathResolution.fstatfs (Callers.leader system) fd (UserBuffer.Mapped ()) system
                 |> shouldEqual (FileSystemStatisticsAnswer.Failed UnixError.EBADF)
 
     [<Test>]
@@ -594,11 +598,11 @@ module TestFileSystemType =
         let fd, system = openPath "/f" system
 
         let device =
-            match UnixPathResolution.tryFstat (Callers.leader system) fd UserBuffer.Mapped system with
+            match UnixPathResolution.tryFstat (Callers.leader system) fd (UserBuffer.Mapped ()) system with
             | Ok (FileStatusAnswer.Reported status) -> status.DeviceId
             | other -> failwith $"fstat: %A{other}"
 
-        match UnixPathResolution.fstatfs (Callers.leader system) fd UserBuffer.Mapped system with
+        match UnixPathResolution.fstatfs (Callers.leader system) fd (UserBuffer.Mapped ()) system with
         | FileSystemStatisticsAnswer.Reported (FileSystemStatistics.Darwin darwin) ->
             darwin.FileSystemIdResult
             |> shouldEqual (
@@ -682,7 +686,7 @@ module TestFileSystemType =
                             (Callers.leader system)
                             SymlinkPolicy.Follow
                             (PathArg.ofPath parsed)
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             system
                     with
                     | Ok (FileStatusAnswer.Failed error) -> Some error
@@ -725,7 +729,7 @@ module TestFileSystemType =
 
             for fd in [ 0 ; 4242 ] do
                 Assert.Throws (fun () ->
-                    UnixPathResolution.fstatfs (Callers.leader incoherent) fd UserBuffer.Mapped incoherent
+                    UnixPathResolution.fstatfs (Callers.leader incoherent) fd (UserBuffer.Mapped ()) incoherent
                     |> ignore<FileSystemStatisticsAnswer>
                 )
                 |> ignore<exn>
@@ -859,7 +863,7 @@ module TestFileSystemType =
                 systemWith (HostPlatform.platformOf flavour) (EmulatedMount.defaultFor flavour)
 
             HostFileSystemType.statisticsFor flavour 4242
-            |> shouldEqual (UnixPathResolution.fstatfs (Callers.leader system) 4242 UserBuffer.Mapped system)
+            |> shouldEqual (UnixPathResolution.fstatfs (Callers.leader system) 4242 (UserBuffer.Mapped ()) system)
         )
 
     /// A read-only descriptor onto this host's directory of the filesystem the

@@ -23,7 +23,7 @@ module TestUnixProcessState =
 
     /// A process holding nothing but its current directory: the least a client
     /// has to supply for any of these operations to mean something.
-    let private empty : UnixProcessState<int, string> =
+    let private empty : UnixProcessState<int, string, unit> =
         {
             FileDescriptors = FileDescriptorRegistry.descriptorTable LaunchedStreams.registry
             Environment = []
@@ -39,7 +39,7 @@ module TestUnixProcessState =
 
     /// A freshly made process, for the setters, which configure one before it
     /// boots.
-    let private image : UnixBootImage<int, string> =
+    let private image : UnixBootImage<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
 
     [<Test>]

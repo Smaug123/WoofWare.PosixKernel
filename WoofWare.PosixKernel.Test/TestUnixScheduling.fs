@@ -82,7 +82,7 @@ module TestUnixScheduling =
         {
             Platform : SimulatedUnixPlatform
             Count : int
-            System : UnixSystem<int, string>
+            System : UnixSystem<int, string, unit>
             /// In creation order.
             Live : Live list
             NextName : Map<ProcessId, int>
@@ -159,14 +159,15 @@ module TestUnixScheduling =
 
             true
 
-    let private viewOf (pid : ProcessId) (world : World) : UnixSystem<int, string> = Machines.viewOf pid world.System
+    let private viewOf (pid : ProcessId) (world : World) : UnixSystem<int, string, unit> =
+        Machines.viewOf pid world.System
 
-    let private withPipe (pid : ProcessId) (machine : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private withPipe (pid : ProcessId) (machine : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         machine
         |> Machines.doIn
             pid
             (fun view ->
-                match UnixPipe.tryPipe2 (Caller.make pid (Proc.leader pid view)) 0 UserBuffer.Mapped view with
+                match UnixPipe.tryPipe2 (Caller.make pid (Proc.leader pid view)) 0 (UserBuffer.Mapped ()) view with
                 | Ok (Pipe2Answer.Created (3, 4), view) -> view
                 | other -> failwith $"pipe2: %A{other}"
             )
@@ -355,7 +356,12 @@ module TestUnixScheduling =
                         thread.Pid
                         (fun view ->
                             match
-                                UnixReadWrite.tryRead (Caller.make thread.Pid thread.Name) 3 UserBuffer.Mapped 1UL view
+                                UnixReadWrite.tryRead
+                                    (Caller.make thread.Pid thread.Name)
+                                    3
+                                    (UserBuffer.Mapped ())
+                                    1UL
+                                    view
                             with
                             | Ok (ReadOutcome.WouldBlock _, view) -> true, view
                             | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), view) when bytes.Length = 1 ->
@@ -391,7 +397,7 @@ module TestUnixScheduling =
                                 WriteOutcomes.admitThenWriteAs
                                     (Caller.make pid 0)
                                     4
-                                    UserBuffer.Mapped
+                                    (UserBuffer.Mapped ())
                                     (ImmutableArray.Create 1uy)
                                     view
                             with
@@ -637,10 +643,10 @@ module TestUnixScheduling =
             | [ first ; second ] -> first, second
             | other -> failwith $"expected two processes, got %A{other}"
 
-        let runningOn (pid : ProcessId) (machine : UnixSystem<int, string>) : CpuId option =
+        let runningOn (pid : ProcessId) (machine : UnixSystem<int, string, unit>) : CpuId option =
             UnixScheduling.runningOn (Caller.make pid 0) (Machines.viewOf pid machine)
 
-        let getcpu (pid : ProcessId) (machine : UnixSystem<int, string>) : bool =
+        let getcpu (pid : ProcessId) (machine : UnixSystem<int, string, unit>) : bool =
             not (
                 throws<InvalidOperationException, _> (fun () ->
                     UnixScheduling.tryGetcpu (Caller.make pid 0) (Machines.viewOf pid machine)
@@ -664,7 +670,7 @@ module TestUnixScheduling =
 
     [<Test>]
     let ``a dispatch elsewhere leaves the thread's previous processor idle`` () : unit =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> UnixBootImage.tryWithProcessorCount 2
             |> Configured.expectOk ProcessorCountRefusal.describe
@@ -689,7 +695,7 @@ module TestUnixScheduling =
 
     [<Test>]
     let ``getcpu is refused under Darwin, which has none`` () : unit =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.macOsArm64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> fun system -> UnixScheduling.dispatch (Callers.thread 0 system) (CpuId 0) system
@@ -702,7 +708,7 @@ module TestUnixScheduling =
 
     [<Test>]
     let ``runningOn answers None for a name that is no thread`` () : unit =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> fun system -> UnixScheduling.dispatch (Callers.thread 0 system) (CpuId 0) system
@@ -715,8 +721,8 @@ module TestUnixScheduling =
     /// public route can do.
     let private withOccupants
         (occupants : (CpuId * OsThreadId) list)
-        (machine : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (machine : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Kernel.mapScheduling
             (fun scheduling ->
@@ -726,7 +732,7 @@ module TestUnixScheduling =
             )
             machine
 
-    let private threadIdOf (pid : ProcessId) (thread : int) (machine : UnixSystem<int, string>) : OsThreadId =
+    let private threadIdOf (pid : ProcessId) (thread : int) (machine : UnixSystem<int, string, unit>) : OsThreadId =
         (Proc.thread (Caller.make pid thread) (Machines.viewOf pid machine)).OsThreadId
 
     [<Test>]
@@ -808,7 +814,7 @@ module TestUnixScheduling =
     let ``re-dispatching a running thread allocates nothing`` () : unit =
         // A client reports the thread it runs before every instruction, and almost every
         // report names the thread already running, so that report must cost no garbage.
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> UnixBootImage.tryWithProcessorCount 2
             |> Configured.expectOk ProcessorCountRefusal.describe

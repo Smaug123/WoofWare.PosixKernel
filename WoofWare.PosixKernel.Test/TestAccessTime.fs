@@ -103,9 +103,11 @@ module TestAccessTime =
     let private writeOnly : int = 0x1
 
     /// An address no call can copy into or out of, in the user half on both.
-    let private protNone : UserBuffer = UserBuffer.Unmapped 0x0000_7000_0000_0000UL
+    let private protNone : UserBuffer<unit> =
+        UserBuffer.Unmapped 0x0000_7000_0000_0000UL
 
-    let private kernelHalf : UserBuffer = UserBuffer.Unmapped 0xFFFF_FFFF_FFFF_F000UL
+    let private kernelHalf : UserBuffer<unit> =
+        UserBuffer.Unmapped 0xFFFF_FFFF_FFFF_F000UL
 
     let private timespec (seconds : int64) (nanoseconds : int64) : TimespecFields =
         {
@@ -116,16 +118,16 @@ module TestAccessTime =
     type private Cell =
         {
             Platform : SimulatedUnixPlatform
-            System : UnixSystem<int, string>
+            System : UnixSystem<int, string, unit>
         }
 
     let private leader (cell : Cell) : Caller<int> = Callers.leader cell.System
 
-    let private step (cell : Cell) (call : Syscall<int, string>) : SteppedCall<int, string> =
+    let private step (cell : Cell) (call : Syscall<int, string, unit>) : SteppedCall<int, string, unit> =
         UnixSystem.step (leader cell) call cell.System
 
     /// A stepped call's case and its first field, without the system.
-    let private brief (stepped : SteppedCall<int, string>) : string =
+    let private brief (stepped : SteppedCall<int, string, unit>) : string =
         match Stepped.view stepped with
         | case, first :: _ -> $"%s{case} %A{first}"
         | case, [] -> case
@@ -157,7 +159,7 @@ module TestAccessTime =
     let private pwrite (fd : int) (bytes : byte array) (offset : int64) (cell : Cell) : Cell =
         let data = ImmutableArray.CreateRange bytes
 
-        match step cell (Syscall.PWrite (fd, CopiedArgument.Readable data, uint64 bytes.Length, offset)) with
+        match step cell (Syscall.PWrite (fd, CopiedArgument.Readable ((), data), uint64 bytes.Length, offset)) with
         | SteppedCall.PWrite (WriteAnswer.Completed _, system) ->
             { cell with
                 System = system
@@ -165,7 +167,7 @@ module TestAccessTime =
         | other -> failwith $"%s{context}: pwrite(%d{fd}) answered %s{brief other}"
 
     let private status (cell : Cell) (policy : SymlinkPolicy) (target : string) : FileStatus =
-        match step cell (Syscall.Stat (policy, path target, UserBuffer.Mapped)) with
+        match step cell (Syscall.Stat (policy, path target, UserBuffer.Mapped ())) with
         | SteppedCall.Stat (FileStatusAnswer.Reported status) -> status
         | other -> failwith $"%s{context}: stat(%s{target}) answered %s{brief other}"
 
@@ -300,7 +302,7 @@ module TestAccessTime =
     /// probe's number (`None` for getdents, whose count is of bytes).
     /// `held` is the descriptor `getdents-eof`'s first call was made through.
     let private call (op : string) (held : int option) (cell : Cell) : int64 option * int option * Cell =
-        let readFrom (target : string) (prepare : int -> Cell -> Cell) (make : int -> Syscall<int, string>) =
+        let readFrom (target : string) (prepare : int -> Cell -> Cell) (make : int -> Syscall<int, string, unit>) =
             let fd, cell = openFile cell target 0
             let cell = prepare fd cell
 
@@ -329,7 +331,7 @@ module TestAccessTime =
             | other -> failwith $"%s{context}: lseek answered %s{brief other}"
 
         let none _ cell = cell
-        let mapped = UserBuffer.Mapped
+        let mapped = UserBuffer.Mapped ()
 
         match op with
         | "read1" -> readFrom "/w/f" none (fun fd -> Syscall.Read (fd, mapped, 1UL))
@@ -693,7 +695,7 @@ module TestAccessTime =
 
             let system =
                 if case.Positioned then
-                    match step cell (Syscall.PRead (fd, UserBuffer.Mapped, case.Count, case.Offset)) with
+                    match step cell (Syscall.PRead (fd, UserBuffer.Mapped (), case.Count, case.Offset)) with
                     | SteppedCall.PRead (_, system) -> system
                     | other -> failwith $"%s{context}: pread answered %s{brief other}"
                 else
@@ -705,7 +707,7 @@ module TestAccessTime =
                             }
                         | other -> failwith $"%s{context}: lseek answered %s{brief other}"
 
-                    match step cell (Syscall.Read (fd, UserBuffer.Mapped, case.Count)) with
+                    match step cell (Syscall.Read (fd, UserBuffer.Mapped (), case.Count)) with
                     | SteppedCall.Read (ReadOutcome.Answered _, system) -> system
                     | other -> failwith $"%s{context}: read answered %s{brief other}"
 

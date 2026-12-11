@@ -13,67 +13,99 @@ module internal ParkedCall =
     let buffer (count : int) : ImmutableArray<byte> =
         ImmutableArray.Create<byte> (Array.init count byte)
 
+    /// A `struct msghdr` with no name and no control data, whose iovecs, of
+    /// `lengths` bytes, hold `bytes` gathered in order: the iovec at offset
+    /// `start` of the gathered bytes holds the next of them.
+    let sentMessage (lengths : int list) (bytes : ImmutableArray<byte>) : SentMessage<unit> =
+        if List.sum lengths <> bytes.Length then
+            failwith $"ParkedCall.sentMessage: iovecs of %A{lengths} bytes cannot hold %d{bytes.Length}"
+
+        let vectors =
+            lengths
+            |> List.mapFold
+                (fun start length ->
+                    {
+                        SentBase = CopiedArgument.Readable ((), ImmutableArray.Create (bytes, start, length))
+                        SentLength = uint64 length
+                    },
+                    start + length
+                )
+                0
+            |> fst
+
+        {
+            SentName = CopiedArgument.Unmapped 0UL
+            SentNameLength = 0u
+            SentVectors = CopiedArgument.Readable ((), ImmutableArray.CreateRange vectors)
+            SentVectorCount = uint64 vectors.Length
+            SentControl = CopiedArgument.Unmapped 0UL
+            SentControlLength = 0UL
+        }
+
     /// A `Syscall` of a case that parks a thread in `parked`, or, for a reserved
     /// park, of the reserved case naming the same call. Only its case is
-    /// meant: its arguments are placeholders, except that a write's buffer
-    /// holds `buffer` of the write's whole count.
+    /// meant: its arguments are placeholders, except that a write to a pipe's
+    /// buffer holds `buffer` of the write's whole count. A write, send or
+    /// `sendmsg` to a connection holds its buffer or message as
+    /// `CopiedArgument.Opaque`: `UnixWait.finish` reads none of it, but stops
+    /// the woken call to copy from the storage it slept naming (`resume`).
     let ofPark<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (parked : ParkedSyscall)
-        : Syscall<'Thread, 'Handler>
+        (parked : ParkedSyscall<unit>)
+        : Syscall<'Thread, 'Handler, unit>
         =
         match parked with
-        | ParkedSyscall.EpollWait _ -> Syscall.EpollWait (0, UserBuffer.Mapped, 1, -1)
-        | ParkedSyscall.Kevent _ -> Syscall.Kevent (0, [], 0, UserBuffer.Mapped, 1, TimespecArgument.Null)
+        | ParkedSyscall.EpollWait _ -> Syscall.EpollWait (0, UserBuffer.Mapped (), 1, -1)
+        | ParkedSyscall.Kevent _ -> Syscall.Kevent (0, [], 0, UserBuffer.Mapped (), 1, TimespecArgument.Null)
         | ParkedSyscall.Flock _ -> Syscall.FLock (0, 0)
         | ParkedSyscall.Poll _
-        | ParkedSyscall.KqueuePoll _ -> Syscall.Poll (CopiedArgument.Readable [], 0u, -1)
-        | ParkedSyscall.Accept _ -> Syscall.Accept (0, UserBuffer.Mapped, Some 16u, 0)
+        | ParkedSyscall.KqueuePoll _ -> Syscall.Poll (CopiedArgument.Readable ((), []), 0u, -1)
+        | ParkedSyscall.Accept _ -> Syscall.Accept (0, UserBuffer.Mapped (), Some 16u, 0)
         | ParkedSyscall.PipeRead _
-        | ParkedSyscall.InotifyRead _ -> Syscall.Read (0, UserBuffer.Mapped, 0UL)
+        | ParkedSyscall.InotifyRead _ -> Syscall.Read (0, UserBuffer.Mapped (), 0UL)
         | ParkedSyscall.ConnectionRead read ->
             match read.Call with
-            | TcpReceiveCall.Read -> Syscall.Read (0, UserBuffer.Mapped, 0UL)
+            | TcpReceiveCall.Read -> Syscall.Read (0, UserBuffer.Mapped (), 0UL)
             | TcpReceiveCall.Receive
-            | TcpReceiveCall.Peek -> Syscall.Recv (0, UserBuffer.Mapped, 0UL, 0)
+            | TcpReceiveCall.Peek -> Syscall.Recv (0, UserBuffer.Mapped (), 0UL, 0)
         | ParkedSyscall.PipeWrite write ->
-            Syscall.Write (0, CopiedArgument.Readable (buffer write.Count), uint64 write.Count)
+            Syscall.Write (0, CopiedArgument.Readable ((), buffer write.Count), uint64 write.Count)
         | ParkedSyscall.ConnectionWrite write ->
-            let contents = CopiedArgument.Readable (buffer write.Count)
-
             match write.Call with
-            | TcpSendCall.Write -> Syscall.Write (0, contents, uint64 write.Count)
-            | TcpSendCall.Send _ -> Syscall.Send (0, contents, uint64 write.Count, 0)
+            | TcpSendCall.Write -> Syscall.Write (0, CopiedArgument.Opaque, uint64 write.Count)
+            | TcpSendCall.Send _ -> Syscall.Send (0, CopiedArgument.Opaque, uint64 write.Count, 0)
+            | TcpSendCall.SendMsg _ -> Syscall.SendMsg (0, CopiedArgument.Opaque, 0)
         | ParkedSyscall.SigSuspend -> Syscall.Pause
-        | ParkedSyscall.Futex _ -> Syscall.Futex (0UL, 0, 0, CopiedArgument.Readable 0u, TimespecArgument.Null, 0u)
+        | ParkedSyscall.Futex _ ->
+            Syscall.Futex (0UL, 0, 0, CopiedArgument.Readable ((), 0u), TimespecArgument.Null, 0u)
         | ParkedSyscall.Sleep _ -> Syscall.Nanosleep NanosleepArguments.NanosleepArguments
         | ParkedSyscall.FifoOpen _ -> Syscall.Open (PathArgumentBytes.Unreadable, 0, 0)
         | ParkedSyscall.Select _ -> Syscall.Select SelectArguments.SelectArguments
         | ParkedSyscall.SignalWait _ -> Syscall.SigWait SigWaitArguments.SigWaitArguments
         | ParkedSyscall.DatagramReceive receive ->
             match receive.Call with
-            | ParkedDatagramReceiveCall.Read -> Syscall.Read (0, UserBuffer.Mapped, 0UL)
-            | ParkedDatagramReceiveCall.Receive _ -> Syscall.Recv (0, UserBuffer.Mapped, 0UL, 0)
+            | ParkedDatagramReceiveCall.Read -> Syscall.Read (0, UserBuffer.Mapped (), 0UL)
+            | ParkedDatagramReceiveCall.Receive _ -> Syscall.Recv (0, UserBuffer.Mapped (), 0UL, 0)
             // A length cell of real storage holds 16, which a Linux call
             // reads once its datagram has come.
             | ParkedDatagramReceiveCall.ReceiveFrom (_, _, source, sourceLength, _) ->
                 let cell =
                     match sourceLength with
-                    | UserBuffer.Mapped -> CopiedArgument.Readable 16u
+                    | UserBuffer.Mapped _ -> CopiedArgument.Readable ((), 16u)
                     | UserBuffer.Unmapped address -> CopiedArgument.Unmapped address
                     | UserBuffer.Opaque -> CopiedArgument.Opaque
                     | UserBuffer.Addressless -> CopiedArgument.Addressless
 
-                Syscall.RecvFrom (0, UserBuffer.Mapped, 0UL, 0, source, cell)
+                Syscall.RecvFrom (0, UserBuffer.Mapped (), 0UL, 0, source, cell)
         | ParkedSyscall.DatagramSend _ ->
-            Syscall.SendTo (0, CopiedArgument.Readable (buffer 0), 0UL, 0, CopiedArgument.Unmapped 0UL, 0u)
+            Syscall.SendTo (0, CopiedArgument.Readable ((), buffer 0), 0UL, 0, CopiedArgument.Unmapped 0UL, 0u)
         | ParkedSyscall.Connect _ -> Syscall.Connect (0, CopiedArgument.Addressless, 0u)
 
     /// `ofPark` of the park the thread `caller` names is in, or `None` if the
     /// system holds no such thread or it is not parked.
     let tryOfThread<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Syscall<'Thread, 'Handler> option
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Syscall<'Thread, 'Handler, unit> option
         =
         let pid = Caller.processId caller
 
@@ -88,9 +120,38 @@ module internal ParkedCall =
     /// it is parked.
     let ofThread<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Syscall<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Syscall<'Thread, 'Handler, unit>
         =
         match tryOfThread caller system with
         | Some call -> call
         | None -> failwith $"ParkedCall.ofThread: %O{caller} is not parked"
+
+    /// The bytes of a buffer, each its offset into the buffer, that `range`
+    /// names: of `buffer`, the same range of it.
+    let bytesOf (range : CopyRange) : ImmutableArray<byte> =
+        ImmutableArray.Create<byte> (Array.init range.ByteCount (fun i -> byte (range.FirstByte + i)))
+
+    /// The woken write, send or `sendmsg` to a connection `copy` stopped,
+    /// resumed with the bytes it names of each buffer it names, each of which
+    /// holds its offsets (`bytesOf`): the call's fate, or the resumption's
+    /// refusal, described. Fails the test if the resumption delivers bytes out
+    /// of the machine, which no write to a connection does.
+    let resume<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (copy : ConnectionWriteCopy<'Thread, 'Handler, unit>)
+        : Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>, string>
+        =
+        match copy with
+        | ConnectionWriteCopy.Write paused ->
+            match UnixReadWrite.tryWriteWithBytes (bytesOf (PausedWrite.copyRange paused)) paused with
+            | Ok (fate, None) -> Ok fate
+            | Ok (_, Some delivery) -> failwith $"ParkedCall.resume: a woken connection write delivered %A{delivery}"
+            | Error refusal -> Error $"%A{refusal}"
+        | ConnectionWriteCopy.SendMsg paused ->
+            let bytes =
+                PausedSendMsgBytes.copyRanges paused
+                |> Seq.map (snd >> bytesOf)
+                |> ImmutableArray.CreateRange
+
+            UnixReadWrite.trySendMsgWithBytes bytes paused
+            |> Result.mapError (fun refusal -> $"%A{refusal}")

@@ -29,22 +29,22 @@ module TestCopyOutMeasured =
             SimulatedUnixPlatform.macOsArm64
         ]
 
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         UnixSystem.initial platform
         |> UnixBootImage.withLocalIpv4Addresses UnixSystem.defaultLocalIpv4Addresses []
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private stream (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private stream (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
     /// A listener at 127.0.0.1:5000 and a client connected to it, with the
     /// connection queued: the listener's descriptor, the client's, and the
     /// system.
-    let private connected (platform : SimulatedUnixPlatform) : int * int * UnixSystem<int, string> =
+    let private connected (platform : SimulatedUnixPlatform) : int * int * UnixSystem<int, string, unit> =
         let listener, system = stream (systemOn platform)
 
         let system =
-            match CopyIn.bind listener UserBuffer.Mapped 16u (CopyIn.inet platform (loopback 5000us)) system with
+            match CopyIn.bind listener (UserBuffer.Mapped ()) 16u (CopyIn.inet platform (loopback 5000us)) system with
             | Ok (BindAnswer.Bound _, system) -> system
             | other -> failwith $"bind answered %A{other}"
 
@@ -55,7 +55,7 @@ module TestCopyOutMeasured =
 
         let client, system = stream system
 
-        match CopyIn.connect client UserBuffer.Mapped 16u (CopyIn.inet platform (loopback 5000us)) system with
+        match CopyIn.connect client (UserBuffer.Mapped ()) 16u (CopyIn.inet platform (loopback 5000us)) system with
         | Ok (SyscallAnswer.Completed 0L, system) -> listener, client, system
         | other -> failwith $"connect answered %A{other}"
 
@@ -72,14 +72,20 @@ module TestCopyOutMeasured =
 
         match call with
         | "getsockname" ->
-            match UnixSocket.tryGetsockname (Callers.leader system) client UserBuffer.Mapped declared system with
+            match UnixSocket.tryGetsockname (Callers.leader system) client (UserBuffer.Mapped ()) declared system with
             | Ok (GetSockNameAnswer.Reported (copiedOut, reported)) ->
                 Some (copiedOut, reported, local (socketOf client system))
             | Ok (GetSockNameAnswer.Failed _) -> None
             | Error refusal -> failwith $"getsockname refused: %O{refusal}"
         | "accept" ->
             match
-                UnixConnection.tryAccept (Callers.thread 0 system) listener UserBuffer.Mapped (Some declared) 0 system
+                UnixConnection.tryAccept
+                    (Callers.thread 0 system)
+                    listener
+                    (UserBuffer.Mapped ())
+                    (Some declared)
+                    0
+                    system
             with
             | Ok (AcceptOutcome.Accepted (_, PeerAddressCopy.Written (copiedOut, reported)), _) ->
                 Some (copiedOut, reported, local (socketOf client system))

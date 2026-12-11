@@ -17,7 +17,7 @@ open WoofWare.PosixKernel
 [<Parallelizable(ParallelScope.All)>]
 module TestCloseRegistrationCost =
 
-    let private resume (caller : Caller<int>) (system : UnixSystem<int, unit>) : UnixSystem<int, unit> =
+    let private resume (caller : Caller<int>) (system : UnixSystem<int, unit, unit>) : UnixSystem<int, unit, unit> =
         match UnixSignal.onReturnToUser caller system with
         | ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system) -> system
         | other -> failwith $"expected no signal at the return to user mode: %A{other}"
@@ -27,13 +27,21 @@ module TestCloseRegistrationCost =
 
     /// A new pipe of `caller`'s process: its read end, its write end, and the
     /// system.
-    let private pipe (caller : Caller<int>) (system : UnixSystem<int, unit>) : int * int * UnixSystem<int, unit> =
-        match UnixPipe.pipe2 caller 0 UserBuffer.Mapped system with
+    let private pipe
+        (caller : Caller<int>)
+        (system : UnixSystem<int, unit, unit>)
+        : int * int * UnixSystem<int, unit, unit>
+        =
+        match UnixPipe.pipe2 caller 0 (UserBuffer.Mapped ()) system with
         | Pipe2Answer.Created (readFd, writeFd), system -> readFd, writeFd, resume caller system
         | answer, _ -> failwith $"expected pipe2 to make a pipe: %A{answer}"
 
     /// A new TCP socket of `caller`'s process.
-    let private socket (caller : Caller<int>) (system : UnixSystem<int, unit>) : int * UnixSystem<int, unit> =
+    let private socket
+        (caller : Caller<int>)
+        (system : UnixSystem<int, unit, unit>)
+        : int * UnixSystem<int, unit, unit>
+        =
         // `AF_INET`, `SOCK_STREAM`, on both flavours.
         match UnixSocket.socket caller 2 1 0 system with
         | DescriptorAnswer.Returned fd, system -> fd, resume caller system
@@ -43,8 +51,8 @@ module TestCloseRegistrationCost =
     let private epollWatching
         (fd : int)
         (caller : Caller<int>)
-        (system : UnixSystem<int, unit>)
-        : UnixSystem<int, unit>
+        (system : UnixSystem<int, unit, unit>)
+        : UnixSystem<int, unit, unit>
         =
         let epfd, system =
             match UnixPoll.epollCreate1 caller 0 system with
@@ -68,8 +76,8 @@ module TestCloseRegistrationCost =
     let private kqueueWatching
         (fd : int)
         (caller : Caller<int>)
-        (system : UnixSystem<int, unit>)
-        : UnixSystem<int, unit>
+        (system : UnixSystem<int, unit, unit>)
+        : UnixSystem<int, unit, unit>
         =
         let kq, system =
             match UnixKqueue.kqueue caller system with
@@ -93,7 +101,7 @@ module TestCloseRegistrationCost =
                 1
                 [ change ]
                 0
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 (TimespecArgument.Readable
                     {
                         Seconds = 0L
@@ -123,8 +131,8 @@ module TestCloseRegistrationCost =
     let private hold
         (holding : Holding)
         (caller : Caller<int>)
-        (system : UnixSystem<int, unit>)
-        : int option * UnixSystem<int, unit>
+        (system : UnixSystem<int, unit, unit>)
+        : int option * UnixSystem<int, unit, unit>
         =
         match holding with
         | Holding.Nothing -> None, system
@@ -142,8 +150,8 @@ module TestCloseRegistrationCost =
     let private sleepsInPoll
         (fd : int)
         (caller : Caller<int>)
-        (system : UnixSystem<int, unit>)
-        : UnixSystem<int, unit>
+        (system : UnixSystem<int, unit, unit>)
+        : UnixSystem<int, unit, unit>
         =
         let entry : PollEntry =
             {
@@ -164,7 +172,7 @@ module TestCloseRegistrationCost =
         (platform : SimulatedUnixPlatform)
         (holding : Holding)
         (count : int)
-        : UnixSystem<int, unit> * Caller<int> * int
+        : UnixSystem<int, unit, unit> * Caller<int> * int
         =
         let booted = UnixSystem.initial platform |> UnixBootImage.boot (launch ())
         let leader = Caller.make (Seq.exactlyOne (UnixSystem.processIds booted)) 0
@@ -191,7 +199,7 @@ module TestCloseRegistrationCost =
         system, leader, fd
 
     /// The fewest bytes one close of `fd` by `caller` allocates, of several.
-    let private closeBytes (caller : Caller<int>) (fd : int) (system : UnixSystem<int, unit>) : int64 =
+    let private closeBytes (caller : Caller<int>) (fd : int) (system : UnixSystem<int, unit, unit>) : int64 =
         let close () : int64 =
             let before = GC.GetAllocatedBytesForCurrentThread ()
 
@@ -248,8 +256,8 @@ module TestCloseRegistrationCost =
         (caller : Caller<int>)
         (epfd : int)
         (fd : int)
-        (system : UnixSystem<int, unit>)
-        : EpollCtlAnswer * UnixSystem<int, unit>
+        (system : UnixSystem<int, unit, unit>)
+        : EpollCtlAnswer * UnixSystem<int, unit, unit>
         =
         // `EPOLL_CTL_ADD`.
         UnixPoll.epollCtl
@@ -265,8 +273,8 @@ module TestCloseRegistrationCost =
         (caller : Caller<int>)
         (kq : int)
         (fd : int)
-        (system : UnixSystem<int, unit>)
-        : KeventOutcome * UnixSystem<int, unit>
+        (system : UnixSystem<int, unit, unit>)
+        : KeventOutcome * UnixSystem<int, unit, unit>
         =
         let change : Kevent =
             {
@@ -284,7 +292,7 @@ module TestCloseRegistrationCost =
             1
             [ change ]
             0
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             (TimespecArgument.Readable
                 {
                     Seconds = 0L
@@ -310,7 +318,7 @@ module TestCloseRegistrationCost =
                 | DescriptorAnswer.Returned kq, system -> kq, resume leader system
                 | DescriptorAnswer.Failed error, _ -> failwith $"expected kqueue to make an instance: %O{error}"
 
-        let register (fd : int) (system : UnixSystem<int, unit>) : UnixSystem<int, unit> =
+        let register (fd : int) (system : UnixSystem<int, unit, unit>) : UnixSystem<int, unit, unit> =
             if linux then
                 match epollAdd leader instance fd system with
                 | EpollCtlAnswer.Changed, system -> resume leader system
@@ -332,7 +340,7 @@ module TestCloseRegistrationCost =
         // takes them, so that the registration measured queues behind none.
         let system =
             if linux then
-                match UnixPoll.epollWait leader instance (count + 1) UserBuffer.Mapped 0 system with
+                match UnixPoll.epollWait leader instance (count + 1) (UserBuffer.Mapped ()) 0 system with
                 | EpollWaitOutcome.Answered _, system -> resume leader system
                 | outcome, _ -> failwith $"expected epoll_wait to answer at once: %A{outcome}"
             else
@@ -343,7 +351,7 @@ module TestCloseRegistrationCost =
                         0
                         []
                         (count + 1)
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         (TimespecArgument.Readable
                             {
                                 Seconds = 0L
@@ -359,7 +367,7 @@ module TestCloseRegistrationCost =
 
         let once () : int64 =
             let before = GC.GetAllocatedBytesForCurrentThread ()
-            register fd system |> ignore<UnixSystem<int, unit>>
+            register fd system |> ignore<UnixSystem<int, unit, unit>>
             GC.GetAllocatedBytesForCurrentThread () - before
 
         once () |> ignore

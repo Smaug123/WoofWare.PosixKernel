@@ -128,7 +128,7 @@ module TestBindingCount =
     /// A system on each flavour's default filesystem and on NFS, whose
     /// filesystem a check replaces with the graph under test. `statOf` reads
     /// nothing of a system but its filesystem, its mount and its platform.
-    let private statSystems : (SimulatedUnixPlatform * EmulatedFileSystemType * UnixSystem<int, string>) list =
+    let private statSystems : (SimulatedUnixPlatform * EmulatedFileSystemType * UnixSystem<int, string, unit>) list =
         [
             SimulatedUnixPlatform.linuxX64, EmulatedFileSystemType.Tmpfs
             SimulatedUnixPlatform.macOsArm64, EmulatedFileSystemType.Apfs
@@ -136,7 +136,7 @@ module TestBindingCount =
             SimulatedUnixPlatform.macOsArm64, EmulatedFileSystemType.Nfs
         ]
         |> List.map (fun (platform, fsType) ->
-            let system : UnixBootImage<int, string> = UnixSystem.initial platform
+            let system : UnixBootImage<int, string, unit> = UnixSystem.initial platform
 
 
             platform,

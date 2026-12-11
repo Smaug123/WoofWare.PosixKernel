@@ -72,9 +72,9 @@ module TestCallHolds =
         | Exit
         | EndedWithHolds
 
-    let private world (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private world (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         // A process whose pipe writes end at once: no `SIGPIPE` to refuse a
@@ -93,7 +93,7 @@ module TestCallHolds =
             )
 
         let system =
-            match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+            match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
             | Ok (Pipe2Answer.Created _, system) -> system
             | other -> failwith $"pipe2: %A{other}"
 
@@ -113,12 +113,12 @@ module TestCallHolds =
 
     /// The first of the process's threads parked in no call, to make a call
     /// that names no thread of its own; `None` while every thread is parked.
-    let private awake (system : UnixSystem<int, string>) : Caller<int> option =
+    let private awake (system : UnixSystem<int, string, unit>) : Caller<int> option =
         Lone.threadMap system
         |> Map.tryFindKey (fun _ state -> (UnixThreadState.parkedIn state).IsNone)
         |> Option.map (fun thread -> Callers.thread thread system)
 
-    let private fds (system : UnixSystem<int, string>) : (int * OpenFileDescriptionId * OpenFileTarget) list =
+    let private fds (system : UnixSystem<int, string, unit>) : (int * OpenFileDescriptionId * OpenFileTarget) list =
         let registry = Lone.fileDescriptors system
 
         FileDescriptorRegistry.fds registry
@@ -132,8 +132,8 @@ module TestCallHolds =
         (shape : int)
         (a : int)
         (b : int)
-        (system : UnixSystem<int, string>)
-        : (ParkedSyscall * OpenFileDescriptionId list) option
+        (system : UnixSystem<int, string, unit>)
+        : (ParkedSyscall<unit> * OpenFileDescriptionId list) option
         =
         let all = fds system
 
@@ -176,7 +176,7 @@ module TestCallHolds =
                 ParkedSyscall.PipeRead
                     {
                         Reader = SleepTarget.Waiting (id, fd)
-                        Buffer = UserBuffer.Mapped
+                        Buffer = UserBuffer.Mapped ()
                         Count = 4
                     },
                 [ id ]
@@ -190,7 +190,7 @@ module TestCallHolds =
                 ParkedSyscall.PipeWrite
                     {
                         Writer = SleepTarget.Waiting (id, fd)
-                        Buffer = UserBuffer.Mapped
+                        Buffer = UserBuffer.Mapped ()
                         Count = 10
                         Written = 0
                         ReadsSeen = 0L
@@ -238,7 +238,7 @@ module TestCallHolds =
                     {
                         Epoll = id
                         MaxEvents = 1
-                        Buffer = UserBuffer.Mapped
+                        Buffer = UserBuffer.Mapped ()
                         Deadline = None
                     },
                 [ id ]
@@ -256,7 +256,7 @@ module TestCallHolds =
                         Kqueue = id
                         Fd = fd
                         MaxEvents = 1
-                        Buffer = UserBuffer.Mapped
+                        Buffer = UserBuffer.Mapped ()
                         Deadline = None
                     },
                 [ id ]
@@ -291,9 +291,9 @@ module TestCallHolds =
     /// sleeps, unless the thread is already asleep in one, whose it keeps.
     let private park
         (thread : int)
-        (parked : ParkedSyscall)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (parked : ParkedSyscall<unit>)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match parked with
         | ParkedSyscall.KqueuePoll poll ->
@@ -326,15 +326,15 @@ module TestCallHolds =
         | _ -> Lone.Parking.park thread parked system
 
     // Which syscall a park is of: its case's name, which no two cases share.
-    let private kindOf (parked : ParkedSyscall) : string =
+    let private kindOf (parked : ParkedSyscall<unit>) : string =
         let case, _ =
-            Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields (parked, typeof<ParkedSyscall>)
+            Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields (parked, typeof<ParkedSyscall<unit>>)
 
         case.Name
 
     /// The recorded facts against the model: each description's holds, which
     /// descriptions exist, and which thread IDs are live.
-    let private agree (where : string) (model : Model) (system : UnixSystem<int, string>) : unit =
+    let private agree (where : string) (model : Model) (system : UnixSystem<int, string, unit>) : unit =
         let implied =
             model.Holds |> Map.toList |> List.collect snd |> List.countBy id |> Map.ofList
 
@@ -377,7 +377,7 @@ module TestCallHolds =
 
         agree "initial" model initial
 
-        let step ((system, model) : UnixSystem<int, string> * Model) (op : Op) =
+        let step ((system, model) : UnixSystem<int, string, unit> * Model) (op : Op) =
             let live = Lone.threadMap system |> Map.keys |> List.ofSeq
             let liveThread (i : int) = live.[i % live.Length]
 
@@ -622,7 +622,7 @@ module TestCallHolds =
                 let forged = candidates.[abs wrong % candidates.Length]
 
                 let rewritten =
-                    let rec toward (system : UnixSystem<int, string>) =
+                    let rec toward (system : UnixSystem<int, string, unit>) =
                         match OpenFileTable.holdCount id (UnixSystem.openFiles system) with
                         | Some n when n < forged -> toward (Lone.mapOpenFiles (OpenFileTable.hold id) system)
                         | Some n when n > forged -> toward (Lone.mapOpenFiles (OpenFileTable.releaseHold id) system)

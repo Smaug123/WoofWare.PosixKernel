@@ -574,9 +574,9 @@ module TestAccess =
         (credentials : Credentials)
         (cwd : string)
         (vfs : VirtualFileSystem)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -1037,7 +1037,7 @@ module TestAccess =
             Directory = false
         }
 
-    let private openOrFail (p : string) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private openOrFail (p : string) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match Answered.openPath (path p) plainOpen 0 system with
         | DescriptorAnswer.Returned fd, system -> fd, system
         | other -> failwith $"open(%s{p}) did not open: %O{other}"
@@ -1047,7 +1047,7 @@ module TestAccess =
     let private screenSystem
         (platform : SimulatedUnixPlatform)
         (credentials : Credentials)
-        : int * int * UnixSystem<int, string>
+        : int * int * UnixSystem<int, string, unit>
         =
         let system =
             systemOn platform credentials "/b" (screenTree (InodeOwner.ofProcess credentials))
@@ -1119,7 +1119,7 @@ module TestAccess =
         // 12345; NULL is an unreadable pointer; PATH_MAX bytes is that many
         // with no NUL inside.
         let row
-            (system : UnixSystem<int, string>)
+            (system : UnixSystem<int, string, unit>)
             (dirfd : int)
             (p : PathArgumentBytes)
             (amode : int)
@@ -1287,7 +1287,7 @@ module TestAccess =
                 systemOn platform credentials "/b" (screenTree (InodeOwner.ofProcess credentials))
 
             let (readFd, _), system =
-                match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+                match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
                 | Ok (Pipe2Answer.Created (readFd, writeFd), system) -> (readFd, writeFd), system
                 | other -> failwith $"pipe2 did not make a pipe: %A{other}"
 
@@ -1379,7 +1379,10 @@ module TestAccess =
 
     [<Test>]
     let ``the screen phase answers a bad word before the path is read, and otherwise asks for it`` () : unit =
-        let progress (result : Result<CallProgress<PausedAccess<int, string>, SyscallAnswer>, AccessRefusal>) : string =
+        let progress
+            (result : Result<CallProgress<PausedAccess<int, string, unit>, SyscallAnswer>, AccessRefusal>)
+            : string
+            =
             match result with
             | Ok (CallProgress.Answered (SyscallAnswer.Failed error)) -> string<UnixError> error
             | Ok (CallProgress.Answered other) -> failwith $"answered %A{other} without a path"

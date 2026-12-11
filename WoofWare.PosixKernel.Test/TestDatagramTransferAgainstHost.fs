@@ -265,10 +265,10 @@ module TestDatagramTransferAgainstHost =
     let private kernelSockets
         (platform : SimulatedUnixPlatform)
         (receiveBuffer : int)
-        : int list * UnixSystem<int, string>
+        : int list * UnixSystem<int, string, unit>
         =
         let mutable system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> UnixBootImage.withUdpReceiveSpace (Some receiveBuffer)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -282,7 +282,7 @@ module TestDatagramTransferAgainstHost =
                         NewSocket.create SocketDomain.Inet SocketKind.Datagram SocketProtocol.Udp system
 
                     system <-
-                        match CopyIn.bind fd UserBuffer.Mapped 16u address after with
+                        match CopyIn.bind fd (UserBuffer.Mapped ()) 16u address after with
                         | Ok (BindAnswer.Bound _, after) -> after
                         | other -> failwith $"bind: %A{other}"
 
@@ -302,7 +302,7 @@ module TestDatagramTransferAgainstHost =
                 CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback (portOf sockets.[receiver]))
 
             system <-
-                match CopyIn.connect sockets.[sender] UserBuffer.Mapped 16u destination system with
+                match CopyIn.connect sockets.[sender] (UserBuffer.Mapped ()) 16u destination system with
                 | Ok (SyscallAnswer.Completed 0L, after) -> after
                 | other -> failwith $"connect: %A{other}"
 
@@ -316,8 +316,8 @@ module TestDatagramTransferAgainstHost =
         (sockets : int list)
         (salt : int)
         (op : Op)
-        (system : UnixSystem<int, string>)
-        : Seen list * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : Seen list * UnixSystem<int, string, unit>
         =
         let errno (error : UnixError) : int =
             UnixError.toRawErrnoUnder (SimulatedUnixPlatform.rawErrnoNumbering platform) error
@@ -353,12 +353,18 @@ module TestDatagramTransferAgainstHost =
                 }
             | ReadAnswer.Drawn _ -> failwith "a socket draws no entropy"
 
-        let sendOne (fd : int) (length : int) (viaWrite : bool) (mapped : bool) (system : UnixSystem<int, string>) =
+        let sendOne
+            (fd : int)
+            (length : int)
+            (viaWrite : bool)
+            (mapped : bool)
+            (system : UnixSystem<int, string, unit>)
+            =
             let bytes = ImmutableArray.Create<byte> (payload salt length)
 
             let buffer =
                 if mapped then
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                 else
                     UserBuffer.Unmapped 1UL
 
@@ -385,7 +391,7 @@ module TestDatagramTransferAgainstHost =
 
             let buffer =
                 if mapped then
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                 else
                     UserBuffer.Unmapped 1UL
 
@@ -403,7 +409,7 @@ module TestDatagramTransferAgainstHost =
                 | other -> failwith $"recv: %A{other}"
         | Op.Fionread socket ->
             match
-                UnixDescriptor.tryBytesAvailable (Callers.leader system) sockets.[socket] UserBuffer.Mapped system
+                UnixDescriptor.tryBytesAvailable (Callers.leader system) sockets.[socket] (UserBuffer.Mapped ()) system
             with
             | Ok (BytesAvailableAnswer.Reported count, system) ->
                 [
@@ -617,7 +623,7 @@ module TestDatagramTransferAgainstHost =
                     let answers = run.Calls
 
                     let rec go
-                        (system : UnixSystem<int, string>)
+                        (system : UnixSystem<int, string, unit>)
                         (calls : (int * Op * Seen list) list)
                         : string option
                         =

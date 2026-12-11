@@ -651,12 +651,16 @@ module ProcessLaunch =
     /// records as live: the machine after it, with the launch table's pipes,
     /// the process on its process table and a hold on its current directory,
     /// and the process and its threads.
-    let internal launchOnto<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal launchOnto<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (launch : ProcessLaunch<'Thread>)
         (pid : ProcessId)
         (leaderThreadId : OsThreadId)
         (machine : UnixMachineState)
-        : Result<UnixMachineState * UnixProcessState<'Thread, 'Handler> * ThreadTable<'Thread>, LaunchRefusal>
+        : Result<
+              UnixMachineState * UnixProcessState<'Thread, 'Handler, 'Address> * ThreadTable<'Thread, 'Address>,
+              LaunchRefusal
+           >
         =
         let platform = machine.UnixPlatform
 
@@ -759,7 +763,7 @@ module ProcessLaunch =
             }
             |> UnixMachineState.holdCurrentDirectory directory
 
-        let proc : UnixProcessState<'Thread, 'Handler> =
+        let proc : UnixProcessState<'Thread, 'Handler, 'Address> =
             {
                 FileDescriptors = FileDescriptorRegistry.descriptorTable registry
                 Environment = launch.Environment

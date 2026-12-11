@@ -211,7 +211,7 @@ module TestIpv4Prefix =
     let ``withLocalIpv4Addresses stores any lists of addresses and prefixes as given`` () : unit =
         let property (platform : SimulatedUnixPlatform, addresses : Ipv4Address list, routes : Ipv4Prefix list) : unit =
             let machine =
-                (UnixSystem.initial<int, string> platform
+                (UnixSystem.initial<int, string, unit> platform
                  |> UnixBootImage.withLocalIpv4Addresses addresses routes
                  |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
                  |> Kernel.machine)

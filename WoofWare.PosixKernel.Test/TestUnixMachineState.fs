@@ -25,7 +25,7 @@ module TestUnixMachineState =
 
     /// A freshly booted machine whose open file descriptions are `registry`'s.
     let private machineWith (registry : FileDescriptorRegistry) : UnixMachineState =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 

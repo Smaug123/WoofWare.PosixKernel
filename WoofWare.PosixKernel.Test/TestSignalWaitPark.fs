@@ -35,16 +35,16 @@ module TestSignalWaitPark =
                 | Error refusal -> failwith $"%s{SignalMaskRefusal.describe refusal}"
         }
 
-    let private destinationGen : Gen<UserBuffer> =
+    let private destinationGen : Gen<UserBuffer<unit>> =
         Gen.oneof
             [
-                Gen.constant UserBuffer.Mapped
+                Gen.constant (UserBuffer.Mapped ())
                 ArbMap.defaults |> ArbMap.generate<uint64> |> Gen.map UserBuffer.Unmapped
                 Gen.constant UserBuffer.Opaque
                 Gen.constant UserBuffer.Addressless
             ]
 
-    let private waitGen : Gen<ParkedSignalWait> =
+    let private waitGen : Gen<ParkedSignalWait<unit>> =
         gen {
             let! awaited = maskGen
             let! deadline = Gen.optionOf (ArbMap.defaults |> ArbMap.generate<int64>)
@@ -63,8 +63,8 @@ module TestSignalWaitPark =
         ()
         : unit
         =
-        let property (wait : ParkedSignalWait) : unit =
-            let parked = ParkedSyscall.SignalWait wait
+        let property (wait : ParkedSignalWait<unit>) : unit =
+            let parked : ParkedSyscall<unit> = ParkedSyscall.SignalWait wait
 
             let deadline =
                 wait.Deadline
@@ -91,7 +91,7 @@ module TestSignalWaitPark =
 
         Check.One (propertyConfig, Prop.forAll (Arb.fromGen waitGen) property)
 
-    let private boot (flavour : SimulatedUnixFlavour) : UnixSystem<int, string> =
+    let private boot (flavour : SimulatedUnixFlavour) : UnixSystem<int, string, unit> =
         UnixSystem.initial (HostPlatform.platformOf flavour)
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -112,7 +112,7 @@ module TestSignalWaitPark =
                     {
                         Awaited = SignalMask.ofSignals numbering (Set.ofList [ Signal.SIGUSR1 ])
                         Deadline = Some deadline
-                        Destination = Some UserBuffer.Mapped
+                        Destination = Some (UserBuffer.Mapped ())
                     }
 
             let awake = boot flavour |> Threads.ensure thread

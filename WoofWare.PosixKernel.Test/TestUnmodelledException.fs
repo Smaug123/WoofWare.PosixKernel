@@ -273,8 +273,8 @@ module TestUnmodelledException =
 
     let private platformGen : Gen<SimulatedUnixPlatform> = Gen.elements platforms
 
-    let private booted (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
-        UnixSystem.initial<int, string> platform
+    let private booted (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
+        UnixSystem.initial<int, string, unit> platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     let private smallInt : Gen<int> = Gen.choose (-3, 40)
@@ -293,7 +293,7 @@ module TestUnmodelledException =
 
         Assert.Throws<UnmodelledException> (fun () ->
             UnixEntropy.getRandom (Callers.thread 0 system) UserBuffer.Opaque 8UL 0u system
-            |> ignore<GetRandomAnswer * UnixSystem<int, string>>
+            |> ignore<GetRandomAnswer * UnixSystem<int, string, unit>>
         )
         |> ignore
 
@@ -391,7 +391,7 @@ module TestUnmodelledException =
         let buffer =
             Gen.elements
                 [
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     UserBuffer.Unmapped 8UL
                     UserBuffer.Opaque
                     UserBuffer.Addressless
@@ -440,7 +440,7 @@ module TestUnmodelledException =
             600
             gen
             (fun (platform, choice, a, b, present) ->
-                let image = UnixSystem.initial<int, string> platform
+                let image = UnixSystem.initial<int, string, unit> platform
 
                 match choice with
                 | 0 ->
@@ -473,7 +473,7 @@ module TestUnmodelledException =
                 Observed.Refused (RefusalKind.OutOfRange "")
             ]
 
-    let private syscallGen : Gen<Syscall<int, string>> =
+    let private syscallGen : Gen<Syscall<int, string, unit>> =
         let fd = Gen.choose (-1, 5)
         let word = Gen.oneof [ Gen.choose (-3, 40) ; Gen.choose (0, 0x2000) ]
 
@@ -622,7 +622,8 @@ module TestUnmodelledException =
         // Thread 0 leads, so its exit is unmodelled, and thread 1's is answered.
         // A parked thread's exit is refused before the call, by the caller's
         // check, which `TestCallerChecks` holds the public function to.
-        let world (platform : SimulatedUnixPlatform) : UnixSystem<int, string> = booted platform |> Threads.ensure 1
+        let world (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
+            booted platform |> Threads.ensure 1
 
         covering
             40

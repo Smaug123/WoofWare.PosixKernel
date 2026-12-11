@@ -27,12 +27,12 @@ module TestConnectedTransfer =
     /// A system of `platform`, booted from an image `configure` configured,
     /// with threads 1 to 4 and `SIGPIPE` ignored.
     let private systemOn
-        (configure : UnixBootImage<int, string> -> UnixBootImage<int, string>)
+        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
         (platform : SimulatedUnixPlatform)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> configure
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> fun system -> ([ 1..4 ], system) ||> List.foldBack Threads.ensure
@@ -50,7 +50,7 @@ module TestConnectedTransfer =
         )
 
     /// TCP buffers as small as each flavour admits.
-    let private small (image : UnixBootImage<int, string>) : UnixBootImage<int, string> =
+    let private small (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
         match SimulatedUnixPlatform.flavour (UnixBootImage.platform image) with
         | SimulatedUnixFlavour.Linux ->
             image
@@ -68,7 +68,11 @@ module TestConnectedTransfer =
     /// A connected pair on `system`, made by a blocking connect and accept:
     /// the connecting socket, then the accepted one, each non-blocking if
     /// `nonBlocking`.
-    let private pair (nonBlocking : bool) (system : UnixSystem<int, string>) : int * int * UnixSystem<int, string> =
+    let private pair
+        (nonBlocking : bool)
+        (system : UnixSystem<int, string, unit>)
+        : int * int * UnixSystem<int, string, unit>
+        =
         let listener, system = KeventWorld.listenerAt port system
         let client, system = KeventWorld.stream false system
 
@@ -94,13 +98,13 @@ module TestConnectedTransfer =
         (pid : ProcessId)
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int>, WriteRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>
         =
         WriteOutcomes.admitThenWriteAs
             (Caller.make pid (Proc.leader pid system))
             fd
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             (ImmutableArray.Create (payload, 0, count))
             system
 
@@ -108,8 +112,8 @@ module TestConnectedTransfer =
     let private send
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int>, WriteRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>
         =
         sendIn (Lone.pid system) fd count system
 
@@ -117,46 +121,56 @@ module TestConnectedTransfer =
         (pid : ProcessId)
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : int64 * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int64 * UnixSystem<int, string, unit>
         =
         match sendIn pid fd count system with
         | Ok (WriteStep.Returns (WriteAnswer.Completed written, system)) -> written, system
         | other -> failwith $"a write of %d{count} through fd %d{fd}: %A{other}"
 
-    let private sent (fd : int) (count : int) (system : UnixSystem<int, string>) : int64 * UnixSystem<int, string> =
+    let private sent
+        (fd : int)
+        (count : int)
+        (system : UnixSystem<int, string, unit>)
+        : int64 * UnixSystem<int, string, unit>
+        =
         sentIn (Lone.pid system) fd count system
 
     let private sentAllIn
         (pid : ProcessId)
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match sentIn pid fd count system with
         | written, system when written = int64 count -> system
         | written, _ -> failwith $"a write of %d{count} through fd %d{fd} took %d{written}"
 
-    let private sentAll (fd : int) (count : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private sentAll
+        (fd : int)
+        (count : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         sentAllIn (Lone.pid system) fd count system
 
     let private receivedIn
         (pid : ProcessId)
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : ReadAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : ReadAnswer * UnixSystem<int, string, unit>
         =
-        match ReadOutcomes.readIn pid fd UserBuffer.Mapped (uint64 count) system with
+        match ReadOutcomes.readIn pid fd (UserBuffer.Mapped ()) (uint64 count) system with
         | Ok answered -> answered
         | Error refusal -> failwith $"a read of %d{count} through fd %d{fd}: %s{ReadRefusal.describe refusal}"
 
     let private received
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : ReadAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : ReadAnswer * UnixSystem<int, string, unit>
         =
         receivedIn (Lone.pid system) fd count system
 
@@ -164,8 +178,8 @@ module TestConnectedTransfer =
         (pid : ProcessId)
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         match receivedIn pid fd count system with
         | ReadAnswer.Completed bytes, system -> bytes.Length, system
@@ -174,8 +188,8 @@ module TestConnectedTransfer =
     let private receivedCount
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         receivedCountIn (Lone.pid system) fd count system
 
@@ -184,10 +198,10 @@ module TestConnectedTransfer =
     let private fillIn
         (pid : ProcessId)
         (fd : int)
-        (system : UnixSystem<int, string>)
-        : int64 * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int64 * UnixSystem<int, string, unit>
         =
-        let rec go (total : int64) (system : UnixSystem<int, string>) =
+        let rec go (total : int64) (system : UnixSystem<int, string, unit>) =
             match sendIn pid fd 65536 system with
             | Ok (WriteStep.Returns (WriteAnswer.Completed written, system)) -> go (total + written) system
             | Ok (WriteStep.Returns (WriteAnswer.Failed UnixError.EAGAIN, system)) -> total, system
@@ -196,19 +210,19 @@ module TestConnectedTransfer =
         go 0L system
 
     /// `fillIn` the only process on the machine.
-    let private fill (fd : int) (system : UnixSystem<int, string>) : int64 * UnixSystem<int, string> =
+    let private fill (fd : int) (system : UnixSystem<int, string, unit>) : int64 * UnixSystem<int, string, unit> =
         fillIn (Lone.pid system) fd system
 
-    let private socketOf (fd : int) (system : UnixSystem<int, string>) : SocketId =
+    let private socketOf (fd : int) (system : UnixSystem<int, string, unit>) : SocketId =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) -> socketId
         | other -> failwith $"fd %d{fd} names %A{other}"
 
-    let private assertClean (system : UnixSystem<int, string>) : unit =
+    let private assertClean (system : UnixSystem<int, string, unit>) : unit =
         UnixSystem.checkInvariants system |> shouldEqual []
 
     /// `shutdown(fd, how)`, which must answer 0.
-    let private shut (fd : int) (how : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private shut (fd : int) (how : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixConnection.tryShutdown (Callers.leader system) fd how system with
         | Ok (ShutdownAnswer.Shut, after) -> after
         | other -> failwith $"shutdown(%d{fd}, %d{how}): %A{other}"
@@ -263,7 +277,7 @@ module TestConnectedTransfer =
 
     [<Test>]
     let ``a blocking transfer that would sleep sleeps, and one that need not is answered`` () : unit =
-        let sleeps (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int>, WriteRefusal>) : unit =
+        let sleeps (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>) : unit =
             match outcome with
             | Ok (WriteStep.WouldBlock _) -> ()
             | other -> failwith $"expected the write to sleep, got %A{other}"
@@ -271,7 +285,7 @@ module TestConnectedTransfer =
         for platform in Machines.platforms do
             let client, server, system = pair false (systemOn small platform)
 
-            match UnixReadWrite.tryRead (Callers.leader system) client UserBuffer.Mapped 10UL system with
+            match UnixReadWrite.tryRead (Callers.leader system) client (UserBuffer.Mapped ()) 10UL system with
             | Ok (ReadOutcome.WouldBlock _, _) -> ()
             | other -> failwith $"expected the read to sleep, got %A{other}"
 
@@ -300,14 +314,14 @@ module TestConnectedTransfer =
             let _, system =
                 UnixDescriptor.setNonBlocking (Callers.leader system) server true system
 
-            let rec drain (system : UnixSystem<int, string>) =
+            let rec drain (system : UnixSystem<int, string, unit>) =
                 match received server 65536 system with
                 | ReadAnswer.Completed bytes, system when not bytes.IsEmpty -> drain system
                 | _, system -> system
 
             let system = drain system |> KeventWorld.close server
 
-            let rec readToEnd (system : UnixSystem<int, string>) =
+            let rec readToEnd (system : UnixSystem<int, string, unit>) =
                 match received client 65536 system with
                 | ReadAnswer.Completed bytes, system when not bytes.IsEmpty -> readToEnd system
                 | answer, system -> answer, system
@@ -319,7 +333,7 @@ module TestConnectedTransfer =
     [<Test>]
     let ``a transfer through an unmapped buffer is refused only where it would copy`` () : unit =
         // Low enough that no flavour's screen faults it before the socket.
-        let unmapped = UserBuffer.Unmapped 0x1000UL
+        let unmapped : UserBuffer<unit> = UserBuffer.Unmapped 0x1000UL
 
         for platform in Machines.platforms do
             let client, server, system = pair true (systemOn id platform)
@@ -386,8 +400,8 @@ module TestConnectedTransfer =
         (pid : ProcessId)
         (fd : int)
         (what : char)
-        (system : UnixSystem<int, string>)
-        : (UnixSystem<int, string> -> string * UnixSystem<int, string>) * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : (UnixSystem<int, string, unit> -> string * UnixSystem<int, string, unit>) * UnixSystem<int, string, unit>
         =
         match SimulatedUnixPlatform.flavour (UnixSystem.platform system) with
         | SimulatedUnixFlavour.Linux ->
@@ -415,8 +429,8 @@ module TestConnectedTransfer =
                 | Ok (EpollCtlAnswer.Changed, system) -> system
                 | other -> failwith $"epoll_ctl: %A{other}"
 
-            let wait (system : UnixSystem<int, string>) =
-                match UnixPoll.tryEpollWait (Caller.make pid 4) epoll 2 UserBuffer.Mapped 0 system with
+            let wait (system : UnixSystem<int, string, unit>) =
+                match UnixPoll.tryEpollWait (Caller.make pid 4) epoll 2 (UserBuffer.Mapped ()) 0 system with
                 | Ok (EpollWaitOutcome.Answered [], system) -> "none", system
                 | Ok (EpollWaitOutcome.Answered ((_, events) :: _), system) -> $"0x%x{events}", system
                 | other -> failwith $"epoll_wait: %A{other}"
@@ -438,7 +452,7 @@ module TestConnectedTransfer =
                 else
                     system
 
-            let wait (system : UnixSystem<int, string>) =
+            let wait (system : UnixSystem<int, string, unit>) =
                 match KeventWorld.applyIn pid kq [] 2 system with
                 | KeventOutcome.Answered [], system -> "none", system
                 | KeventOutcome.Answered events, system ->
@@ -464,8 +478,8 @@ module TestConnectedTransfer =
     let private edgeRegister
         (fd : int)
         (what : char)
-        (system : UnixSystem<int, string>)
-        : (UnixSystem<int, string> -> string * UnixSystem<int, string>) * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : (UnixSystem<int, string, unit> -> string * UnixSystem<int, string, unit>) * UnixSystem<int, string, unit>
         =
         edgeRegisterIn (Lone.pid system) fd what system
 
@@ -482,7 +496,7 @@ module TestConnectedTransfer =
             let replay
                 (scenario : string)
                 (what : char)
-                (steps : (string * (int -> int -> UnixSystem<int, string> -> UnixSystem<int, string>)) list)
+                (steps : (string * (int -> int -> UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>)) list)
                 : unit
                 =
                 let measured =
@@ -506,7 +520,7 @@ module TestConnectedTransfer =
                 )
                 |> ignore
 
-            let nothing (_ : int) (_ : int) (system : UnixSystem<int, string>) = system
+            let nothing (_ : int) (_ : int) (system : UnixSystem<int, string, unit>) = system
 
             replay
                 "E1"
@@ -557,7 +571,7 @@ module TestConnectedTransfer =
             let none, system = wait system
             none |> shouldEqual "none"
 
-            let writable (system : UnixSystem<int, string>) : bool =
+            let writable (system : UnixSystem<int, string, unit>) : bool =
                 match
                     PollCall.tryPoll
                         (Callers.thread 0 system)
@@ -575,7 +589,7 @@ module TestConnectedTransfer =
 
             // Each read, what the wait then reported and whether `c` was then
             // writable, until the fill has all but drained.
-            let rec drain (reads : int) (seen : (string * bool) list) (system : UnixSystem<int, string>) =
+            let rec drain (reads : int) (seen : (string * bool) list) (system : UnixSystem<int, string, unit>) =
                 if reads = 0 then
                     List.rev seen
                 else
@@ -695,7 +709,7 @@ module TestConnectedTransfer =
         // 10000 reach `c`'s receive buffer; the rest wait in `s`'s send buffer.
         let system = sentAll s 25000 system |> KeventWorld.close s
 
-        let level (system : UnixSystem<int, string>) : int16 =
+        let level (system : UnixSystem<int, string, unit>) : int16 =
             match
                 PollCall.tryPoll
                     (Callers.thread 0 system)
@@ -714,7 +728,7 @@ module TestConnectedTransfer =
         // IN, and no RDHUP yet.
         level system |> shouldEqual 0x1s
 
-        let rec readAll (total : int) (system : UnixSystem<int, string>) =
+        let rec readAll (total : int) (system : UnixSystem<int, string, unit>) =
             match received c 4096 system with
             | ReadAnswer.Completed bytes, system when not bytes.IsEmpty -> readAll (total + bytes.Length) system
             | answer, system -> total, answer, system
@@ -732,7 +746,7 @@ module TestConnectedTransfer =
     /// `SO_LINGER` on `fd`, set as section G of `tcp-shutdown.c` sets it:
     /// `l_onoff` of `onOff` and a time of `seconds`, through `SO_LINGER_SEC`
     /// where the flavour has it and `SO_LINGER` otherwise.
-    let private lingerFor (fd : int) (onOff : int) (seconds : int) (system : UnixSystem<int, string>) =
+    let private lingerFor (fd : int) (onOff : int) (seconds : int) (system : UnixSystem<int, string, unit>) =
         let platform = UnixSystem.platform system
         let level = SimulatedUnixPlatform.socketOptionLevel platform
 
@@ -746,11 +760,11 @@ module TestConnectedTransfer =
         let length = uint32 value.Length
 
         let supplied =
-            match Lone.UnixSocket.tryAdmitSetSockOpt fd level name UserBuffer.Mapped length system with
+            match Lone.UnixSocket.tryAdmitSetSockOpt fd level name (UserBuffer.Mapped ()) length system with
             | Ok (SetSockOptAdmission.Transfer count) -> Some (ImmutableArray.Create (value, 0, count))
             | other -> failwith $"admitting SO_LINGER on fd %d{fd}: %A{other}"
 
-        match Lone.UnixSocket.trySetsockoptBytes fd level name UserBuffer.Mapped length supplied system with
+        match Lone.UnixSocket.trySetsockoptBytes fd level name (UserBuffer.Mapped ()) length supplied system with
         | Ok (SetSockOptAnswer.Set, system) -> system
         | other -> failwith $"setting SO_LINGER on fd %d{fd}: %A{other}"
 
@@ -774,7 +788,7 @@ module TestConnectedTransfer =
         (written : string)
         (lingers : bool)
         (blocking : bool)
-        : int * int * int64 * UnixSystem<int, string>
+        : int * int * int64 * UnixSystem<int, string, unit>
         =
         let c, p, system = pair true (systemOn small platform)
 
@@ -860,7 +874,7 @@ module TestConnectedTransfer =
             | LingerRow.Closed, Ok (SyscallAnswer.Completed 0L, system) ->
                 assertClean system
 
-                let rec drain (total : int64) (system : UnixSystem<int, string>) =
+                let rec drain (total : int64) (system : UnixSystem<int, string, unit>) =
                     match received p 65536 system with
                     | ReadAnswer.Completed bytes, system when not bytes.IsEmpty ->
                         drain (total + int64 bytes.Length) system
@@ -943,7 +957,7 @@ module TestConnectedTransfer =
                 else
                     MaskHow.unblock numbering
 
-            let mask (block : bool) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+            let mask (block : bool) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
                 match UnixSignal.pthreadSigmask caller (how block) (Some sigterm) system with
                 | SignalMaskAnswer.Completed _, system -> system
                 | SignalMaskAnswer.Failed errno, _ -> failwith $"%s{row}: pthread_sigmask: %O{errno}"
@@ -981,14 +995,14 @@ module TestConnectedTransfer =
                     | SigactionAnswer.Completed _, system -> system
                     | SigactionAnswer.Failed errno, _ -> failwith $"%s{row}: sigaction: %O{errno}"
 
-                match UnixPipe.pipe2 caller 0 UserBuffer.Mapped system with
+                match UnixPipe.pipe2 caller 0 (UserBuffer.Mapped ()) system with
                 | Pipe2Answer.Created (readFd, writeFd), system ->
                     match UnixDescriptor.close caller readFd system with
                     | SyscallAnswer.Completed 0L, system -> writeFd, system
                     | other -> failwith $"%s{row}: close: %A{other}"
                 | other -> failwith $"%s{row}: pipe2: %A{other}"
 
-            match UnixReadWrite.tryWrite caller writeFd UserBuffer.Mapped 1UL broken with
+            match UnixReadWrite.tryWrite caller writeFd (UserBuffer.Mapped ()) 1UL broken with
             | Error (WriteRefusal.ProcessEnd (_, refusal)) -> lingers "write" refusal
             | Ok (CallProgress.NeedsCopyIn paused) ->
                 match UnixReadWrite.tryWriteWithBytes (ImmutableArray.Create 0uy) paused with
@@ -1066,7 +1080,7 @@ module TestConnectedTransfer =
                 seen |> shouldEqual "0x1c"
             | SimulatedUnixFlavour.Darwin -> seen |> shouldEqual "WRITE(data=146988 EOF) READ(data=0 EOF)"
 
-            ReadOutcomes.read c UserBuffer.Mapped 10UL system
+            ReadOutcomes.read c (UserBuffer.Mapped ()) 10UL system
             |> Result.map fst
             |> shouldEqual (Ok (ReadAnswer.Failed UnixError.ECONNRESET))
 
@@ -1127,7 +1141,7 @@ module TestConnectedTransfer =
                     match
                         CopyIn.bind
                             listener
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             16u
                             (CopyIn.inet platform (KeventWorld.loopback listenerPort))
                             system
@@ -1181,7 +1195,7 @@ module TestConnectedTransfer =
                 let reuse = SimulatedUnixPlatform.reuseAddressOption platform
 
                 let setsockopt, system =
-                    match Lone.UnixSocket.tryAdmitSetSockOpt keep level reuse UserBuffer.Mapped 4u system with
+                    match Lone.UnixSocket.tryAdmitSetSockOpt keep level reuse (UserBuffer.Mapped ()) 4u system with
                     | Ok (SetSockOptAdmission.Answered error) -> Some error, system
                     | Ok (SetSockOptAdmission.Transfer _) ->
                         match
@@ -1189,7 +1203,7 @@ module TestConnectedTransfer =
                                 keep
                                 level
                                 reuse
-                                UserBuffer.Mapped
+                                (UserBuffer.Mapped ())
                                 4u
                                 (Some (OptionValue.ofInt 1))
                                 system
@@ -1201,7 +1215,7 @@ module TestConnectedTransfer =
                         failwith "setsockopt: SO_REUSEADDR through a mapped value is copied"
                     | Error refusal -> failwith $"setsockopt: %A{refusal}"
 
-                let bindFresh (withReuse : bool) (system : UnixSystem<int, string>) =
+                let bindFresh (withReuse : bool) (system : UnixSystem<int, string, unit>) =
                     let fresh, system = KeventWorld.stream false system
 
                     let system =
@@ -1210,7 +1224,7 @@ module TestConnectedTransfer =
                         else
                             system
 
-                    match CopyIn.bind fresh UserBuffer.Mapped 16u (CopyIn.inet platform endpoint) system with
+                    match CopyIn.bind fresh (UserBuffer.Mapped ()) 16u (CopyIn.inet platform endpoint) system with
                     | Ok (BindAnswer.Bound _, system) -> None, system
                     | Ok (BindAnswer.Failed error, system) -> Some error, system
                     | other -> failwith $"bind: %A{other}"
@@ -1280,14 +1294,14 @@ module TestConnectedTransfer =
                     let system = ReuseAddress.set true fresh system
 
                     let system =
-                        match CopyIn.bind fresh UserBuffer.Mapped 16u (CopyIn.inet platform source) system with
+                        match CopyIn.bind fresh (UserBuffer.Mapped ()) 16u (CopyIn.inet platform source) system with
                         | Ok (BindAnswer.Bound _, system) -> system
                         | other -> failwith $"bind: %A{other}"
 
                     match
                         CopyIn.connect
                             fresh
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             16u
                             (CopyIn.inet platform (KeventWorld.loopback port))
                             system
@@ -1316,7 +1330,12 @@ module TestConnectedTransfer =
             let second, system = KeventWorld.stream false system
 
             match
-                CopyIn.connect second UserBuffer.Mapped 16u (CopyIn.inet platform (KeventWorld.loopback port)) system
+                CopyIn.connect
+                    second
+                    (UserBuffer.Mapped ())
+                    16u
+                    (CopyIn.inet platform (KeventWorld.loopback port))
+                    system
             with
             | Ok (SyscallAnswer.Completed 0L, system) ->
                 (UnixMachineState.socket (socketOf second system) (Kernel.machine system)).Ipv4Binding
@@ -1345,7 +1364,9 @@ module TestConnectedTransfer =
             let system = sentAll accepted 10 system |> KeventWorld.close client
             let fresh, system = KeventWorld.stream false system
 
-            match CopyIn.bind fresh UserBuffer.Mapped 16u (CopyIn.inet platform (KeventWorld.loopback 0us)) system with
+            match
+                CopyIn.bind fresh (UserBuffer.Mapped ()) 16u (CopyIn.inet platform (KeventWorld.loopback 0us)) system
+            with
             | Ok (BindAnswer.Bound _, system) ->
                 (UnixMachineState.socket (socketOf fresh system) (Kernel.machine system)).Ipv4Binding
                 |> Option.map (fun binding -> binding.Endpoint.Port)
@@ -1388,11 +1409,16 @@ module TestConnectedTransfer =
                         let _, system = fill client system
                         KeventWorld.close client system
 
-                let bindAny (system : UnixSystem<int, string>) =
+                let bindAny (system : UnixSystem<int, string, unit>) =
                     let fresh, system = KeventWorld.stream false system
 
                     match
-                        CopyIn.bind fresh UserBuffer.Mapped 16u (CopyIn.inet platform (KeventWorld.loopback 0us)) system
+                        CopyIn.bind
+                            fresh
+                            (UserBuffer.Mapped ())
+                            16u
+                            (CopyIn.inet platform (KeventWorld.loopback 0us))
+                            system
                     with
                     | Ok (BindAnswer.Bound (SocketAddress.Inet endpoint), system) ->
                         assertClean system
@@ -1413,7 +1439,7 @@ module TestConnectedTransfer =
                 bindAny system |> shouldEqual expectedAtOnce
 
                 if order = "passive-queued" then
-                    let rec drain (system : UnixSystem<int, string>) =
+                    let rec drain (system : UnixSystem<int, string, unit>) =
                         match received server 1048576 system with
                         | ReadAnswer.Completed bytes, system when bytes.Length > 0 -> drain system
                         | ReadAnswer.Completed _, system -> system
@@ -1434,7 +1460,7 @@ module TestConnectedTransfer =
 
         CopyIn.connect
             client
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             16u
             (CopyIn.inet SimulatedUnixPlatform.linuxX64 (KeventWorld.loopback port))
             system
@@ -1457,7 +1483,7 @@ module TestConnectedTransfer =
                 UnixConnection.tryAccept
                     (Callers.thread 1 system)
                     listener
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (Some 0xFFFFFFFFu)
                     0
                     system
@@ -1467,7 +1493,7 @@ module TestConnectedTransfer =
 
         assertClean system
 
-        ReadOutcomes.read client UserBuffer.Mapped 10UL system
+        ReadOutcomes.read client (UserBuffer.Mapped ()) 10UL system
         |> Result.map fst
         |> shouldEqual (Ok (ReadAnswer.Failed UnixError.ECONNRESET))
 
@@ -1505,7 +1531,7 @@ module TestConnectedTransfer =
                     UnixConnection.tryAccept
                         (Callers.thread 1 system)
                         listener
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         (Some 0xFFFFFFFFu)
                         0
                         system
@@ -1523,7 +1549,7 @@ module TestConnectedTransfer =
                 match
                     CopyIn.bind
                         fresh
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         16u
                         (CopyIn.inet SimulatedUnixPlatform.linuxX64 (KeventWorld.loopback port))
                         system
@@ -1563,7 +1589,7 @@ module TestConnectedTransfer =
                 UnixConnection.tryAccept
                     (Callers.thread 1 system)
                     listener
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (Some 0xFFFFFFFFu)
                     0
                     system
@@ -1653,11 +1679,11 @@ module TestConnectedTransfer =
                 let value = Some (OptionValue.ofInt (if before then 0 else 1))
 
                 let flipped =
-                    match Lone.UnixSocket.tryAdmitSetSockOpt client level name UserBuffer.Mapped 4u system with
+                    match Lone.UnixSocket.tryAdmitSetSockOpt client level name (UserBuffer.Mapped ()) 4u system with
                     | Ok (SetSockOptAdmission.Answered _) -> Ok ("-1", system)
                     | Ok (SetSockOptAdmission.Transfer _) ->
                         match
-                            Lone.UnixSocket.trySetsockoptBytes client level name UserBuffer.Mapped 4u value system
+                            Lone.UnixSocket.trySetsockoptBytes client level name (UserBuffer.Mapped ()) 4u value system
                         with
                         | Ok (SetSockOptAnswer.Set, system) -> Ok ("0", system)
                         | Ok (SetSockOptAnswer.Failed _, system) -> Ok ("-1", system)
@@ -1672,7 +1698,7 @@ module TestConnectedTransfer =
                     let unchanged = Some (OptionValue.ofInt (if before then 1 else 0))
 
                     match
-                        Lone.UnixSocket.trySetsockoptBytes client level name UserBuffer.Mapped 4u unchanged system
+                        Lone.UnixSocket.trySetsockoptBytes client level name (UserBuffer.Mapped ()) 4u unchanged system
                     with
                     | Ok (SetSockOptAnswer.Set, _) -> ()
                     | other -> failwith $"Linux %s{row}: setting the value it has answered %A{other}"
@@ -1690,7 +1716,7 @@ module TestConnectedTransfer =
                         match
                             CopyIn.bind
                                 fresh
-                                UserBuffer.Mapped
+                                (UserBuffer.Mapped ())
                                 16u
                                 (CopyIn.inet platform (KeventWorld.loopback (uint16 cport)))
                                 system
@@ -1754,8 +1780,8 @@ module TestConnectedTransfer =
     /// `system` with `connection`'s transfer as `change` makes it.
     let private withTransfer
         (change : TcpTransfer -> TcpTransfer)
-        (system : UnixSystem<int, string>)
-        : ConnectionId * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : ConnectionId * UnixSystem<int, string, unit>
         =
         let connection =
             (Kernel.machine system).Connections |> Map.toList |> List.exactlyOne |> fst
@@ -1875,8 +1901,8 @@ module TestConnectedTransfer =
     let private across
         (a : ProcessId)
         (b : ProcessId)
-        (machine : UnixSystem<int, string>)
-        : int * int * UnixSystem<int, string>
+        (machine : UnixSystem<int, string, unit>)
+        : int * int * UnixSystem<int, string, unit>
         =
         let listener, machine =
             Machines.inProcess b (KeventWorld.listenerAtIn b port) machine
@@ -1904,8 +1930,8 @@ module TestConnectedTransfer =
         (thread : int)
         (fd : int)
         (what : char)
-        (machine : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (machine : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Machines.doIn
             pid
@@ -1925,7 +1951,7 @@ module TestConnectedTransfer =
                         )
                         |> Seq.exactlyOne
 
-                    match UnixPoll.tryEpollWait (Caller.make pid thread) epoll 2 UserBuffer.Mapped -1 view with
+                    match UnixPoll.tryEpollWait (Caller.make pid thread) epoll 2 (UserBuffer.Mapped ()) -1 view with
                     | Ok (EpollWaitOutcome.WouldBlock _, view) -> view
                     | other -> failwith $"epoll_wait: expected to sleep, got %A{other}"
                 | SimulatedUnixFlavour.Darwin ->
@@ -1949,7 +1975,7 @@ module TestConnectedTransfer =
                             0
                             []
                             2
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             TimespecArgument.Null
                             view
                     with
@@ -2012,7 +2038,7 @@ module TestConnectedTransfer =
             Machines.wakes machine |> shouldEqual []
 
             // `a` drains until `b`'s end has room by its flavour's rule.
-            let rec drain (reads : int) (machine : UnixSystem<int, string>) =
+            let rec drain (reads : int) (machine : UnixSystem<int, string, unit>) =
                 if reads = 0 then
                     failwith "the drain never woke the writer"
                 else

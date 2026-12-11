@@ -92,11 +92,11 @@ module TestDeviceDescriptorsAgainstHost =
             Directory = false
         }
 
-    let private booted (flavour : SimulatedUnixFlavour) : UnixSystem<int, string> =
+    let private booted (flavour : SimulatedUnixFlavour) : UnixSystem<int, string, unit> =
         UnixSystem.initial (HostPlatform.platformOf flavour)
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private modelOpen (access : FileAccessMode) (path : string) (system : UnixSystem<int, string>) =
+    let private modelOpen (access : FileAccessMode) (path : string) (system : UnixSystem<int, string, unit>) =
         match
             OpenFlagWords.openPath
                 (PathArg.ofText path)
@@ -137,12 +137,12 @@ module TestDeviceDescriptorsAgainstHost =
         let fd, system = modelOpen FileAccessMode.ReadWrite path (booted flavour)
         let writeOnly, system = modelOpen FileAccessMode.WriteOnly path system
 
-        let read (fd : int) (buffer : UserBuffer) (count : uint64) : Answer =
+        let read (fd : int) (buffer : UserBuffer<unit>) (count : uint64) : Answer =
             match UnixReadWrite.tryRead (Callers.thread 0 system) fd buffer count system with
             | Ok (ReadOutcome.Answered answer, _) -> ofRead answer
             | other -> failwith $"the model's read: %A{other}"
 
-        let admitWrite (buffer : UserBuffer) (count : uint64) : Answer =
+        let admitWrite (buffer : UserBuffer<unit>) (count : uint64) : Answer =
             match Lone.UnixReadWrite.tryAdmitWrite 0 fd buffer count system with
             | Ok (WriteStep.Returns (WriteAdmission.Answered answer, _)) -> ofWrite answer
             | Ok (WriteStep.Returns (WriteAdmission.Transfer (count, into), after)) ->
@@ -166,7 +166,7 @@ module TestDeviceDescriptorsAgainstHost =
                 for count in [ 0 ; 1 ; 7 ; 4096 ; 65536 ] do
                     $"read %d{count}",
                     hostAnswer (int64 (HostCalls.read (host, Array.zeroCreate (max count 1), unativeint count))),
-                    read fd UserBuffer.Mapped (uint64 count)
+                    read fd (UserBuffer.Mapped ()) (uint64 count)
 
                 for count in [ 0 ; 1 ; 100 ] do
                     $"read NULL %d{count}",
@@ -175,12 +175,12 @@ module TestDeviceDescriptorsAgainstHost =
 
                 "read through O_WRONLY",
                 hostAnswer (int64 (HostCalls.read (hostWriteOnly, Array.zeroCreate 16, 16un))),
-                read writeOnly UserBuffer.Mapped 16UL
+                read writeOnly (UserBuffer.Mapped ()) 16UL
 
                 for count in [ 0 ; 1 ; 4096 ] do
                     $"write %d{count}",
                     hostAnswer (int64 (HostCalls.write (host, Array.zeroCreate (max count 1), unativeint count))),
-                    admitWrite UserBuffer.Mapped (uint64 count)
+                    admitWrite (UserBuffer.Mapped ()) (uint64 count)
 
                 for count in [ 0 ; 1 ; 16 ] do
                     $"write NULL %d{count}",
@@ -190,13 +190,15 @@ module TestDeviceDescriptorsAgainstHost =
                 for offset in [ 0L ; 1L <<< 40 ; -1L ; System.Int64.MaxValue ] do
                     $"pread 16@%d{offset}",
                     hostAnswer (int64 (hostPRead (host, Array.zeroCreate 16, 16un, offset))),
-                    (match UnixReadWrite.tryPread (Callers.thread 0 system) fd UserBuffer.Mapped 16UL offset system with
+                    (match
+                        UnixReadWrite.tryPread (Callers.thread 0 system) fd (UserBuffer.Mapped ()) 16UL offset system
+                     with
                      | Ok (answer, _) -> ofRead answer
                      | Error refusal -> failwith $"the model's pread: %A{refusal}")
 
                     $"pwrite 16@%d{offset}",
                     hostAnswer (int64 (hostPWrite (host, Array.zeroCreate 16, 16un, offset))),
-                    (match Lone.UnixReadWrite.tryAdmitPWrite fd UserBuffer.Mapped 16UL offset system with
+                    (match Lone.UnixReadWrite.tryAdmitPWrite fd (UserBuffer.Mapped ()) 16UL offset system with
                      | Ok (PWriteAdmission.Answered answer)
                      | Ok (PWriteAdmission.DeviceAnswered (answer, _, _)) -> ofWrite answer
                      | Ok (PWriteAdmission.Faults _ as faults) -> failwith $"a mapped buffer faulted: %A{faults}"
@@ -235,7 +237,7 @@ module TestDeviceDescriptorsAgainstHost =
 
                 "FIONREAD",
                 hostFionread host,
-                (match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd UserBuffer.Mapped system with
+                (match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd (UserBuffer.Mapped ()) system with
                  | Ok (BytesAvailableAnswer.Reported count, _) -> Ok (int64 count)
                  | Ok (BytesAvailableAnswer.Failed error, _) -> Error error
                  | Error refusal -> failwith $"the model's FIONREAD: %A{refusal}")

@@ -1,0 +1,89 @@
+Darwin 27.2.0 arm64
+# static payload
+payload at 0x100814000
+shut=0 mode=blocking len=0x1000000: sendmsg=359460  slept=yes
+shut=0 mode=blocking len=0x3fffff6: sendmsg=367548  slept=yes
+shut=0 mode=blocking len=0x4000000: sendmsg=359460  slept=yes
+shut=0 mode=blocking len=0x7ffff000: sendmsg=359460  slept=yes
+shut=0 mode=blocking len=0x7fffffff: sendmsg=956280  slept=yes
+shut=0 mode=blocking len=0x80000000: sendmsg=-1 Invalid argument slept=no
+shut=0 mode=blocking len=0x7fffffffffffffff: sendmsg=-1 Invalid argument slept=no
+shut=0 mode=dontwait len=0x1000000: sendmsg=359460  slept=yes
+shut=0 mode=dontwait len=0x3fffff6: sendmsg=359460  slept=yes
+shut=0 mode=dontwait len=0x4000000: sendmsg=367548  slept=yes
+shut=0 mode=dontwait len=0x7ffff000: sendmsg=367548  slept=yes
+shut=0 mode=dontwait len=0x7fffffff: sendmsg=367548  slept=yes
+shut=0 mode=dontwait len=0x80000000: sendmsg=-1 Invalid argument slept=no
+shut=0 mode=dontwait len=0x7fffffffffffffff: sendmsg=-1 Invalid argument slept=no
+shut=0 mode=nonblock len=0x1000000: sendmsg=171564  slept=no
+shut=0 mode=nonblock len=0x3fffff6: sendmsg=171564  slept=no
+shut=0 mode=nonblock len=0x4000000: sendmsg=171564  slept=no
+shut=0 mode=nonblock len=0x7ffff000: sendmsg=171564  slept=no
+shut=0 mode=nonblock len=0x7fffffff: sendmsg=171564  slept=no
+shut=0 mode=nonblock len=0x80000000: sendmsg=-1 Invalid argument slept=no
+shut=0 mode=nonblock len=0x7fffffffffffffff: sendmsg=-1 Invalid argument slept=no
+shut=1 mode=blocking len=0x1000000: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=blocking len=0x3fffff6: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=blocking len=0x4000000: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=blocking len=0x7ffff000: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=blocking len=0x7fffffff: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=blocking len=0x80000000: sendmsg=-1 Invalid argument slept=no
+shut=1 mode=blocking len=0x7fffffffffffffff: sendmsg=-1 Invalid argument slept=no
+shut=1 mode=dontwait len=0x1000000: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=dontwait len=0x3fffff6: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=dontwait len=0x4000000: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=dontwait len=0x7ffff000: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=dontwait len=0x7fffffff: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=dontwait len=0x80000000: sendmsg=-1 Invalid argument slept=no
+shut=1 mode=dontwait len=0x7fffffffffffffff: sendmsg=-1 Invalid argument slept=no
+shut=1 mode=nonblock len=0x1000000: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=nonblock len=0x3fffff6: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=nonblock len=0x4000000: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=nonblock len=0x7ffff000: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=nonblock len=0x7fffffff: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=nonblock len=0x80000000: sendmsg=-1 Invalid argument slept=no
+shut=1 mode=nonblock len=0x7fffffffffffffff: sendmsg=-1 Invalid argument slept=no
+# heap payload
+payload at 0x719a400000
+shut=0 mode=blocking len=0x1000000: sendmsg=359460  slept=yes
+shut=0 mode=blocking len=0x3fffff6: sendmsg=367548  slept=yes
+shut=0 mode=blocking len=0x4000000: sendmsg=367548  slept=yes
+shut=0 mode=blocking len=0x7ffff000: sendmsg=367548  slept=yes
+shut=0 mode=blocking len=0x7fffffff: sendmsg=359460  slept=yes
+shut=0 mode=blocking len=0x80000000: sendmsg=-1 Invalid argument slept=no
+shut=0 mode=blocking len=0x7fffffffffffffff: sendmsg=-1 Invalid argument slept=no
+shut=0 mode=dontwait len=0x1000000: sendmsg=359460  slept=yes
+shut=0 mode=dontwait len=0x3fffff6: sendmsg=359460  slept=yes
+shut=0 mode=dontwait len=0x4000000: sendmsg=367548  slept=yes
+shut=0 mode=dontwait len=0x7ffff000: sendmsg=359460  slept=yes
+shut=0 mode=dontwait len=0x7fffffff: sendmsg=849628  slept=yes
+shut=0 mode=dontwait len=0x80000000: sendmsg=-1 Invalid argument slept=no
+shut=0 mode=dontwait len=0x7fffffffffffffff: sendmsg=-1 Invalid argument slept=no
+shut=0 mode=nonblock len=0x1000000: sendmsg=171564  slept=no
+shut=0 mode=nonblock len=0x3fffff6: sendmsg=171564  slept=no
+shut=0 mode=nonblock len=0x4000000: sendmsg=171564  slept=no
+shut=0 mode=nonblock len=0x7ffff000: sendmsg=171564  slept=no
+shut=0 mode=nonblock len=0x7fffffff: sendmsg=171564  slept=no
+shut=0 mode=nonblock len=0x80000000: sendmsg=-1 Invalid argument slept=no
+shut=0 mode=nonblock len=0x7fffffffffffffff: sendmsg=-1 Invalid argument slept=no
+shut=1 mode=blocking len=0x1000000: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=blocking len=0x3fffff6: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=blocking len=0x4000000: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=blocking len=0x7ffff000: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=blocking len=0x7fffffff: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=blocking len=0x80000000: sendmsg=-1 Invalid argument slept=no
+shut=1 mode=blocking len=0x7fffffffffffffff: sendmsg=-1 Invalid argument slept=no
+shut=1 mode=dontwait len=0x1000000: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=dontwait len=0x3fffff6: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=dontwait len=0x4000000: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=dontwait len=0x7ffff000: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=dontwait len=0x7fffffff: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=dontwait len=0x80000000: sendmsg=-1 Invalid argument slept=no
+shut=1 mode=dontwait len=0x7fffffffffffffff: sendmsg=-1 Invalid argument slept=no
+shut=1 mode=nonblock len=0x1000000: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=nonblock len=0x3fffff6: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=nonblock len=0x4000000: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=nonblock len=0x7ffff000: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=nonblock len=0x7fffffff: sendmsg=-1 Broken pipe slept=no
+shut=1 mode=nonblock len=0x80000000: sendmsg=-1 Invalid argument slept=no
+shut=1 mode=nonblock len=0x7fffffffffffffff: sendmsg=-1 Invalid argument slept=no

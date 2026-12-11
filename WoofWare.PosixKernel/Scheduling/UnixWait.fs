@@ -7,7 +7,8 @@ namespace WoofWare.PosixKernel
 /// holds without breaking a client; a client builds none. Nothing in this
 /// version makes one: see `ParkedSyscall.Sleep`.
 [<NoEquality ; NoComparison>]
-type FinishedSleep<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type FinishedSleep<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    =
     // What it holds is the design of the sleep's finishing function
     // (`docs/design/nanosleep-options.md`).
     internal | FinishedSleep
@@ -19,7 +20,8 @@ type FinishedSleep<'Thread, 'Handler when 'Thread : comparison and 'Handler : eq
 /// holds without breaking a client; a client builds none. Nothing in this
 /// version makes one: see `ParkedSyscall.FifoOpen`.
 [<NoEquality ; NoComparison>]
-type FinishedFifoOpen<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type FinishedFifoOpen<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     // What it holds is the design of the FIFO open's finishing function
     // (`docs/design/fifo-open-options.md`).
     internal | FinishedFifoOpen
@@ -31,7 +33,8 @@ type FinishedFifoOpen<'Thread, 'Handler when 'Thread : comparison and 'Handler :
 /// holds without breaking a client; a client builds none. Nothing in this
 /// version makes one: see `ParkedSyscall.Select`.
 [<NoEquality ; NoComparison>]
-type FinishedSelect<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type FinishedSelect<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     // What it holds is the design of the select's finishing function
     // (`docs/design/select-park-options.md`).
     internal | FinishedSelect
@@ -43,7 +46,8 @@ type FinishedSelect<'Thread, 'Handler when 'Thread : comparison and 'Handler : e
 /// holds without breaking a client; a client builds none. Nothing in this
 /// version makes one: see `ParkedSyscall.SignalWait`.
 [<NoEquality ; NoComparison>]
-type FinishedSignalWait<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type FinishedSignalWait<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     // What it holds is the design of the signal wait's finishing function
     // (`docs/design/sigwait-options.md`).
     internal | FinishedSignalWait
@@ -52,14 +56,15 @@ type FinishedSignalWait<'Thread, 'Handler when 'Thread : comparison and 'Handler
 /// call it is: what `FinishedCall.DatagramReceive` holds.
 [<RequireQualifiedAccess>]
 [<NoEquality ; NoComparison>]
-type FinishedDatagramReceive<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type FinishedDatagramReceive<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     /// A `read(2)` or `recv(2)`, as `UnixReadWrite.finishRead` answers it.
-    | Read of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler>
+    | Read of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// A `recvfrom(2)`, as `UnixReadWrite.finishRecvFrom` answers it, or,
     /// where that stops for the length cell (Linux), as
     /// `UnixReadWrite.recvfromWithLength` then answers it, given what the cell
     /// of the `Syscall.RecvFrom` that `UnixWait.finish` was given holds.
-    | RecvFrom of outcome : RecvFromOutcome * system : UnixSystem<'Thread, 'Handler>
+    | RecvFrom of outcome : RecvFromOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
 
 /// What finishing a woken blocking send of a datagram answers: what
 /// `FinishedCall.DatagramSend` holds.
@@ -68,7 +73,8 @@ type FinishedDatagramReceive<'Thread, 'Handler when 'Thread : comparison and 'Ha
 /// holds without breaking a client; a client builds none. Nothing in this
 /// version makes one: see `ParkedSyscall.DatagramSend`.
 [<NoEquality ; NoComparison>]
-type FinishedDatagramSend<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type FinishedDatagramSend<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     // What it holds is the design of the datagram data path
     // (`docs/design/datagram-park-options.md`).
     internal | FinishedDatagramSend
@@ -80,18 +86,34 @@ type FinishedDatagramSend<'Thread, 'Handler when 'Thread : comparison and 'Handl
 /// holds without breaking a client; a client builds none. Nothing in this
 /// version makes one: see `ParkedSyscall.Connect`.
 [<NoEquality ; NoComparison>]
-type FinishedConnect<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type FinishedConnect<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     // What it holds is the design of the connect that sleeps
     // (`docs/design/connect-park-options.md`).
     internal | FinishedConnect
 
+/// Where a woken `write(2)`, `send(2)` or `sendmsg(2)` to a connected socket
+/// stops to copy its next bytes from the caller's memory, as
+/// `UnixWait.finish` answers it: each names the storage it copies from as the
+/// call was given it.
+[<RequireQualifiedAccess>]
+[<NoEquality ; NoComparison>]
+type ConnectionWriteCopy<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
+    /// A `write` or `send`: `PausedWrite.buffer` and `PausedWrite.copyRange`
+    /// say which bytes to copy, and `UnixReadWrite.writeWithBytes` takes them.
+    | Write of paused : PausedWrite<'Thread, 'Handler, 'Address>
+    /// A `sendmsg`: `PausedSendMsgBytes.copyRanges` says which bytes of each
+    /// iovec to copy, and `UnixReadWrite.sendmsgWithBytes` takes them.
+    | SendMsg of paused : PausedSendMsgBytes<'Thread, 'Handler, 'Address>
+
 /// What a woken thread's call answered once `UnixWait.finish` finished it: one
 /// case for each kind of call a thread parks in, named as that kind's
 /// `ParkedSyscall` case is, holding exactly what that kind's own finishing
-/// function answers. A write stops partway to copy from the process's buffer,
-/// but `finish` never stops partway: for a write, the case holds what the
-/// write's resumption answers, given the bytes in the buffer of the `Syscall`
-/// that `finish` was given.
+/// function answers. A write to a connected socket may stop partway, to copy
+/// from the process's memory (`ConnectionWriteCopy`); a write to a pipe never
+/// does: its case holds what the write's resumption answers, given the bytes
+/// in the buffer of the `Syscall` that `finish` was given.
 ///
 /// As those answers do, it may hold the call's answer, the thread asleep in
 /// the call again, waiting for a new wake, or the call interrupted by a signal
@@ -103,64 +125,72 @@ type FinishedConnect<'Thread, 'Handler when 'Thread : comparison and 'Handler : 
 /// so `UnixWait.finish` answers none of them.
 [<RequireQualifiedAccess>]
 [<NoEquality ; NoComparison>]
-type FinishedCall<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type FinishedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    =
     /// An `epoll_wait(2)`, as `UnixPoll.finishEpollWait` answers it.
-    | EpollWait of outcome : EpollWaitOutcome * system : UnixSystem<'Thread, 'Handler>
+    | EpollWait of outcome : EpollWaitOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// A `kevent(2)`, as `UnixKqueue.finishKevent` answers it.
-    | Kevent of outcome : KeventOutcome * system : UnixSystem<'Thread, 'Handler>
+    | Kevent of outcome : KeventOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// An `flock(2)`, as `UnixDescriptor.flockAcquire` answers it.
-    | Flock of outcome : SyscallOutcome * system : UnixSystem<'Thread, 'Handler>
+    | Flock of outcome : SyscallOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// A Linux `poll(2)`, as `UnixPoll.finishPoll` answers it.
-    | Poll of outcome : PollOutcome * system : UnixSystem<'Thread, 'Handler>
+    | Poll of outcome : PollOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// A Darwin `poll(2)`, as `UnixPoll.finishPoll` answers it.
-    | KqueuePoll of outcome : PollOutcome * system : UnixSystem<'Thread, 'Handler>
+    | KqueuePoll of outcome : PollOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// An `accept(2)`, as `UnixConnection.finishAccept` answers it.
-    | Accept of outcome : AcceptOutcome * system : UnixSystem<'Thread, 'Handler>
+    | Accept of outcome : AcceptOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// A `read(2)` of a pipe, as `UnixReadWrite.finishRead` answers it.
-    | PipeRead of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler>
+    | PipeRead of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// A `write(2)` to a pipe, as `UnixReadWrite.finishWrite` answers it, or
     /// `UnixReadWrite.writeWithBytes` after it.
-    | PipeWrite of fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>
+    | PipeWrite of fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
     /// A `read(2)` or `recv(2)` of a connected socket, as
     /// `UnixReadWrite.finishRead` answers it.
-    | ConnectionRead of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler>
+    | ConnectionRead of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// A `write(2)` or `send(2)` to a connected socket, as
-    /// `UnixReadWrite.finishWrite` answers it, or
-    /// `UnixReadWrite.writeWithBytes` after it.
-    | ConnectionWrite of fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>
+    /// `UnixReadWrite.finishWrite` answers it, or a `sendmsg(2)` to one, as
+    /// `UnixReadWrite.finishSendMsg` answers it: the call's fate, or the call
+    /// stopped where it copies its next bytes.
+    | ConnectionWrite of
+        progress :
+            CallProgress<
+                ConnectionWriteCopy<'Thread, 'Handler, 'Address>,
+                ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+             >
     /// A `sigsuspend(2)`, `rt_sigsuspend(2)` or `pause(2)`, as
     /// `UnixSignal.finishSigsuspend` answers it.
-    | SigSuspend of outcome : SigsuspendOutcome * system : UnixSystem<'Thread, 'Handler>
+    | SigSuspend of outcome : SigsuspendOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// A `nanosleep(2)` or `clock_nanosleep(2)`. Reserved: see
     /// `FinishedSleep`.
-    | Sleep of finished : FinishedSleep<'Thread, 'Handler>
+    | Sleep of finished : FinishedSleep<'Thread, 'Handler, 'Address>
     /// A blocking `open(2)` of one end of a FIFO. Reserved: see
     /// `FinishedFifoOpen`.
-    | FifoOpen of finished : FinishedFifoOpen<'Thread, 'Handler>
+    | FifoOpen of finished : FinishedFifoOpen<'Thread, 'Handler, 'Address>
     /// A `read(2)` of an inotify instance, as `UnixReadWrite.finishRead`
     /// answers it.
-    | InotifyRead of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler>
+    | InotifyRead of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// A `select(2)` or `pselect(2)`. Reserved: see `FinishedSelect`.
-    | Select of finished : FinishedSelect<'Thread, 'Handler>
+    | Select of finished : FinishedSelect<'Thread, 'Handler, 'Address>
     /// A `sigwait(3)`, `sigwaitinfo(2)` or `sigtimedwait(2)`. Reserved: see
     /// `FinishedSignalWait`.
-    | SignalWait of finished : FinishedSignalWait<'Thread, 'Handler>
+    | SignalWait of finished : FinishedSignalWait<'Thread, 'Handler, 'Address>
     /// A blocking receive on a UDP socket, as the finishing function of the
     /// call it is answers it.
-    | DatagramReceive of finished : FinishedDatagramReceive<'Thread, 'Handler>
+    | DatagramReceive of finished : FinishedDatagramReceive<'Thread, 'Handler, 'Address>
     /// A blocking send of a datagram. Reserved: see `FinishedDatagramSend`.
-    | DatagramSend of finished : FinishedDatagramSend<'Thread, 'Handler>
+    | DatagramSend of finished : FinishedDatagramSend<'Thread, 'Handler, 'Address>
     /// A blocking `connect(2)`. Reserved: see `FinishedConnect`.
-    | Connect of finished : FinishedConnect<'Thread, 'Handler>
+    | Connect of finished : FinishedConnect<'Thread, 'Handler, 'Address>
     /// A Linux `futex(2)` wait, as `UnixFutex.finishFutexWait` answers it.
-    | Futex of outcome : SyscallOutcome * system : UnixSystem<'Thread, 'Handler>
+    | Futex of outcome : SyscallOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
 
 /// What a woken call's finishing body answered, before `Entry` makes a kernel
 /// of its views: a `FinishedCall` of a modelled park whose systems are
 /// `'View`s.
 [<RequireQualifiedAccess>]
 [<NoEquality ; NoComparison>]
-type internal ViewFinishedCall<'View, 'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type internal ViewFinishedCall<'View, 'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     | EpollWait of outcome : EpollWaitOutcome * view : 'View
     | Kevent of outcome : KeventOutcome * view : 'View
     | Flock of outcome : SyscallOutcome * view : 'View
@@ -170,7 +200,9 @@ type internal ViewFinishedCall<'View, 'Thread, 'Handler when 'Thread : compariso
     | PipeRead of outcome : ReadOutcome * view : 'View
     | PipeWrite of fate : ViewFate<WriteOutcome<'Thread>, 'View>
     | ConnectionRead of outcome : ReadOutcome * view : 'View
-    | ConnectionWrite of fate : ViewFate<WriteOutcome<'Thread>, 'View>
+    | ConnectionWrite of
+        progress :
+            CallProgress<ConnectionWriteCopy<'Thread, 'Handler, 'Address>, ViewFate<WriteOutcome<'Thread>, 'View>>
     | SigSuspend of outcome : SigsuspendOutcome * view : 'View
     | InotifyRead of outcome : ReadOutcome * view : 'View
     | DatagramRead of outcome : ReadOutcome * view : 'View
@@ -181,7 +213,7 @@ type internal ViewFinishedCall<'View, 'Thread, 'Handler when 'Thread : compariso
 /// refusal of the finishing function of the call's family, a reserved park,
 /// which has none, or a `Syscall` that does not describe the call.
 [<RequireQualifiedAccess>]
-type internal FinishRefusal =
+type internal FinishRefusal<'Address> =
     | Flock of FLockRefusal
     | Accept of AcceptRefusal
     | Poll of PollRefusal
@@ -190,24 +222,27 @@ type internal FinishRefusal =
     | Read of ReadRefusal
     | Receive of ReceiveRefusal
     | Write of WriteRefusal
+    /// The refusal of `UnixReadWrite.finishSendMsg`, or of the
+    /// `UnixReadWrite.sendmsgWithBytes` after it.
+    | SendMsg of SendRefusal
     | Sigsuspend of SigsuspendRefusal
-    | Futex of FutexRefusal
+    | Futex of FutexRefusal<'Address>
     /// The thread is parked in `parked`, a reserved park: nothing parks a
     /// thread in one yet, and no finishing function finishes one.
-    | Reserved of parked : ParkedSyscall
+    | Reserved of parked : ParkedSyscall<'Address>
     /// The thread is parked in `parked`, which no call of the `Syscall` case
     /// given parks a thread in.
-    | NotTheParkedCall of parked : ParkedSyscall
-    /// The thread is parked in `parked`, a write or a `recvfrom` that stopped
-    /// to copy from a buffer or a length cell it was made with as readable,
-    /// which the `Syscall` now gives as `buffer`.
-    | UnreadableBuffer of parked : ParkedSyscall * buffer : UserBuffer
+    | NotTheParkedCall of parked : ParkedSyscall<'Address>
+    /// The thread is parked in `parked`, a write to a pipe or a `recvfrom`
+    /// that stopped to copy from a buffer or a length cell it was made with
+    /// as readable, which the `Syscall` now gives as `buffer`.
+    | UnreadableBuffer of parked : ParkedSyscall<'Address> * buffer : UserBuffer<'Address>
 
 [<RequireQualifiedAccess>]
 module internal FinishRefusal =
     /// What this kernel knows about why it cannot answer: the family's own
     /// description of its refusal.
-    let describe (refusal : FinishRefusal) : string =
+    let describe (refusal : FinishRefusal<'Address>) : string =
         match refusal with
         | FinishRefusal.Flock refusal -> FLockRefusal.describe refusal
         | FinishRefusal.Accept refusal -> AcceptRefusal.describe refusal
@@ -217,6 +252,7 @@ module internal FinishRefusal =
         | FinishRefusal.Read refusal -> ReadRefusal.describe refusal
         | FinishRefusal.Receive refusal -> ReceiveRefusal.describe refusal
         | FinishRefusal.Write refusal -> WriteRefusal.describe refusal
+        | FinishRefusal.SendMsg refusal -> SendRefusal.describe refusal
         | FinishRefusal.Sigsuspend refusal -> SigsuspendRefusal.describe refusal
         | FinishRefusal.Futex refusal -> FutexRefusal.describe refusal
         | FinishRefusal.Reserved parked ->
@@ -227,7 +263,7 @@ module internal FinishRefusal =
             $"the thread is parked in %A{parked}, a call made with a readable buffer or length cell, which stopped to copy from it; the Syscall gives it as %A{buffer}, and this library does not model a call's buffer or cell ceasing to be readable while the call sleeps."
 
     /// Which exception a public entry point raises this refusal as.
-    let kind (refusal : FinishRefusal) : RefusalKind =
+    let kind (refusal : FinishRefusal<'Address>) : RefusalKind =
         match refusal with
         | FinishRefusal.Flock refusal -> FLockRefusal.kind refusal
         | FinishRefusal.Accept refusal -> AcceptRefusal.kind refusal
@@ -237,6 +273,7 @@ module internal FinishRefusal =
         | FinishRefusal.Read refusal -> ReadRefusal.kind refusal
         | FinishRefusal.Receive refusal -> ReceiveRefusal.kind refusal
         | FinishRefusal.Write refusal -> WriteRefusal.kind refusal
+        | FinishRefusal.SendMsg refusal -> SendRefusal.kind refusal
         | FinishRefusal.Sigsuspend refusal -> SigsuspendRefusal.kind refusal
         | FinishRefusal.Futex refusal -> FutexRefusal.kind refusal
         | FinishRefusal.Reserved _ -> RefusalKind.Unmodelled
@@ -258,9 +295,10 @@ module internal FinishRefusal =
 module UnixWait =
 
     /// `satisfied` once `Entry` has admitted the process.
-    let private satisfiedIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private satisfiedIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessReading<'Thread, 'Handler>)
+        (system : ProcessReading<'Thread, 'Handler, 'Address>)
         : Set<WakePrimitive> option
         =
         UnixThreadTable.tryFind thread system.Threads
@@ -281,9 +319,9 @@ module UnixWait =
     /// The condition is read from the park, which holds every open file
     /// description it names until the call returns, so it is never asked
     /// about a description that has gone.
-    let satisfied<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let satisfied<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Set<WakePrimitive> option
         =
         Entry.query "UnixWait.satisfied" (Caller.processId caller) (satisfiedIn (Caller.thread caller)) system
@@ -291,11 +329,12 @@ module UnixWait =
     /// The park of `thread`, which the threads of the process whose slot is
     /// `slot` name among their parked ones (`UnixThreadTable.parked`); fails
     /// loudly if it has none.
-    let private namedPark<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private namedPark<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (operation : string)
-        (slot : ProcessSlot<'Thread, 'Handler>)
+        (slot : ProcessSlot<'Thread, 'Handler, 'Address>)
         (thread : 'Thread)
-        : ThreadPark
+        : ThreadPark<'Address>
         =
         match UnixThreadTable.parkOf thread slot.Threads with
         | Some park -> park
@@ -310,10 +349,11 @@ module UnixWait =
     /// (`ProcessTable.withParks`), and from the threads each of those names
     /// as parked, so it takes time in the number of parked threads, however
     /// many processes and threads there are besides.
-    let private parks<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private parks<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (operation : string)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : (Caller<'Thread> * ThreadPark) list
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : (Caller<'Thread> * ThreadPark<'Address>) list
         =
         (ProcessTable.withParks system.Processes, [])
         ||> Set.foldBack (fun key parks ->
@@ -329,8 +369,9 @@ module UnixWait =
     /// answers, before it records the wakes. And the earliest deadline any
     /// sleeping thread's call waits for (`deadlines`), which a system whose
     /// sweep woke nobody remembers.
-    let private sweep<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let private sweep<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : (Caller<'Thread> * Set<WakePrimitive>) list * int64 voption
         =
         let machine = system.Machine
@@ -506,8 +547,8 @@ module UnixWait =
     ///
     /// What a client with nothing runnable reads to learn how far it may advance
     /// the clock before one of these calls times out.
-    let deadlines<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let deadlines<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : int64 list
         =
         parks "UnixWait.deadlines" system
@@ -520,12 +561,13 @@ module UnixWait =
     /// `system`, whose sweep woke no thread, remembering that sweep: what it
     /// read, and `earliest`, the earliest deadline a sleeping thread waits
     /// for.
-    let private remembering<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private remembering<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (earliest : int64 voption)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
-        let remembered : RememberedSweep<'Thread, 'Handler> =
+        let remembered : RememberedSweep<'Thread, 'Handler, 'Address> =
             {
                 Machine = system.Machine
                 Processes = system.Processes
@@ -611,9 +653,9 @@ module UnixWait =
     ///
     /// A Debug build checks some of the answers it gives from what a system
     /// remembers against a sweep, failing loudly if they differ.
-    let wake<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
-        : (Caller<'Thread> * Set<WakePrimitive>) list * UnixSystem<'Thread, 'Handler>
+    let wake<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : (Caller<'Thread> * Set<WakePrimitive>) list * UnixSystem<'Thread, 'Handler, 'Address>
         =
         match system.Sweep.Remembered with
         | ValueSome remembered when WakeMemo.covers remembered system.Machine system.Scheduling system.Processes ->
@@ -657,10 +699,11 @@ module UnixWait =
     /// The `FinishedCall` of what `tryFinishIn` answered, each view in it put
     /// back through `shapes` where the shape of that family's own finishing
     /// function puts it: `finish`'s cases, for `Shape.union`.
-    let private finishedCases<'View, 'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (shapes : ShapeMap<'View, UnixSystem<'Thread, 'Handler>>)
-        (finished : ViewFinishedCall<'View, 'Thread, 'Handler>)
-        : FinishedCall<'Thread, 'Handler>
+    let private finishedCases<'View, 'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (shapes : ShapeMap<'View, UnixSystem<'Thread, 'Handler, 'Address>>)
+        (finished : ViewFinishedCall<'View, 'Thread, 'Handler, 'Address>)
+        : FinishedCall<'Thread, 'Handler, 'Address>
         =
         match finished with
         | ViewFinishedCall.EpollWait (outcome, view) ->
@@ -676,7 +719,8 @@ module UnixWait =
         | ViewFinishedCall.PipeWrite fate -> shapes.Map Shape.fate fate |> FinishedCall.PipeWrite
         | ViewFinishedCall.ConnectionRead (outcome, view) ->
             shapes.Map Shape.withSystem (outcome, view) |> FinishedCall.ConnectionRead
-        | ViewFinishedCall.ConnectionWrite fate -> shapes.Map Shape.fate fate |> FinishedCall.ConnectionWrite
+        | ViewFinishedCall.ConnectionWrite progress ->
+            shapes.Map (Shape.progress Shape.fate) progress |> FinishedCall.ConnectionWrite
         | ViewFinishedCall.SigSuspend (outcome, view) ->
             shapes.Map Shape.withSystem (outcome, view) |> FinishedCall.SigSuspend
         | ViewFinishedCall.InotifyRead (outcome, view) ->
@@ -693,9 +737,10 @@ module UnixWait =
 
     /// Whether a thread parked in `parked` could have parked there in a call
     /// of `call`'s case. A reserved park is made by no call.
-    let private parksIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (parked : ParkedSyscall)
-        (call : Syscall<'Thread, 'Handler>)
+    let private parksIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (parked : ParkedSyscall<'Address>)
+        (call : Syscall<'Thread, 'Handler, 'Address>)
         : bool
         =
         match parked, call with
@@ -715,10 +760,11 @@ module UnixWait =
             | TcpReceiveCall.Read, Syscall.Read _
             | (TcpReceiveCall.Receive | TcpReceiveCall.Peek), Syscall.Recv _ -> true
             | _, _ -> false
-        | ParkedSyscall.ConnectionWrite write, (Syscall.Write _ | Syscall.Send _ | Syscall.SendTo _) ->
+        | ParkedSyscall.ConnectionWrite write, (Syscall.Write _ | Syscall.Send _ | Syscall.SendTo _ | Syscall.SendMsg _) ->
             match write.Call, call with
             | TcpSendCall.Write, Syscall.Write _
-            | TcpSendCall.Send _, Syscall.Send _ -> true
+            | TcpSendCall.Send _, Syscall.Send _
+            | TcpSendCall.SendMsg _, Syscall.SendMsg _ -> true
             // A `sendto` with no destination is a `send`; with one, it parks in
             // no connection.
             | TcpSendCall.Send _, Syscall.SendTo (_, _, _, _, destination, _) ->
@@ -732,15 +778,26 @@ module UnixWait =
             | _, _ -> false
         | _, _ -> false
 
-    /// The woken `write` or `send` `thread` is parked in, finished by
+    /// `progress`, its paused call wrapped as `wrap` says.
+    let private pausedAs<'Paused, 'Wrapped, 'Answer>
+        (wrap : 'Paused -> 'Wrapped)
+        (progress : CallProgress<'Paused, 'Answer>)
+        : CallProgress<'Wrapped, 'Answer>
+        =
+        match progress with
+        | CallProgress.Answered answer -> CallProgress.Answered answer
+        | CallProgress.NeedsCopyIn paused -> CallProgress.NeedsCopyIn (wrap paused)
+
+    /// The woken `write` to a pipe `thread` is parked in, finished by
     /// `UnixReadWrite`'s finishing body, and, where that stops at its copy,
     /// resumed with the bytes it names of the buffer `call` holds.
-    let private tryFinishWriteIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (parked : ParkedSyscall)
-        (call : Syscall<'Thread, 'Handler>)
+    let private tryFinishPipeWriteIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (parked : ParkedSyscall<'Address>)
+        (call : Syscall<'Thread, 'Handler, 'Address>)
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler>>, FinishRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>, FinishRefusal<'Address>>
         =
         match UnixReadWrite.tryFinishWriteIn thread system with
         | Error refusal -> Error (FinishRefusal.Write refusal)
@@ -748,15 +805,13 @@ module UnixWait =
         | Ok (CallProgress.NeedsCopyIn paused) ->
             let buffer =
                 match call with
-                | Syscall.Write (_, buffer, _)
-                | Syscall.Send (_, buffer, _, _)
-                | Syscall.SendTo (_, buffer, _, _, _, _) -> buffer
+                | Syscall.Write (_, buffer, _) -> buffer
                 | _ ->
                     failwith
-                        $"UnixWait.finish: the thread is parked in %A{parked}, a write, but was admitted with a Syscall that is not a write, a send or a sendto (this is a bug in this library)."
+                        $"UnixWait.finish: the thread is parked in %A{parked}, a write to a pipe, but was admitted with a Syscall that is not a write (this is a bug in this library)."
 
             match buffer with
-            | CopiedArgument.Readable contents ->
+            | CopiedArgument.Readable (_, contents) ->
                 let bytes =
                     CopiedArgument.slice "UnixWait.finish" (PausedWrite.copyRange paused) contents
 
@@ -777,12 +832,13 @@ module UnixWait =
     /// `UnixReadWrite`'s finishing body, and, where that stops for its length
     /// cell (Linux, which reads it once a datagram has come), resumed with
     /// what the cell `call` gives holds.
-    let private tryFinishRecvFromIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (parked : ParkedSyscall)
-        (call : Syscall<'Thread, 'Handler>)
+    let private tryFinishRecvFromIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (parked : ParkedSyscall<'Address>)
+        (call : Syscall<'Thread, 'Handler, 'Address>)
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<RecvFromOutcome * ProcessView<'Thread, 'Handler>, FinishRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<RecvFromOutcome * ProcessView<'Thread, 'Handler, 'Address>, FinishRefusal<'Address>>
         =
         match UnixReadWrite.tryFinishRecvFromIn thread system with
         | Error refusal -> Error (FinishRefusal.Receive refusal)
@@ -796,7 +852,7 @@ module UnixWait =
                         $"UnixWait.finish: the thread is parked in %A{parked}, a recvfrom, but was admitted with a Syscall that is not a recvfrom (this is a bug in this library)."
 
             match cell with
-            | CopiedArgument.Readable length ->
+            | CopiedArgument.Readable (_, length) ->
                 UnixReadWrite.tryRecvFromWithLengthIn length paused
                 |> Result.mapError FinishRefusal.Receive
             | CopiedArgument.Unmapped _
@@ -807,11 +863,15 @@ module UnixWait =
     /// `tryFinish` once `Entry` has admitted its caller: the call `thread` is
     /// parked in, which `call` describes, finished by the finishing body of
     /// its family.
-    let private tryFinishIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (call : Syscall<'Thread, 'Handler>)
+    let private tryFinishIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (call : Syscall<'Thread, 'Handler, 'Address>)
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ViewFinishedCall<ProcessView<'Thread, 'Handler>, 'Thread, 'Handler>, FinishRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<
+              ViewFinishedCall<ProcessView<'Thread, 'Handler, 'Address>, 'Thread, 'Handler, 'Address>,
+              FinishRefusal<'Address>
+           >
         =
         let parked = UnixThreadTable.requireParked "UnixWait.finish" thread system.Threads
 
@@ -852,15 +912,22 @@ module UnixWait =
             |> Result.map ViewFinishedCall.PipeRead
             |> Result.mapError FinishRefusal.Read
         | ParkedSyscall.PipeWrite _ ->
-            tryFinishWriteIn parked call thread system
+            tryFinishPipeWriteIn parked call thread system
             |> Result.map ViewFinishedCall.PipeWrite
         | ParkedSyscall.ConnectionRead _ ->
             UnixReadWrite.tryFinishReadIn thread system
             |> Result.map ViewFinishedCall.ConnectionRead
             |> Result.mapError FinishRefusal.Read
+        | ParkedSyscall.ConnectionWrite {
+                                            Call = TcpSendCall.SendMsg _
+                                        } ->
+            UnixReadWrite.tryFinishSendMsgIn thread system
+            |> Result.map (pausedAs ConnectionWriteCopy.SendMsg >> ViewFinishedCall.ConnectionWrite)
+            |> Result.mapError FinishRefusal.SendMsg
         | ParkedSyscall.ConnectionWrite _ ->
-            tryFinishWriteIn parked call thread system
-            |> Result.map ViewFinishedCall.ConnectionWrite
+            UnixReadWrite.tryFinishWriteIn thread system
+            |> Result.map (pausedAs ConnectionWriteCopy.Write >> ViewFinishedCall.ConnectionWrite)
+            |> Result.mapError FinishRefusal.Write
         | ParkedSyscall.SigSuspend ->
             UnixSignal.tryFinishSigsuspendIn thread system
             |> Result.map ViewFinishedCall.SigSuspend
@@ -885,11 +952,12 @@ module UnixWait =
             |> Result.mapError FinishRefusal.Futex
 
     /// `finish`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFinish<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinish<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (call : Syscall<'Thread, 'Handler>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<FinishedCall<'Thread, 'Handler>, FinishRefusal>
+        (call : Syscall<'Thread, 'Handler, 'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<FinishedCall<'Thread, 'Handler, 'Address>, FinishRefusal<'Address>>
         =
         Entry.call
             "UnixWait.finish"
@@ -908,13 +976,23 @@ module UnixWait =
     /// `UnixSystem.step` takes, but holding what the process's memory holds
     /// now, as the client reads it. A client that made the call through the
     /// call's own function builds the matching `Syscall` case here. Two calls
-    /// read it. A woken write copies its next bytes from its buffer as the
-    /// buffer is when the call is finished: `finish` hands the bytes of
-    /// `call`'s buffer to the write's resumption (`UnixReadWrite.writeWithBytes`),
-    /// so it never stops partway. A woken Linux `recvfrom` reads its length
-    /// cell once its datagram has arrived: `finish` hands what `call`'s cell
-    /// holds to its resumption (`UnixReadWrite.recvfromWithLength`). Every
-    /// other call is finished without reading `call`'s arguments.
+    /// read its arguments. A woken write to a pipe copies its next bytes from
+    /// its buffer as the buffer is when the call is finished: `finish` hands
+    /// the bytes of `call`'s buffer to the write's resumption
+    /// (`UnixReadWrite.writeWithBytes`), so it never stops partway. A woken
+    /// Linux `recvfrom` reads its length cell once its datagram has arrived:
+    /// `finish` hands what `call`'s cell holds to its resumption
+    /// (`UnixReadWrite.recvfromWithLength`). Every other call is finished
+    /// from its park, without reading what `call`'s arguments hold, though
+    /// `call`'s case must still be the call's, and a `sendto` standing for a
+    /// `send` must still give a NULL destination.
+    ///
+    /// A woken write, send or `sendmsg` to a connected socket names the
+    /// storage it copies from as it was given it when it was made, and
+    /// `finish` stops it there (`ConnectionWriteCopy`) for the client to copy
+    /// from that storage as it holds now. A `sendmsg` copied its iovec array
+    /// when it was made, so it copies from each iovec's base as the call
+    /// found it then, whatever the iovec array holds now.
     ///
     /// So it answers as that function would: the call's answer, which clears the
     /// park; the thread parked again, asleep, for a new wake, where what woke it
@@ -931,19 +1009,19 @@ module UnixWait =
     /// thread where `caller` is parked (`Syscall.Write` for a write to a pipe,
     /// and `Syscall.Write` for a write to a connected socket and `Syscall.Send`
     /// for a send to one, or `Syscall.SendTo` with a NULL destination, which is
-    /// that send; and `Syscall.Read`, `Syscall.Recv` or `Syscall.RecvFrom` for
-    /// a receive on a UDP socket made by that call). For a write that copies,
-    /// throws `InvalidOperationException` if `call`'s buffer holds contents
-    /// that end before the bytes it copies, as `step` does, and
-    /// `UnmodelledException` if `call` gives the buffer as anything but
-    /// readable, which it was when the call was made; and likewise for a
-    /// `recvfrom`'s length cell. Otherwise it throws what the family's finishing
-    /// function throws.
-    let finish<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    /// that send; `Syscall.SendMsg` for a `sendmsg` to one; and `Syscall.Read`,
+    /// `Syscall.Recv` or `Syscall.RecvFrom` for a receive on a UDP socket made
+    /// by that call). For a write to a pipe that copies, throws
+    /// `InvalidOperationException` if `call`'s buffer holds contents that end
+    /// before the bytes it copies, as `step` does, and `UnmodelledException`
+    /// if `call` gives the buffer as anything but readable, which it was when
+    /// the call was made; likewise for a `recvfrom`'s length cell. Otherwise
+    /// it throws what the family's finishing function throws.
+    let finish<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (call : Syscall<'Thread, 'Handler>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : FinishedCall<'Thread, 'Handler>
+        (call : Syscall<'Thread, 'Handler, 'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : FinishedCall<'Thread, 'Handler, 'Address>
         =
         tryFinish caller call system
         |> Refusal.orRaise "UnixWait.finish" FinishRefusal.kind FinishRefusal.describe

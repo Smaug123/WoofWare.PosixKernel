@@ -199,13 +199,13 @@ module TestFcntlMeasured =
 
                             let _, system = FcntlWorld.fcntl fd FcntlWorld.SetFd flags system
 
-                            let duplicated : (int * UnixSystem<int, string>) option =
-                                let ok (answer : SyscallAnswer, system : UnixSystem<int, string>) =
+                            let duplicated : (int * UnixSystem<int, string, unit>) option =
+                                let ok (answer : SyscallAnswer, system : UnixSystem<int, string, unit>) =
                                     match answer with
                                     | SyscallAnswer.Completed copy -> Some (int copy, system)
                                     | SyscallAnswer.Failed error -> failwith $"%s{operation}: %A{error}"
 
-                                let okDescriptor (answer : DescriptorAnswer, system : UnixSystem<int, string>) =
+                                let okDescriptor (answer : DescriptorAnswer, system : UnixSystem<int, string, unit>) =
                                     match answer with
                                     | DescriptorAnswer.Returned copy -> Some (copy, system)
                                     | DescriptorAnswer.Failed error -> failwith $"%s{operation}: %A{error}"
@@ -292,7 +292,7 @@ module TestFcntlMeasured =
 
     /// The probe's table for the F_DUPFD rows: 3 to 12 open on `f`, then 5 and
     /// 9 closed.
-    let private limitTable (run : FcntlWorld.Run) : UnixSystem<int, string> =
+    let private limitTable (run : FcntlWorld.Run) : UnixSystem<int, string, unit> =
         let system =
             (FcntlWorld.system run, [ 3..12 ])
             ||> List.fold (fun system expected ->
@@ -408,7 +408,7 @@ module TestFcntlMeasured =
     /// listener at 4 with a connection queued from a client at 6, a
     /// non-blocking listener at 5 with none, and every other descriptor below
     /// the bound taken but, with `oneLeft`, the last.
-    let private allocatorTable (run : FcntlWorld.Run) (oneLeft : bool) : UnixSystem<int, string> =
+    let private allocatorTable (run : FcntlWorld.Run) (oneLeft : bool) : UnixSystem<int, string, unit> =
         let bound = SimulatedUnixPlatform.descriptorBound run.Platform
         let system = FcntlWorld.system run
 
@@ -452,35 +452,37 @@ module TestFcntlMeasured =
             let mutable replayed = 0
             let mutable refused : (string * string) list = []
 
-            let socket (domain : int) (kind : int) (protocol : int) (system : UnixSystem<int, string>) =
+            let socket (domain : int) (kind : int) (protocol : int) (system : UnixSystem<int, string, unit>) =
                 match UnixSocket.trySocket (Callers.leader system) domain kind protocol system with
                 | Ok (answer, _) -> Ok (FcntlWorld.descriptorNumber answer)
                 | Error (SocketRefusal.DescriptorLimit refusal) -> Error refusal
                 | Error refusal ->
                     failwith $"socket(%d{domain}, %d{kind}, %d{protocol}): %s{SocketRefusal.describe refusal}"
 
-            let openOf (flags : int) (path : PathArgumentBytes) (system : UnixSystem<int, string>) =
+            let openOf (flags : int) (path : PathArgumentBytes) (system : UnixSystem<int, string, unit>) =
                 match OpenOutcomes.openPath path flags 0o644 system with
                 | Ok (answer, _) -> Ok (FcntlWorld.descriptorNumber answer)
                 | Error (OpenRefusal.DescriptorLimit refusal) -> Error refusal
                 | Error refusal -> failwith $"open: %s{OpenRefusal.describe refusal}"
 
-            let pipeOf (flags : int) (system : UnixSystem<int, string>) =
-                match UnixPipe.tryPipe2 (Callers.leader system) flags UserBuffer.Mapped system with
+            let pipeOf (flags : int) (system : UnixSystem<int, string, unit>) =
+                match UnixPipe.tryPipe2 (Callers.leader system) flags (UserBuffer.Mapped ()) system with
                 | Ok (Pipe2Answer.Created (r, _), _) -> Ok (FcntlWorld.number (SyscallAnswer.Completed 0L))
                 | Ok (Pipe2Answer.Failed error, _) -> Ok (FcntlWorld.number (SyscallAnswer.Failed error))
                 | Error (Pipe2Refusal.DescriptorLimit refusal) -> Error refusal
                 | Error refusal -> failwith $"pipe2: %s{Pipe2Refusal.describe refusal}"
 
-            let acceptOf (fd : int) (system : UnixSystem<int, string>) =
-                match UnixConnection.tryAccept (Callers.thread 0 system) fd UserBuffer.Mapped (Some 16u) 0 system with
+            let acceptOf (fd : int) (system : UnixSystem<int, string, unit>) =
+                match
+                    UnixConnection.tryAccept (Callers.thread 0 system) fd (UserBuffer.Mapped ()) (Some 16u) 0 system
+                with
                 | Ok (AcceptOutcome.Accepted (accepted, _), _) ->
                     Ok (FcntlWorld.number (SyscallAnswer.Completed (int64 accepted)))
                 | Ok (AcceptOutcome.Failed error, _) -> Ok (FcntlWorld.number (SyscallAnswer.Failed error))
                 | Error (AcceptRefusal.DescriptorLimit refusal) -> Error refusal
                 | other -> failwith $"accept of %d{fd}: %A{other}"
 
-            let fcntlOf (fd : int) (argument : int) (system : UnixSystem<int, string>) =
+            let fcntlOf (fd : int) (argument : int) (system : UnixSystem<int, string, unit>) =
                 match UnixDescriptor.tryFcntl (Callers.leader system) fd FcntlWorld.DupFd argument system with
                 | Ok (answer, _) -> Ok (FcntlWorld.number answer)
                 | Error (FcntlRefusal.DescriptorLimit refusal) -> Error refusal
@@ -623,7 +625,7 @@ module TestFcntlMeasured =
                 (a, b) |> shouldEqual (3, 4)
                 system
 
-            let isOpen (fd : int) (system : UnixSystem<int, string>) : string =
+            let isOpen (fd : int) (system : UnixSystem<int, string, unit>) : string =
                 match FileDescriptorRegistry.tryFindId fd (Lone.fileDescriptors system) with
                 | Some _ -> "open"
                 | None -> "closed"
@@ -689,18 +691,23 @@ module TestFcntlMeasured =
 
     // ------------------------------------------------------------------ ONTO
 
-    let private dup2OrFail (oldFd : int) (newFd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private dup2OrFail
+        (oldFd : int)
+        (newFd : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match UnixDescriptor.tryDup2 (Callers.leader system) oldFd newFd system with
         | Ok (DescriptorAnswer.Returned answer, system) when answer = newFd -> system
         | other -> failwith $"dup2(%d{oldFd}, %d{newFd}): %A{other}"
 
-    let private lseekOrFail (fd : int) (offset : int64) (whence : int) (system : UnixSystem<int, string>) =
+    let private lseekOrFail (fd : int) (offset : int64) (whence : int) (system : UnixSystem<int, string, unit>) =
         match UnixDescriptor.tryLseek (Callers.leader system) fd offset whence system with
         | Ok (SyscallAnswer.Completed position, system) -> position, system
         | other -> failwith $"lseek(%d{fd}): %A{other}"
 
-    let private readNonBlocking (fd : int) (system : UnixSystem<int, string>) : string =
-        match UnixReadWrite.tryRead (Callers.leader system) fd UserBuffer.Mapped 4UL system with
+    let private readNonBlocking (fd : int) (system : UnixSystem<int, string, unit>) : string =
+        match UnixReadWrite.tryRead (Callers.leader system) fd (UserBuffer.Mapped ()) 4UL system with
         | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), _) -> $"ok %d{bytes.Length}"
         | Ok (ReadOutcome.Answered (ReadAnswer.Failed error), _) -> $"%A{error}"
         | other -> failwith $"read of %d{fd}: %A{other}"
@@ -784,7 +791,7 @@ module TestFcntlMeasured =
                 let other, system = FcntlWorld.openWith reading "f" system
                 let source, system = FcntlWorld.openWith reading "f" system
 
-                let flock (fd : int) (operation : int) (system : UnixSystem<int, string>) =
+                let flock (fd : int) (operation : int) (system : UnixSystem<int, string, unit>) =
                     match UnixDescriptor.tryFlock (Callers.leader system) fd operation system with
                     | Ok (SyscallOutcome.Answered answer, system) -> FcntlWorld.number answer, system
                     | other -> failwith $"flock: %A{other}"
@@ -839,7 +846,7 @@ module TestFcntlMeasured =
     // ------------------------------------------------------------------ WRITTEN
 
     /// `system` with `SIGPIPE` ignored, as the probe had it.
-    let private ignoringSigPipe (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private ignoringSigPipe (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         system
         |> Lone.mapProc (fun proc ->
             { proc with
@@ -856,14 +863,14 @@ module TestFcntlMeasured =
     let private writeOf
         (fd : int)
         (bytes : byte[])
-        (system : UnixSystem<int, string>)
-        : string * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
         =
         match
             WriteOutcomes.admitThenWrite
                 (Lone.leader system)
                 fd
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 (ImmutableArray.CreateRange bytes)
                 system
         with
@@ -877,8 +884,8 @@ module TestFcntlMeasured =
     let private flockOf
         (fd : int)
         (operation : int)
-        (system : UnixSystem<int, string>)
-        : string * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
         =
         match UnixDescriptor.tryFlock (Callers.leader system) fd operation system with
         | Ok (SyscallOutcome.Answered answer, system) -> FcntlWorld.number answer, system
@@ -913,7 +920,7 @@ module TestFcntlMeasured =
                     let other, system =
                         FcntlWorld.openWith (FcntlWorld.opening FileAccessMode.ReadWrite) "f" system
 
-                    let act : (string * UnixSystem<int, string>) option =
+                    let act : (string * UnixSystem<int, string, unit>) option =
                         match label with
                         | "write rdwr"
                         | "write wronly"
@@ -938,7 +945,9 @@ module TestFcntlMeasured =
                             | Ok (answer, system) -> Some (FcntlWorld.number answer, system)
                             | Error refusal -> failwith $"ftruncate: %A{refusal}"
                         | "read rdwr" ->
-                            match UnixReadWrite.tryRead (Callers.leader system) fd UserBuffer.Mapped 4UL system with
+                            match
+                                UnixReadWrite.tryRead (Callers.leader system) fd (UserBuffer.Mapped ()) 4UL system
+                            with
                             | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) ->
                                 Some ($"ok %d{bytes.Length}", system)
                             | other -> failwith $"read: %A{other}"
@@ -1050,7 +1059,7 @@ module TestFcntlMeasured =
                             let fd, system =
                                 FcntlWorld.openWith (FcntlWorld.opening FileAccessMode.ReadWrite) "f" system
 
-                            match Lone.UnixReadWrite.tryAdmitPWrite fd UserBuffer.Mapped 1UL -1L system with
+                            match Lone.UnixReadWrite.tryAdmitPWrite fd (UserBuffer.Mapped ()) 1UL -1L system with
                             | Ok (PWriteAdmission.Answered (WriteAnswer.Failed error)) -> fd, $"%A{error}", system
                             | other -> failwith $"admitPWrite at -1: %A{other}"
 
@@ -1107,7 +1116,7 @@ module TestFcntlMeasured =
         let bytes = ImmutableArray.CreateRange (Array.create 200000 0uy)
 
         let system =
-            match WriteOutcomes.admitThenWrite 1 w UserBuffer.Mapped bytes system with
+            match WriteOutcomes.admitThenWrite 1 w (UserBuffer.Mapped ()) bytes system with
             | Ok (WriteStep.WouldBlock (_, system)) -> system
             | other -> failwith $"a write larger than the pipe: %A{other}"
 
@@ -1162,7 +1171,7 @@ module TestFcntlMeasured =
                         UnixConnection.tryAccept
                             (Callers.thread 1 system)
                             listening
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             (Some 16u)
                             0
                             system
@@ -1211,7 +1220,7 @@ module TestFcntlMeasured =
 
     /// `system` with `SIGUSR1` caught, without `SA_RESTART`, as the probe had
     /// it, and `SIGPIPE` ignored.
-    let private catchingSigUsr1 (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private catchingSigUsr1 (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         system
         |> Lone.mapProc (fun proc ->
             { proc with
@@ -1228,7 +1237,7 @@ module TestFcntlMeasured =
             }
         )
 
-    let private signalled (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private signalled (thread : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         system
         |> Lone.mapProc (fun proc ->
             { proc with
@@ -1257,7 +1266,7 @@ module TestFcntlMeasured =
             let bytes = ImmutableArray.CreateRange (Array.create 200000 0uy)
 
             let system =
-                match WriteOutcomes.admitThenWrite 1 w UserBuffer.Mapped bytes system with
+                match WriteOutcomes.admitThenWrite 1 w (UserBuffer.Mapped ()) bytes system with
                 | Ok (WriteStep.WouldBlock (_, system)) -> system
                 | other -> failwith $"a write larger than the pipe: %A{other}"
 
@@ -1290,7 +1299,7 @@ module TestFcntlMeasured =
 
             let reading = FcntlWorld.opening FileAccessMode.ReadOnly
 
-            let parked (system : UnixSystem<int, string>) =
+            let parked (system : UnixSystem<int, string, unit>) =
                 let holder, system = FcntlWorld.openWith reading "f" system
                 let fd, system = FcntlWorld.openWith reading "f" system
                 let _, system = flockOf holder 2 system
@@ -1352,7 +1361,7 @@ module TestFcntlMeasured =
             let bytes = ImmutableArray.CreateRange (Array.create 200000 0uy)
 
             let mutable system =
-                match WriteOutcomes.admitThenWrite 1 w UserBuffer.Mapped bytes system with
+                match WriteOutcomes.admitThenWrite 1 w (UserBuffer.Mapped ()) bytes system with
                 | Ok (WriteStep.WouldBlock (_, system)) -> system
                 | other -> failwith $"a write larger than the pipe: %A{other}"
 
@@ -1362,7 +1371,7 @@ module TestFcntlMeasured =
             // can, until it has put in the lot.
             while answer.IsNone do
                 system <-
-                    match UnixReadWrite.tryRead (Callers.leader system) r UserBuffer.Mapped 65536UL system with
+                    match UnixReadWrite.tryRead (Callers.leader system) r (UserBuffer.Mapped ()) 65536UL system with
                     | Ok (ReadOutcome.Answered (ReadAnswer.Completed _), system) -> system
                     | other -> failwith $"%s{run.Name}: draining: %A{other}"
 

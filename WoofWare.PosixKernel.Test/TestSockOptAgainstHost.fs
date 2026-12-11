@@ -191,13 +191,13 @@ module TestSockOptAgainstHost =
     [<Literal>]
     let private ModelFaultingAddress = 0x10000UL
 
-    let private userBuffer (buffer : Buffer) : UserBuffer =
+    let private userBuffer (buffer : Buffer) : UserBuffer<unit> =
         match buffer with
-        | Buffer.Real -> UserBuffer.Mapped
+        | Buffer.Real -> UserBuffer.Mapped ()
         | Buffer.Null -> UserBuffer.Unmapped 0UL
         | Buffer.Faulting -> UserBuffer.Unmapped ModelFaultingAddress
 
-    let private fresh (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private fresh (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         UnixSystem.initial platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -232,7 +232,7 @@ module TestSockOptAgainstHost =
 
     /// A model descriptor for `target` on a fresh system. The model's pipe is
     /// standard input, which it models as one.
-    let private modelTarget (platform : SimulatedUnixPlatform) (target : Target) : int * UnixSystem<int, string> =
+    let private modelTarget (platform : SimulatedUnixPlatform) (target : Target) : int * UnixSystem<int, string, unit> =
         let system = fresh platform
 
         match target with
@@ -280,7 +280,7 @@ module TestSockOptAgainstHost =
         (buffer : Buffer)
         (length : uint32)
         (value : byte[])
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         =
         let supplied =
             match Lone.UnixSocket.tryAdmitSetSockOpt fd level name (userBuffer buffer) length system with
@@ -313,15 +313,25 @@ module TestSockOptAgainstHost =
         finally
             Marshal.FreeHGlobal storage
 
-    let private modelReadBack (fd : int) (level : int) (name : int) (system : UnixSystem<int, string>) : int * byte[] =
+    let private modelReadBack
+        (fd : int)
+        (level : int)
+        (name : int)
+        (system : UnixSystem<int, string, unit>)
+        : int * byte[]
+        =
         let platform = UnixSystem.platform system
 
         let read =
-            match Lone.UnixSocket.tryAdmitGetSockOpt fd level name UserBuffer.Mapped UserBuffer.Mapped system with
+            match
+                Lone.UnixSocket.tryAdmitGetSockOpt fd level name (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) system
+            with
             | Ok GetSockOptAdmission.ReadLength -> Some 8u
             | _ -> None
 
-        match Lone.UnixSocket.tryGetsockoptLength fd level name UserBuffer.Mapped UserBuffer.Mapped read system with
+        match
+            Lone.UnixSocket.tryGetsockoptLength fd level name (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) read system
+        with
         | Ok (GetSockOptAnswer.Reported copied, _) -> 0, Seq.toArray copied
         | Ok (GetSockOptAnswer.Failed (error, _), _) -> errnoOf platform error, [||]
         | Error refusal -> failwith $"reading the model back was refused: %s{SocketOptionRefusal.describe refusal}"
@@ -571,7 +581,7 @@ module TestSockOptAgainstHost =
                     let rec go
                         (index : int)
                         (pairs : (SetStep * SetAnswer) list)
-                        (system : UnixSystem<int, string>)
+                        (system : UnixSystem<int, string, unit>)
                         : string option
                         =
                         match pairs with
@@ -785,7 +795,7 @@ module TestSockOptAgainstHost =
                     // The model judges the read only where it, too, took the
                     // prior value; where it took it and the kernel did not, the
                     // two already disagree.
-                    let prior : Result<UnixSystem<int, string> option, string> =
+                    let prior : Result<UnixSystem<int, string, unit> option, string> =
                         match call.Prior with
                         | None -> Ok (Some system)
                         | Some value ->

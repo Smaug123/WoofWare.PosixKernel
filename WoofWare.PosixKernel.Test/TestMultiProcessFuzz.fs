@@ -585,7 +585,7 @@ module TestMultiProcessFuzz =
         | Refusal
         | Call
 
-    let private fdsOf (pid : ProcessId) (view : UnixSystem<int, string>) : Map<int, OpenFileTarget> =
+    let private fdsOf (pid : ProcessId) (view : UnixSystem<int, string, unit>) : Map<int, OpenFileTarget> =
         let registry = Proc.fileDescriptors pid view
 
         FileDescriptorRegistry.fds registry
@@ -598,7 +598,12 @@ module TestMultiProcessFuzz =
     let private pick (i : int) (from : 'a list) : 'a option =
         if from.IsEmpty then None else Some from.[i % from.Length]
 
-    let private ofKind (pid : ProcessId) (accept : OpenFileTarget -> bool) (view : UnixSystem<int, string>) : int list =
+    let private ofKind
+        (pid : ProcessId)
+        (accept : OpenFileTarget -> bool)
+        (view : UnixSystem<int, string, unit>)
+        : int list
+        =
         fdsOf pid view
         |> Map.filter (fun _ target -> accept target)
         |> Map.keys
@@ -639,7 +644,7 @@ module TestMultiProcessFuzz =
 
     /// The descriptor of `view` naming the inotify instance made last, by the
     /// order of description IDs, if it holds one.
-    let private newestInotify (pid : ProcessId) (view : UnixSystem<int, string>) : int option =
+    let private newestInotify (pid : ProcessId) (view : UnixSystem<int, string, unit>) : int option =
         let registry = Proc.fileDescriptors pid view
 
         FileDescriptorRegistry.fds registry
@@ -659,7 +664,7 @@ module TestMultiProcessFuzz =
     let private socketsWhere
         (pid : ProcessId)
         (accept : SocketDescription -> bool)
-        (view : UnixSystem<int, string>)
+        (view : UnixSystem<int, string, unit>)
         : int list
         =
         fdsOf pid view
@@ -696,7 +701,7 @@ module TestMultiProcessFuzz =
 
     /// The descriptors of `view` naming a connected socket, through a
     /// non-blocking description if `nonBlocking` and `view` has one.
-    let private connectedFds (pid : ProcessId) (nonBlocking : bool) (view : UnixSystem<int, string>) : int list =
+    let private connectedFds (pid : ProcessId) (nonBlocking : bool) (view : UnixSystem<int, string, unit>) : int list =
         let all = socketsWhere pid connected view
 
         let unblocked =
@@ -717,7 +722,7 @@ module TestMultiProcessFuzz =
     /// one; so the processes at a connection's two ends pick it alike, unless
     /// one of them still holds an earlier connection there whose other end is
     /// closed.
-    let private connectedThrough (pid : ProcessId) (port : int) (view : UnixSystem<int, string>) : int option =
+    let private connectedThrough (pid : ProcessId) (port : int) (view : UnixSystem<int, string, unit>) : int option =
         let port = ports.[port % ports.Length]
 
         fdsOf pid view
@@ -739,7 +744,7 @@ module TestMultiProcessFuzz =
 
     /// The descriptor of `view` naming its end of the latest connection it
     /// holds, if it holds one.
-    let private newestConnected (pid : ProcessId) (view : UnixSystem<int, string>) : int option =
+    let private newestConnected (pid : ProcessId) (view : UnixSystem<int, string, unit>) : int option =
         fdsOf pid view
         |> Map.toList
         |> List.choose (fun (fd, target) ->
@@ -755,7 +760,7 @@ module TestMultiProcessFuzz =
 
     /// The process whose descriptors name the socket at the other end of the
     /// connected socket `socketId`, if one is.
-    let private peerOwner (socketId : SocketId) (machine : UnixSystem<int, string>) : ProcessId option =
+    let private peerOwner (socketId : SocketId) (machine : UnixSystem<int, string, unit>) : ProcessId option =
         let view =
             Machines.focus (Seq.head (Machines.processIds machine)) machine |> Option.get
 
@@ -781,7 +786,7 @@ module TestMultiProcessFuzz =
 
     /// The process whose descriptors name a socket bound at `port` in the
     /// listening phase, if any.
-    let private listenerOwner (port : uint16) (machine : UnixSystem<int, string>) : ProcessId option =
+    let private listenerOwner (port : uint16) (machine : UnixSystem<int, string, unit>) : ProcessId option =
         UnixSystem.processIds machine
         |> Seq.tryPick (fun pid ->
             let view = Machines.focus pid machine |> Option.get
@@ -801,7 +806,7 @@ module TestMultiProcessFuzz =
         )
 
     /// Whether the process `pid` holds a socket bound at `port`.
-    let private holdsPort (pid : ProcessId) (port : uint16) (view : UnixSystem<int, string>) : bool =
+    let private holdsPort (pid : ProcessId) (port : uint16) (view : UnixSystem<int, string, unit>) : bool =
         fdsOf pid view
         |> Map.exists (fun _ target ->
             match target with
@@ -830,18 +835,21 @@ module TestMultiProcessFuzz =
     [<RequireQualifiedAccess>]
     type private Made =
         /// It answered, or changed nothing, and the process carries on as this.
-        | Answered of UnixSystem<int, string>
+        | Answered of UnixSystem<int, string, unit>
         /// It answered, delivering bytes to the client draining a launched
         /// pipe, and the process carries on as this.
-        | Delivered of Delivery * UnixSystem<int, string>
+        | Delivered of Delivery * UnixSystem<int, string, unit>
         /// The calling thread sleeps, in this.
-        | Sleeps of UnixSystem<int, string>
+        | Sleeps of UnixSystem<int, string, unit>
         /// The call ended the process, and left the system without it.
-        | Ended of EndedProcess * UnixSystem<int, string>
+        | Ended of EndedProcess * UnixSystem<int, string, unit>
         /// The library refused it, which changes nothing.
         | Refused
 
-    let private ofWrite (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int>, WriteRefusal>) : Made =
+    let private ofWrite
+        (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>)
+        : Made
+        =
         match outcome with
         | Error _ -> Made.Refused
         | Ok (WriteStep.Returns (_, view))
@@ -853,7 +861,7 @@ module TestMultiProcessFuzz =
     /// `ofWrite`, for a write that may have delivered bytes to the client
     /// draining a launched pipe.
     let private ofDeliveringWrite
-        (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int> * Delivery option, WriteRefusal>)
+        (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int> * Delivery option, WriteRefusal>)
         : Made
         =
         match outcome with
@@ -874,7 +882,7 @@ module TestMultiProcessFuzz =
         | outcome -> $"%A{outcome}"
 
     /// What a call that can end the process did to it, for a transcript.
-    let private fateText<'Outcome> (fate : ProcessFate<'Outcome, int, string>) : string =
+    let private fateText<'Outcome> (fate : ProcessFate<'Outcome, int, string, unit>) : string =
         match fate with
         | ProcessFate.Continues (outcome, _) -> $"continues %A{outcome}"
         | ProcessFate.ProcessEnded (ended, _) -> $"ends %A{EndedProcess.termination ended}"
@@ -883,9 +891,9 @@ module TestMultiProcessFuzz =
     /// apart from what its signal did, as the recorded transcripts print it.
     /// Fails the test if a failed call changed the system.
     let private killFate
-        (before : UnixSystem<int, string>)
-        (fate : ProcessFate<KillAnswer, int, string>)
-        : Result<ProcessFate<KillOutcome, int, string>, UnixError>
+        (before : UnixSystem<int, string, unit>)
+        (fate : ProcessFate<KillAnswer, int, string, unit>)
+        : Result<ProcessFate<KillOutcome, int, string, unit>, UnixError>
         =
         match fate with
         | ProcessFate.Continues (KillAnswer.Failed errno, after) ->
@@ -898,7 +906,7 @@ module TestMultiProcessFuzz =
 
     /// What a write answered, for a transcript.
     let private writeText
-        (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int>, WriteRefusal>)
+        (outcome : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>)
         : string
         =
         match outcome with
@@ -912,8 +920,8 @@ module TestMultiProcessFuzz =
     /// `result`, having written to `log` what it answered, without the system.
     let private logged<'a, 'r>
         (log : string -> unit)
-        (result : Result<'a * UnixSystem<int, string>, 'r>)
-        : Result<'a * UnixSystem<int, string>, 'r>
+        (result : Result<'a * UnixSystem<int, string, unit>, 'r>)
+        : Result<'a * UnixSystem<int, string, unit>, 'r>
         =
         match result with
         | Ok (answer, _) -> log $"  %A{answer}"
@@ -924,8 +932,8 @@ module TestMultiProcessFuzz =
     /// `logged`, for a read.
     let private loggedRead<'r>
         (log : string -> unit)
-        (result : Result<ReadOutcome * UnixSystem<int, string>, 'r>)
-        : Result<ReadOutcome * UnixSystem<int, string>, 'r>
+        (result : Result<ReadOutcome * UnixSystem<int, string, unit>, 'r>)
+        : Result<ReadOutcome * UnixSystem<int, string, unit>, 'r>
         =
         match result with
         | Ok (outcome, _) -> log $"  %s{readText outcome}"
@@ -936,8 +944,8 @@ module TestMultiProcessFuzz =
     /// `logged`, for a write.
     let private loggedWrite
         (log : string -> unit)
-        (result : Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int>, WriteRefusal>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int>, WriteRefusal>
+        (result : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>
         =
         log $"  %s{writeText result}"
         result
@@ -945,8 +953,8 @@ module TestMultiProcessFuzz =
     /// `logged`, for a call that can end the process.
     let private loggedFate<'Outcome, 'r>
         (log : string -> unit)
-        (result : Result<ProcessFate<'Outcome, int, string>, 'r>)
-        : Result<ProcessFate<'Outcome, int, string>, 'r>
+        (result : Result<ProcessFate<'Outcome, int, string, unit>, 'r>)
+        : Result<ProcessFate<'Outcome, int, string, unit>, 'r>
         =
         match result with
         | Ok fate -> log $"  %s{fateText fate}"
@@ -958,8 +966,8 @@ module TestMultiProcessFuzz =
     /// reference records print it (`AnswersBeforeInterrupted`).
     let private loggedReturn<'r>
         (log : string -> unit)
-        (result : Result<ProcessFate<ReturnToUserOutcome<int, string>, int, string>, 'r>)
-        : Result<ProcessFate<ReturnToUserOutcome<int, string>, int, string>, 'r>
+        (result : Result<ProcessFate<ReturnToUserOutcome<int, string, unit>, int, string, unit>, 'r>)
+        : Result<ProcessFate<ReturnToUserOutcome<int, string, unit>, int, string, unit>, 'r>
         =
         match result with
         | Ok fate -> log $"  %s{fateText (AnswersBeforeInterrupted.ofReturnFate fate)}"
@@ -970,8 +978,8 @@ module TestMultiProcessFuzz =
     /// `logged`, for a call that makes a descriptor.
     let private loggedMade<'r>
         (log : string -> unit)
-        (result : Result<DescriptorAnswer * UnixSystem<int, string>, 'r>)
-        : Result<DescriptorAnswer * UnixSystem<int, string>, 'r>
+        (result : Result<DescriptorAnswer * UnixSystem<int, string, unit>, 'r>)
+        : Result<DescriptorAnswer * UnixSystem<int, string, unit>, 'r>
         =
         match result with
         | Ok (DescriptorAnswer.Returned made, _) -> log $"  made %A{made}"
@@ -983,8 +991,8 @@ module TestMultiProcessFuzz =
     /// `logged`, for a mask call: what it answered, without the system.
     let private loggedMask
         (log : string -> unit)
-        (answer : SignalMaskAnswer * UnixSystem<int, string>)
-        : SignalMaskAnswer * UnixSystem<int, string>
+        (answer : SignalMaskAnswer * UnixSystem<int, string, unit>)
+        : SignalMaskAnswer * UnixSystem<int, string, unit>
         =
         match answer with
         | SignalMaskAnswer.Completed old, _ -> log $"  %A{old}"
@@ -993,7 +1001,11 @@ module TestMultiProcessFuzz =
         answer
 
     /// `answer`, having written to `log` what it answered, without the system.
-    let private said<'a> (log : string -> unit) (answer : 'a * UnixSystem<int, string>) : 'a * UnixSystem<int, string> =
+    let private said<'a>
+        (log : string -> unit)
+        (answer : 'a * UnixSystem<int, string, unit>)
+        : 'a * UnixSystem<int, string, unit>
+        =
         log $"  %A{fst answer}"
         answer
 
@@ -1002,17 +1014,17 @@ module TestMultiProcessFuzz =
     let private call
         (cover : FuzzLabel -> unit)
         (log : string -> unit)
-        (machine : UnixSystem<int, string>)
+        (machine : UnixSystem<int, string, unit>)
         (pid : ProcessId)
         (thread : int)
         (op : Op)
-        (view : UnixSystem<int, string>)
+        (view : UnixSystem<int, string, unit>)
         : Made
         =
         let any = fdsOf pid view |> Map.keys |> List.ofSeq
         let sockets = ofKind pid isSocket view
 
-        let answered (result : Result<'a * UnixSystem<int, string>, 'r>) : Made =
+        let answered (result : Result<'a * UnixSystem<int, string, unit>, 'r>) : Made =
             match logged log result with
             | Ok (_, after) -> Made.Answered after
             | Error _ -> Made.Refused
@@ -1050,7 +1062,7 @@ module TestMultiProcessFuzz =
             let writer = peerOwner socketId machine
 
             match
-                UnixReadWrite.tryRead (Caller.make pid thread) fd UserBuffer.Mapped (uint64 size) view
+                UnixReadWrite.tryRead (Caller.make pid thread) fd (UserBuffer.Mapped ()) (uint64 size) view
                 |> loggedRead log
             with
             | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), after) ->
@@ -1080,7 +1092,7 @@ module TestMultiProcessFuzz =
             let bytes = ImmutableArray.Create<byte> (Array.init size byte)
 
             match
-                WriteOutcomes.admitThenWriteAs (Caller.make pid thread) fd UserBuffer.Mapped bytes view
+                WriteOutcomes.admitThenWriteAs (Caller.make pid thread) fd (UserBuffer.Mapped ()) bytes view
                 |> loggedWrite log
             with
             | Ok (WriteStep.Returns (WriteAnswer.Completed written, after)) ->
@@ -1111,7 +1123,7 @@ module TestMultiProcessFuzz =
             | None -> Made.Answered view
             | Some fd ->
                 match
-                    UnixReadWrite.tryRead (Caller.make pid thread) fd UserBuffer.Mapped 4096UL view
+                    UnixReadWrite.tryRead (Caller.make pid thread) fd (UserBuffer.Mapped ()) 4096UL view
                     |> loggedRead log
                 with
                 | Ok (ReadOutcome.WouldBlock _, after) ->
@@ -1128,7 +1140,7 @@ module TestMultiProcessFuzz =
         // a SIGPIPE nothing blocks, so the process ends exactly when one of
         // `fatal` is pending on `thread` and it does not block it, and then by
         // one of those signals.
-        let returnToUser (after : UnixSystem<int, string>) : Made =
+        let returnToUser (after : UnixSystem<int, string, unit>) : Made =
             let due =
                 SignalState.pending (Proc.state pid after).Signals
                 |> List.filter (fun entry ->
@@ -1160,7 +1172,7 @@ module TestMultiProcessFuzz =
             | Error refusal -> failwith $"thread %d{thread}'s return was refused: %O{refusal}"
 
         // `pthread_sigmask(2)` of `signal` alone, and the return from it.
-        let mask (change : SignalMaskChange) (signal : Signal) (view : UnixSystem<int, string>) : Made =
+        let mask (change : SignalMaskChange) (signal : Signal) (view : UnixSystem<int, string, unit>) : Made =
             let numbering = Kernel.signalNumbering view
             let set = SignalMask.ofSignals numbering (Set.singleton signal)
 
@@ -1188,7 +1200,7 @@ module TestMultiProcessFuzz =
                     CopyIn.bindAs
                         (Caller.make pid thread)
                         fd
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         16u
                         (CopyIn.inet (UnixSystem.platform view) (KeventWorld.loopback port))
                         view
@@ -1218,7 +1230,7 @@ module TestMultiProcessFuzz =
                     CopyIn.connectAs
                         (Caller.make pid thread)
                         fd
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         16u
                         (CopyIn.inet (UnixSystem.platform view) (KeventWorld.loopback port))
                         view
@@ -1238,7 +1250,7 @@ module TestMultiProcessFuzz =
             | None -> Made.Answered view
             | Some fd ->
                 match
-                    UnixConnection.tryAccept (Caller.make pid thread) fd UserBuffer.Mapped (Some 16u) 0 view
+                    UnixConnection.tryAccept (Caller.make pid thread) fd (UserBuffer.Mapped ()) (Some 16u) 0 view
                     |> logged log
                 with
                 | Ok (AcceptOutcome.Accepted _, after) ->
@@ -1300,13 +1312,15 @@ module TestMultiProcessFuzz =
             match socketsWhere pid listeningAt view with
             | [] -> Made.Answered view
             | listener :: _ -> UnixDescriptor.tryClose (Caller.make pid thread) listener view |> answered
-        | Op.Pipe -> UnixPipe.tryPipe2 (Caller.make pid thread) 0 UserBuffer.Mapped view |> answered
+        | Op.Pipe ->
+            UnixPipe.tryPipe2 (Caller.make pid thread) 0 (UserBuffer.Mapped ()) view
+            |> answered
         | Op.PipeRead fd ->
             match pick fd (ofKind pid (isPipeEnd PipeEnd.Read) view) with
             | None -> Made.Answered view
             | Some fd ->
                 match
-                    UnixReadWrite.tryRead (Caller.make pid thread) fd UserBuffer.Mapped 4096UL view
+                    UnixReadWrite.tryRead (Caller.make pid thread) fd (UserBuffer.Mapped ()) 4096UL view
                     |> loggedRead log
                 with
                 | Ok (ReadOutcome.WouldBlock _, after) -> Made.Sleeps after
@@ -1320,14 +1334,14 @@ module TestMultiProcessFuzz =
                     WriteOutcomes.admitThenWriteDeliveringAs
                         (Caller.make pid thread)
                         fd
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         (ImmutableArray.Create<byte> (Array.zeroCreate<byte> size))
                         view
 
                 outcome
                 |> Result.map fst
                 |> loggedWrite log
-                |> ignore<Result<WriteStep<WriteAnswer, UnixSystem<int, string>, int>, WriteRefusal>>
+                |> ignore<Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>>
 
                 ofDeliveringWrite outcome
         | Op.Open path ->
@@ -1431,7 +1445,7 @@ module TestMultiProcessFuzz =
             | None -> Made.Answered view
             | Some epoll ->
                 match
-                    UnixPoll.tryEpollWait (Caller.make pid thread) epoll 8 UserBuffer.Mapped milliseconds view
+                    UnixPoll.tryEpollWait (Caller.make pid thread) epoll 8 (UserBuffer.Mapped ()) milliseconds view
                     |> logged log
                 with
                 | Ok (EpollWaitOutcome.WouldBlock _, after) -> Made.Sleeps after
@@ -1450,7 +1464,7 @@ module TestMultiProcessFuzz =
                         1
                         [ KeventWorld.change fd filter (KeventFlags.Add ||| KeventFlags.Clear) 0UL ]
                         0
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         (TimespecArgument.Readable
                             {
                                 Seconds = 0L
@@ -1481,7 +1495,7 @@ module TestMultiProcessFuzz =
                             }
 
                 match
-                    UnixKqueue.tryKevent (Caller.make pid thread) kqueue 0 [] 8 UserBuffer.Mapped timeout view
+                    UnixKqueue.tryKevent (Caller.make pid thread) kqueue 0 [] 8 (UserBuffer.Mapped ()) timeout view
                     |> logged log
                 with
                 | Ok (KeventOutcome.WouldBlock _, after) ->
@@ -1601,7 +1615,7 @@ module TestMultiProcessFuzz =
             | Ok (_, view) ->
 
             match
-                UnixReadWrite.tryRead (Caller.make pid thread) fd UserBuffer.Mapped 4096UL view
+                UnixReadWrite.tryRead (Caller.make pid thread) fd (UserBuffer.Mapped ()) 4096UL view
                 |> loggedRead log
             with
             | Ok (ReadOutcome.WouldBlock _, after) ->
@@ -1641,7 +1655,7 @@ module TestMultiProcessFuzz =
         (log : string -> unit)
         (pid : ProcessId)
         (thread : int)
-        (view : UnixSystem<int, string>)
+        (view : UnixSystem<int, string, unit>)
         : Made
         =
         match Proc.parkedIn (Caller.make pid thread) view with
@@ -1747,7 +1761,7 @@ module TestMultiProcessFuzz =
     /// Everything the run tracks besides the machine.
     type private World =
         {
-            System : UnixSystem<int, string>
+            System : UnixSystem<int, string, unit>
             /// The processes still on the machine, in launch order.
             Live : ProcessId list
             /// The threads held asleep in a call.
@@ -1762,7 +1776,7 @@ module TestMultiProcessFuzz =
     let private wakeable (world : World) : Map<ProcessId * int, Set<WakePrimitive>> =
         Machines.wakes world.System |> Map.ofList
 
-    let private assertClean (machine : UnixSystem<int, string>) : unit =
+    let private assertClean (machine : UnixSystem<int, string, unit>) : unit =
         Machines.checkInvariants machine |> Expect.empty (fun () -> "the system")
 
         VirtualFileSystem.checkInvariants (ObjectLifetime.pinnedInodes machine) (UnixSystem.fileSystem machine)
@@ -1790,8 +1804,8 @@ module TestMultiProcessFuzz =
     /// Every slot but `except`'s is as it was.
     let private othersUnmoved
         (except : ProcessId)
-        (before : UnixSystem<int, string>)
-        (after : UnixSystem<int, string>)
+        (before : UnixSystem<int, string, unit>)
+        (after : UnixSystem<int, string, unit>)
         : unit
         =
         for pid in UnixSystem.processIds after do
@@ -2028,7 +2042,12 @@ module TestMultiProcessFuzz =
 
     /// The process's listener at `port`, the flavour's event queue watching
     /// it, and `/f0` open.
-    let private prepare (pid : ProcessId) (port : uint16) (view : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private prepare
+        (pid : ProcessId)
+        (port : uint16)
+        (view : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         let listener, view = KeventWorld.listenerAtIn pid port view
 
         let view =
@@ -2062,7 +2081,7 @@ module TestMultiProcessFuzz =
                             KeventWorld.change listener KeventFilter.Read (KeventFlags.Add ||| KeventFlags.Clear) 0UL
                         ]
                         0
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         (TimespecArgument.Readable
                             {
                                 Seconds = 0L
@@ -2079,7 +2098,7 @@ module TestMultiProcessFuzz =
 
     /// TCP buffers far smaller than the defaults, so that a few writes fill
     /// them: as small as each flavour admits.
-    let private smallBuffers (image : UnixBootImage<int, string>) : UnixBootImage<int, string> =
+    let private smallBuffers (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
         match SimulatedUnixPlatform.flavour (UnixBootImage.platform image) with
         | SimulatedUnixFlavour.Linux ->
             image
@@ -2106,7 +2125,7 @@ module TestMultiProcessFuzz =
         }
 
     /// Every connection waiting in a listener's queue on `machine`.
-    let private queuedClients (machine : UnixSystem<int, string>) : QueuedClient list =
+    let private queuedClients (machine : UnixSystem<int, string, unit>) : QueuedClient list =
         let ownerOf (socket : SocketId) : ProcessId option =
             UnixSystem.processIds machine
             |> Seq.tryPick (fun pid ->
@@ -2156,7 +2175,7 @@ module TestMultiProcessFuzz =
     let private checkQueuedClients
         (cover : FuzzLabel -> unit)
         (queued : QueuedClient list)
-        (after : UnixSystem<int, string>)
+        (after : UnixSystem<int, string, unit>)
         : QueuedClient list
         =
         queued
@@ -2231,7 +2250,7 @@ module TestMultiProcessFuzz =
     /// step and the world it left, and the world `observe` answers the one the
     /// run goes on in.
     let private runThreading
-        (configure : UnixBootImage<int, string> -> UnixBootImage<int, string>)
+        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
         (observe : Step -> World -> World)
         (cover : FuzzLabel -> unit)
         (log : string -> unit)
@@ -2343,7 +2362,7 @@ module TestMultiProcessFuzz =
     /// `case` run on a machine `configure` made, with `observe` shown each
     /// step and the world it left.
     let private runObserving
-        (configure : UnixBootImage<int, string> -> UnixBootImage<int, string>)
+        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
         (observe : Step -> World -> unit)
         (cover : FuzzLabel -> unit)
         (log : string -> unit)
@@ -2519,7 +2538,7 @@ module TestMultiProcessFuzz =
                 }
         }
 
-    let private twoProcessors (image : UnixBootImage<int, string>) : UnixBootImage<int, string> =
+    let private twoProcessors (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
         smallBuffers image
         |> UnixBootImage.tryWithProcessorCount 2
         |> Configured.expectOk ProcessorCountRefusal.describe
@@ -2653,7 +2672,7 @@ module TestMultiProcessFuzz =
         | HeldByWoken
 
     /// Every thread of `machine`'s processes that is parked in a call.
-    let private parkedThreads (machine : UnixSystem<int, string>) : Set<ProcessId * int> =
+    let private parkedThreads (machine : UnixSystem<int, string, unit>) : Set<ProcessId * int> =
         UnixSystem.processIds machine
         |> Seq.collect (fun pid ->
             Proc.threadMap pid machine
@@ -3128,12 +3147,12 @@ module TestMultiProcessFuzz =
     type private Ended =
         /// The process ended as `termination` says, and `kernel` is the system
         /// without it.
-        | Ended of termination : ProcessTermination * kernel : UnixSystem<int, string>
+        | Ended of termination : ProcessTermination * kernel : UnixSystem<int, string, unit>
         /// The process's end was refused, as `ProcessEndRefusal.describe` says.
         | EndRefused of reason : string
         /// A call on the way did not end the process: what it answered, and
         /// the system it left.
-        | Carried of answer : string * kernel : UnixSystem<int, string>
+        | Carried of answer : string * kernel : UnixSystem<int, string, unit>
         /// A call on the way was refused, as this says.
         | Refused of reason : string
         /// The process cannot take the ending: why.
@@ -3144,9 +3163,9 @@ module TestMultiProcessFuzz =
     /// and `next` says nothing of the outcome, `onwards` of the system it
     /// left.
     let private fateThen<'Outcome>
-        (fate : ProcessFate<'Outcome, int, string>)
-        (next : 'Outcome -> UnixSystem<int, string> -> Ended option)
-        (onwards : UnixSystem<int, string> -> Ended)
+        (fate : ProcessFate<'Outcome, int, string, unit>)
+        (next : 'Outcome -> UnixSystem<int, string, unit> -> Ended option)
+        (onwards : UnixSystem<int, string, unit> -> Ended)
         : Ended
         =
         match fate with
@@ -3157,7 +3176,7 @@ module TestMultiProcessFuzz =
             | None -> onwards kernel
 
     /// `fate`, a call's answer that ends the path whatever it is.
-    let private fateOnly<'Outcome> (call : string) (fate : ProcessFate<'Outcome, int, string>) : Ended =
+    let private fateOnly<'Outcome> (call : string) (fate : ProcessFate<'Outcome, int, string, unit>) : Ended =
         fateThen
             fate
             (fun outcome kernel -> Some (Ended.Carried ($"%s{call}: %A{outcome}", kernel)))
@@ -3165,7 +3184,7 @@ module TestMultiProcessFuzz =
 
     /// How the process `pid` of `machine` ends by `ending`, made by its
     /// lowest-named thread parked in nothing.
-    let private endBy (ending : Ending) (pid : ProcessId) (machine : UnixSystem<int, string>) : Ended =
+    let private endBy (ending : Ending) (pid : ProcessId) (machine : UnixSystem<int, string, unit>) : Ended =
         let threads = Proc.threadMap pid machine
 
         let running =
@@ -3185,7 +3204,11 @@ module TestMultiProcessFuzz =
 
         // The return to user mode of `caller`, which goes on to `onwards`
         // unless it ends the process or takes something else.
-        let returning (onwards : UnixSystem<int, string> -> Ended) (kernel : UnixSystem<int, string>) : Ended =
+        let returning
+            (onwards : UnixSystem<int, string, unit> -> Ended)
+            (kernel : UnixSystem<int, string, unit>)
+            : Ended
+            =
             match UnixSignal.tryOnReturnToUser caller kernel with
             | Error (ReturnToUserRefusal.ProcessEnd refusal) -> Ended.EndRefused (ProcessEndRefusal.describe refusal)
             | Error refusal -> Ended.Refused $"onReturnToUser: %A{refusal}"
@@ -3200,7 +3223,11 @@ module TestMultiProcessFuzz =
                     onwards
 
         // `pthread_sigmask(2)` of SIGTERM alone, and the return from it.
-        let mask (block : bool) (onwards : UnixSystem<int, string> -> Ended) (kernel : UnixSystem<int, string>) =
+        let mask
+            (block : bool)
+            (onwards : UnixSystem<int, string, unit> -> Ended)
+            (kernel : UnixSystem<int, string, unit>)
+            =
             let how =
                 if block then
                     MaskHow.block numbering
@@ -3266,7 +3293,11 @@ module TestMultiProcessFuzz =
                 Ended.Inapplicable "a thread is parked"
             else
 
-            let exit (thread : int) (onwards : UnixSystem<int, string> -> Ended) (kernel : UnixSystem<int, string>) =
+            let exit
+                (thread : int)
+                (onwards : UnixSystem<int, string, unit> -> Ended)
+                (kernel : UnixSystem<int, string, unit>)
+                =
                 match UnixThreadLifecycle.tryExitThread (Caller.make pid thread) 0 kernel with
                 | Error (ThreadExitRefusal.ProcessEnd refusal) -> Ended.EndRefused (ProcessEndRefusal.describe refusal)
                 | Error refusal -> Ended.Refused $"exitThread %d{thread}: %A{refusal}"
@@ -3277,14 +3308,14 @@ module TestMultiProcessFuzz =
 
             List.foldBack exit (running |> List.filter ((<>) leader)) last machine
         | Ending.BrokenPipe ->
-            match UnixPipe.tryPipe2 caller 0 UserBuffer.Mapped machine with
+            match UnixPipe.tryPipe2 caller 0 (UserBuffer.Mapped ()) machine with
             | Error refusal -> Ended.Refused $"pipe2: %A{refusal}"
             | Ok (Pipe2Answer.Failed errno, _) -> Ended.Inapplicable $"pipe2: %O{errno}"
             | Ok (Pipe2Answer.Created (readFd, writeFd), kernel) ->
 
             match UnixDescriptor.tryClose caller readFd kernel with
             | Ok (SyscallAnswer.Completed 0L, kernel) ->
-                match UnixReadWrite.tryWrite caller writeFd UserBuffer.Mapped 1UL kernel with
+                match UnixReadWrite.tryWrite caller writeFd (UserBuffer.Mapped ()) 1UL kernel with
                 | Error (WriteRefusal.ProcessEnd (_, refusal)) -> Ended.EndRefused (ProcessEndRefusal.describe refusal)
                 | Error refusal -> Ended.Refused $"write: %A{refusal}"
                 | Ok (CallProgress.Answered fate) -> fateOnly "write" fate
@@ -3305,7 +3336,12 @@ module TestMultiProcessFuzz =
     /// open file description with how many descriptors name it and how many
     /// calls hold it; and what the launched pipes have delivered, `delivered`,
     /// oldest first.
-    let private observed (log : string -> unit) (delivered : Delivery list) (kernel : UnixSystem<int, string>) : unit =
+    let private observed
+        (log : string -> unit)
+        (delivered : Delivery list)
+        (kernel : UnixSystem<int, string, unit>)
+        : unit
+        =
         Machines.checkInvariants kernel |> Expect.empty (fun () -> "the system")
         let pids = UnixSystem.processIds kernel |> List.ofSeq
         log $"    processes %A{pids |> List.map ProcessId.toInt32}"

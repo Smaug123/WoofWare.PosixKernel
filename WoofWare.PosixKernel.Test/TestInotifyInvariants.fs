@@ -37,11 +37,11 @@ module TestInotifyInvariants =
             ]
 
     let private bootWith
-        (configure : UnixBootImage<int, string> -> UnixBootImage<int, string>)
+        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
         (platform : SimulatedUnixPlatform)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
-        UnixSystem.initial<int, string> platform
+        UnixSystem.initial<int, string, unit> platform
         |> configure
         |> Launched.fileSystem
             (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
@@ -53,40 +53,44 @@ module TestInotifyInvariants =
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> fun system -> ([ 1 ; 2 ], system) ||> List.foldBack Threads.ensure
 
-    let private linux : UnixSystem<int, string> =
+    let private linux : UnixSystem<int, string, unit> =
         bootWith id SimulatedUnixPlatform.linuxX64
 
-    let private withLimits (limits : InotifyLimits) (image : UnixBootImage<int, string>) : UnixBootImage<int, string> =
+    let private withLimits
+        (limits : InotifyLimits)
+        (image : UnixBootImage<int, string, unit>)
+        : UnixBootImage<int, string, unit>
+        =
         UnixBootImage.tryWithInotifyLimits limits image
         |> Configured.expectOk InotifyLimitsRefusal.describe
 
-    let private init1 (flags : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private init1 (flags : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match UnixInotify.tryInotifyInit1 (Callers.leader system) flags system with
         | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
         | other -> failwith $"inotify_init1: %A{other}"
 
-    let private add (fd : int) (path : string) (mask : uint32) (system : UnixSystem<int, string>) =
+    let private add (fd : int) (path : string) (mask : uint32) (system : UnixSystem<int, string, unit>) =
         match Eager.tryInotifyAddWatch fd (PathArg.ofText path) mask system with
         | Ok answered -> answered
         | Error refusal -> failwith $"add: %s{InotifyAddWatchRefusal.describe refusal}"
 
-    let private idOf (fd : int) (system : UnixSystem<int, string>) : OpenFileDescriptionId =
+    let private idOf (fd : int) (system : UnixSystem<int, string, unit>) : OpenFileDescriptionId =
         match FileDescriptorRegistry.tryFindId fd (Lone.fileDescriptors system) with
         | Some id -> id
         | None -> failwith $"fd %d{fd} names nothing"
 
     /// An instance at fd 3 watching `d1` (wd 1) for `IN_CREATE`.
-    let private instance : UnixSystem<int, string> * OpenFileDescriptionId * InotifyState =
+    let private instance : UnixSystem<int, string, unit> * OpenFileDescriptionId * InotifyState =
         let fd, system = init1 0x800 linux
         let _, system = add fd "d1" 0x100u system
         let id = idOf fd system
         system, id, OpenFileTable.inotifyState context id (UnixSystem.openFiles system)
 
-    let private forge (state : InotifyState) : UnixSystem<int, string> =
+    let private forge (state : InotifyState) : UnixSystem<int, string, unit> =
         let system, id, _ = instance
         Lone.mapOpenFiles (OpenFileTable.setInotifyState context id state) system
 
-    let private registryDefects (system : UnixSystem<int, string>) : FileDescriptorRegistryDefect list =
+    let private registryDefects (system : UnixSystem<int, string, unit>) : FileDescriptorRegistryDefect list =
         FileDescriptorRegistry.checkInvariants (Lone.fileDescriptors system)
 
     [<Test>]
@@ -218,8 +222,8 @@ module TestInotifyInvariants =
 
     let private withMachineLimits
         (limits : InotifyLimits)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Kernel.mapMachine
             (fun machine ->
@@ -313,7 +317,7 @@ module TestInotifyInvariants =
                 (ParkedSyscall.InotifyRead
                     {
                         Instance = id
-                        Buffer = UserBuffer.Mapped
+                        Buffer = UserBuffer.Mapped ()
                         Count = 64
                     })
                 system
@@ -343,7 +347,7 @@ module TestInotifyInvariants =
         | Error (SyscallRefusal.InotifyInit1 (InotifyRefusal.Flavour SimulatedUnixFlavour.Darwin)) -> ()
         | other -> failwith $"%A{Result.map Stepped.view other}"
 
-        UnixSystem.initial<int, string> SimulatedUnixPlatform.macOsArm64
+        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
         |> UnixBootImage.tryWithInotifyLimits UnixSystem.defaultInotifyLimits
         |> Result.map ignore
         |> shouldEqual (Error (InotifyLimitsRefusal.NotReadOn SimulatedUnixFlavour.Darwin))
@@ -370,7 +374,7 @@ module TestInotifyInvariants =
 
     [<Test>]
     let ``the limits are boot configuration, each positive and the queue's countable`` () : unit =
-        let image = UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+        let image = UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
 
         let limits =
             {
@@ -469,7 +473,7 @@ module TestInotifyInvariants =
             | [ a ; b ] -> a, b
             | other -> failwith $"%A{other}"
 
-        let initIn (pid : ProcessId) (machine : UnixSystem<int, string>) =
+        let initIn (pid : ProcessId) (machine : UnixSystem<int, string, unit>) =
             machine
             |> Machines.inProcess
                 pid
@@ -486,7 +490,7 @@ module TestInotifyInvariants =
         let refused, machine = initIn b machine
         refused |> shouldEqual (Error UnixError.EMFILE)
 
-        let addIn (pid : ProcessId) (fd : int) (path : string) (machine : UnixSystem<int, string>) =
+        let addIn (pid : ProcessId) (fd : int) (path : string) (machine : UnixSystem<int, string, unit>) =
             machine
             |> Machines.inProcess
                 pid
@@ -562,7 +566,7 @@ module TestInotifyInvariants =
         /// `call`, made by `thread` through `UnixSystem.tryStep`. While the
         /// reader sleeps, the leader makes its calls in its stead, and only
         /// those it need not sleep in.
-        | Call of thread : int * call : Syscall<int, string>
+        | Call of thread : int * call : Syscall<int, string, unit>
         /// SIGUSR1, pending on the reader while it sleeps, put in the process's
         /// signal state directly.
         | Signal
@@ -579,7 +583,7 @@ module TestInotifyInvariants =
     [<Test>]
     let ``every call of a generated sequence leaves the system's invariants holding`` () : unit =
         let image =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
             |> withLimits
                 {
                     MaxUserInstances = 3
@@ -613,7 +617,7 @@ module TestInotifyInvariants =
 
         let opGen : Gen<Op> =
             let fd = Gen.choose (3, 6)
-            let leader (call : Syscall<int, string>) : Op = Op.Call (0, call)
+            let leader (call : Syscall<int, string, unit>) : Op = Op.Call (0, call)
 
             Gen.frequency
                 [
@@ -637,7 +641,11 @@ module TestInotifyInvariants =
                     3,
                     Gen.map3
                         (fun fd c m ->
-                            let buffer = if m then UserBuffer.Mapped else UserBuffer.Unmapped 0UL
+                            let buffer =
+                                if m then
+                                    (UserBuffer.Mapped ())
+                                else
+                                    UserBuffer.Unmapped 0UL
 
                             Op.Call (1, Syscall.Read (fd, buffer, uint64 c))
                         )
@@ -706,7 +714,7 @@ module TestInotifyInvariants =
                     | other -> failwith $"%A{other}"
                 | _ -> ()
 
-            let made (thread : int) (call : Syscall<int, string>) : unit =
+            let made (thread : int) (call : Syscall<int, string, unit>) : unit =
                 match UnixSystem.tryStep (Callers.thread thread system) call system with
                 | Error refusal -> failwith $"%A{call} by %d{thread}: %s{SyscallRefusal.describe refusal}"
                 | Ok stepped ->
@@ -802,7 +810,10 @@ module TestInotifyInvariants =
     /// A machine holding `d/f`, `d/g` and the directory `d/e`, with `d/f`
     /// opened through its name for reading and writing: the system, the
     /// description, and the inodes of `d` and `d/f`.
-    let private openedThroughName () : UnixSystem<int, string> * OpenFileDescriptionId * InodeNumber * InodeNumber =
+    let private openedThroughName
+        ()
+        : UnixSystem<int, string, unit> * OpenFileDescriptionId * InodeNumber * InodeNumber
+        =
         let system =
             InotifyReplay.boot
                 InotifyReplay.root
@@ -826,8 +837,8 @@ module TestInotifyInvariants =
     let private openedThroughForged
         (id : OpenFileDescriptionId)
         (through : ReachedThrough option)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Lone.withFileDescriptors
             (FileDescriptorRegistry.Unchecked.setOpenedThrough id through (Lone.fileDescriptors system))
@@ -929,7 +940,7 @@ module TestInotifyInvariants =
         let system, first, d, f = openedThroughName ()
         let system = InotifyReplay.link "d/f" "d/h" system
 
-        let open' (path : string) (system : UnixSystem<int, string>) =
+        let open' (path : string) (system : UnixSystem<int, string, unit>) =
             let fd, system =
                 InotifyReplay.openFd (InotifyReplay.openFlags FileAccessMode.ReadOnly false false false) path 0 system
 

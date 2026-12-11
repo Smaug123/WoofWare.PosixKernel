@@ -366,7 +366,7 @@ module internal InotifyDeliveryOps =
         (fds : int list)
         (kept : int list)
         (op : Op)
-        : Syscall<int, string> option
+        : Syscall<int, string, unit> option
         =
         let path (i : int) = PathArg.ofText paths.[i]
         let word (flags : OpenFlags) : int = OpenFlagWords.encode platform flags
@@ -437,7 +437,7 @@ module internal InotifyDeliveryOps =
             let bytes =
                 System.Collections.Immutable.ImmutableArray.CreateRange (Array.create count (byte 'w'))
 
-            Some (Syscall.Write (slotOf slot, CopiedArgument.Readable bytes, uint64 count))
+            Some (Syscall.Write (slotOf slot, CopiedArgument.Readable ((), bytes), uint64 count))
         | Op.Ftruncate slot -> Some (Syscall.FTruncate (slotOf slot, 0L))
         | Op.Fchmod (slot, mode) -> Some (Syscall.FChMod (slotOf slot, mode))
         | Op.Close slot -> Some (Syscall.Close (slotOf slot))
@@ -453,9 +453,9 @@ module internal InotifyDeliveryOps =
     /// The `SyscallAnswer` the call `stepped` answers, and the system after it.
     /// An open must return, and a write must return and raise no signal.
     let private answerOf
-        (syscall : Syscall<int, string>)
-        (stepped : SteppedCall<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (syscall : Syscall<int, string, unit>)
+        (stepped : SteppedCall<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         if UnionCaseName.ofValue stepped <> UnionCaseName.ofValue syscall then
             failwith $"Syscall.%s{UnionCaseName.ofValue syscall} answered SteppedCall.%s{UnionCaseName.ofValue stepped}"
@@ -503,12 +503,12 @@ module internal InotifyDeliveryOps =
     let private requireWrittenAlike
         (fd : int)
         (bytes : System.Collections.Immutable.ImmutableArray<byte>)
-        (stepped : SteppedCall<int, string>)
-        (system : UnixSystem<int, string>)
+        (stepped : SteppedCall<int, string, unit>)
+        (system : UnixSystem<int, string, unit>)
         : unit
         =
         let throughSteps =
-            WriteOutcomes.admitThenWriteDeliveringAs (Callers.thread 0 system) fd UserBuffer.Mapped bytes system
+            WriteOutcomes.admitThenWriteDeliveringAs (Callers.thread 0 system) fd (UserBuffer.Mapped ()) bytes system
             |> Result.map (fun (step, delivery) ->
                 let fate =
                     match step with
@@ -526,7 +526,10 @@ module internal InotifyDeliveryOps =
         match stepped, throughSteps with
         | SteppedCall.Write (fate, delivery), Ok steps when (fate, delivery) = steps -> ()
         | _ ->
-            let answered (fate : ProcessFate<WriteOutcome<int>, int, string>, delivery : Delivery option) : string =
+            let answered
+                (fate : ProcessFate<WriteOutcome<int>, int, string, unit>, delivery : Delivery option)
+                : string
+                =
                 match fate with
                 | ProcessFate.Continues (outcome, _) -> $"%A{outcome}, delivering %A{delivery}"
                 | ProcessFate.ProcessEnded (ended, _) -> $"%A{ended}, delivering %A{delivery}"
@@ -547,9 +550,9 @@ module internal InotifyDeliveryOps =
     /// at a time (`WriteOutcomes.admitThenWrite`).
     let answer
         (op : Op)
-        (syscall : Syscall<int, string>)
-        (system : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (syscall : Syscall<int, string, unit>)
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         match UnixSystem.tryStep (Callers.leader system) syscall system with
         | Error refusal -> failwith $"%A{op}: refused: %s{SyscallRefusal.describe refusal}"
@@ -569,7 +572,7 @@ module internal InotifyDeliveryOps =
             | answered -> answered
         | Op.Write _ ->
             match syscall with
-            | Syscall.Write (fd, CopiedArgument.Readable bytes, _) -> requireWrittenAlike fd bytes stepped system
+            | Syscall.Write (fd, CopiedArgument.Readable (_, bytes), _) -> requireWrittenAlike fd bytes stepped system
             | other -> failwith $"%A{op} made %A{other}, which is not a write from readable memory"
 
             answerOf syscall stepped

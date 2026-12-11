@@ -69,10 +69,11 @@ module UnixHostName =
     let private darwinMaxHostNameLength : uint64 = 256UL
 
     /// `tryGetHostName` once `Entry` has admitted its caller.
-    let private tryGetHostNameIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (destination : UserBuffer)
+    let private tryGetHostNameIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (destination : UserBuffer<'Address>)
         (capacity : uint64)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<GetHostNameAnswer, GetHostNameRefusal>
         =
         let name = UnixByteString.toBytes system.Machine.HostName
@@ -82,7 +83,7 @@ module UnixHostName =
         /// itself, from user space.
         let storeFromUserSpace (onStored : GetHostNameAnswer) : Result<GetHostNameAnswer, GetHostNameRefusal> =
             match destination with
-            | UserBuffer.Mapped -> Ok onStored
+            | UserBuffer.Mapped _ -> Ok onStored
             | UserBuffer.Unmapped _ -> Error GetHostNameRefusal.FatalToTheProcess
             | UserBuffer.Opaque -> Error (GetHostNameRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
             | UserBuffer.Addressless -> Error (GetHostNameRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
@@ -117,7 +118,7 @@ module UnixHostName =
                 match destination with
                 | UserBuffer.Unmapped 0UL -> Ok (GetHostNameAnswer.Returned ImmutableArray.Empty)
                 | UserBuffer.Unmapped _ -> Ok (GetHostNameAnswer.Failed (ImmutableArray.Empty, UnixError.EFAULT))
-                | UserBuffer.Mapped -> Ok (GetHostNameAnswer.Returned terminated)
+                | UserBuffer.Mapped _ -> Ok (GetHostNameAnswer.Returned terminated)
                 | UserBuffer.Opaque -> Error (GetHostNameRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
                 | UserBuffer.Addressless -> Error (GetHostNameRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
             else
@@ -130,11 +131,12 @@ module UnixHostName =
                 storeFromUserSpace (GetHostNameAnswer.Returned (placed.MoveToImmutable ()))
 
     /// `getHostName`, with a refusal answered as the `Error` rather than raised.
-    let internal tryGetHostName<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryGetHostName<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (capacity : uint64)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<GetHostNameAnswer, GetHostNameRefusal>
         =
         Entry.call
@@ -172,11 +174,12 @@ module UnixHostName =
     /// <param name="capacity">The size of the process's buffer, as the <c>size_t</c> it is.</param>
     /// <param name="system">The kernel the name is read from.</param>
     /// <exception cref="T:WoofWare.PosixKernel.UnmodelledException">The destination cannot be written at a capacity where the C library stores into it itself, which kills the real process; or Darwin's capacity is zero, where it stores before the buffer; or the destination is <c>Opaque</c> or <c>Addressless</c> where bytes would be placed.</exception>
-    let getHostName<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let getHostName<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (capacity : uint64)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : GetHostNameAnswer
         =
         tryGetHostName caller destination capacity system

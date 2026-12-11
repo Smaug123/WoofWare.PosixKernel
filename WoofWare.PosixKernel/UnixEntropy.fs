@@ -126,11 +126,12 @@ module UnixEntropy =
     /// buffer screen, the zero-length shortcut, and the one point at which the
     /// buffer must be able to hold bytes. `Error` is a refusal; `Ok (Error _)`
     /// is an errno.
-    let private transfer<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (buffer : UserBuffer)
+    let private transfer<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (buffer : UserBuffer<'Address>)
         (length : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<Result<EntropyDraw * ProcessView<'Thread, 'Handler>, UnixError>, BufferRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<Result<EntropyDraw * ProcessView<'Thread, 'Handler, 'Address>, UnixError>, BufferRefusal>
         =
         match
             UserBufferCheck.faultsBeforeOperationFor
@@ -159,7 +160,7 @@ module UnixEntropy =
             Ok (Error UnixError.EFAULT)
         | UserBuffer.Opaque -> Error BufferRefusal.OpaqueAtTransfer
         | UserBuffer.Addressless -> Error BufferRefusal.AddresslessAtTransfer
-        | UserBuffer.Mapped ->
+        | UserBuffer.Mapped _ ->
 
         // The whole length. Linux's getrandom stops at the first page boundary
         // past which a signal is pending, but no signal is deliverable to a
@@ -181,12 +182,13 @@ module UnixEntropy =
         )
 
     /// `tryGetRandom` once `Entry` has admitted its caller.
-    let private tryGetRandomIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (buffer : UserBuffer)
+    let private tryGetRandomIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (flags : uint32)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<GetRandomAnswer * ProcessView<'Thread, 'Handler>, GetRandomRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<GetRandomAnswer * ProcessView<'Thread, 'Handler, 'Address>, GetRandomRefusal>
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
         | SimulatedUnixFlavour.Darwin as flavour -> Error (GetRandomRefusal.NoSuchSyscall flavour)
@@ -215,13 +217,14 @@ module UnixEntropy =
         | Ok (Ok (draw, system)) -> Ok (GetRandomAnswer.Completed draw, system)
 
     /// `getRandom`, with a refusal answered as the `Error` rather than raised.
-    let internal tryGetRandom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryGetRandom<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (flags : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<GetRandomAnswer * UnixSystem<'Thread, 'Handler>, GetRandomRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<GetRandomAnswer * UnixSystem<'Thread, 'Handler, 'Address>, GetRandomRefusal>
         =
         Entry.call
             "UnixEntropy.getRandom"
@@ -247,23 +250,24 @@ module UnixEntropy =
     /// and not asleep in another call.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">The simulated kernel has no `getrandom` system call.</exception>
-    let getRandom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let getRandom<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (flags : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : GetRandomAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : GetRandomAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryGetRandom caller buffer count flags system
         |> Refusal.orRaise "UnixEntropy.getRandom" GetRandomRefusal.kind GetRandomRefusal.describe
 
     /// `tryGetEntropy` once `Entry` has admitted its caller.
-    let private tryGetEntropyIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (buffer : UserBuffer)
+    let private tryGetEntropyIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (buffer : UserBuffer<'Address>)
         (length : uint64)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<GetEntropyAnswer * ProcessView<'Thread, 'Handler>, GetEntropyRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<GetEntropyAnswer * ProcessView<'Thread, 'Handler, 'Address>, GetEntropyRefusal>
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
         | SimulatedUnixFlavour.Linux as flavour -> Error (GetEntropyRefusal.NoSuchSyscall flavour)
@@ -281,12 +285,13 @@ module UnixEntropy =
         | Ok (Ok (draw, system)) -> Ok (GetEntropyAnswer.Completed draw, system)
 
     /// `getEntropy`, with a refusal answered as the `Error` rather than raised.
-    let internal tryGetEntropy<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryGetEntropy<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (length : uint64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<GetEntropyAnswer * UnixSystem<'Thread, 'Handler>, GetEntropyRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<GetEntropyAnswer * UnixSystem<'Thread, 'Handler, 'Address>, GetEntropyRefusal>
         =
         Entry.call
             "UnixEntropy.getEntropy"
@@ -307,12 +312,12 @@ module UnixEntropy =
     /// `PlatformNotSupportedException`.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">The simulated kernel has no `getentropy` system call.</exception>
-    let getEntropy<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let getEntropy<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (length : uint64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : GetEntropyAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : GetEntropyAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryGetEntropy caller buffer length system
         |> Refusal.orRaise "UnixEntropy.getEntropy" GetEntropyRefusal.kind GetEntropyRefusal.describe

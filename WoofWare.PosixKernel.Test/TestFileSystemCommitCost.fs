@@ -18,7 +18,7 @@ open WoofWare.PosixKernel
 [<Parallelizable(ParallelScope.All)>]
 module TestFileSystemCommitCost =
 
-    let private resume (caller : Caller<int>) (system : UnixSystem<int, unit>) : UnixSystem<int, unit> =
+    let private resume (caller : Caller<int>) (system : UnixSystem<int, unit, unit>) : UnixSystem<int, unit, unit> =
         match UnixSignal.onReturnToUser caller system with
         | ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system) -> system
         | other -> failwith $"expected no signal at the return to user mode: %A{other}"
@@ -26,7 +26,7 @@ module TestFileSystemCommitCost =
     let private launch () : ProcessLaunch<int> =
         ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private flavourOf (system : UnixSystem<int, unit>) : SimulatedUnixFlavour =
+    let private flavourOf (system : UnixSystem<int, unit, unit>) : SimulatedUnixFlavour =
         SimulatedUnixPlatform.flavour (UnixSystem.platform system)
 
     /// `caller` opens `path` for reading and writing, creating it, and keeps
@@ -34,8 +34,8 @@ module TestFileSystemCommitCost =
     let private create
         (caller : Caller<int>)
         (path : string)
-        (system : UnixSystem<int, unit>)
-        : int * UnixSystem<int, unit>
+        (system : UnixSystem<int, unit, unit>)
+        : int * UnixSystem<int, unit, unit>
         =
         let flavour = flavourOf system
 
@@ -49,18 +49,32 @@ module TestFileSystemCommitCost =
         | OpenOutcome.Answered (DescriptorAnswer.Returned fd), system -> fd, resume caller system
         | outcome, _ -> failwith $"expected the open of %s{path} to succeed: %A{outcome}"
 
-    let private close (caller : Caller<int>) (fd : int) (system : UnixSystem<int, unit>) : UnixSystem<int, unit> =
+    let private close
+        (caller : Caller<int>)
+        (fd : int)
+        (system : UnixSystem<int, unit, unit>)
+        : UnixSystem<int, unit, unit>
+        =
         match UnixDescriptor.close caller fd system with
         | SyscallAnswer.Completed 0L, system -> resume caller system
         | outcome, _ -> failwith $"expected the close of fd %d{fd} to succeed: %A{outcome}"
 
     /// `caller` makes the file `path`, and keeps no descriptor of it.
-    let private touch (caller : Caller<int>) (path : string) (system : UnixSystem<int, unit>) : UnixSystem<int, unit> =
+    let private touch
+        (caller : Caller<int>)
+        (path : string)
+        (system : UnixSystem<int, unit, unit>)
+        : UnixSystem<int, unit, unit>
+        =
         let fd, system = create caller path system
         close caller fd system
 
     /// `caller` makes an inotify instance (Linux), and answers its descriptor.
-    let private inotify (caller : Caller<int>) (system : UnixSystem<int, unit>) : int * UnixSystem<int, unit> =
+    let private inotify
+        (caller : Caller<int>)
+        (system : UnixSystem<int, unit, unit>)
+        : int * UnixSystem<int, unit, unit>
+        =
         match UnixInotify.inotifyInit1 caller 0 system with
         | DescriptorAnswer.Returned fd, system -> fd, resume caller system
         | DescriptorAnswer.Failed error, _ -> failwith $"expected inotify_init1 to make an instance: %O{error}"
@@ -71,8 +85,8 @@ module TestFileSystemCommitCost =
         (caller : Caller<int>)
         (fd : int)
         (path : string)
-        (system : UnixSystem<int, unit>)
-        : UnixSystem<int, unit>
+        (system : UnixSystem<int, unit, unit>)
+        : UnixSystem<int, unit, unit>
         =
         match Eager.tryInotifyAddWatchAs caller fd (PathArg.ofText path) (0x2u ||| 0x4u ||| 0x400u) system with
         | Ok (SyscallAnswer.Completed _, system) -> resume caller system
@@ -94,8 +108,8 @@ module TestFileSystemCommitCost =
         (holding : Holding)
         (index : int)
         (caller : Caller<int>)
-        (system : UnixSystem<int, unit>)
-        : UnixSystem<int, unit>
+        (system : UnixSystem<int, unit, unit>)
+        : UnixSystem<int, unit, unit>
         =
         match holding with
         | Holding.Nothing -> system
@@ -108,7 +122,7 @@ module TestFileSystemCommitCost =
 
     /// A machine of `platform` before boot, which on Linux lets one user hold
     /// an inotify instance in every process of the largest machine here.
-    let private image (platform : SimulatedUnixPlatform) : UnixBootImage<int, unit> =
+    let private image (platform : SimulatedUnixPlatform) : UnixBootImage<int, unit, unit> =
         match SimulatedUnixPlatform.flavour platform with
         | SimulatedUnixFlavour.Darwin -> UnixSystem.initial platform
         | SimulatedUnixFlavour.Linux ->
@@ -126,7 +140,7 @@ module TestFileSystemCommitCost =
         (platform : SimulatedUnixPlatform)
         (holding : Holding)
         (count : int)
-        : UnixSystem<int, unit> * Caller<int>
+        : UnixSystem<int, unit, unit> * Caller<int>
         =
         let booted = image platform |> UnixBootImage.boot (launch ())
         let leader = Caller.make (Seq.exactlyOne (UnixSystem.processIds booted)) 0
@@ -151,7 +165,7 @@ module TestFileSystemCommitCost =
 
     /// The fewest bytes one run of `call` allocates, of several, each run
     /// from `system`.
-    let private bytes (call : UnixSystem<int, unit> -> unit) (system : UnixSystem<int, unit>) : int64 =
+    let private bytes (call : UnixSystem<int, unit, unit> -> unit) (system : UnixSystem<int, unit, unit>) : int64 =
         let once () : int64 =
             let before = GC.GetAllocatedBytesForCurrentThread ()
             call system
@@ -161,7 +175,7 @@ module TestFileSystemCommitCost =
         List.init 5 (fun _ -> once ()) |> List.min
 
     /// The name change `call` names, made by `caller`.
-    let private change (caller : Caller<int>) (call : string) (system : UnixSystem<int, unit>) : unit =
+    let private change (caller : Caller<int>) (call : string) (system : UnixSystem<int, unit, unit>) : unit =
         let answer =
             match call with
             | "mkdir" -> UnixNamespace.mkdir caller (PathArg.ofText "/d") 0o755 system |> fst
@@ -252,7 +266,7 @@ module TestFileSystemCommitCost =
         let system = touch leader "/new" system
 
         system
-        |> bytes (fun system -> watch leader fd "/new" system |> ignore<UnixSystem<int, unit>>)
+        |> bytes (fun system -> watch leader fd "/new" system |> ignore<UnixSystem<int, unit, unit>>)
 
     [<Test>]
     let ``a watch added to an instance of four times the watches allocates about as much`` () : unit =
@@ -271,7 +285,7 @@ module TestFileSystemCommitCost =
     /// file "/shared" open through that name (`holding` "open"), or an inotify
     /// instance watching it (`holding` "watch"); the first holds an instance
     /// watching it too. With the first's caller and its instance.
-    let private sharing (holding : string) (count : int) : UnixSystem<int, unit> * Caller<int> * int =
+    let private sharing (holding : string) (count : int) : UnixSystem<int, unit, unit> * Caller<int> * int =
         let platform = SimulatedUnixPlatform.linuxX64
         let booted = image platform |> UnixBootImage.boot (launch ())
         let leader = Caller.make (Seq.exactlyOne (UnixSystem.processIds booted)) 0
@@ -302,7 +316,7 @@ module TestFileSystemCommitCost =
             let system, leader, _ = sharing "open" count
 
             system
-            |> bytes (fun system -> create leader "/shared" system |> ignore<int * UnixSystem<int, unit>>)
+            |> bytes (fun system -> create leader "/shared" system |> ignore<int * UnixSystem<int, unit, unit>>)
 
         let fewer = measure 100
         let more = measure 400
@@ -321,7 +335,7 @@ module TestFileSystemCommitCost =
             let system, leader, fd = sharing "watch" count
 
             system
-            |> bytes (fun system -> watch leader fd "/shared" system |> ignore<UnixSystem<int, unit>>)
+            |> bytes (fun system -> watch leader fd "/shared" system |> ignore<UnixSystem<int, unit, unit>>)
 
         let fewer = measure 100
         let more = measure 400

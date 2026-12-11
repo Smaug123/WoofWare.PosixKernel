@@ -18,16 +18,20 @@ open WoofWare.PosixKernel
 module TestSignalDue =
 
     /// What `caller`'s thread owes before it makes another call.
-    let private owed (caller : Caller<int>) (system : UnixSystem<int, string>) : OwedReturn option =
+    let private owed (caller : Caller<int>) (system : UnixSystem<int, string, unit>) : OwedReturn option =
         Proc.owedBy caller system
 
     /// `caller`'s return to user mode, at which it takes nothing.
-    let private resumes (caller : Caller<int>) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private resumes
+        (caller : Caller<int>)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match UnixSignal.onReturnToUser caller system with
         | ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system) -> system
         | other -> failwith $"%O{caller}'s return to user mode: expected it to take nothing, got %A{other}"
 
-    let private signo (system : UnixSystem<int, string>) (signal : Signal) : int =
+    let private signo (system : UnixSystem<int, string, unit>) (signal : Signal) : int =
         Signal.toRawSignoUnder (Kernel.signalNumbering system) signal
 
     /// `sigaction(signal, disposition)` by `caller`, followed by its return to
@@ -36,8 +40,8 @@ module TestSignalDue =
         (caller : Caller<int>)
         (signal : Signal)
         (disposition : SignalDisposition<string>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match UnixSignal.sigaction caller (signo system signal) (Some disposition) system with
         | SigactionAnswer.Completed _, system -> resumes caller system
@@ -51,8 +55,8 @@ module TestSignalDue =
         (sender : Caller<int>)
         (target : int)
         (signal : Signal)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match UnixSignal.pthreadKill sender target (signo system signal) system with
         | ProcessFate.Continues (KillAnswer.Completed KillOutcome.ProcessRuns, system) -> system
@@ -62,8 +66,8 @@ module TestSignalDue =
     let private kill
         (sender : Caller<int>)
         (signal : Signal)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let pid = ProcessId.toInt32 (Caller.processId sender)
 
@@ -75,8 +79,8 @@ module TestSignalDue =
     let private setMask
         (caller : Caller<int>)
         (signals : Set<Signal>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let numbering = Kernel.signalNumbering system
 
@@ -92,7 +96,7 @@ module TestSignalDue =
 
     /// That `caller`'s next call throws, because it owes a return to user mode
     /// for a signal deliverable to it.
-    let private refusesCalls (caller : Caller<int>) (system : UnixSystem<int, string>) : unit =
+    let private refusesCalls (caller : Caller<int>) (system : UnixSystem<int, string, unit>) : unit =
         let thrown =
             Assert.Throws<InvalidOperationException> (fun () -> UnixSystem.processId caller system |> ignore<ProcessId>)
 
@@ -100,7 +104,7 @@ module TestSignalDue =
 
     /// A process of `count` threads, 0 its leader, on `platform`, on a machine
     /// with a processor for each thread a run may make.
-    let private processOf (platform : SimulatedUnixPlatform) (count : int) : ProcessId * UnixSystem<int, string> =
+    let private processOf (platform : SimulatedUnixPlatform) (count : int) : ProcessId * UnixSystem<int, string, unit> =
         let pids, system =
             Machines.withThreadsOn (UnixBootImage.withProcessorCount 8) platform 1 count
 
@@ -108,7 +112,11 @@ module TestSignalDue =
 
     /// `caller`'s thread running on the processor of its own number, as a
     /// client reports each thread it runs.
-    let private running (caller : Caller<int>) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private running
+        (caller : Caller<int>)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         UnixScheduling.dispatch caller (CpuId (Caller.thread caller)) system
 
     /// The sequence a signal's receiver could make were it not held to its
@@ -203,14 +211,14 @@ module TestSignalDue =
             let system = dispose leader Signal.SIGPIPE caught system
 
             let writeFd, system =
-                match UnixPipe.pipe2 leader 0 UserBuffer.Mapped system with
+                match UnixPipe.pipe2 leader 0 (UserBuffer.Mapped ()) system with
                 | Pipe2Answer.Created (readFd, writeFd), system ->
                     let _, system = UnixDescriptor.close leader readFd system
                     writeFd, resumes leader system
                 | other, _ -> failwith $"%O{platform}: pipe2: %A{other}"
 
             let written =
-                match UnixReadWrite.write writer writeFd UserBuffer.Mapped 1UL system with
+                match UnixReadWrite.write writer writeFd (UserBuffer.Mapped ()) 1UL system with
                 | CallProgress.Answered (ProcessFate.Continues (WriteOutcome.ReturnsRaising _, system)) -> system
                 | CallProgress.NeedsCopyIn paused ->
                     match UnixReadWrite.writeWithBytes (ImmutableArray.Create<byte> 0uy) paused with
@@ -241,7 +249,7 @@ module TestSignalDue =
         let system = dispose leader Signal.SIGPIPE caught system
 
         let writeFd, system =
-            match UnixPipe.pipe2 leader 0 UserBuffer.Mapped system with
+            match UnixPipe.pipe2 leader 0 (UserBuffer.Mapped ()) system with
             | Pipe2Answer.Created (_, writeFd), system -> writeFd, resumes leader system
             | other, _ -> failwith $"pipe2: %A{other}"
 
@@ -249,7 +257,7 @@ module TestSignalDue =
         let count = 1 <<< 20
 
         let asleep =
-            match UnixReadWrite.write writer writeFd UserBuffer.Mapped (uint64 count) system with
+            match UnixReadWrite.write writer writeFd (UserBuffer.Mapped ()) (uint64 count) system with
             | CallProgress.NeedsCopyIn paused ->
                 let range = PausedWrite.copyRange paused
 
@@ -279,7 +287,7 @@ module TestSignalDue =
             let numbering = SimulatedUnixPlatform.signalNumbering platform
             let usr1 = SignalMask.ofSignals numbering (Set.singleton Signal.SIGUSR1)
 
-            let unblock (how : string) (caller : Caller<int>) (system : UnixSystem<int, string>) =
+            let unblock (how : string) (caller : Caller<int>) (system : UnixSystem<int, string, unit>) =
                 let unblockHow = MaskHow.unblock numbering
 
                 match how with
@@ -461,17 +469,17 @@ module TestSignalDue =
         let reader = Caller.make pid 1
 
         let readFd, writeFd, system =
-            match UnixPipe.pipe2 leader 0 UserBuffer.Mapped (dispose leader Signal.SIGUSR1 caught system) with
+            match UnixPipe.pipe2 leader 0 (UserBuffer.Mapped ()) (dispose leader Signal.SIGUSR1 caught system) with
             | Pipe2Answer.Created (readFd, writeFd), system -> readFd, writeFd, resumes leader system
             | other, _ -> failwith $"pipe2: %A{other}"
 
         let asleep =
-            match UnixReadWrite.read reader readFd UserBuffer.Mapped 4UL system with
+            match UnixReadWrite.read reader readFd (UserBuffer.Mapped ()) 4UL system with
             | ReadOutcome.WouldBlock _, system -> system
             | other -> failwith $"the read: expected it to sleep, got %A{other}"
 
         let written =
-            match UnixReadWrite.write leader writeFd UserBuffer.Mapped 1UL asleep with
+            match UnixReadWrite.write leader writeFd (UserBuffer.Mapped ()) 1UL asleep with
             | CallProgress.NeedsCopyIn paused ->
                 match UnixReadWrite.writeWithBytes (ImmutableArray.Create<byte> 7uy) paused with
                 | ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Completed 1L), system), None -> system
@@ -565,7 +573,7 @@ module TestSignalDue =
     [<RequireQualifiedAccess>]
     type private Step =
         /// `call`, made by `thread` through `UnixSystem.tryStep`.
-        | Call of thread : int * call : Syscall<int, string>
+        | Call of thread : int * call : Syscall<int, string, unit>
         | Return of thread : int
         /// The innermost handler the thread runs returns.
         | Sigreturn of thread : int
@@ -605,17 +613,17 @@ module TestSignalDue =
     let private brokenFd : int = 6
 
     /// A `read` of the pipe, which sleeps while it is empty.
-    let private read : Syscall<int, string> =
-        Syscall.Read (readFd, UserBuffer.Mapped, 4UL)
+    let private read : Syscall<int, string, unit> =
+        Syscall.Read (readFd, UserBuffer.Mapped (), 4UL)
 
     /// A `write` of two bytes through `fd`: into the pipe at `writeFd`, or into
     /// the one with no reader at `brokenFd`, which raises SIGPIPE.
-    let private write (fd : int) : Syscall<int, string> =
-        Syscall.Write (fd, CopiedArgument.Readable (ImmutableArray.Create<byte> (0uy, 0uy)), 2UL)
+    let private write (fd : int) : Syscall<int, string, unit> =
+        Syscall.Write (fd, CopiedArgument.Readable ((), ImmutableArray.Create<byte> (0uy, 0uy)), 2UL)
 
     /// The name a call of the run is counted under: its own, but that a write
     /// into the pipe with no reader is a "broken write".
-    let private label (call : Syscall<int, string>) : string =
+    let private label (call : Syscall<int, string, unit>) : string =
         match call with
         | Syscall.Kill _ -> "kill"
         | Syscall.PthreadKill _ -> "pthread_kill"
@@ -738,7 +746,10 @@ module TestSignalDue =
     /// What a call of the run left: the system the process runs on in, or the
     /// errno the call failed with, changing nothing; `None` where the call
     /// ended or stopped the process.
-    let private left (stepped : SteppedCall<int, string>) : Result<UnixSystem<int, string>, UnixError> option =
+    let private left
+        (stepped : SteppedCall<int, string, unit>)
+        : Result<UnixSystem<int, string, unit>, UnixError> option
+        =
         match stepped with
         | SteppedCall.Kill (ProcessFate.Continues (KillAnswer.Completed KillOutcome.ProcessRuns, after))
         | SteppedCall.PthreadKill (ProcessFate.Continues (KillAnswer.Completed KillOutcome.ProcessRuns, after))
@@ -773,7 +784,7 @@ module TestSignalDue =
     /// what made that system.
     let private run
         (cover : Marked -> unit)
-        (observe : string -> ProcessId -> UnixSystem<int, string> -> unit)
+        (observe : string -> ProcessId -> UnixSystem<int, string, unit> -> unit)
         (platform : SimulatedUnixPlatform, steps : Step list)
         : unit
         =
@@ -787,7 +798,7 @@ module TestSignalDue =
         let mutable frames : Map<int, HandlerFrameId list> = Map.empty
         let mutable ended = false
 
-        let threads () : Map<int, UnixThreadState> = Proc.threadMap pid system
+        let threads () : Map<int, UnixThreadState<unit>> = Proc.threadMap pid system
 
         let live (thread : int) : bool = Map.containsKey thread (threads ())
 
@@ -799,7 +810,7 @@ module TestSignalDue =
 
         // Takes `after` as the system, counting each thread it left owing a
         // return it did not owe, and holds it to every rule.
-        let commit (step : string) (actor : int) (after : UnixSystem<int, string>) : unit =
+        let commit (step : string) (actor : int) (after : UnixSystem<int, string, unit>) : unit =
             let before = threads ()
 
             for KeyValue (thread, state) in Proc.threadMap pid after do
@@ -852,8 +863,8 @@ module TestSignalDue =
             not ended && not (owes thread)
 
         let pipes =
-            let piped (system : UnixSystem<int, string>) : int * int * UnixSystem<int, string> =
-                match UnixPipe.pipe2 leader 0 UserBuffer.Mapped system with
+            let piped (system : UnixSystem<int, string, unit>) : int * int * UnixSystem<int, string, unit> =
+                match UnixPipe.pipe2 leader 0 (UserBuffer.Mapped ()) system with
                 | Pipe2Answer.Created (readFd, writeFd), system -> readFd, writeFd, system
                 | other, _ -> failwith $"pipe2: %A{other}"
 
@@ -867,7 +878,7 @@ module TestSignalDue =
             failwith
                 $"%O{platform}: the run's pipes are at %A{pipes}, not at %A{(readFd, writeFd, brokenFd)}, which its calls name"
 
-        let made (thread : int) (call : Syscall<int, string>) : unit =
+        let made (thread : int) (call : Syscall<int, string, unit>) : unit =
             let step = label call
 
             match UnixSystem.tryStep (Caller.make pid thread) call system with
@@ -1002,7 +1013,7 @@ module TestSignalDue =
     /// What `UnixSystem.processId` by `caller` does in `system`, read from its
     /// refusal's message, which says why (`TestCallerChecks` holds each
     /// function's refusals to the same words).
-    let private admission (caller : Caller<int>) (system : UnixSystem<int, string>) : CallAdmission =
+    let private admission (caller : Caller<int>) (system : UnixSystem<int, string, unit>) : CallAdmission =
         try
             UnixSystem.processId caller system |> ignore<ProcessId>
             CallAdmission.Admitted
@@ -1030,7 +1041,7 @@ module TestSignalDue =
             (cover : bool * CallAdmission -> unit)
             (context : string)
             (pid : ProcessId)
-            (system : UnixSystem<int, string>)
+            (system : UnixSystem<int, string, unit>)
             : unit
             =
             // No run spawns a thread named `mostThreads`.
@@ -1067,4 +1078,52 @@ module TestSignalDue =
                 (false, CallAdmission.Parked), 1900
                 (false, CallAdmission.Absent), 11000
             ] do
+            (label, coverage.Count label > floor) |> shouldEqual (label, true)
+
+    /// Which threads `UnixSignal.owingReturn` names, for coverage.
+    [<RequireQualifiedAccess>]
+    type private Owing =
+        | Nobody
+        | LeaderAlone
+        | AnotherThread
+
+    /// `UnixSignal.owingReturn` names exactly the threads of the process of
+    /// which `UnixSignal.owesReturn` answers `true`, in every system the run
+    /// reaches. The fixed sample reaches systems where nobody owes, where the
+    /// leader alone does, and where another thread does.
+    [<Test>]
+    let ``owingReturn names exactly the threads of which owesReturn answers true`` () : unit =
+        let agrees
+            (cover : Owing -> unit)
+            (context : string)
+            (pid : ProcessId)
+            (system : UnixSystem<int, string, unit>)
+            : unit
+            =
+            let owing = UnixSignal.owingReturn pid system
+
+            let expected =
+                UnixSystem.threads pid system
+                |> Map.keys
+                |> Seq.filter (fun thread -> UnixSignal.owesReturn (Caller.make pid thread) system)
+                |> Set.ofSeq
+
+            if owing <> expected then
+                failwith $"%s{context}: owingReturn answered %A{owing}, and owesReturn answers true of %A{expected}"
+
+            let leader = UnixSystem.leader pid system
+
+            if Set.isEmpty owing then Owing.Nobody
+            elif owing = Set.singleton leader then Owing.LeaderAlone
+            else Owing.AnotherThread
+            |> cover
+
+        let coverage =
+            CoverageSample.check
+                (Config.QuickThrowOnFailure.WithMaxTest 500)
+                (Arb.fromGen runGen)
+                (fun cover case -> run ignore (agrees cover) case)
+
+        // Each about a third of what the fixed sample reaches.
+        for label, floor in [ Owing.Nobody, 2900 ; Owing.LeaderAlone, 300 ; Owing.AnotherThread, 500 ] do
             (label, coverage.Count label > floor) |> shouldEqual (label, true)

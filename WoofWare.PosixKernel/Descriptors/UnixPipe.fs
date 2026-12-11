@@ -141,11 +141,12 @@ module UnixPipe =
                 )
 
     /// `tryPipe2` once `Entry` has admitted its caller.
-    let private tryPipe2In<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryPipe2In<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (flags : int)
-        (destination : UserBuffer)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<Pipe2Answer * ProcessView<'Thread, 'Handler>, Pipe2Refusal>
+        (destination : UserBuffer<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<Pipe2Answer * ProcessView<'Thread, 'Handler, 'Address>, Pipe2Refusal>
         =
         let platform = system.Machine.UnixPlatform
 
@@ -174,7 +175,7 @@ module UnixPipe =
             match SimulatedUnixPlatform.flavour platform with
             | SimulatedUnixFlavour.Linux -> Ok (Pipe2Answer.Failed UnixError.EFAULT, system)
             | SimulatedUnixFlavour.Darwin -> Error Pipe2Refusal.FatalToTheProcess
-        | UserBuffer.Mapped ->
+        | UserBuffer.Mapped _ ->
 
         let machine = system.Machine
         let pipeId = machine.NextPipeId
@@ -243,12 +244,13 @@ module UnixPipe =
         )
 
     /// `pipe2`, with a refusal answered as the `Error` rather than raised.
-    let internal tryPipe2<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryPipe2<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (flags : int)
-        (destination : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<Pipe2Answer * UnixSystem<'Thread, 'Handler>, Pipe2Refusal>
+        (destination : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<Pipe2Answer * UnixSystem<'Thread, 'Handler, 'Address>, Pipe2Refusal>
         =
         Entry.call
             "UnixPipe.pipe2"
@@ -279,12 +281,12 @@ module UnixPipe =
     /// The read end takes the lowest descriptor not in use, and the write end
     /// takes the next. Both ends are owned by the process's effective user and
     /// group, and their timestamps are the machine's realtime clock.
-    let pipe2<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let pipe2<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (flags : int)
-        (destination : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Pipe2Answer * UnixSystem<'Thread, 'Handler>
+        (destination : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Pipe2Answer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryPipe2 caller flags destination system
         |> Refusal.orRaise "UnixPipe.pipe2" Pipe2Refusal.kind Pipe2Refusal.describe
