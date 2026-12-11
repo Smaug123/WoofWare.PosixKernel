@@ -918,102 +918,104 @@ module TestMultiProcessFuzz =
         | Ok (WriteStep.ProcessEnded (ended, _)) -> $"ends %A{EndedProcess.termination ended}"
 
     /// `result`, having written to `log` what it answered, without the system.
+    /// `log` is given the line unformatted, so that a run that keeps no
+    /// transcript (`ignore`) formats nothing.
     let private logged<'a, 'r>
-        (log : string -> unit)
+        (log : (unit -> string) -> unit)
         (result : Result<'a * UnixSystem<int, string, unit>, 'r>)
         : Result<'a * UnixSystem<int, string, unit>, 'r>
         =
         match result with
-        | Ok (answer, _) -> log $"  %A{answer}"
-        | Error refusal -> log $"  refused %A{refusal}"
+        | Ok (answer, _) -> log (fun () -> $"  %A{answer}")
+        | Error refusal -> log (fun () -> $"  refused %A{refusal}")
 
         result
 
     /// `logged`, for a read.
     let private loggedRead<'r>
-        (log : string -> unit)
+        (log : (unit -> string) -> unit)
         (result : Result<ReadOutcome * UnixSystem<int, string, unit>, 'r>)
         : Result<ReadOutcome * UnixSystem<int, string, unit>, 'r>
         =
         match result with
-        | Ok (outcome, _) -> log $"  %s{readText outcome}"
-        | Error refusal -> log $"  refused %A{refusal}"
+        | Ok (outcome, _) -> log (fun () -> $"  %s{readText outcome}")
+        | Error refusal -> log (fun () -> $"  refused %A{refusal}")
 
         result
 
     /// `logged`, for a write.
     let private loggedWrite
-        (log : string -> unit)
+        (log : (unit -> string) -> unit)
         (result : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>)
         : Result<WriteStep<WriteAnswer, UnixSystem<int, string, unit>, int>, WriteRefusal>
         =
-        log $"  %s{writeText result}"
+        log (fun () -> $"  %s{writeText result}")
         result
 
     /// `logged`, for a call that can end the process.
     let private loggedFate<'Outcome, 'r>
-        (log : string -> unit)
+        (log : (unit -> string) -> unit)
         (result : Result<ProcessFate<'Outcome, int, string, unit>, 'r>)
         : Result<ProcessFate<'Outcome, int, string, unit>, 'r>
         =
         match result with
-        | Ok fate -> log $"  %s{fateText fate}"
-        | Error refusal -> log $"  refused %A{refusal}"
+        | Ok fate -> log (fun () -> $"  %s{fateText fate}")
+        | Error refusal -> log (fun () -> $"  refused %A{refusal}")
 
         result
 
     /// `loggedFate`, for a return to user mode, printed as the transcripts the
     /// reference records print it (`AnswersBeforeInterrupted`).
     let private loggedReturn<'r>
-        (log : string -> unit)
+        (log : (unit -> string) -> unit)
         (result : Result<ProcessFate<ReturnToUserOutcome<int, string, unit>, int, string, unit>, 'r>)
         : Result<ProcessFate<ReturnToUserOutcome<int, string, unit>, int, string, unit>, 'r>
         =
         match result with
-        | Ok fate -> log $"  %s{fateText (AnswersBeforeInterrupted.ofReturnFate fate)}"
-        | Error refusal -> log $"  refused %A{refusal}"
+        | Ok fate -> log (fun () -> $"  %s{fateText (AnswersBeforeInterrupted.ofReturnFate fate)}")
+        | Error refusal -> log (fun () -> $"  refused %A{refusal}")
 
         result
 
     /// `logged`, for a call that makes a descriptor.
     let private loggedMade<'r>
-        (log : string -> unit)
+        (log : (unit -> string) -> unit)
         (result : Result<DescriptorAnswer * UnixSystem<int, string, unit>, 'r>)
         : Result<DescriptorAnswer * UnixSystem<int, string, unit>, 'r>
         =
         match result with
-        | Ok (DescriptorAnswer.Returned made, _) -> log $"  made %A{made}"
-        | Ok (DescriptorAnswer.Failed error, _) -> log $"  failed %A{error}"
-        | Error refusal -> log $"  refused %A{refusal}"
+        | Ok (DescriptorAnswer.Returned made, _) -> log (fun () -> $"  made %A{made}")
+        | Ok (DescriptorAnswer.Failed error, _) -> log (fun () -> $"  failed %A{error}")
+        | Error refusal -> log (fun () -> $"  refused %A{refusal}")
 
         result
 
     /// `logged`, for a mask call: what it answered, without the system.
     let private loggedMask
-        (log : string -> unit)
+        (log : (unit -> string) -> unit)
         (answer : SignalMaskAnswer * UnixSystem<int, string, unit>)
         : SignalMaskAnswer * UnixSystem<int, string, unit>
         =
         match answer with
-        | SignalMaskAnswer.Completed old, _ -> log $"  %A{old}"
-        | SignalMaskAnswer.Failed errno, _ -> log $"  refused %A{errno}"
+        | SignalMaskAnswer.Completed old, _ -> log (fun () -> $"  %A{old}")
+        | SignalMaskAnswer.Failed errno, _ -> log (fun () -> $"  refused %A{errno}")
 
         answer
 
     /// `answer`, having written to `log` what it answered, without the system.
     let private said<'a>
-        (log : string -> unit)
+        (log : (unit -> string) -> unit)
         (answer : 'a * UnixSystem<int, string, unit>)
         : 'a * UnixSystem<int, string, unit>
         =
-        log $"  %A{fst answer}"
+        log (fun () -> $"  %A{fst answer}")
         answer
 
     /// One call by `thread` of the process `pid`, in its view `view`, on `machine`
     /// as it stood before.
     let private call
         (cover : FuzzLabel -> unit)
-        (log : string -> unit)
+        (log : (unit -> string) -> unit)
         (machine : UnixSystem<int, string, unit>)
         (pid : ProcessId)
         (thread : int)
@@ -1546,8 +1548,8 @@ module TestMultiProcessFuzz =
                     |> Result.map (killFate blocked)
 
                 match killed with
-                | Ok (Ok fate) -> log $"  %s{fateText fate}"
-                | other -> log $"  %A{other}"
+                | Ok (Ok fate) -> log (fun () -> $"  %s{fateText fate}")
+                | other -> log (fun () -> $"  %A{other}")
 
                 match killed with
                 | Ok (Ok (ProcessFate.Continues (KillOutcome.ProcessRuns, raised))) -> returnToUser raised
@@ -1642,17 +1644,17 @@ module TestMultiProcessFuzz =
         | Op.Exit status ->
             match UnixThreadLifecycle.tryExitGroup (Caller.make pid thread) status view with
             | Ok (ended, after) ->
-                log $"  ends %A{EndedProcess.termination ended}"
+                log (fun () -> $"  ends %A{EndedProcess.termination ended}")
                 Made.Ended (ended, after)
             | Error refusal ->
-                log $"  end refused %A{refusal}"
+                log (fun () -> $"  end refused %A{refusal}")
                 cover FuzzLabel.ExitRefusal
                 Made.Refused
 
     /// The call `thread` of the view `view` is asleep in, finished.
     let private finish
         (cover : FuzzLabel -> unit)
-        (log : string -> unit)
+        (log : (unit -> string) -> unit)
         (pid : ProcessId)
         (thread : int)
         (view : UnixSystem<int, string, unit>)
@@ -1819,7 +1821,7 @@ module TestMultiProcessFuzz =
     /// the thread asleep, or the process ended.
     let private settle
         (cover : FuzzLabel -> unit)
-        (log : string -> unit)
+        (log : (unit -> string) -> unit)
         (pid : ProcessId)
         (thread : int)
         (made : Made)
@@ -1847,7 +1849,7 @@ module TestMultiProcessFuzz =
                 Asleep = Set.add (pid, thread) world.Asleep
             }
         | Made.Ended (ended, machine) ->
-            log $"  ended %A{EndedProcess.termination ended}"
+            log (fun () -> $"  ended %A{EndedProcess.termination ended}")
             cover FuzzLabel.Exit
             othersUnmoved pid world.System machine
             UnixSystem.processIds machine |> Set.contains pid |> shouldEqual false
@@ -1860,7 +1862,13 @@ module TestMultiProcessFuzz =
                 Delivered = world.Delivered
             }
 
-    let private step (cover : FuzzLabel -> unit) (log : string -> unit) (world : World) (next : Step) : World =
+    let private step
+        (cover : FuzzLabel -> unit)
+        (log : (unit -> string) -> unit)
+        (world : World)
+        (next : Step)
+        : World
+        =
         match next with
         | Step.Advance milliseconds ->
             match world.Live with
@@ -1910,7 +1918,7 @@ module TestMultiProcessFuzz =
             let woken, machine = Machines.wake world.System
             let woken = woken |> List.map fst
 
-            log $"  woken %A{woken}"
+            log (fun () -> $"  woken %A{woken}")
 
             let world =
                 { world with
@@ -1933,7 +1941,7 @@ module TestMultiProcessFuzz =
 
                 let before = world.System
 
-                log $"  finish %O{pid} %d{thread}"
+                log (fun () -> $"  finish %O{pid} %d{thread}")
 
                 let made =
                     finish cover log pid thread (Machines.focus pid world.System |> Option.get)
@@ -2253,7 +2261,7 @@ module TestMultiProcessFuzz =
         (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
         (observe : Step -> World -> World)
         (cover : FuzzLabel -> unit)
-        (log : string -> unit)
+        (log : (unit -> string) -> unit)
         (case : Case)
         : unit
         =
@@ -2331,7 +2339,7 @@ module TestMultiProcessFuzz =
                 else
                     wakeable before |> Map.keys |> Set.ofSeq
 
-            log (stepText next)
+            log (fun () -> stepText next)
             let world = step cover log before next
             assertClean world.System
 
@@ -2365,7 +2373,7 @@ module TestMultiProcessFuzz =
         (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
         (observe : Step -> World -> unit)
         (cover : FuzzLabel -> unit)
-        (log : string -> unit)
+        (log : (unit -> string) -> unit)
         (case : Case)
         : unit
         =
@@ -3000,8 +3008,9 @@ module TestMultiProcessFuzz =
     /// the transcript says nothing about how the library holds its state.
     let private transcriptOf (case : Case) : string =
         let builder = System.Text.StringBuilder ()
-        let log (line : string) : unit = builder.AppendLine line |> ignore
-        log $"%A{case.Platform} %d{case.ProcessCount} %b{case.Prepared}"
+
+        builder.AppendLine $"%A{case.Platform} %d{case.ProcessCount} %b{case.Prepared}"
+        |> ignore
 
         // Case names rather than `%A`, which would make the oracle take
         // minutes: each call's answer is written in full already.
@@ -3026,7 +3035,7 @@ module TestMultiProcessFuzz =
 
                 builder.AppendLine () |> ignore
 
-        runObserving smallBuffers observe ignore log case
+        runObserving smallBuffers observe ignore (fun line -> builder.AppendLine (line ()) |> ignore) case
         builder.ToString ()
 
     /// The transcript of each case of the fixed sample the oracle replays, in
