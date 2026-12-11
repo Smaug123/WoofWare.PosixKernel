@@ -20,6 +20,7 @@
     <Compile Include="TestOrder.fs" />
     <Compile Include="Expect.fs" />
     <Compile Include="UnionCaseName.fs" />
+    <Compile Include="Readme.fs" />
     <Compile Include="GraphMutators.fs" />
     <Compile Include="Configured.fs" />
     <Compile Include="Kernel.fs" />

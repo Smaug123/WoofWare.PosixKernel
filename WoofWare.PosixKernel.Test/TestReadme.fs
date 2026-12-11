@@ -23,39 +23,6 @@ open WoofWare.PosixKernel
 // TestFixtureParallelism.
 module TestReadme =
 
-    let private readme : Lazy<string> =
-        lazy
-            let assembly = Assembly.GetExecutingAssembly ()
-            let name = "WoofWare.PosixKernel.Test.README.md"
-
-            match assembly.GetManifestResourceStream name with
-            | null -> failwith $"expected the README embedded as %s{name}"
-            | stream ->
-                use reader = new StreamReader (stream)
-                reader.ReadToEnd ()
-
-    let private fence : Regex =
-        Regex (@"^```(\w*)\r?\n(.*?)^```\s*$", RegexOptions.Multiline ||| RegexOptions.Singleline)
-
-    /// The README without its fenced code blocks, whose backticks are not code spans.
-    let private prose (text : string) : string = fence.Replace (text, "")
-
-    /// The F# code blocks, in order.
-    let private codeBlocks (text : string) : string list =
-        [
-            for m in fence.Matches text do
-                if m.Groups.[1].Value = "fsharp" then
-                    yield m.Groups.[2].Value
-        ]
-
-    let private codeSpan : Regex = Regex "`([^`\n]+)`"
-
-    let private codeSpans (text : string) : string list =
-        [
-            for m in codeSpan.Matches text do
-                yield m.Groups.[1].Value
-        ]
-
     let private dottedIdentifier : Regex =
         Regex @"(?<![\w.'])([A-Z][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)"
 
@@ -114,7 +81,7 @@ module TestReadme =
             |> Seq.map (fun (name : string, _) -> name.Substring (name.LastIndexOf '.' + 1))
             |> Set.ofSeq
 
-        let spans = codeSpans (prose readme.Value)
+        let spans = Readme.codeSpans (Readme.prose Readme.text.Value)
 
         // Controls, so that this cannot pass by reading nothing: the README names
         // these, and a name the library lacks is caught.
@@ -322,7 +289,8 @@ module TestReadme =
         |> Result.isOk
         |> shouldEqual false
 
-        let calls = codeSpans (prose readme.Value) |> List.choose parseCall
+        let calls =
+            Readme.codeSpans (Readme.prose Readme.text.Value) |> List.choose parseCall
 
         // The README shows well over a hundred: its tables of syscalls are most of them.
         calls.Length |> shouldBeGreaterThan 100
@@ -346,7 +314,7 @@ module TestReadme =
             |> List.ofArray
 
         let unquote (cell : string) : string =
-            match codeSpans cell with
+            match Readme.codeSpans cell with
             | [ only ] when cell = $"`%s{only}`" -> only
             | _ -> failwith $"expected one code span and nothing else in the cell %s{cell}"
 
@@ -370,7 +338,7 @@ module TestReadme =
 
     [<Test>]
     let ``every syscall table gives each function's own answer`` () : unit =
-        let rows = answerRows (prose readme.Value)
+        let rows = answerRows (Readme.prose Readme.text.Value)
         rows.Length |> shouldBeGreaterThan 100
 
         rows
@@ -425,7 +393,7 @@ module TestReadme =
     [<Test>]
     let ``the README names every function of every syscall family`` () : unit =
         let named =
-            codeSpans (prose readme.Value)
+            Readme.codeSpans (Readme.prose Readme.text.Value)
             |> List.collect (fun (span : string) ->
                 [
                     for m in dottedIdentifier.Matches span do
@@ -467,13 +435,13 @@ module TestReadme =
             |> List.ofArray
 
     let private codeBlockCases () : TestCaseData seq =
-        codeBlocks readme.Value
+        Readme.codeBlocks Readme.text.Value
         |> List.mapi (fun (i : int) (block : string) -> TestCaseData(i, block).SetName $"README code block %d{i}")
         |> Seq.ofList
 
     [<Test>]
     let ``the README has code blocks`` () : unit =
-        codeBlocks readme.Value |> List.length |> shouldBeGreaterThan 2
+        Readme.codeBlocks Readme.text.Value |> List.length |> shouldBeGreaterThan 2
 
     /// Each block is a script on its own, run by `dotnet fsi` against the
     /// library this test was built with, as a client pasting it would run it.
