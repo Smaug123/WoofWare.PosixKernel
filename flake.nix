@@ -58,6 +58,12 @@
         root = ./WoofWare.PosixKernel.Test;
         fileset = pkgs.lib.fileset.fileFilter (f: f.hasExt "fs") ./WoofWare.PosixKernel.Test;
       };
+      # The repository, as the doc-references check reads it: the prose it checks, and every
+      # file the prose can name or link to.
+      repositorySource = pkgs.lib.fileset.toSource {
+        root = ./.;
+        fileset = ./.;
+      };
       # The skill-frontmatter check parses each SKILL.md's frontmatter as YAML, with PyYAML.
       python3WithYaml = pkgs.python3.withPackages (ps: [ps.pyyaml]);
     in {
@@ -90,6 +96,19 @@
             ${pkgs.bash}/bin/bash ${./scripts/test-client-references.sh} \
               ${./scripts/check-client-references.py}
             ${pkgs.python3}/bin/python3 ${./scripts/check-client-references.py} ${librarySources}
+            touch $out
+          '';
+        # Fails `nix flake check` when an AGENTS.md or a skill names a source file, script, test
+        # fixture or test, or links to a path, that does not exist. Runs the checker's own contract
+        # first.
+        doc-references =
+          pkgs.runCommand "doc-references" {
+            buildInputs = [pkgs.python3 pkgs.bash];
+          }
+          ''
+            ${pkgs.bash}/bin/bash ${./scripts/test-doc-references.sh} \
+              ${./scripts/check-doc-references.py}
+            ${pkgs.python3}/bin/python3 ${./scripts/check-doc-references.py} ${repositorySource}
             touch $out
           '';
         # Fails `nix flake check` when a test file outside a rule's allowlist names a kernel
