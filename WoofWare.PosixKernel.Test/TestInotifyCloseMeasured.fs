@@ -59,8 +59,8 @@ module TestInotifyCloseMeasured =
         (fd : int)
         (case : string)
         (prefix : string)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let drained, system = drain fd system
         produced.Add (case, $"%s{prefix}%s{drained}")
@@ -70,10 +70,10 @@ module TestInotifyCloseMeasured =
     let private readCount
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : int64 * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int64 * UnixSystem<int, string, unit>
         =
-        match UnixReadWrite.tryRead (Callers.thread 0 system) fd UserBuffer.Mapped (uint64 count) system with
+        match UnixReadWrite.tryRead (Callers.thread 0 system) fd (UserBuffer.Mapped ()) (uint64 count) system with
         | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) -> int64 bytes.Length, system
         | other -> failwith $"read(%d{fd}): %A{other}"
 
@@ -81,36 +81,41 @@ module TestInotifyCloseMeasured =
     let private writeCount
         (fd : int)
         (text : string)
-        (system : UnixSystem<int, string>)
-        : int64 * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int64 * UnixSystem<int, string, unit>
         =
         let bytes = ImmutableArray.CreateRange (Encoding.ASCII.GetBytes text)
 
         match
-            WriteOutcomes.admitThenWrite 0 fd UserBuffer.Mapped bytes system
+            WriteOutcomes.admitThenWrite 0 fd (UserBuffer.Mapped ()) bytes system
             |> WriteOutcomes.returned
         with
         | Ok (WriteAnswer.Completed count, system) -> count, system
         | other -> failwith $"write(%d{fd}): %A{other}"
 
-    let private sizeOf (path : string) (system : UnixSystem<int, string>) : int64 =
+    let private sizeOf (path : string) (system : UnixSystem<int, string, unit>) : int64 =
         match
             UnixPathResolution.tryStat
                 (Callers.leader system)
                 SymlinkPolicy.Follow
                 (PathArg.ofText path)
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
         with
         | Ok (FileStatusAnswer.Reported status) -> status.Size
         | other -> failwith $"stat(%s{path}): %A{other}"
 
-    let private dupIn (pid : ProcessId) (fd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private dupIn
+        (pid : ProcessId)
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         match UnixDescriptor.tryDup (Caller.make pid 0) fd system with
         | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
         | other -> failwith $"dup(%d{fd}): %A{other}"
 
-    let private dup (fd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private dup (fd : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         dupIn (Lone.pid system) fd system
 
     /// `flock(fd, operation)` by `thread` of the process `pid`: whether it
@@ -120,8 +125,8 @@ module TestInotifyCloseMeasured =
         (thread : int)
         (fd : int)
         (operation : int)
-        (system : UnixSystem<int, string>)
-        : bool * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : bool * UnixSystem<int, string, unit>
         =
         match UnixDescriptor.tryFlock (Caller.make pid thread) fd operation system with
         | Ok (SyscallOutcome.Answered (SyscallAnswer.Completed 0L), system) -> false, system
@@ -133,7 +138,7 @@ module TestInotifyCloseMeasured =
 
     /// "a/f", holding "abc", watched with its parent "a"; the instance and
     /// both watches, nothing queued.
-    let private watchedFile () : int * int * int * UnixSystem<int, string> =
+    let private watchedFile () : int * int * int * UnixSystem<int, string, unit> =
         let system = boot root [ "a", directory 0o777 [ "f", file "abc" ] ]
         let fd, system = init1 nonblock system
         let wa, system = watch fd "a" closeEvents system
@@ -228,7 +233,7 @@ module TestInotifyCloseMeasured =
         let system = boot root [ "m", directory 0o777 [ "f", file "abc" ] ]
         let fd, system = init1 nonblock system
 
-        let openClose (flags : OpenFlags) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let openClose (flags : OpenFlags) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             let f, system = openFd flags "m/f" 0 system
             close f system
 
@@ -254,7 +259,7 @@ module TestInotifyCloseMeasured =
         |> openClose writeOnly
         |> openClose readOnly
         |> rowOf produced fd "close-both" ""
-        |> ignore<UnixSystem<int, string>>
+        |> ignore<UnixSystem<int, string, unit>>
 
         actual [] produced |> shouldEqual (expected "M" [])
 
@@ -279,7 +284,7 @@ module TestInotifyCloseMeasured =
         let fd, system = init1 nonblock system
         let w, system = watch fd "r" closeEvents system
 
-        let openClose (path : string) (flags : OpenFlags) (system : UnixSystem<int, string>) =
+        let openClose (path : string) (flags : OpenFlags) (system : UnixSystem<int, string, unit>) =
             let f, system = openFd flags path 0 system
             close f system
 
@@ -310,7 +315,7 @@ module TestInotifyCloseMeasured =
 
         close g system
         |> rowOf produced fd "dup-second" ""
-        |> ignore<UnixSystem<int, string>>
+        |> ignore<UnixSystem<int, string, unit>>
 
         // The probe's children, each forked holding the parent's instance at
         // descriptor 3 and closing every other descriptor but it; here each is
@@ -568,7 +573,7 @@ module TestInotifyCloseMeasured =
 
         Machines.assertClean machine
         let drained, machine = Machines.inProcess parent (drain instance) machine
-        closeIn parent holder machine |> ignore<UnixSystem<int, string>>
+        closeIn parent holder machine |> ignore<UnixSystem<int, string, unit>>
 
         // Every one of the probe's runs released x first; the replay's one run
         // is held to the first of them.

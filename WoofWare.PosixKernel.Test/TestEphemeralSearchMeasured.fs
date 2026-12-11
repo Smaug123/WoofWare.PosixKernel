@@ -61,7 +61,11 @@ module TestEphemeralSearchMeasured =
     /// A machine whose ephemeral range is `low..high`, with listeners at
     /// 127.0.0.1:`listenerX` and `listenerY`, each carrying `SO_REUSEADDR` as
     /// the probe's did.
-    let private systemOn (platform : SimulatedUnixPlatform) (low : uint16, high : uint16) : UnixSystem<int, string> =
+    let private systemOn
+        (platform : SimulatedUnixPlatform)
+        (low : uint16, high : uint16)
+        : UnixSystem<int, string, unit>
+        =
         let system =
             UnixSystem.initial platform
             |> UnixBootImage.withLocalIpv4Addresses UnixSystem.defaultLocalIpv4Addresses UnixSystem.defaultLocalRoutes
@@ -78,7 +82,7 @@ module TestEphemeralSearchMeasured =
                 let system = ReuseAddress.set true fd system
 
                 let system =
-                    match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet platform (loopback port)) system with
+                    match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform (loopback port)) system with
                     | Ok (BindAnswer.Bound _, system) -> system
                     | other -> failwith $"binding the listener at %d{port}: %A{other}"
 
@@ -88,7 +92,11 @@ module TestEphemeralSearchMeasured =
             )
             system
 
-    let private newSocket (reuse : bool) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private newSocket
+        (reuse : bool)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         let fd, system =
             NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
@@ -102,15 +110,15 @@ module TestEphemeralSearchMeasured =
     let private bind
         (fd : int)
         (endpoint : Ipv4Endpoint)
-        (system : UnixSystem<int, string>)
-        : Outcome * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : Outcome * UnixSystem<int, string, unit>
         =
-        match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system with
+        match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system with
         | Ok (BindAnswer.Bound _, system) -> Answered None, system
         | Ok (BindAnswer.Failed error, system) -> Answered (Some error), system
         | Error refusal -> Refused (BindRefusal.describe refusal), system
 
-    let private listen (fd : int) (system : UnixSystem<int, string>) : Outcome * UnixSystem<int, string> =
+    let private listen (fd : int) (system : UnixSystem<int, string, unit>) : Outcome * UnixSystem<int, string, unit> =
         match UnixSocket.tryListen (Callers.leader system) fd 8 system with
         | Ok (ListenAnswer.Listening _, system) -> Answered None, system
         | Ok (ListenAnswer.Failed error, system) -> Answered (Some error), system
@@ -119,19 +127,24 @@ module TestEphemeralSearchMeasured =
     let private connect
         (fd : int)
         (port : uint16)
-        (system : UnixSystem<int, string>)
-        : Outcome * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : Outcome * UnixSystem<int, string, unit>
         =
         match
-            CopyIn.connect fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) (loopback port)) system
+            CopyIn.connect
+                fd
+                (UserBuffer.Mapped ())
+                16u
+                (CopyIn.inet (UnixSystem.platform system) (loopback port))
+                system
         with
         | Ok (SyscallAnswer.Completed _, system) -> Answered None, system
         | Ok (SyscallAnswer.Failed error, system) -> Answered (Some error), system
         | Error refusal -> Refused (ConnectRefusal.describe refusal), system
 
     /// What `getsockname(2)` reports, as the probe prints it.
-    let private nameOf (fd : int) (system : UnixSystem<int, string>) : string =
-        match UnixSocket.tryGetsockname (Callers.leader system) fd UserBuffer.Mapped 16u system with
+    let private nameOf (fd : int) (system : UnixSystem<int, string, unit>) : string =
+        match UnixSocket.tryGetsockname (Callers.leader system) fd (UserBuffer.Mapped ()) 16u system with
         | Ok (GetSockNameAnswer.Reported (bytes, _)) ->
             match (SimulatedUnixPlatform.decodeInternetSockaddr (UnixSystem.platform system) bytes).Endpoint with
             | Some endpoint -> Ipv4Endpoint.toString endpoint
@@ -140,7 +153,7 @@ module TestEphemeralSearchMeasured =
 
     /// The search the probe names `search`, on a new socket carrying
     /// `SO_REUSEADDR` if the name ends in `r`.
-    let private search (name : string) (system : UnixSystem<int, string>) : Outcome * string =
+    let private search (name : string) (system : UnixSystem<int, string, unit>) : Outcome * string =
         let fd, system = newSocket (name.EndsWith 'r') system
 
         let outcome, system =
@@ -162,15 +175,15 @@ module TestEphemeralSearchMeasured =
     let private holder
         (kind : string)
         (port : uint16)
-        (system : UnixSystem<int, string>)
-        : string option * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string option * UnixSystem<int, string, unit>
         =
-        let made (fd : int) (outcome : Outcome, system : UnixSystem<int, string>) =
+        let made (fd : int) (outcome : Outcome, system : UnixSystem<int, string, unit>) =
             match outcome with
             | Answered None -> Some (nameOf fd system), system
             | other -> failwith $"holder %s{kind} at %d{port}: %A{other}"
 
-        let bound (reuse : bool) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string>) =
+        let bound (reuse : bool) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string, unit>) =
             let fd, system = newSocket reuse system
             fd, bind fd endpoint system
 

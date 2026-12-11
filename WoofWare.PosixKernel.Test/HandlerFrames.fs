@@ -109,12 +109,12 @@ module HandlerFrames =
         | [] -> failwith $"%O{thread} is in no handler"
 
     /// `enter` for a thread of `system`, whose leader and threads it takes.
-    let enterIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let enterIn<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (handler : 'Handler)
         (thread : 'Thread)
         (mask : Set<Signal>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         let threads = Lone.threadMap system |> Map.keys |> Set.ofSeq
         let numbering = SimulatedUnixPlatform.signalNumbering (UnixSystem.platform system)

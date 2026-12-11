@@ -15,51 +15,60 @@ module KeventWorld =
 
     /// A Darwin system with threads 1 to 4, booted from an image `configure`
     /// configured.
-    let darwinWith (configure : UnixBootImage<int, string> -> UnixBootImage<int, string>) : UnixSystem<int, string> =
-        UnixSystem.initial<int, string> SimulatedUnixPlatform.macOsArm64
+    let darwinWith
+        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
+        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
         |> configure
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> fun system -> ([ 1..4 ], system) ||> List.foldBack Threads.ensure
 
     /// A Darwin system with threads 1 to 4.
-    let darwin : UnixSystem<int, string> = darwinWith id
+    let darwin : UnixSystem<int, string, unit> = darwinWith id
 
     let private inet : int option = Some SimulatedUnixPlatform.internetAddressFamily
 
     let loopback (port : uint16) : Ipv4Endpoint =
         Ipv4Endpoint.ofParts Ipv4Address.loopback port
 
-    let withRegistry (registry : FileDescriptorRegistry) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let withRegistry
+        (registry : FileDescriptorRegistry)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         Lone.withFileDescriptors registry system
 
     /// The open file description the process `pid`'s descriptor `fd` names.
-    let idOfIn (pid : ProcessId) (fd : int) (system : UnixSystem<int, string>) : OpenFileDescriptionId =
+    let idOfIn (pid : ProcessId) (fd : int) (system : UnixSystem<int, string, unit>) : OpenFileDescriptionId =
         match FileDescriptorRegistry.tryFindId fd (Proc.fileDescriptors pid system) with
         | Some id -> id
         | None -> failwith $"fd %d{fd} names no description"
 
     /// `idOfIn` the only process on the machine.
-    let idOf (fd : int) (system : UnixSystem<int, string>) : OpenFileDescriptionId = idOfIn (Lone.pid system) fd system
+    let idOf (fd : int) (system : UnixSystem<int, string, unit>) : OpenFileDescriptionId =
+        idOfIn (Lone.pid system) fd system
 
     /// A new kqueue, made by `caller`.
-    let kqueueAs (caller : Caller<int>) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let kqueueAs (caller : Caller<int>) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match UnixKqueue.tryKqueue caller system with
         | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
         | Ok (DescriptorAnswer.Failed error, _) -> failwith $"kqueue failed with %O{error}"
         | Error refusal -> failwith $"kqueue: %s{KqueueRefusal.describe refusal}"
 
     /// `kqueueAs` the leader of the process `pid`.
-    let kqueueIn (pid : ProcessId) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let kqueueIn (pid : ProcessId) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         kqueueAs (Caller.make pid (Proc.leader pid system)) system
 
     /// `kqueueIn` the only process on the machine.
-    let kqueue (system : UnixSystem<int, string>) : int * UnixSystem<int, string> = kqueueIn (Lone.pid system) system
+    let kqueue (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
+        kqueueIn (Lone.pid system) system
 
     /// A new blocking stream socket, made by `caller`.
     let private blockingStream
         (caller : Caller<int>)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         NewSocket.createAs caller SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
@@ -68,8 +77,8 @@ module KeventWorld =
     let streamAs
         (caller : Caller<int>)
         (nonBlocking : bool)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let fd, system = blockingStream caller system
 
@@ -82,13 +91,13 @@ module KeventWorld =
     let streamIn
         (pid : ProcessId)
         (nonBlocking : bool)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         streamAs (Caller.make pid (Proc.leader pid system)) nonBlocking system
 
     /// `streamIn` the only process on the machine.
-    let stream (nonBlocking : bool) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let stream (nonBlocking : bool) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         streamIn (Lone.pid system) nonBlocking system
 
     /// A bind of `fd` to the loopback address at `port`, by `caller`, which
@@ -97,14 +106,14 @@ module KeventWorld =
         (caller : Caller<int>)
         (fd : int)
         (port : uint16)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match
             CopyIn.bindAs
                 caller
                 fd
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 16u
                 (CopyIn.inet (UnixSystem.platform system) (loopback port))
                 system
@@ -113,30 +122,30 @@ module KeventWorld =
         | other -> failwith $"binding fd %d{fd} at port %d{port}: %A{other}"
 
     /// `bindAs` the leader of the only process on the machine.
-    let bind (fd : int) (port : uint16) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let bind (fd : int) (port : uint16) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         bindAs (Callers.leader system) fd port system
 
     /// A listen on `fd`, by `caller`, which must succeed.
     let private listenAs
         (caller : Caller<int>)
         (fd : int)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match UnixSocket.tryListen caller fd 8 system with
         | Ok (ListenAnswer.Listening _, system) -> system
         | other -> failwith $"listening on fd %d{fd}: %A{other}"
 
     /// `listenAs` the leader of the only process on the machine.
-    let listen (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let listen (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         listenAs (Callers.leader system) fd system
 
     /// A new listener at `port`, made by `caller`.
     let listenerAtAs
         (caller : Caller<int>)
         (port : uint16)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let fd, system = blockingStream caller system
         fd, system |> bindAs caller fd port |> listenAs caller fd
@@ -145,13 +154,13 @@ module KeventWorld =
     let listenerAtIn
         (pid : ProcessId)
         (port : uint16)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         listenerAtAs (Caller.make pid (Proc.leader pid system)) port system
 
     /// `listenerAtIn` the only process on the machine.
-    let listenerAt (port : uint16) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let listenerAt (port : uint16) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         listenerAtIn (Lone.pid system) port system
 
     /// A connect of `fd` to `port`, made by `caller`, which must be awake.
@@ -159,14 +168,14 @@ module KeventWorld =
         (caller : Caller<int>)
         (fd : int)
         (port : uint16)
-        (system : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         match
             CopyIn.connectAs
                 caller
                 fd
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 16u
                 (CopyIn.inet (UnixSystem.platform system) (loopback port))
                 system
@@ -179,8 +188,8 @@ module KeventWorld =
         (pid : ProcessId)
         (fd : int)
         (port : uint16)
-        (system : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         connectAs (Caller.make pid (Proc.leader pid system)) fd port system
 
@@ -188,8 +197,8 @@ module KeventWorld =
     let connect
         (fd : int)
         (port : uint16)
-        (system : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         connectIn (Lone.pid system) fd port system
 
@@ -198,78 +207,127 @@ module KeventWorld =
     let clientAs
         (caller : Caller<int>)
         (port : uint16)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let fd, system = streamAs caller true system
         let _, system = connectAs caller fd port system
         fd, system
 
     /// `clientAs` the leader of the process `pid`.
-    let clientIn (pid : ProcessId) (port : uint16) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let clientIn
+        (pid : ProcessId)
+        (port : uint16)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         clientAs (Caller.make pid (Proc.leader pid system)) port system
 
     /// `clientIn` the only process on the machine.
-    let client (port : uint16) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let client (port : uint16) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         clientIn (Lone.pid system) port system
 
     /// Accept one connection through `fd`, which must hold one, by `caller`.
-    let acceptAs (caller : Caller<int>) (fd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
-        match UnixConnection.tryAccept caller fd UserBuffer.Mapped (Some 16u) 0 system with
+    let acceptAs
+        (caller : Caller<int>)
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
+        match UnixConnection.tryAccept caller fd (UserBuffer.Mapped ()) (Some 16u) 0 system with
         | Ok (AcceptOutcome.Accepted (accepted, _), system) -> accepted, system
         | other -> failwith $"accepting on fd %d{fd}: %A{other}"
 
     /// `acceptAs` thread 1 of the process `pid`.
-    let acceptIn (pid : ProcessId) (fd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let acceptIn
+        (pid : ProcessId)
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         acceptAs (Caller.make pid 1) fd system
 
     /// `acceptIn` the only process on the machine.
-    let accept (fd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let accept (fd : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         acceptIn (Lone.pid system) fd system
 
     /// A close of `fd` by `caller`, which must succeed.
-    let closeAs (caller : Caller<int>) (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let closeAs
+        (caller : Caller<int>)
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match UnixDescriptor.tryClose caller fd system with
         | Ok (SyscallAnswer.Completed 0L, closed) -> closed
         | other -> failwith $"closing fd %d{fd}: %A{other}"
 
     /// `closeAs` the leader of the process `pid`.
-    let closeIn (pid : ProcessId) (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let closeIn (pid : ProcessId) (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         closeAs (Caller.make pid (Proc.leader pid system)) fd system
 
     /// `closeIn` the only process on the machine.
-    let close (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let close (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         closeIn (Lone.pid system) fd system
 
     /// A `dup` of `fd` by `caller`, which must succeed.
-    let dupAs (caller : Caller<int>) (fd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let dupAs
+        (caller : Caller<int>)
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         match Answered.dup caller fd system with
         | DescriptorAnswer.Returned copy, system -> copy, system
         | other, _ -> failwith $"dup of fd %d{fd}: %A{other}"
 
     /// `dupAs` the leader of the process `pid`.
-    let dupIn (pid : ProcessId) (fd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let dupIn
+        (pid : ProcessId)
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         dupAs (Caller.make pid (Proc.leader pid system)) fd system
 
     /// `dupIn` the only process on the machine.
-    let dup (fd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let dup (fd : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         dupIn (Lone.pid system) fd system
 
     /// `getsockopt(SO_ERROR)` on `fd`.
-    let readSocketError (fd : int) (system : UnixSystem<int, string>) : GetSockOptAnswer * UnixSystem<int, string> =
+    let readSocketError
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : GetSockOptAnswer * UnixSystem<int, string, unit>
+        =
         let platform = UnixSystem.platform system
         let level = SimulatedUnixPlatform.socketOptionLevel platform
         let optionName = SimulatedUnixPlatform.socketErrorOption platform
 
         let read =
-            match Lone.UnixSocket.tryAdmitGetSockOpt fd level optionName UserBuffer.Mapped UserBuffer.Mapped system with
+            match
+                Lone.UnixSocket.tryAdmitGetSockOpt
+                    fd
+                    level
+                    optionName
+                    (UserBuffer.Mapped ())
+                    (UserBuffer.Mapped ())
+                    system
+            with
             | Ok GetSockOptAdmission.ReadLength -> Some 4u
             | Ok GetSockOptAdmission.SkipLength
             | Ok (GetSockOptAdmission.Answered _)
             | Error _ -> None
 
         match
-            Lone.UnixSocket.tryGetsockoptLength fd level optionName UserBuffer.Mapped UserBuffer.Mapped read system
+            Lone.UnixSocket.tryGetsockoptLength
+                fd
+                level
+                optionName
+                (UserBuffer.Mapped ())
+                (UserBuffer.Mapped ())
+                read
+                system
         with
         | Ok answer -> answer
         | Error refusal -> failwith $"getsockopt refused: %s{SocketOptionRefusal.describe refusal}"
@@ -290,8 +348,8 @@ module KeventWorld =
         (kq : int)
         (changes : Kevent list)
         (nevents : int)
-        (system : UnixSystem<int, string>)
-        : KeventOutcome * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : KeventOutcome * UnixSystem<int, string, unit>
         =
         match
             UnixKqueue.tryKevent
@@ -300,7 +358,7 @@ module KeventWorld =
                 (List.length changes)
                 changes
                 nevents
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 (TimespecArgument.Readable
                     {
                         Seconds = 0L
@@ -317,8 +375,8 @@ module KeventWorld =
         (kq : int)
         (changes : Kevent list)
         (nevents : int)
-        (system : UnixSystem<int, string>)
-        : KeventOutcome * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : KeventOutcome * UnixSystem<int, string, unit>
         =
         applyAs (Caller.make pid 4) kq changes nevents system
 
@@ -327,8 +385,8 @@ module KeventWorld =
         (kq : int)
         (changes : Kevent list)
         (nevents : int)
-        (system : UnixSystem<int, string>)
-        : KeventOutcome * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : KeventOutcome * UnixSystem<int, string, unit>
         =
         applyIn (Lone.pid system) kq changes nevents system
 
@@ -341,8 +399,8 @@ module KeventWorld =
         (filter : int16)
         (flags : uint16)
         (userData : uint64)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match applyIn pid kq [ change fd filter flags userData ] 0 system with
         | KeventOutcome.Answered [], system -> system
@@ -355,13 +413,13 @@ module KeventWorld =
         (filter : int16)
         (flags : uint16)
         (userData : uint64)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         registerIn (Lone.pid system) kq fd filter flags userData system
 
     /// The registrations and the queue of the kqueue `kq` names.
-    let stateOf (kq : int) (system : UnixSystem<int, string>) : KqueueState =
+    let stateOf (kq : int) (system : UnixSystem<int, string, unit>) : KqueueState =
         match FileDescriptorRegistry.tryFindTarget kq (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Kqueue state) -> state
         | other -> failwith $"fd %d{kq} names %A{other}, not a kqueue"

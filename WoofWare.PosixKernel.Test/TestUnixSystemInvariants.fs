@@ -29,8 +29,8 @@ module TestUnixSystemInvariants =
     /// A sound Linux system, before anything has happened to it. One flavour,
     /// because every rule below is about the tables rather than about the
     /// platform.
-    let private system : UnixSystem<int, string> =
-        let system : UnixSystem<int, string> =
+    let private system : UnixSystem<int, string, unit> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -45,8 +45,8 @@ module TestUnixSystemInvariants =
 
     /// `system` launched with no descriptors at all, and so no pipes: the base
     /// for a row that replaces the whole descriptor table.
-    let private unlaunched : UnixSystem<int, string> =
-        let bare : UnixSystem<int, string> =
+    let private unlaunched : UnixSystem<int, string, unit> =
+        let bare : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot Map.empty 0 (CpuId 0)
 
@@ -132,7 +132,7 @@ module TestUnixSystemInvariants =
     /// description its descriptor names.
     let private withOpenFile
         (platform : SimulatedUnixPlatform)
-        : UnixSystem<int, string> * int * OpenFileDescriptionId
+        : UnixSystem<int, string, unit> * int * OpenFileDescriptionId
         =
         let seed =
             Map.ofList
@@ -158,8 +158,8 @@ module TestUnixSystemInvariants =
     let private withStatus
         (id : OpenFileDescriptionId)
         (status : OpenFileStatus)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Kernel.mapMachine
             (fun machine ->
@@ -209,7 +209,7 @@ module TestUnixSystemInvariants =
             let system, fd, _ = withOpenFile platform
             let flavour = SimulatedUnixPlatform.flavour platform
 
-            let withFlags (flags : DescriptorFlags) : UnixSystem<int, string> =
+            let withFlags (flags : DescriptorFlags) : UnixSystem<int, string, unit> =
                 Lone.withFileDescriptors (FileDescriptorRegistry.setFlags fd flags (Lone.fileDescriptors system)) system
 
             let foreign = DescriptorFlags.none other
@@ -399,7 +399,7 @@ module TestUnixSystemInvariants =
 
     /// A system standing in `/outer/inner`, from which both rows below are a
     /// single edit away.
-    let private standing : UnixSystem<int, string> =
+    let private standing : UnixSystem<int, string, unit> =
         let seed =
             Map.ofList
                 [
@@ -414,7 +414,7 @@ module TestUnixSystemInvariants =
                 ]
 
         match
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
             |> UnixBootImage.tryWithFileSystem epoch Owners.linuxDefault seed
         with
         | Ok image ->
@@ -486,9 +486,9 @@ module TestUnixSystemInvariants =
 
     /// `system` with one registered thread, parked as `parked` says.
     let private withThread
-        (parked : ParkedSyscall option)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (parked : ParkedSyscall<unit> option)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let registered = Threads.ensure thread system
 
@@ -498,7 +498,11 @@ module TestUnixSystemInvariants =
 
     /// `system` with one registered thread, parked as `parked` says on a
     /// description the open file table may not hold, which no syscall parks on.
-    let private withForgedThread (parked : ParkedSyscall) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private withForgedThread
+        (parked : ParkedSyscall<unit>)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         Threads.ensure thread system |> ForgedPark.onAbsent thread parked
 
     /// A description id nothing in `system` holds.
@@ -506,7 +510,10 @@ module TestUnixSystemInvariants =
 
     /// `system` with the description stdin names, and every descriptor naming
     /// it, gone from the descriptor table but for the description itself.
-    let private stdinUnnamed (system : UnixSystem<int, string>) : OpenFileDescriptionId * UnixSystem<int, string> =
+    let private stdinUnnamed
+        (system : UnixSystem<int, string, unit>)
+        : OpenFileDescriptionId * UnixSystem<int, string, unit>
+        =
         let stdin =
             FileDescriptorRegistry.tryFindId 0 (Lone.fileDescriptors system) |> Option.get
 
@@ -540,7 +547,7 @@ module TestUnixSystemInvariants =
                 ParkedSyscall.PipeRead
                     {
                         Reader = SleepTarget.Waiting (stdin, 0)
-                        Buffer = UserBuffer.Mapped
+                        Buffer = UserBuffer.Mapped ()
                         Count = 1
                     }
             )
@@ -572,7 +579,7 @@ module TestUnixSystemInvariants =
                 {
                     Epoll = absentDescription
                     MaxEvents = 1
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Deadline = None
                 }
         )
@@ -597,7 +604,7 @@ module TestUnixSystemInvariants =
                     {
                         Epoll = stdoutDescription
                         MaxEvents = 1
-                        Buffer = UserBuffer.Mapped
+                        Buffer = UserBuffer.Mapped ()
                         Deadline = None
                     }
             )
@@ -609,7 +616,7 @@ module TestUnixSystemInvariants =
             ]
 
     /// `system` with threads 1 and 2 parked on stdout's description, in that order.
-    let private twoParked : UnixSystem<int, string> =
+    let private twoParked : UnixSystem<int, string, unit> =
         let stdoutDescription =
             match FileDescriptorRegistry.tryFindWithId 1 (Lone.fileDescriptors system) with
             | Some (id, _) -> id
@@ -630,7 +637,7 @@ module TestUnixSystemInvariants =
 
     /// `system` with thread `name`'s park stamped `ordinal`, as only a record copy past
     /// `Parking.park` could.
-    let private forgeOrdinal (name : int) (ordinal : ParkOrdinal) (system : UnixSystem<int, string>) =
+    let private forgeOrdinal (name : int) (ordinal : ParkOrdinal) (system : UnixSystem<int, string, unit>) =
         let thread = Lone.thread name system
 
         system
@@ -695,7 +702,7 @@ module TestUnixSystemInvariants =
                     {
                         Epoll = queueId
                         MaxEvents = 1
-                        Buffer = UserBuffer.Mapped
+                        Buffer = UserBuffer.Mapped ()
                         Deadline = None
                     }
             )
@@ -734,7 +741,7 @@ module TestUnixSystemInvariants =
 
     /// `system` holding one socket, open on a descriptor so that the socket
     /// table's own rules are satisfied.
-    let private withSocket (socket : SocketDescription) : SocketId * UnixSystem<int, string> =
+    let private withSocket (socket : SocketDescription) : SocketId * UnixSystem<int, string, unit> =
         let socketId = (Kernel.machine system).NextSocketId
         let (SocketId raw) = socketId
 
@@ -977,8 +984,8 @@ module TestUnixSystemInvariants =
 
     let private withSignals
         (signals : SignalState<int, string>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         system
         |> Lone.mapProc (fun proc ->
@@ -1085,11 +1092,11 @@ module TestUnixSystemInvariants =
             let numbering = SimulatedUnixPlatform.signalNumbering platform
 
             let booted =
-                UnixSystem.initial<int, string> platform
+                UnixSystem.initial<int, string, unit> platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
                 |> Threads.ensure thread
 
-            let pendingOn (target : int voption) (blockedBy : int list) : UnixSystem<int, string> =
+            let pendingOn (target : int voption) (blockedBy : int list) : UnixSystem<int, string, unit> =
                 let signals =
                     (SignalState.initial numbering Set.empty, blockedBy)
                     ||> List.fold (fun signals blocker ->
@@ -1109,13 +1116,13 @@ module TestUnixSystemInvariants =
 
                 booted |> withSignals signals
 
-            let undue (thread : int) : UnixSystemDefect<int> =
+            let undue (thread : int) : UnixSystemDefect<int, unit> =
                 UnixSystemDefect.SignalDeliverableWithoutOwedReturn (Callers.ofDefault thread, Signal.SIGUSR1)
 
-            let owes (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+            let owes (thread : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
                 ForgedThread.owing (Callers.thread thread system) OwedReturn.SignalDue system
 
-            let check (system : UnixSystem<int, string>) : UnixSystemDefect<int> list =
+            let check (system : UnixSystem<int, string, unit>) : UnixSystemDefect<int, unit> list =
                 UnixSystem.checkInvariants system
 
             // Its own signal, unblocked: a defect until it owes the return, and
@@ -1152,7 +1159,7 @@ module TestUnixSystemInvariants =
         // `UnixBootImage.withMount` refuses one the machine's
         // flavour cannot mount.
         let linux =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         Kernel.mapMachine
@@ -1169,7 +1176,7 @@ module TestUnixSystemInvariants =
             ]
 
         // A hand-built machine whose pair does describe one system is sound.
-        UnixSystem.initial<int, string> SimulatedUnixPlatform.macOsArm64
+        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> fun darwin ->
             Kernel.mapMachine
@@ -1187,7 +1194,7 @@ module TestUnixSystemInvariants =
         // Reachable only by assembling the record by hand: `UnixSystem.initial`
         // derives the device mount from the flavour, and mounts what it says.
         let linux =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let devRoot =
@@ -1215,9 +1222,9 @@ module TestUnixSystemInvariants =
     // Thread IDs. Every one of these is reachable only by a record copy past
     // `UnixSystem.initial`, `UnixThreadLifecycle.spawn` and the identity setters.
 
-    let private spawned (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private spawned (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         let booted =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         match UnixThreadLifecycle.trySpawn (Callers.thread 0 booted) 1 (CpuId 0) booted with
@@ -1264,7 +1271,7 @@ module TestUnixSystemInvariants =
 
         // The process, its ID 17 everywhere the kernel records it, but its
         // leader's thread ID.
-        let moved (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let moved (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             let pid = Lone.pid system
 
             system
@@ -1304,9 +1311,9 @@ module TestUnixSystemInvariants =
         |> UnixSystem.checkInvariants
         |> shouldEqual []
 
-        let withDarwinId (id : uint64) : OsThreadId * UnixSystem<int, string> =
+        let withDarwinId (id : uint64) : OsThreadId * UnixSystem<int, string, unit> =
             let foreign =
-                (UnixSystem.initial<int, string> SimulatedUnixPlatform.macOsArm64
+                (UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
                  |> Launched.leaderThreadId id
                  |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
                 |> Lone.thread 0
@@ -1349,7 +1356,7 @@ module TestUnixSystemInvariants =
         let darwin = spawned SimulatedUnixPlatform.macOsArm64
 
         let behind =
-            (UnixSystem.initial<int, string> SimulatedUnixPlatform.macOsArm64
+            (UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
              |> Launched.leaderThreadId 4242UL
              |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
              |> Kernel.machine)
@@ -1379,14 +1386,14 @@ module TestUnixSystemInvariants =
     [<Test>]
     let ``a thread ID counter of the other flavour is a defect`` () : unit =
         let linux =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let darwin =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.macOsArm64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-        let swapped (system : UnixSystem<int, string>) (from : UnixSystem<int, string>) =
+        let swapped (system : UnixSystem<int, string, unit>) (from : UnixSystem<int, string, unit>) =
             Kernel.mapMachine
                 (fun machine ->
                     { machine with

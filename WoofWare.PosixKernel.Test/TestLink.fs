@@ -104,9 +104,9 @@ module TestLink =
         (credentials : Credentials)
         (protection : HardlinkProtection)
         (seed : Map<DirectoryEntryName, SeedEntry>)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
-        let image : UnixBootImage<int, string> =
+        let image : UnixBootImage<int, string, unit> =
             UnixSystem.initial platform
             |> UnixBootImage.tryWithProtectedFiles
                 { ProtectedFiles.off with
@@ -125,7 +125,7 @@ module TestLink =
                 image
         | Error fault -> failwith $"%s{context}: could not build the cell: %A{fault}"
 
-    let private rendered (result : Result<SyscallAnswer * UnixSystem<int, string>, LinkRefusal>) : string =
+    let private rendered (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, LinkRefusal>) : string =
         match result with
         | Ok (SyscallAnswer.Completed _, _) -> "ok"
         | Ok (SyscallAnswer.Failed error, _) -> $"%A{error}"
@@ -135,13 +135,13 @@ module TestLink =
     let private refusedForNewDeviceName (answer : string) : bool =
         answer.StartsWith "refused: the call would bind"
 
-    let private kindAt (p : string) (system : UnixSystem<int, string>) : string * int64 * int64 =
+    let private kindAt (p : string) (system : UnixSystem<int, string, unit>) : string * int64 * int64 =
         match
             UnixPathResolution.tryStat
                 (Callers.leader system)
                 SymlinkPolicy.NoFollowFinal
                 (text p)
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
         with
         | Ok (FileStatusAnswer.Reported status) ->
@@ -239,7 +239,7 @@ module TestLink =
         (how : int option)
         (source : string)
         (dest : string)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         =
         match how with
         | None -> Eager.tryLink (text source) (text dest) system
@@ -470,7 +470,7 @@ module TestLink =
         ]
         @ others
 
-    let private rulesSystem (darwinFlavour : bool) (protection : int) (caller : int) : UnixSystem<int, string> =
+    let private rulesSystem (darwinFlavour : bool) (protection : int) (caller : int) : UnixSystem<int, string, unit> =
         let platform = if darwinFlavour then darwin else linux
 
         let credentials =
@@ -650,7 +650,7 @@ module TestLink =
                     |> shouldEqual (row.[0], row.[1], row.[2], probe)
 
     /// `p` opened read-only, as the system's caller.
-    let private opened (p : string) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private opened (p : string) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         let flags =
             {
                 Access = FileAccessMode.ReadOnly
@@ -754,7 +754,7 @@ module TestLink =
         "WoofWare.PosixKernel.Test.linkEmptyPath.linux.txt"
 
     /// `link-empty-path.c`'s cell: f, g (the caller's, 0644), u/ (0555) and d/.
-    let private emptyPathSystem (caller : int) : UnixSystem<int, string> =
+    let private emptyPathSystem (caller : int) : UnixSystem<int, string, unit> =
         let credentials = if caller = 0 then Owners.root else user1000
         let owner = Some (InodeOwner.ofProcess credentials)
 
@@ -785,7 +785,7 @@ module TestLink =
                 // This library cannot tell who opened a descriptor, so each is
                 // opened by the caller: the rows that differ only in that must
                 // all be refused.
-                let descriptorOf (what : string) (system : UnixSystem<int, string>) =
+                let descriptorOf (what : string) (system : UnixSystem<int, string, unit>) =
                     if what.Contains "dirfd" then opened "." system
                     elif what.Contains "file descriptor" then opened "f" system
                     else linuxAtFdCwd, system
@@ -922,7 +922,7 @@ module TestLink =
 
     [<Test>]
     let ``a link on NFS is refused`` () : unit =
-        let image : UnixBootImage<int, string> =
+        let image : UnixBootImage<int, string, unit> =
             UnixSystem.initial linux
             |> UnixBootImage.tryWithMount (Some EmulatedMount.Nfs)
             |> Configured.expectOk MountRefusal.describe

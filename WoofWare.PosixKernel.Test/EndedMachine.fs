@@ -14,10 +14,11 @@ module EndedMachine =
     /// it, its descriptors closed and the process gone. A `caller` that owes
     /// a return to user mode in `before`, as one returning to end the process
     /// does, exits as if it had made that return and taken nothing.
-    let assertAsExit<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let assertAsExit<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (before : UnixSystem<'Thread, 'Handler>)
-        (after : UnixSystem<'Thread, 'Handler>)
+        (before : UnixSystem<'Thread, 'Handler, 'Address>)
+        (after : UnixSystem<'Thread, 'Handler, 'Address>)
         : unit
         =
         UnixSystem.processIds after
@@ -33,8 +34,9 @@ module EndedMachine =
     /// ended: no process is on the machine, no thread ID or process ID is
     /// live, no process stands in a directory, no open file description is
     /// left, and every invariant holds.
-    let assertNoneLeft<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (after : UnixSystem<'Thread, 'Handler>)
+    let assertNoneLeft<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (after : UnixSystem<'Thread, 'Handler, 'Address>)
         : unit
         =
         UnixSystem.processIds after |> shouldEqual Set.empty

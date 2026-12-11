@@ -67,13 +67,13 @@ module TestInotifyDentryMeasured =
     let private writeCounted
         (fd : int)
         (text : string)
-        (system : UnixSystem<int, string>)
-        : string * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
         =
         let bytes = ImmutableArray.CreateRange (Encoding.ASCII.GetBytes text)
 
         match
-            WriteOutcomes.admitThenWrite 0 fd UserBuffer.Mapped bytes system
+            WriteOutcomes.admitThenWrite 0 fd (UserBuffer.Mapped ()) bytes system
             |> WriteOutcomes.returned
         with
         | Ok (WriteAnswer.Completed count, system) -> $"%d{count}", system
@@ -84,8 +84,8 @@ module TestInotifyDentryMeasured =
         (fd : int)
         (text : string)
         (offset : int64)
-        (system : UnixSystem<int, string>)
-        : string * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
         =
         let bytes = ImmutableArray.CreateRange (Encoding.ASCII.GetBytes text)
 
@@ -107,8 +107,8 @@ module TestInotifyDentryMeasured =
     /// The answer of a call that must not be refused, as the probe's `rc`.
     let private answered
         (call : string)
-        (result : Result<SyscallAnswer * UnixSystem<int, string>, 'r>)
-        : string * UnixSystem<int, string>
+        (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, 'r>)
+        : string * UnixSystem<int, string, unit>
         =
         match result with
         | Ok (answer, system) -> rc answer, system
@@ -244,7 +244,7 @@ module TestInotifyDentryMeasured =
             system <- s
             produced.Add ($"%s{config}-%s{case}", drained)
 
-        let op (case : string) (call : UnixSystem<int, string> -> string * UnixSystem<int, string>) =
+        let op (case : string) (call : UnixSystem<int, string, unit> -> string * UnixSystem<int, string, unit>) =
             let result, s = call system
             let drained, s = drain instance s
             system <- s
@@ -374,7 +374,7 @@ module TestInotifyDentryMeasured =
             |> close again
             |> close fb
             |> close instance
-            |> ignore<UnixSystem<int, string>>
+            |> ignore<UnixSystem<int, string, unit>>
 
         actual [] produced |> shouldEqual (expected dentryProbe "L" [])
 

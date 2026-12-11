@@ -607,10 +607,11 @@ module internal GetCwdRefusal =
 /// Obtain one from `UnixPathResolution.access` or `UnixPathResolution.faccessat`,
 /// and finish it with `UnixPathResolution.accessWithPath`.
 [<NoEquality ; NoComparison>]
-type PausedAccess<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedAccess<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    =
     private
         {
-            System : ProcessView<'Thread, 'Handler>
+            System : ProcessView<'Thread, 'Handler, 'Address>
             Directory : AtDirectory
             Arguments : AccessArguments
         }
@@ -648,9 +649,10 @@ module UnixPathResolution =
     /// `getname()`: copy a syscall's path argument in, as this system's kernel
     /// does, before anything looks at what it says. Every path-taking syscall
     /// here calls this at the point its kernel copies the pathname in.
-    let internal copyIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal copyIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (argument : PathArgumentBytes)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<UnixPath, UnixError>
         =
         PathArgument.copyIn (SimulatedUnixPlatform.pathLimits system.Machine.UnixPlatform) argument
@@ -665,10 +667,11 @@ module UnixPathResolution =
     /// `StartingPointRules.nonDirectoryAnswer`), or the directory to start
     /// from. The empty path is ENOENT either before that lookup or after it,
     /// as the platform's `StartingPointRules.EmptyPath` says.
-    let internal walkStart<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal walkStart<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (path : UnixPath)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<InodeNumber, UnixError>
         =
         let rules = SimulatedUnixPlatform.startingPointRules system.Machine.UnixPlatform
@@ -718,11 +721,12 @@ module UnixPathResolution =
     ///
     /// Refuses an empty path naming a pipe, a socket or an event queue; see
     /// `PathRefusal.UnmodelledStartingObject`.
-    let internal startOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal startOf<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (emptyPath : EmptyPathMeaning)
         (path : UnixPath)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<PathStart, PathFailure>
         =
         match AtPathTarget.classify emptyPath directory path with
@@ -756,12 +760,13 @@ module UnixPathResolution =
     /// <i>inode</i> of the process's current directory or of the directory a descriptor is
     /// open on, not at a re-walk of a path to it.
     /// </remarks>
-    let internal resolvePathFull<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal resolvePathFull<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (policy : SymlinkPolicy)
         (trailingSeparatorPolicy : TrailingSeparatorPolicy)
         (path : UnixPath)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<Resolution, PathFailure>
         =
         // The held inode, not a re-walk of a path to it: a real process reaches
@@ -799,12 +804,13 @@ module UnixPathResolution =
     ///
     /// Finish such a walk with <c>PathWalk.completeResolution</c>.
     /// </remarks>
-    let internal resolvePathParent<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal resolvePathParent<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (policy : SymlinkPolicy)
         (trailingSeparatorPolicy : TrailingSeparatorPolicy)
         (path : UnixPath)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<PausedResolution, PathFailure>
         =
         match walkStart directory path system with
@@ -827,11 +833,12 @@ module UnixPathResolution =
     /// <remarks>
     /// This is the call path for every non-creating caller.
     /// </remarks>
-    let internal resolvePath<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal resolvePath<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (policy : SymlinkPolicy)
         (path : UnixPath)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<InodeNumber, PathFailure>
         =
         resolvePathFull directory policy TrailingSeparatorPolicy.Demand path system
@@ -839,11 +846,12 @@ module UnixPathResolution =
 
     /// `resolvePath`, and the name the walk reached the inode through
     /// (`ReachedThrough.ofResolved`), for a call that changes the inode's attributes.
-    let internal resolvePathReached<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal resolvePathReached<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (policy : SymlinkPolicy)
         (path : UnixPath)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<InodeNumber * ReachedThrough, PathFailure>
         =
         resolvePathFull directory policy TrailingSeparatorPolicy.Demand path system
@@ -854,8 +862,9 @@ module UnixPathResolution =
         )
 
     /// The current directory, reached as the path "." reaches it.
-    let private currentDirectoryReached<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : ProcessView<'Thread, 'Handler>)
+    let private currentDirectoryReached<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : InodeNumber * ReachedThrough
         =
         let cwd = system.Process.CurrentDirectoryInode
@@ -886,9 +895,10 @@ module UnixPathResolution =
     ///
     /// Refuses for a directory on an NFS mount, whose size and link count this
     /// kernel cannot state; see `StatRefusal`.
-    let internal statOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal statOf<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (inode : InodeNumber)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<FileStatus, StatRefusal> option
         =
         match VirtualFileSystem.tryGet inode system.Machine.FileSystem with
@@ -1006,8 +1016,8 @@ module UnixPathResolution =
     /// `destination` succeeds, and `faulted` if `destination` names no
     /// storage. Each of `stat`, `lstat`, `fstat`, `fstatat`, `statfs` and
     /// `fstatfs` makes this copy last, after every other check.
-    let private storedThrough<'answer>
-        (destination : UserBuffer)
+    let private storedThrough<'answer, 'Address>
+        (destination : UserBuffer<'Address>)
         (answer : 'answer)
         (faulted : 'answer)
         : Result<'answer, BufferRefusal>
@@ -1018,7 +1028,7 @@ module UnixPathResolution =
         // space alike, and each of those three answered EFAULT wherever a
         // writable struct succeeded.
         match destination with
-        | UserBuffer.Mapped -> Ok answer
+        | UserBuffer.Mapped _ -> Ok answer
         | UserBuffer.Unmapped _ -> Ok faulted
         | UserBuffer.Opaque -> Error BufferRefusal.OpaqueAtTransfer
         | UserBuffer.Addressless -> Error BufferRefusal.AddresslessAtTransfer
@@ -1026,7 +1036,7 @@ module UnixPathResolution =
     /// `answer`, once the kernel copies the status it reports out through
     /// `destination`. A failed answer copies nothing.
     let private storeStatus
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (answer : FileStatusAnswer)
         : Result<FileStatusAnswer, BufferRefusal>
         =
@@ -1037,7 +1047,7 @@ module UnixPathResolution =
     /// `answer`, once the kernel copies the statistics it reports out through
     /// `destination`. A failed answer copies nothing.
     let private storeStatistics
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (answer : FileSystemStatisticsAnswer)
         : Result<FileSystemStatisticsAnswer, BufferRefusal>
         =
@@ -1048,11 +1058,12 @@ module UnixPathResolution =
 
     /// The status of `inode`, which the caller reached by `reachedBy ()`, as
     /// `stat` copies it out through `destination`.
-    let private statInodeThrough<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private statInodeThrough<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (reachedBy : unit -> string)
         (inode : InodeNumber)
-        (destination : UserBuffer)
-        (system : ProcessView<'Thread, 'Handler>)
+        (destination : UserBuffer<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<FileStatusAnswer, StatRefusal>
         =
         match statOf inode system with
@@ -1068,12 +1079,13 @@ module UnixPathResolution =
     /// `fstatat` without `AT_EMPTY_PATH`, of a path this kernel has already
     /// copied in, starting from `directory` if it is relative, with the
     /// process's `struct stat` at `destination`.
-    let internal statParsed<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal statParsed<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (policy : SymlinkPolicy)
         (path : UnixPath)
-        (destination : UserBuffer)
-        (system : ProcessView<'Thread, 'Handler>)
+        (destination : UserBuffer<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<FileStatusAnswer, StatRefusal>
         =
         match resolvePath directory policy path system with
@@ -1082,11 +1094,12 @@ module UnixPathResolution =
         | Ok inode -> statInodeThrough (fun () -> $"resolving %O{path}") inode destination system
 
     /// `tryStat` once `Entry` has admitted its caller.
-    let private tryStatIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryStatIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (policy : SymlinkPolicy)
         (path : PathArgumentBytes)
-        (destination : UserBuffer)
-        (system : ProcessView<'Thread, 'Handler>)
+        (destination : UserBuffer<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<FileStatusAnswer, StatRefusal>
         =
         match copyIn path system with
@@ -1094,12 +1107,13 @@ module UnixPathResolution =
         | Ok path -> statParsed AtDirectory.CurrentDirectory policy path destination system
 
     /// `stat`, with a refusal answered as the `Error` rather than raised.
-    let internal tryStat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryStat<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (policy : SymlinkPolicy)
         (path : PathArgumentBytes)
-        (destination : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (destination : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<FileStatusAnswer, StatRefusal>
         =
         Entry.call
@@ -1134,21 +1148,22 @@ module UnixPathResolution =
     /// (see "Names in the filesystem" in the README), and for a status
     /// reported through a `UserBuffer.Opaque` or `UserBuffer.Addressless`
     /// destination.
-    let stat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let stat<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (policy : SymlinkPolicy)
         (path : PathArgumentBytes)
-        (destination : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (destination : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : FileStatusAnswer
         =
         tryStat caller policy path destination system
         |> Refusal.orRaise "UnixPathResolution.stat" StatRefusal.kind StatRefusal.describe
 
     /// What `fstat` of `fd` reports, before the kernel copies it out.
-    let private fstatOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private fstatOf<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<FileStatusAnswer, FStatRefusal>
         =
         match FileDescriptorRegistry.tryFindTarget fd (UnixSystemState.fileDescriptors system) with
@@ -1273,10 +1288,11 @@ module UnixPathResolution =
                 $"UnixPathResolution.fstat: fd %d{fd} names inode %O{inode}, which the filesystem does not contain. A descriptor outliving its inode means an unlink or rmdir removed a still-open file or directory; the open file description must keep it alive (this is a bug in this library)."
 
     /// `tryFstat` once `Entry` has admitted its caller.
-    let private tryFstatIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryFstatIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (destination : UserBuffer)
-        (system : ProcessView<'Thread, 'Handler>)
+        (destination : UserBuffer<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<FileStatusAnswer, FStatRefusal>
         =
         match fstatOf fd system, destination with
@@ -1293,11 +1309,12 @@ module UnixPathResolution =
         | Error refusal, _ -> Error refusal
 
     /// `fstat`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFstat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFstat<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (destination : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (destination : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<FileStatusAnswer, FStatRefusal>
         =
         Entry.call
@@ -1332,23 +1349,24 @@ module UnixPathResolution =
     /// a directory on an NFS mount, and for a status reported through a
     /// `UserBuffer.Opaque` or `UserBuffer.Addressless` destination, as `stat`
     /// is.
-    let fstat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let fstat<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (destination : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (destination : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : FileStatusAnswer
         =
         tryFstat caller fd destination system
         |> Refusal.orRaise "UnixPathResolution.fstat" FStatRefusal.kind FStatRefusal.describe
 
     /// `tryFstatat` once `Entry` has admitted its caller.
-    let private tryFstatatIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryFstatatIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (dirfd : int)
         (path : PathArgumentBytes)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<FileStatusAnswer, FStatAtRefusal>
         =
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
@@ -1404,13 +1422,14 @@ module UnixPathResolution =
             |> Result.mapError FStatAtRefusal.Stat
 
     /// `fstatat`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFstatat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFstatat<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (path : PathArgumentBytes)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<FileStatusAnswer, FStatAtRefusal>
         =
         Entry.call
@@ -1452,13 +1471,13 @@ module UnixPathResolution =
     /// say whether the pointer was NULL) unless the empty path would answer
     /// EFAULT too, and for whatever `stat` or `fstat` refuses about the object
     /// the call reaches or about the destination.
-    let fstatat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let fstatat<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (path : PathArgumentBytes)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : FileStatusAnswer
         =
         tryFstatat caller dirfd path destination flags system
@@ -1472,12 +1491,13 @@ module UnixPathResolution =
     ///
     /// On Darwin's devfs, EPERM to every unprivileged caller, its owner
     /// included, and refused to a privileged one.
-    let private changeModeOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private changeModeOf<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (through : ReachedThrough)
         (inode : InodeNumber)
         (mode : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, DevfsAttributeRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, DevfsAttributeRefusal>
         =
         let entry =
             VirtualFileSystem.get "UnixPathResolution.changeModeOf" inode system.Machine.FileSystem
@@ -1515,13 +1535,14 @@ module UnixPathResolution =
 
     /// `fchmodat` without `AT_EMPTY_PATH`, of a path this kernel has already
     /// copied in, starting from `directory` if it is relative.
-    let internal chmodParsed<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal chmodParsed<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (policy : SymlinkPolicy)
         (path : UnixPath)
         (mode : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, ChModRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ChModRefusal>
         =
         // Measured on both platforms (`chmod-rules.c`): through a link to a
         // file or a directory the target changes and the link does not;
@@ -1560,32 +1581,35 @@ module UnixPathResolution =
 
     /// What `fd` names, if it is live, and the object a description of it is:
     /// one lookup.
-    let private objectReached<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private objectReached<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : (ReachedDescription * OpenFileObject) option
         =
         FileDescriptorRegistry.tryFindReached fd (UnixSystemState.fileDescriptors system)
         |> Option.map (fun reached -> reached, OpenFileDescription.object reached.Id reached.Description)
 
     /// `tryChmod` once `Entry` has admitted its caller.
-    let private tryChmodIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryChmodIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
         (mode : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, ChModRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ChModRefusal>
         =
         match copyIn path system with
         | Error error -> Ok (SyscallAnswer.Failed error, system)
         | Ok path -> chmodParsed AtDirectory.CurrentDirectory SymlinkPolicy.Follow path mode system
 
     /// `chmod`, with a refusal answered as the `Error` rather than raised.
-    let internal tryChmod<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryChmod<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
         (mode : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, ChModRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, ChModRefusal>
         =
         Entry.call
             "UnixPathResolution.chmod"
@@ -1616,12 +1640,12 @@ module UnixPathResolution =
     /// the client could not read it (`PathArgumentBytes.Unreadable`), and
     /// ENAMETOOLONG if the process's memory held no NUL within
     /// `PathLimits.pathMaxBytes` bytes.
-    let chmod<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let chmod<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
         (mode : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryChmod caller path mode system
         |> Refusal.orRaise "UnixPathResolution.chmod" ChModRefusal.kind ChModRefusal.describe
@@ -1645,10 +1669,11 @@ module UnixPathResolution =
 
     /// What `fchmod(2)` or `fchown(2)`, which `operation` names, reach
     /// through `fd`.
-    let private descriptorAttributeTarget<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private descriptorAttributeTarget<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (operation : string)
         (fd : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : DescriptorAttributeTarget
         =
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
@@ -1675,22 +1700,24 @@ module UnixPathResolution =
 
     /// `system` with the pipe `pipeId`, one the process made, reporting
     /// `status`.
-    let private withPipeStatus<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private withPipeStatus<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pipeId : PipeId)
         (status : PipeStatus)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         { system with
             Machine = UnixMachineState.withMadePipeStatus pipeId status system.Machine
         }
 
     /// `tryFchmod` once `Entry` has admitted its caller.
-    let private tryFchmodIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryFchmodIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (mode : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, FChModRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, FChModRefusal>
         =
         // Measured on both platforms (`chmod-rules.c`): a regular file open
         // read-only, write-only and read-write, a directory, and a file whose
@@ -1725,12 +1752,13 @@ module UnixPathResolution =
         Ok (SyscallAnswer.Completed 0L, withPipeStatus pipeId changed system)
 
     /// `fchmod`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFchmod<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFchmod<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (mode : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, FChModRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, FChModRefusal>
         =
         Entry.call
             "UnixPathResolution.fchmod"
@@ -1748,12 +1776,12 @@ module UnixPathResolution =
     /// A descriptor naming something other than a regular file or a directory
     /// answers as its flavour does, which on Linux can be a refusal: a socket
     /// or an end of a launched pipe, whose mode this kernel does not hold.
-    let fchmod<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let fchmod<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (mode : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryFchmod caller fd mode system
         |> Refusal.orRaise "UnixPathResolution.fchmod" FChModRefusal.kind FChModRefusal.describe
@@ -1765,13 +1793,14 @@ module UnixPathResolution =
     /// descriptor.
     ///
     /// On Darwin's devfs, a change that names an ID is refused.
-    let private changeOwnerOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private changeOwnerOf<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (through : ReachedThrough)
         (inode : InodeNumber)
         (user : UserId option)
         (group : GroupId option)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, DevfsAttributeRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, DevfsAttributeRefusal>
         =
         let entry =
             VirtualFileSystem.get "UnixPathResolution.changeOwnerOf" inode system.Machine.FileSystem
@@ -1850,14 +1879,15 @@ module UnixPathResolution =
 
     /// `fchownat` without `AT_EMPTY_PATH`, of a path this kernel has already
     /// copied in, starting from `directory` if it is relative.
-    let internal chownParsed<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal chownParsed<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (policy : SymlinkPolicy)
         (path : UnixPath)
         (user : UserId option)
         (group : GroupId option)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, ChOwnRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ChOwnRefusal>
         =
         // Measured on both platforms (`chown-rules.c`): through a link to a
         // file or a directory the target changes and the link does not;
@@ -1880,25 +1910,27 @@ module UnixPathResolution =
             |> Result.mapError ChOwnRefusal.Devfs
 
     /// `tryChown` once `Entry` has admitted its caller.
-    let private tryChownIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryChownIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
         (user : UserId option)
         (group : GroupId option)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, ChOwnRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ChOwnRefusal>
         =
         match copyIn path system with
         | Error error -> Ok (SyscallAnswer.Failed error, system)
         | Ok path -> chownParsed AtDirectory.CurrentDirectory SymlinkPolicy.Follow path user group system
 
     /// `chown`, with a refusal answered as the `Error` rather than raised.
-    let internal tryChown<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryChown<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
         (user : UserId option)
         (group : GroupId option)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, ChOwnRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, ChOwnRefusal>
         =
         Entry.call
             "UnixPathResolution.chown"
@@ -1928,37 +1960,39 @@ module UnixPathResolution =
     /// the client could not read it (`PathArgumentBytes.Unreadable`), and
     /// ENAMETOOLONG if the process's memory held no NUL within
     /// `PathLimits.pathMaxBytes` bytes.
-    let chown<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let chown<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
         (user : UserId option)
         (group : GroupId option)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryChown caller path user group system
         |> Refusal.orRaise "UnixPathResolution.chown" ChOwnRefusal.kind ChOwnRefusal.describe
 
     /// `tryLchown` once `Entry` has admitted its caller.
-    let private tryLchownIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryLchownIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
         (user : UserId option)
         (group : GroupId option)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, ChOwnRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ChOwnRefusal>
         =
         match copyIn path system with
         | Error error -> Ok (SyscallAnswer.Failed error, system)
         | Ok path -> chownParsed AtDirectory.CurrentDirectory SymlinkPolicy.NoFollowFinal path user group system
 
     /// `lchown`, with a refusal answered as the `Error` rather than raised.
-    let internal tryLchown<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryLchown<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
         (user : UserId option)
         (group : GroupId option)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, ChOwnRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, ChOwnRefusal>
         =
         Entry.call
             "UnixPathResolution.lchown"
@@ -1981,24 +2015,25 @@ module UnixPathResolution =
     /// the client could not read it (`PathArgumentBytes.Unreadable`), and
     /// ENAMETOOLONG if the process's memory held no NUL within
     /// `PathLimits.pathMaxBytes` bytes.
-    let lchown<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let lchown<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
         (user : UserId option)
         (group : GroupId option)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryLchown caller path user group system
         |> Refusal.orRaise "UnixPathResolution.lchown" ChOwnRefusal.kind ChOwnRefusal.describe
 
     /// `tryFchown` once `Entry` has admitted its caller.
-    let private tryFchownIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryFchownIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (user : UserId option)
         (group : GroupId option)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, FChOwnRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, FChOwnRefusal>
         =
         // Measured on both platforms (`chown-rules.c`): a regular file open
         // read-only, write-only and read-write, a directory, and a file whose
@@ -2047,13 +2082,14 @@ module UnixPathResolution =
         Ok (SyscallAnswer.Completed 0L, withPipeStatus pipeId changed system)
 
     /// `fchown`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFchown<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFchown<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (user : UserId option)
         (group : GroupId option)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, FChOwnRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, FChOwnRefusal>
         =
         Entry.call
             "UnixPathResolution.fchown"
@@ -2071,25 +2107,26 @@ module UnixPathResolution =
     /// A descriptor naming something other than a regular file or a directory
     /// answers as its flavour does, which on Linux can be a refusal: a socket
     /// or an end of a launched pipe, whose owner this kernel does not hold.
-    let fchown<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let fchown<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (user : UserId option)
         (group : GroupId option)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryFchown caller fd user group system
         |> Refusal.orRaise "UnixPathResolution.fchown" FChOwnRefusal.kind FChOwnRefusal.describe
 
     /// `tryFchmodat` once `Entry` has admitted its caller.
-    let private tryFchmodatIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryFchmodatIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (dirfd : int)
         (path : PathArgumentBytes)
         (mode : int)
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, FChModAtRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, FChModAtRefusal>
         =
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
 
@@ -2123,14 +2160,15 @@ module UnixPathResolution =
             |> Result.mapError FChModAtRefusal.ChMod
 
     /// `fchmodat`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFchmodat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFchmodat<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (path : PathArgumentBytes)
         (mode : int)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, FChModAtRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, FChModAtRefusal>
         =
         Entry.call
             "UnixPathResolution.fchmodat"
@@ -2173,27 +2211,28 @@ module UnixPathResolution =
     ///
     /// Refuses the flags the screen does not model, and whatever `chmod` or
     /// `fchmod` refuses of what the call reaches.
-    let fchmodat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let fchmodat<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (path : PathArgumentBytes)
         (mode : int)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryFchmodat caller dirfd path mode flags system
         |> Refusal.orRaise "UnixPathResolution.fchmodat" FChModAtRefusal.kind FChModAtRefusal.describe
 
     /// `tryFchownat` once `Entry` has admitted its caller.
-    let private tryFchownatIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryFchownatIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (dirfd : int)
         (path : PathArgumentBytes)
         (user : UserId option)
         (group : GroupId option)
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, FChOwnAtRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, FChOwnAtRefusal>
         =
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
 
@@ -2222,15 +2261,16 @@ module UnixPathResolution =
             |> Result.mapError FChOwnAtRefusal.ChOwn
 
     /// `fchownat`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFchownat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFchownat<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (path : PathArgumentBytes)
         (user : UserId option)
         (group : GroupId option)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, FChOwnAtRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, FChOwnAtRefusal>
         =
         Entry.call
             "UnixPathResolution.fchownat"
@@ -2259,15 +2299,15 @@ module UnixPathResolution =
     ///
     /// Refuses the flags the screen does not model, and whatever `chown` or
     /// `fchown` refuses of what the call reaches.
-    let fchownat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let fchownat<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (path : PathArgumentBytes)
         (user : UserId option)
         (group : GroupId option)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryFchownat caller dirfd path user group flags system
         |> Refusal.orRaise "UnixPathResolution.fchownat" FChOwnAtRefusal.kind FChOwnAtRefusal.describe
@@ -2284,12 +2324,13 @@ module UnixPathResolution =
     /// What `utimensat(2)` does once it has found the object whose times it
     /// sets: Linux's EINVAL for a nanosecond field it does not accept, then
     /// the permission check, then the change.
-    let private setTimesOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private setTimesOf<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (target : TimesTarget)
         (access : TimestampRequest)
         (modification : TimestampRequest)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, UTimensAtRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, UTimensAtRefusal>
         =
         // Measured by `utimensat-rules.c` (ORDER, NSECOBJ): Linux checks the
         // nanosecond fields once the object is found, after a bad descriptor's
@@ -2444,12 +2485,13 @@ module UnixPathResolution =
             Ok (SyscallAnswer.Completed 0L, withPipeStatus pipeId changed system)
 
     /// `setTimesOf` the object `fd` names, or EBADF.
-    let private setDescriptorTimes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private setDescriptorTimes<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (access : TimestampRequest)
         (modification : TimestampRequest)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, UTimensAtRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, UTimensAtRefusal>
         =
         match objectReached fd system with
         | None -> Ok (SyscallAnswer.Failed UnixError.EBADF, system)
@@ -2462,14 +2504,15 @@ module UnixPathResolution =
     /// `utimensat` once the times are read: screen the flag word, copy the
     /// path in (the null pointer is EFAULT here), and set the times of what
     /// it names, starting from `directory` if it is relative.
-    let private utimensatWalked<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private utimensatWalked<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (path : NullablePathArgument)
         (access : TimestampRequest)
         (modification : TimestampRequest)
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, UTimensAtRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, UTimensAtRefusal>
         =
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
 
@@ -2509,13 +2552,14 @@ module UnixPathResolution =
         | Ok (inode, through) -> setTimesOf (TimesTarget.Inode (inode, through)) access modification system
 
     /// `tryUtimensat` once `Entry` has admitted its caller.
-    let private tryUtimensatIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryUtimensatIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (dirfd : int)
         (path : NullablePathArgument)
         (times : TimesArgument)
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, UTimensAtRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, UTimensAtRefusal>
         =
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
         let directory = AtDirectory.decode flavour dirfd
@@ -2555,14 +2599,15 @@ module UnixPathResolution =
         | NullablePathArgument.NotNull _, _ -> utimensatWalked directory path access modification flags system
 
     /// `utimensat`, with a refusal answered as the `Error` rather than raised.
-    let internal tryUtimensat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryUtimensat<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (path : NullablePathArgument)
         (times : TimesArgument)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, UTimensAtRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, UTimensAtRefusal>
         =
         Entry.call
             "UnixPathResolution.utimensat"
@@ -2612,22 +2657,23 @@ module UnixPathResolution =
     ///
     /// Refuses the flags the screen does not model, a socket's times, an end
     /// of a pipe the process was launched with, and a time on an NFS mount.
-    let utimensat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let utimensat<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (path : NullablePathArgument)
         (times : TimesArgument)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryUtimensat caller dirfd path times flags system
         |> Refusal.orRaise "UnixPathResolution.utimensat" UTimensAtRefusal.kind UTimensAtRefusal.describe
 
     /// What `statfs(2)` reports for the filesystem `inode` is on.
-    let private statisticsOfInode<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private statisticsOfInode<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (inode : InodeNumber)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : FileSystemStatisticsAnswer
         =
         match VirtualFileSystem.mountedRootOf inode system.Machine.FileSystem with
@@ -2639,10 +2685,11 @@ module UnixPathResolution =
 
     /// `statfs`, of a path this kernel has already copied in, with the
     /// process's `struct statfs` at `destination`.
-    let internal statfsParsed<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal statfsParsed<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : UnixPath)
-        (destination : UserBuffer)
-        (system : ProcessView<'Thread, 'Handler>)
+        (destination : UserBuffer<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<FileSystemStatisticsAnswer, StatFsRefusal>
         =
         FileSystemStatistics.assertCoherent "UnixPathResolution.statfs" system.Machine.UnixPlatform system.Machine.Mount
@@ -2656,10 +2703,11 @@ module UnixPathResolution =
             |> Result.mapError StatFsRefusal.Buffer
 
     /// `tryStatfs` once `Entry` has admitted its caller.
-    let private tryStatfsIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryStatfsIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
-        (destination : UserBuffer)
-        (system : ProcessView<'Thread, 'Handler>)
+        (destination : UserBuffer<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<FileSystemStatisticsAnswer, StatFsRefusal>
         =
         FileSystemStatistics.assertCoherent "UnixPathResolution.statfs" system.Machine.UnixPlatform system.Machine.Mount
@@ -2669,11 +2717,12 @@ module UnixPathResolution =
         | Ok path -> statfsParsed path destination system
 
     /// `statfs`, with a refusal answered as the `Error` rather than raised.
-    let internal tryStatfs<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryStatfs<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
-        (destination : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (destination : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<FileSystemStatisticsAnswer, StatFsRefusal>
         =
         Entry.call
@@ -2710,21 +2759,22 @@ module UnixPathResolution =
     /// the client could not read it (`PathArgumentBytes.Unreadable`), and
     /// ENAMETOOLONG if the process's memory held no NUL within
     /// `PathLimits.pathMaxBytes` bytes.
-    let statfs<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let statfs<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
-        (destination : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (destination : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : FileSystemStatisticsAnswer
         =
         tryStatfs caller path destination system
         |> Refusal.orRaise "UnixPathResolution.statfs" StatFsRefusal.kind StatFsRefusal.describe
 
     /// `tryFstatfs` once `Entry` has admitted its caller.
-    let private tryFstatfsIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryFstatfsIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (destination : UserBuffer)
-        (system : ProcessView<'Thread, 'Handler>)
+        (destination : UserBuffer<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<FileSystemStatisticsAnswer, BufferRefusal>
         =
         FileSystemStatistics.assertCoherent
@@ -2741,11 +2791,12 @@ module UnixPathResolution =
         storeStatistics destination answer
 
     /// `fstatfs`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFstatfs<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFstatfs<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (destination : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (destination : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<FileSystemStatisticsAnswer, BufferRefusal>
         =
         Entry.call
@@ -2777,19 +2828,20 @@ module UnixPathResolution =
     /// `UserBuffer.Addressless` destination. Throws for a machine whose
     /// platform and mount do not describe one machine, whatever the
     /// descriptor.
-    let fstatfs<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let fstatfs<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (destination : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (destination : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : FileSystemStatisticsAnswer
         =
         tryFstatfs caller fd destination system
         |> Refusal.orRaise "UnixPathResolution.fstatfs" BufferRefusal.kind BufferRefusal.describe
 
     /// `currentDirectoryPath` once `Entry` has admitted the process.
-    let private currentDirectoryPathIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : ProcessReading<'Thread, 'Handler>)
+    let private currentDirectoryPathIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : ProcessReading<'Thread, 'Handler, 'Address>)
         : AbsoluteUnixPath option
         =
         // Measured on both flavours; see docs/probes/chdir.
@@ -2805,18 +2857,20 @@ module UnixPathResolution =
     /// process still holds), and you can use <c>chdir("..")</c>, for example, to step to a different
     /// directory and get a path again.
     /// </remarks>
-    let currentDirectoryPath<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let currentDirectoryPath<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : AbsoluteUnixPath option
         =
         Entry.query "UnixPathResolution.currentDirectoryPath" pid currentDirectoryPathIn system
 
     /// `tryGetcwd` once `Entry` has admitted its caller.
-    let private tryGetcwdIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (destination : UserBuffer)
+    let private tryGetcwdIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (destination : UserBuffer<'Address>)
         (capacity : uint64)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<GetCwdAnswer, GetCwdRefusal>
         =
         // The whole measured ordering lives here, and the destination's
@@ -2829,7 +2883,7 @@ module UnixPathResolution =
         /// cannot take them is the last thing left to fail.
         let transfer (onWritten : GetCwdAnswer) : Result<GetCwdAnswer, GetCwdRefusal> =
             match destination with
-            | UserBuffer.Mapped -> Ok onWritten
+            | UserBuffer.Mapped _ -> Ok onWritten
             | UserBuffer.Opaque -> Error (GetCwdRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
             | UserBuffer.Addressless -> Error (GetCwdRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
             | UserBuffer.Unmapped _ ->
@@ -2850,7 +2904,7 @@ module UnixPathResolution =
             // perfectly well; what is missing is this client's ability to
             // perform the store. That only matters where bytes are actually
             // reported, so those two are screened at the transfer instead.
-            | UserBuffer.Mapped
+            | UserBuffer.Mapped _
             | UserBuffer.Opaque
             | UserBuffer.Addressless -> false
 
@@ -2916,11 +2970,12 @@ module UnixPathResolution =
             transfer (GetCwdAnswer.Reported terminated)
 
     /// `getcwd`, with a refusal answered as the `Error` rather than raised.
-    let internal tryGetcwd<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryGetcwd<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (capacity : uint64)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<GetCwdAnswer, GetCwdRefusal>
         =
         Entry.call
@@ -2964,21 +3019,22 @@ module UnixPathResolution =
     /// <param name="system">
     /// The state of the kernel we're reading data out of.
     /// </param>
-    let getcwd<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let getcwd<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (capacity : uint64)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : GetCwdAnswer
         =
         tryGetcwd caller destination capacity system
         |> Refusal.orRaise "UnixPathResolution.getcwd" GetCwdRefusal.kind GetCwdRefusal.describe
 
     /// `chdir`, of a path this kernel has already copied in.
-    let internal chdirParsed<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal chdirParsed<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : UnixPath)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, PathRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, PathRefusal>
         =
         // Conformance across platforms was measured on both kernels across object type, final
         // symlink following, trailing separator, which permission bit, name length,
@@ -3064,21 +3120,23 @@ module UnixPathResolution =
         Ok (SyscallAnswer.Completed 0L, ObjectLifetime.forgetIfUnheld previous moved)
 
     /// `tryChdir` once `Entry` has admitted its caller.
-    let private tryChdirIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryChdirIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, PathRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, PathRefusal>
         =
         match copyIn path system with
         | Error error -> Ok (SyscallAnswer.Failed error, system)
         | Ok path -> chdirParsed path system
 
     /// `chdir`, with a refusal answered as the `Error` rather than raised.
-    let internal tryChdir<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryChdir<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, PathRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, PathRefusal>
         =
         Entry.call
             "UnixPathResolution.chdir"
@@ -3098,11 +3156,11 @@ module UnixPathResolution =
     ///
     /// Refused for a path this kernel will not resolve (see "Names in the filesystem" in the README).
     /// </remarks>
-    let chdir<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let chdir<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryChdir caller path system
         |> Refusal.orRaise "UnixPathResolution.chdir" PathRefusal.kind PathRefusal.describe
@@ -3116,12 +3174,13 @@ module UnixPathResolution =
     // the permission bits. An absolute path never looks at its dirfd, even one
     // naming nothing.
 
-    let private screenFrom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private screenFrom<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (mode : int)
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<CallProgress<PausedAccess<'Thread, 'Handler>, SyscallAnswer>, AccessRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<CallProgress<PausedAccess<'Thread, 'Handler, 'Address>, SyscallAnswer>, AccessRefusal>
         =
         match AccessRules.screen (SimulatedUnixPlatform.flavour system.Machine.UnixPlatform) mode flags with
         | AtFlagScreen.Unmodelled refused -> Error (AccessRefusal.UnmodelledFlags refused)
@@ -3137,12 +3196,13 @@ module UnixPathResolution =
             )
 
     /// `tryFaccessat` once `Entry` has admitted its caller.
-    let private tryFaccessatIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryFaccessatIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (dirfd : int)
         (mode : int)
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<CallProgress<PausedAccess<'Thread, 'Handler>, SyscallAnswer>, AccessRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<CallProgress<PausedAccess<'Thread, 'Handler, 'Address>, SyscallAnswer>, AccessRefusal>
         =
         let directory =
             AtDirectory.decode (SimulatedUnixPlatform.flavour system.Machine.UnixPlatform) dirfd
@@ -3150,13 +3210,14 @@ module UnixPathResolution =
         screenFrom directory mode flags system
 
     /// `faccessat`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFaccessat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFaccessat<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (mode : int)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<CallProgress<PausedAccess<'Thread, 'Handler>, SyscallAnswer>, AccessRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<CallProgress<PausedAccess<'Thread, 'Handler, 'Address>, SyscallAnswer>, AccessRefusal>
         =
         Entry.call
             "UnixPathResolution.faccessat"
@@ -3167,19 +3228,21 @@ module UnixPathResolution =
             system
 
     /// `tryAccess` once `Entry` has admitted its caller.
-    let private tryAccessIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryAccessIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (mode : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<CallProgress<PausedAccess<'Thread, 'Handler>, SyscallAnswer>, AccessRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<CallProgress<PausedAccess<'Thread, 'Handler, 'Address>, SyscallAnswer>, AccessRefusal>
         =
         screenFrom AtDirectory.CurrentDirectory mode 0 system
 
     /// `access`, with a refusal answered as the `Error` rather than raised.
-    let internal tryAccess<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryAccess<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (mode : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<CallProgress<PausedAccess<'Thread, 'Handler>, SyscallAnswer>, AccessRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<CallProgress<PausedAccess<'Thread, 'Handler, 'Address>, SyscallAnswer>, AccessRefusal>
         =
         Entry.call
             "UnixPathResolution.access"
@@ -3225,13 +3288,13 @@ module UnixPathResolution =
     /// unmeasured, and Linux's <c>AT_EMPTY_PATH</c> with a <c>dirfd</c> naming a pipe, a socket
     /// or an event queue.
     /// </remarks>
-    let faccessat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let faccessat<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (mode : int)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedAccess<'Thread, 'Handler>, SyscallAnswer>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<PausedAccess<'Thread, 'Handler, 'Address>, SyscallAnswer>
         =
         tryFaccessat caller dirfd mode flags system
         |> Refusal.orRaise "UnixPathResolution.faccessat" AccessRefusal.kind AccessRefusal.describe
@@ -3240,19 +3303,20 @@ module UnixPathResolution =
     /// checking with the process's real user and group. Measured on both, the two agree on
     /// every mode word and every path the probe asked. It stops where the kernel copies the
     /// path in, as <c>faccessat</c> does, and <c>accessWithPath</c> finishes it.
-    let access<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let access<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (mode : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedAccess<'Thread, 'Handler>, SyscallAnswer>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<PausedAccess<'Thread, 'Handler, 'Address>, SyscallAnswer>
         =
         tryAccess caller mode system
         |> Refusal.orRaise "UnixPathResolution.access" AccessRefusal.kind AccessRefusal.describe
 
     /// `tryAccessWithPath`, before `Entry.resume` hands its answer back.
-    let private tryAccessWithPathIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryAccessWithPathIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
-        (paused : PausedAccess<'Thread, 'Handler>)
+        (paused : PausedAccess<'Thread, 'Handler, 'Address>)
         : Result<SyscallAnswer, AccessRefusal>
         =
         CallProgress.requirePaused "UnixPathResolution.accessWithPath" "UnixPathResolution.access or faccessat" paused
@@ -3320,12 +3384,13 @@ module UnixPathResolution =
         | Ok None -> Ok (SyscallAnswer.Completed 0L)
 
     /// `accessWithPath`, with a refusal answered as the `Error` rather than raised.
-    let internal tryAccessWithPath<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryAccessWithPath<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
-        (paused : PausedAccess<'Thread, 'Handler>)
+        (paused : PausedAccess<'Thread, 'Handler, 'Address>)
         : Result<SyscallAnswer, AccessRefusal>
         =
-        Entry.resume<'Thread, 'Handler, _, _> Shape.answer (tryAccessWithPathIn path paused)
+        Entry.resume<'Thread, 'Handler, 'Address, _, _> Shape.answer (tryAccessWithPathIn path paused)
 
     /// <summary>
     /// The second half of <c>access(2)</c> or <c>faccessat(2)</c>: copy in <c>path</c>, and
@@ -3334,9 +3399,10 @@ module UnixPathResolution =
     /// <remarks>
     /// See <c>faccessat</c> for what it answers and refuses.
     /// </remarks>
-    let accessWithPath<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let accessWithPath<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
-        (paused : PausedAccess<'Thread, 'Handler>)
+        (paused : PausedAccess<'Thread, 'Handler, 'Address>)
         : SyscallAnswer
         =
         tryAccessWithPath path paused

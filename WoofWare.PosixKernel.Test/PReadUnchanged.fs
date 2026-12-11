@@ -8,12 +8,12 @@ open WoofWare.PosixKernel
 [<RequireQualifiedAccess>]
 module internal PReadUnchanged =
 
-    let pread<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let pread<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (count : uint64)
         (offset : int64)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<ReadAnswer, BufferRefusal>
         =
         match UnixReadWrite.tryPread (Callers.leader system) fd buffer count offset system with

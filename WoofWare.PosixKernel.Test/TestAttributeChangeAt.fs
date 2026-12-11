@@ -128,7 +128,7 @@ module TestAttributeChangeAt =
     /// zone file; this one names `hosts`, which the rows observe only as a
     /// 0644 file, as the zone file is. The system is root's, for whatever the
     /// row makes before it drops to the caller.
-    let private boot (caller : Caller) : UnixSystem<int, string> =
+    let private boot (caller : Caller) : UnixSystem<int, string, unit> =
         let mine =
             Some (ownedBy (UserId.toUInt32 caller.Credentials.EffectiveUser) caller.NewInodeGroup)
 
@@ -184,7 +184,7 @@ module TestAttributeChangeAt =
             |> List.map (fun (n, e) -> name n, e)
             |> Map.ofList
 
-        let image : UnixBootImage<int, string> = UnixSystem.initial caller.Platform
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial caller.Platform
 
         match UnixBootImage.tryWithFileSystem epoch (ownedBy 0u 0u) seed image with
         | Ok image ->
@@ -199,7 +199,7 @@ module TestAttributeChangeAt =
 
     /// `system` with the caller's credentials, as the probe's child had once it
     /// dropped.
-    let private dropped (caller : Caller) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private dropped (caller : Caller) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         system
         |> Lone.mapProc (fun proc ->
             { proc with
@@ -209,21 +209,26 @@ module TestAttributeChangeAt =
 
     /// The permission bits `stat` (or `lstat`, under `NoFollowFinal`) reports
     /// for `path`, or `None` where it fails.
-    let private modeOf (policy : SymlinkPolicy) (path : string) (system : UnixSystem<int, string>) : int option =
+    let private modeOf (policy : SymlinkPolicy) (path : string) (system : UnixSystem<int, string, unit>) : int option =
         match
-            UnixPathResolution.tryStat (Callers.leader system) policy (PathArg.ofText path) UserBuffer.Mapped system
+            UnixPathResolution.tryStat
+                (Callers.leader system)
+                policy
+                (PathArg.ofText path)
+                (UserBuffer.Mapped ())
+                system
         with
         | Ok (FileStatusAnswer.Reported status) -> Some (status.Mode &&& 0o7777)
         | Ok (FileStatusAnswer.Failed _) -> None
         | Error refusal -> failwith $"%s{context}: stat(%s{path}) was refused: %s{StatRefusal.describe refusal}"
 
-    let private ownerOf (path : string) (system : UnixSystem<int, string>) : string =
+    let private ownerOf (path : string) (system : UnixSystem<int, string, unit>) : string =
         match
             UnixPathResolution.tryStat
                 (Callers.leader system)
                 SymlinkPolicy.NoFollowFinal
                 (PathArg.ofText path)
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
         with
         | Ok (FileStatusAnswer.Reported status) ->
@@ -283,7 +288,7 @@ module TestAttributeChangeAt =
         (caller : Caller)
         (path : string)
         (mode : int)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : string
         =
         let lstatBefore = modeOf SymlinkPolicy.NoFollowFinal path system
@@ -353,7 +358,7 @@ module TestAttributeChangeAt =
                         let label, expected = cell text
                         let path = pathOf caller label
 
-                        let outcome (result : Result<SyscallAnswer * UnixSystem<int, string>, string>) : string =
+                        let outcome (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, string>) : string =
                             match result with
                             | Ok (answer, after) -> $"%s{errno answer} %s{ownerOf path after}"
                             | Error refusal -> $"refused: %s{refusal}"
@@ -415,9 +420,9 @@ module TestAttributeChangeAt =
         (subject : Subject)
         (names : string list)
         (inGroup : bool)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
-        let made (system : UnixSystem<int, string>) (name : string) =
+        let made (system : UnixSystem<int, string, unit>) (name : string) =
             match subject with
             | Subject.Link ->
                 match Eager.trySymlink (PathArg.ofText "f") (PathArg.ofText name) system with
@@ -432,7 +437,7 @@ module TestAttributeChangeAt =
                 | SyscallAnswer.Completed _, system -> system
                 | other -> failwith $"%s{context}: mkdir(%s{name}): %A{other}"
 
-        let lchowned (user : UserId option) (group : GroupId) (system : UnixSystem<int, string>) (name : string) =
+        let lchowned (user : UserId option) (group : GroupId) (system : UnixSystem<int, string, unit>) (name : string) =
             match
                 UnixPathResolution.tryLchown (Callers.leader system) (PathArg.ofText name) user (Some group) system
             with
@@ -482,7 +487,13 @@ module TestAttributeChangeAt =
             KeptSticky : int
         }
 
-    let private sweep (caller : Caller) (path : string) (want : int -> int) (system : UnixSystem<int, string>) : Sweep =
+    let private sweep
+        (caller : Caller)
+        (path : string)
+        (want : int -> int)
+        (system : UnixSystem<int, string, unit>)
+        : Sweep
+        =
         let empty =
             {
                 Answers = []
@@ -549,7 +560,7 @@ module TestAttributeChangeAt =
             UnixSystem.checkInvariants final |> shouldEqual []
             swept
 
-    let private groupOf (path : string) (system : UnixSystem<int, string>) : string =
+    let private groupOf (path : string) (system : UnixSystem<int, string, unit>) : string =
         let owner = ownerOf path system
         owner.Substring (owner.IndexOf ':' + 1)
 
@@ -614,11 +625,16 @@ module TestAttributeChangeAt =
     let private statusOf
         (policy : SymlinkPolicy)
         (path : string)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : FileStatus option
         =
         match
-            UnixPathResolution.tryStat (Callers.leader system) policy (PathArg.ofText path) UserBuffer.Mapped system
+            UnixPathResolution.tryStat
+                (Callers.leader system)
+                policy
+                (PathArg.ofText path)
+                (UserBuffer.Mapped ())
+                system
         with
         | Ok (FileStatusAnswer.Reported status) -> Some status
         | Ok (FileStatusAnswer.Failed _) -> None
@@ -778,12 +794,16 @@ module TestAttributeChangeAt =
             Directory = false
         }
 
-    let private opened (p : string) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private opened (p : string) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match Answered.openPath (UnixPath.parseOrFail context p) readOnly 0 system with
         | DescriptorAnswer.Returned fd, system -> fd, system
         | other -> failwith $"%s{context}: open(%s{p}) did not open: %O{other}"
 
-    let private completed (what : string) (answer : SyscallAnswer * UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private completed
+        (what : string)
+        (answer : SyscallAnswer * UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match answer with
         | SyscallAnswer.Completed _, system -> system
         | other -> failwith $"%s{context}: %s{what} failed: %O{other}"
@@ -791,7 +811,7 @@ module TestAttributeChangeAt =
     /// The probe's `dirfd` of each kind, made as the probe made it: by the
     /// caller, except `root-opened`, which root opens before it drops. `None`
     /// for a kind this library cannot make.
-    let private fixture (caller : Caller) (kind : string) : (int * UnixSystem<int, string>) option =
+    let private fixture (caller : Caller) (kind : string) : (int * UnixSystem<int, string, unit>) option =
         let system = boot caller
 
         let system =
@@ -808,11 +828,11 @@ module TestAttributeChangeAt =
             | "dir" -> Some (opened "d" system)
             | "file" -> Some (opened "f" system)
             | "pipe-read" ->
-                match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+                match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
                 | Ok (Pipe2Answer.Created (readFd, _), system) -> Some (readFd, system)
                 | other -> failwith $"%s{context}: pipe2: %A{other}"
             | "pipe-write" ->
-                match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+                match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
                 | Ok (Pipe2Answer.Created (_, writeFd), system) -> Some (writeFd, system)
                 | other -> failwith $"%s{context}: pipe2: %A{other}"
             | "socket" -> Some (NewSocket.create SocketDomain.Unix SocketKind.Stream SocketProtocol.Default system)
@@ -865,7 +885,7 @@ module TestAttributeChangeAt =
         (caller : Caller)
         (kind : string)
         (dirfd : int)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : int * (UserId option * GroupId option) list
         =
         let current =
@@ -875,11 +895,11 @@ module TestAttributeChangeAt =
                         (Callers.leader system)
                         SymlinkPolicy.Follow
                         (PathArg.ofText ".")
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         system
                     |> Result.mapError StatRefusal.describe
                 else
-                    UnixPathResolution.tryFstat (Callers.leader system) dirfd UserBuffer.Mapped system
+                    UnixPathResolution.tryFstat (Callers.leader system) dirfd (UserBuffer.Mapped ()) system
                     |> Result.mapError FStatRefusal.describe
 
             // A descriptor this library will not report the status of (a
@@ -1030,7 +1050,7 @@ module TestAttributeChangeAt =
                                         (Callers.leader after)
                                         dirfd
                                         (PathArg.ofText path)
-                                        UserBuffer.Mapped
+                                        (UserBuffer.Mapped ())
                                         0
                                         after
                                 with
@@ -1106,14 +1126,19 @@ module TestAttributeChangeAt =
 
     // ------------------------------------------------------------ a Darwin link's own mode, in use
 
-    let private openAnswer (path : string) (system : UnixSystem<int, string>) : string =
+    let private openAnswer (path : string) (system : UnixSystem<int, string, unit>) : string =
         Answered.openPath (UnixPath.parseOrFail context path) readOnly 0 system
         |> fst
         |> descriptorErrno
 
-    let private statAnswer (policy : SymlinkPolicy) (path : string) (system : UnixSystem<int, string>) : string =
+    let private statAnswer (policy : SymlinkPolicy) (path : string) (system : UnixSystem<int, string, unit>) : string =
         match
-            UnixPathResolution.tryStat (Callers.leader system) policy (PathArg.ofText path) UserBuffer.Mapped system
+            UnixPathResolution.tryStat
+                (Callers.leader system)
+                policy
+                (PathArg.ofText path)
+                (UserBuffer.Mapped ())
+                system
         with
         | Ok (FileStatusAnswer.Reported _) -> "ok"
         | Ok (FileStatusAnswer.Failed error) -> $"%A{error}"
@@ -1155,7 +1180,7 @@ module TestAttributeChangeAt =
                         UnixNamespace.tryReadlink
                             (Callers.leader system)
                             (PathArg.ofText "lf")
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             64
                             system
                     with

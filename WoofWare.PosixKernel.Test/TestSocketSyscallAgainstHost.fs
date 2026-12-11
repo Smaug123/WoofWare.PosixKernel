@@ -65,7 +65,7 @@ module TestSocketSyscallAgainstHost =
         HostPlatform.onUnixHost (fun flavour ->
             let platform = HostPlatform.platformOf flavour
 
-            let system : UnixSystem<int, string> =
+            let system : UnixSystem<int, string, unit> =
                 UnixSystem.initial platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 

@@ -11,44 +11,45 @@ open WoofWare.PosixKernel
 module internal Machines =
 
     /// Fail the test unless `system` holds the process `pid`.
-    let private require<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private require<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (operation : string)
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : unit
         =
         if not (Set.contains pid (UnixSystem.processIds system)) then
             failwith $"Machines.%s{operation}: no process %O{pid}; the system holds %A{UnixSystem.processIds system}"
 
     /// The system a booted `system` is: itself, holding its first process.
-    let ofSystem<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+    let ofSystem<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         system
 
     /// The ID of a new process started in `system` as `launch` describes,
     /// and the system with it; or the refusal to start it.
-    let tryLaunch<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let tryLaunch<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (launch : ProcessLaunch<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<ProcessId * UnixSystem<'Thread, 'Handler>, ProcessCreationRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<ProcessId * UnixSystem<'Thread, 'Handler, 'Address>, ProcessCreationRefusal>
         =
         UnixSystem.tryLaunch launch system
 
     /// The process ID of every process in `system`.
-    let processIds<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let processIds<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Set<ProcessId>
         =
         UnixSystem.processIds system
 
     /// `system`, in which the process `pid`'s calls are made, or `None` if it
     /// holds no process with that ID.
-    let focus<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let focus<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler> option
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address> option
         =
         if Set.contains pid (UnixSystem.processIds system) then
             Some system
@@ -56,52 +57,53 @@ module internal Machines =
             None
 
     /// The system after a call made in `after`, which is the system itself.
-    let unfocus<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (after : UnixSystem<'Thread, 'Handler>)
-        (_ : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+    let unfocus<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (after : UnixSystem<'Thread, 'Handler, 'Address>)
+        (_ : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         after
 
     /// `f` of `system`, made by the process `pid`; or `None` if `system` holds
     /// no process with that ID.
-    let inView<'Thread, 'Handler, 'Result when 'Thread : comparison and 'Handler : equality>
+    let inView<'Thread, 'Handler, 'Result, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (f : UnixSystem<'Thread, 'Handler> -> 'Result * UnixSystem<'Thread, 'Handler>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ('Result * UnixSystem<'Thread, 'Handler>) option
+        (f : UnixSystem<'Thread, 'Handler, 'Address> -> 'Result * UnixSystem<'Thread, 'Handler, 'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ('Result * UnixSystem<'Thread, 'Handler, 'Address>) option
         =
         focus pid system |> Option.map f
 
     /// `UnixSystem.step` of `call` by `thread` of the process `pid`, with a
     /// refusal answered as the `Error`; `None` if `system` holds no process
     /// with that ID.
-    let tryStep<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let tryStep<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
         (thread : 'Thread)
-        (call : Syscall<'Thread, 'Handler>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SteppedCall<'Thread, 'Handler>, SyscallRefusal<'Thread>> option
+        (call : Syscall<'Thread, 'Handler, 'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SteppedCall<'Thread, 'Handler, 'Address>, SyscallRefusal<'Thread, 'Address>> option
         =
         focus pid system
         |> Option.map (UnixSystem.tryStep (Caller.make pid thread) call)
 
     /// `UnixSystem.step` of `call` by `thread` of the process `pid`, with a
     /// refusal raised; `None` if `system` holds no process with that ID.
-    let step<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let step<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
         (thread : 'Thread)
-        (call : Syscall<'Thread, 'Handler>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SteppedCall<'Thread, 'Handler> option
+        (call : Syscall<'Thread, 'Handler, 'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SteppedCall<'Thread, 'Handler, 'Address> option
         =
         focus pid system |> Option.map (UnixSystem.step (Caller.make pid thread) call)
 
     /// Which sleeping threads `system` wakes, by process, and what woke each;
     /// and the system with them woken (`UnixWait.wake`).
-    let wake<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ((ProcessId * 'Thread) * Set<WakePrimitive>) list * UnixSystem<'Thread, 'Handler>
+    let wake<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ((ProcessId * 'Thread) * Set<WakePrimitive>) list * UnixSystem<'Thread, 'Handler, 'Address>
         =
         let woken, system = UnixWait.wake system
 
@@ -111,18 +113,18 @@ module internal Machines =
 
     /// The sleeping threads `wake` would wake, by process, and what would wake
     /// each: its answer, for a test that asks only who wakes.
-    let wakes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let wakes<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : ((ProcessId * 'Thread) * Set<WakePrimitive>) list
         =
         fst (wake system)
 
     /// `system` after `wake`, which must wake exactly the threads `expected`
     /// names, by process, in that order.
-    let waking<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let waking<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (expected : (ProcessId * 'Thread) list)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         let woken, system = wake system
         woken |> List.map fst |> shouldEqual expected
@@ -130,8 +132,8 @@ module internal Machines =
 
     /// Which threads of each process are asleep in a call (`ParkState.Asleep`),
     /// and which have been woken and are yet to finish theirs.
-    let parkStates<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let parkStates<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Set<ProcessId * 'Thread> * Set<ProcessId * 'Thread>
         =
         let parked =
@@ -166,9 +168,10 @@ module internal Machines =
         asleep, woken
 
     /// Every rule `system` breaks, across all its processes.
-    let checkInvariants<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystemDefect<'Thread> list
+    let checkInvariants<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystemDefect<'Thread, 'Address> list
         =
         UnixSystem.checkInvariants system
 
@@ -181,14 +184,14 @@ module internal Machines =
     /// with `count` processes, the first booted and the rest launched, each
     /// with threads 0 to `threads - 1`, and their process IDs in that order.
     let withThreadsOn
-        (configure : UnixBootImage<int, string> -> UnixBootImage<int, string>)
+        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
         (platform : SimulatedUnixPlatform)
         (count : int)
         (threads : int)
-        : ProcessId list * UnixSystem<int, string>
+        : ProcessId list * UnixSystem<int, string, unit>
         =
         let first =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> configure
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -211,26 +214,26 @@ module internal Machines =
         (platform : SimulatedUnixPlatform)
         (count : int)
         (threads : int)
-        : ProcessId list * UnixSystem<int, string>
+        : ProcessId list * UnixSystem<int, string, unit>
         =
         withThreadsOn id platform count threads
 
     /// `withThreads` with threads 0 to 4 in each process, as `KeventWorld`'s
     /// helpers expect.
-    let ofCount (platform : SimulatedUnixPlatform) (count : int) : ProcessId list * UnixSystem<int, string> =
+    let ofCount (platform : SimulatedUnixPlatform) (count : int) : ProcessId list * UnixSystem<int, string, unit> =
         withThreads platform count 5
 
     /// `system`, which must hold the process `pid`.
-    let viewOf (pid : ProcessId) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let viewOf (pid : ProcessId) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         require "viewOf" pid system
         system
 
     /// `f` of `system`, made by the process `pid`, which `system` must hold.
     let inProcess
         (pid : ProcessId)
-        (f : UnixSystem<int, string> -> 'a * UnixSystem<int, string>)
-        (system : UnixSystem<int, string>)
-        : 'a * UnixSystem<int, string>
+        (f : UnixSystem<int, string, unit> -> 'a * UnixSystem<int, string, unit>)
+        (system : UnixSystem<int, string, unit>)
+        : 'a * UnixSystem<int, string, unit>
         =
         require "inProcess" pid system
         f system
@@ -238,15 +241,15 @@ module internal Machines =
     /// `inProcess`, for an `f` that answers nothing.
     let doIn
         (pid : ProcessId)
-        (f : UnixSystem<int, string> -> UnixSystem<int, string>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (f : UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         inProcess pid (fun system -> (), f system) system |> snd
 
     /// Every invariant of `system` holds: its own, across every process, and
     /// the filesystem's.
-    let assertClean (system : UnixSystem<int, string>) : unit =
+    let assertClean (system : UnixSystem<int, string, unit>) : unit =
         checkInvariants system |> shouldEqual []
 
         VirtualFileSystem.checkInvariants (ObjectLifetime.pinnedInodes system) (UnixSystem.fileSystem system)

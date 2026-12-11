@@ -10,9 +10,9 @@ module internal QueueAccounts =
 
     /// The process's `RLIMIT_SIGPENDING`, if its flavour has one, with nothing
     /// queued for its user in any other process: there is none.
-    let ofLone<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let ofLone<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (sender : SignalSender)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : QueueAccount
         =
         let proc = Lone.proc system

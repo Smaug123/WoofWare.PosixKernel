@@ -214,12 +214,13 @@ module UnixCredentials =
     // time. Measured on Linux 6.18.5 (`setresid.c`): with any one of the three
     // pointers NULL the call is EFAULT, and the IDs before it have been
     // written and those after it have not.
-    let private getIds<'Id, 'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (real : UserBuffer)
-        (effective : UserBuffer)
-        (saved : UserBuffer)
+    let private getIds<'Id, 'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (real : UserBuffer<'Address>)
+        (effective : UserBuffer<'Address>)
+        (saved : UserBuffer<'Address>)
         ((realId, effectiveId, savedId) : 'Id * 'Id * 'Id)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<GetIdsAnswer<'Id>, GetIdsRefusal>
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
@@ -228,7 +229,7 @@ module UnixCredentials =
 
         let rec write
             (written : 'Id list)
-            (remaining : (UserBuffer * 'Id) list)
+            (remaining : (UserBuffer<'Address> * 'Id) list)
             : Result<GetIdsAnswer<'Id>, GetIdsRefusal>
             =
             match remaining with
@@ -237,7 +238,7 @@ module UnixCredentials =
                 // Each buffer is decided by the write that reaches it: real
                 // storage takes its ID, and an unmapped address faults there.
                 match buffer with
-                | UserBuffer.Mapped -> write (id :: written) rest
+                | UserBuffer.Mapped _ -> write (id :: written) rest
                 | UserBuffer.Unmapped _ -> Ok (GetIdsAnswer.Faulted (List.rev written))
                 | UserBuffer.Opaque -> Error (GetIdsRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
                 | UserBuffer.Addressless -> Error (GetIdsRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
@@ -245,11 +246,12 @@ module UnixCredentials =
         write [] [ real, realId ; effective, effectiveId ; saved, savedId ]
 
     /// `tryGetresuid` once `Entry` has admitted its caller.
-    let private tryGetresuidIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (real : UserBuffer)
-        (effective : UserBuffer)
-        (saved : UserBuffer)
-        (system : ProcessView<'Thread, 'Handler>)
+    let private tryGetresuidIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (real : UserBuffer<'Address>)
+        (effective : UserBuffer<'Address>)
+        (saved : UserBuffer<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<GetIdsAnswer<UserId>, GetIdsRefusal>
         =
         let credentials = system.Process.Credentials
@@ -257,12 +259,13 @@ module UnixCredentials =
         getIds real effective saved (credentials.RealUser, credentials.EffectiveUser, credentials.SavedUser) system
 
     /// `getresuid`, with a refusal answered as the `Error` rather than raised.
-    let internal tryGetresuid<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryGetresuid<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (real : UserBuffer)
-        (effective : UserBuffer)
-        (saved : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (real : UserBuffer<'Address>)
+        (effective : UserBuffer<'Address>)
+        (saved : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<GetIdsAnswer<UserId>, GetIdsRefusal>
         =
         Entry.call
@@ -281,23 +284,24 @@ module UnixCredentials =
     /// `PlatformNotSupportedException` on Darwin, which has no such call.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This flavour has no such call: Darwin declares neither `getresuid` nor `getresgid`.</exception>
-    let getresuid<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let getresuid<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (real : UserBuffer)
-        (effective : UserBuffer)
-        (saved : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (real : UserBuffer<'Address>)
+        (effective : UserBuffer<'Address>)
+        (saved : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : GetIdsAnswer<UserId>
         =
         tryGetresuid caller real effective saved system
         |> Refusal.orRaise "UnixCredentials.getresuid" GetIdsRefusal.kind GetIdsRefusal.describe
 
     /// `tryGetresgid` once `Entry` has admitted its caller.
-    let private tryGetresgidIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (real : UserBuffer)
-        (effective : UserBuffer)
-        (saved : UserBuffer)
-        (system : ProcessView<'Thread, 'Handler>)
+    let private tryGetresgidIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (real : UserBuffer<'Address>)
+        (effective : UserBuffer<'Address>)
+        (saved : UserBuffer<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<GetIdsAnswer<GroupId>, GetIdsRefusal>
         =
         let credentials = system.Process.Credentials
@@ -305,12 +309,13 @@ module UnixCredentials =
         getIds real effective saved (credentials.RealGroup, credentials.EffectiveGroup, credentials.SavedGroup) system
 
     /// `getresgid`, with a refusal answered as the `Error` rather than raised.
-    let internal tryGetresgid<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryGetresgid<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (real : UserBuffer)
-        (effective : UserBuffer)
-        (saved : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (real : UserBuffer<'Address>)
+        (effective : UserBuffer<'Address>)
+        (saved : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<GetIdsAnswer<GroupId>, GetIdsRefusal>
         =
         Entry.call
@@ -329,20 +334,21 @@ module UnixCredentials =
     /// `PlatformNotSupportedException` on Darwin, which has no such call.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This flavour has no such call: Darwin declares neither `getresuid` nor `getresgid`.</exception>
-    let getresgid<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let getresgid<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (real : UserBuffer)
-        (effective : UserBuffer)
-        (saved : UserBuffer)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (real : UserBuffer<'Address>)
+        (effective : UserBuffer<'Address>)
+        (saved : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : GetIdsAnswer<GroupId>
         =
         tryGetresgid caller real effective saved system
         |> Refusal.orRaise "UnixCredentials.getresgid" GetIdsRefusal.kind GetIdsRefusal.describe
 
     /// `geteuid` once `Entry` has admitted its caller.
-    let private geteuidIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : ProcessView<'Thread, 'Handler>)
+    let private geteuidIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : UserId
         =
         system.Process.Credentials.EffectiveUser
@@ -350,16 +356,17 @@ module UnixCredentials =
     /// `geteuid(2)`: the process's effective user ID.
     ///
     /// Total, and changes nothing: `geteuid` cannot fail.
-    let geteuid<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let geteuid<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : UserId
         =
         Entry.call "UnixCredentials.geteuid" CallerRequirement.Running caller Shape.answer geteuidIn system
 
     /// `getegid` once `Entry` has admitted its caller.
-    let private getegidIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : ProcessView<'Thread, 'Handler>)
+    let private getegidIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : GroupId
         =
         system.Process.Credentials.EffectiveGroup
@@ -367,18 +374,19 @@ module UnixCredentials =
     /// `getegid(2)`: the process's effective group ID.
     ///
     /// Total, and changes nothing: `getegid` cannot fail.
-    let getegid<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let getegid<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : GroupId
         =
         Entry.call "UnixCredentials.getegid" CallerRequirement.Running caller Shape.answer getegidIn system
 
     /// `tryGetgroups` once `Entry` has admitted its caller.
-    let private tryGetgroupsIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (destination : UserBuffer)
+    let private tryGetgroupsIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (destination : UserBuffer<'Address>)
         (size : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<GetGroupsAnswer, GetGroupsRefusal>
         =
         // Measured on Linux 6.18.5 and Darwin 27.0 (`getgroups.c`), in this
@@ -411,17 +419,18 @@ module UnixCredentials =
         else
 
         match destination with
-        | UserBuffer.Mapped -> Ok (GetGroupsAnswer.Copied groups)
+        | UserBuffer.Mapped _ -> Ok (GetGroupsAnswer.Copied groups)
         | UserBuffer.Unmapped _ -> Ok (GetGroupsAnswer.Failed UnixError.EFAULT)
         | UserBuffer.Opaque -> Error (GetGroupsRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
         | UserBuffer.Addressless -> Error (GetGroupsRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
 
     /// `getgroups`, with a refusal answered as the `Error` rather than raised.
-    let internal tryGetgroups<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryGetgroups<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (size : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<GetGroupsAnswer, GetGroupsRefusal>
         =
         Entry.call
@@ -436,11 +445,11 @@ module UnixCredentials =
     /// for `size` of them.
     ///
     /// Changes nothing, so it returns no system.
-    let getgroups<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let getgroups<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (size : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : GetGroupsAnswer
         =
         tryGetgroups caller destination size system
@@ -455,9 +464,10 @@ module UnixCredentials =
     // thread blocking the signal the wrapper never returned. A thread owing a
     // return would take the signal beside the ones it takes there. Darwin's
     // calls change the process, and end no other thread's call.
-    let private checkSetxidSignal<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private checkSetxidSignal<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<unit, SetxidSignalRefusal>
         =
         let others = UnixThreadTable.byName system.Threads |> Map.remove caller
@@ -526,11 +536,11 @@ module UnixCredentials =
     // none whatever the sysctl says: `CoreDumps.Suppressed` is a suppression
     // the dumpable flag does not decide (the process started dumpable, and a
     // flag set again by a later change cannot lift an `RLIMIT_CORE` of 0).
-    let private keepCoreDumps<'Id, 'Thread, 'Handler
-        when 'Id : equality and 'Thread : comparison and 'Handler : equality>
+    let private keepCoreDumps<'Id, 'Thread, 'Handler, 'Address
+        when 'Id : equality and 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (effectiveBefore : 'Id)
         (effectiveAfter : 'Id)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<unit, SetIdsRefusal>
         =
         match system.Process.CoreDumps with
@@ -539,13 +549,14 @@ module UnixCredentials =
         | CoreDumps.Suppressed -> Ok ()
 
     /// `trySetresuid` once `Entry` has admitted its caller.
-    let private trySetresuidIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private trySetresuidIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : 'Thread)
         (real : UserId option)
         (effective : UserId option)
         (saved : UserId option)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, SetIdsRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, SetIdsRefusal>
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
         | SimulatedUnixFlavour.Darwin -> Error (SetIdsRefusal.NoSuchCall SimulatedUnixFlavour.Darwin)
@@ -583,13 +594,14 @@ module UnixCredentials =
         )
 
     /// `setresuid`, with a refusal answered as the `Error` rather than raised.
-    let internal trySetresuid<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySetresuid<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (real : UserId option)
         (effective : UserId option)
         (saved : UserId option)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, SetIdsRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, SetIdsRefusal>
         =
         Entry.call
             "UnixCredentials.setresuid"
@@ -616,25 +628,26 @@ module UnixCredentials =
     /// `fs.suid_dumpable`, which this kernel does not model.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This flavour has no such call: Darwin declares neither `setresuid` nor `setresgid`.</exception>
-    let setresuid<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let setresuid<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (real : UserId option)
         (effective : UserId option)
         (saved : UserId option)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         trySetresuid caller real effective saved system
         |> Refusal.orRaise "UnixCredentials.setresuid" SetIdsRefusal.kind SetIdsRefusal.describe
 
     /// `trySetresgid` once `Entry` has admitted its caller.
-    let private trySetresgidIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private trySetresgidIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : 'Thread)
         (real : GroupId option)
         (effective : GroupId option)
         (saved : GroupId option)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, SetIdsRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, SetIdsRefusal>
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
         | SimulatedUnixFlavour.Darwin -> Error (SetIdsRefusal.NoSuchCall SimulatedUnixFlavour.Darwin)
@@ -672,13 +685,14 @@ module UnixCredentials =
         )
 
     /// `setresgid`, with a refusal answered as the `Error` rather than raised.
-    let internal trySetresgid<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySetresgid<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (real : GroupId option)
         (effective : GroupId option)
         (saved : GroupId option)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, SetIdsRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, SetIdsRefusal>
         =
         Entry.call
             "UnixCredentials.setresgid"
@@ -706,13 +720,13 @@ module UnixCredentials =
     /// `fs.suid_dumpable`, which this kernel does not model.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This flavour has no such call: Darwin declares neither `setresuid` nor `setresgid`.</exception>
-    let setresgid<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let setresgid<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (real : GroupId option)
         (effective : GroupId option)
         (saved : GroupId option)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         trySetresgid caller real effective saved system
         |> Refusal.orRaise "UnixCredentials.setresgid" SetIdsRefusal.kind SetIdsRefusal.describe
@@ -763,12 +777,13 @@ module UnixCredentials =
         | GroupListWords.FaultsAfter readable -> parse [] readable |> Result.bind (fun _ -> Error UnixError.EFAULT)
 
     /// `trySetgroups` once `Entry` has admitted its caller.
-    let private trySetgroupsIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private trySetgroupsIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : 'Thread)
         (size : int)
         (words : GroupListWords)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, SetGroupsRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, SetGroupsRefusal>
         =
         let platform = system.Machine.UnixPlatform
         let limit = SimulatedUnixPlatform.supplementaryGroupLimit platform
@@ -793,7 +808,7 @@ module UnixCredentials =
         let installedOnDarwin
             (effective : GroupId)
             (rest : GroupId list)
-            : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, SetGroupsRefusal>
+            : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, SetGroupsRefusal>
             =
             match system.Process.CoreDumps with
             | CoreDumps.Written -> Error SetGroupsRefusal.DumpabilityUnmodelled
@@ -894,12 +909,13 @@ module UnixCredentials =
             | GroupListWords.Readable _ -> Ok (SyscallAnswer.Failed UnixError.EPERM, system)
 
     /// `setgroups`, with a refusal answered as the `Error` rather than raised.
-    let internal trySetgroups<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySetgroups<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (size : int)
         (words : GroupListWords)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, SetGroupsRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, SetGroupsRefusal>
         =
         Entry.call
             "UnixCredentials.setgroups"
@@ -934,12 +950,12 @@ module UnixCredentials =
     /// Throws `ArgumentException` where the kernel would copy the list and
     /// `words` disagrees with `size`: `Readable` holding other than `size`
     /// words, or `FaultsAfter` holding `size` or more.
-    let setgroups<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let setgroups<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (size : int)
         (words : GroupListWords)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         trySetgroups caller size words system
         |> Refusal.orRaise "UnixCredentials.setgroups" SetGroupsRefusal.kind SetGroupsRefusal.describe

@@ -63,13 +63,14 @@ module UnixScheduling =
     /// `Entry` has admitted it. Works on the kernel and the one slot, rather
     /// than on a view of the process, and allocates nothing when the thread is
     /// already running on `cpu`.
-    let private dispatchIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private dispatchIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (slot : ProcessSlot<'Thread, 'Handler>)
+        (slot : ProcessSlot<'Thread, 'Handler, 'Address>)
         (thread : 'Thread)
         (cpu : CpuId)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         let state = UnixThreadTable.get thread slot.Threads
 
@@ -130,11 +131,11 @@ module UnixScheduling =
     /// Throws `InvalidOperationException` if `caller` names no thread, and
     /// `ArgumentOutOfRangeException` if `cpu` is not one of the machine's
     /// processors (`UnixSystem.processorCount`): each is a bug in the client.
-    let dispatch<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let dispatch<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (cpu : CpuId)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         // `Entry.call` with `Shape.system`, written out on the kernel: a client
         // reports the thread it runs before every instruction, and the closure
@@ -146,9 +147,10 @@ module UnixScheduling =
         dispatchIn (Caller.processId caller) slot (Caller.thread caller) cpu system
 
     /// `runningOn` once `Entry` has admitted the process.
-    let private runningOnIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private runningOnIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessReading<'Thread, 'Handler>)
+        (system : ProcessReading<'Thread, 'Handler, 'Address>)
         : CpuId option
         =
         match UnixThreadTable.tryFind thread system.Threads with
@@ -161,17 +163,18 @@ module UnixScheduling =
     /// was created or since it last parked, or has dispatched another thread to
     /// its processor since, and `None` if its process has no thread by that
     /// name.
-    let runningOn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let runningOn<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : CpuId option
         =
         Entry.query "UnixScheduling.runningOn" (Caller.processId caller) (runningOnIn (Caller.thread caller)) system
 
     /// `tryGetcpu` once `Entry` has admitted its caller.
-    let private tryGetcpuIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryGetcpuIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<GetCpuAnswer, GetCpuRefusal>
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
@@ -197,9 +200,10 @@ module UnixScheduling =
                 $"UnixScheduling.getcpu: thread %O{thread} is not running on any processor (%s{occupied}), so it cannot be making the getcpu syscall. Report each thread the client runs with UnixScheduling.dispatch (this is a bug in the client)."
 
     /// `getcpu`, with a refusal answered as the `Error` rather than raised.
-    let internal tryGetcpu<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryGetcpu<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<GetCpuAnswer, GetCpuRefusal>
         =
         Entry.call
@@ -224,9 +228,9 @@ module UnixScheduling =
     /// </summary>
     /// <exception cref="T:System.InvalidOperationException">The thread is not running: the client has not dispatched it, or has dispatched another thread to its processor since.</exception>
     /// <exception cref="T:System.PlatformNotSupportedException">This kernel is not Linux-flavoured, and only Linux has `getcpu`.</exception>
-    let getcpu<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let getcpu<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : GetCpuAnswer
         =
         tryGetcpu caller system

@@ -75,7 +75,7 @@ module TestStatDestination =
     /// kqueue on Darwin). Its standard input is a pipe it was launched with.
     type private Probe =
         {
-            System : UnixSystem<int, string>
+            System : UnixSystem<int, string, unit>
             File : int
             Directory : int
             PipeReadEnd : int
@@ -85,7 +85,9 @@ module TestStatDestination =
 
     let private probeOn (flavour : SimulatedUnixFlavour) : Probe =
         let credentials = credentialsOf flavour
-        let image : UnixBootImage<int, string> = UnixSystem.initial (platformOf flavour)
+
+        let image : UnixBootImage<int, string, unit> =
+            UnixSystem.initial (platformOf flavour)
 
         let system =
             match UnixBootImage.tryWithFileSystem epoch (InodeOwner.ofProcess credentials) seed image with
@@ -113,7 +115,7 @@ module TestStatDestination =
                 Directory = directory
             }
 
-        let opened (path : string) (openFlags : OpenFlags) (system : UnixSystem<int, string>) =
+        let opened (path : string) (openFlags : OpenFlags) (system : UnixSystem<int, string, unit>) =
             match Answered.openPath (UnixPath.parseOrFail context path) openFlags 0 system with
             | DescriptorAnswer.Returned fd, system -> fd, system
             | DescriptorAnswer.Failed error, _ -> failwith $"open(%s{path}) answered %O{error}"
@@ -122,7 +124,7 @@ module TestStatDestination =
         let directory, system = opened "d" (flags FileAccessMode.ReadOnly true) system
 
         let readEnd, system =
-            match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+            match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
             | Ok (Pipe2Answer.Created (readFd, _), system) -> readFd, system
             | other -> failwith $"pipe2 did not make a pipe: %A{other}"
 
@@ -199,7 +201,7 @@ module TestStatDestination =
         | StatFs of path : PathArgumentBytes
         | FStatFs of fd : int
 
-    let private make (probe : Probe) (call : Call) (destination : UserBuffer) : Seen =
+    let private make (probe : Probe) (call : Call) (destination : UserBuffer<unit>) : Seen =
         let system = probe.System
         let caller = Callers.leader system
 
@@ -283,9 +285,9 @@ module TestStatDestination =
     /// The destination each of the probe's `dest` columns names. The probe's
     /// `PROT_NONE` page is at an address of its own on each run; any address
     /// naming no storage stands for it.
-    let private destinationNamed (column : string) : UserBuffer =
+    let private destinationNamed (column : string) : UserBuffer<unit> =
         match column with
-        | "ok" -> UserBuffer.Mapped
+        | "ok" -> UserBuffer.Mapped ()
         | "null" -> UserBuffer.Unmapped 0UL
         | "prot_none" -> UserBuffer.Unmapped 0x1_0000_0000UL
         | "high" -> UserBuffer.Unmapped 0xFFFF_FFFF_FFFF_F000UL
@@ -503,7 +505,7 @@ module TestStatDestination =
                 Gen.map Call.FStatFs fd
             ]
 
-    let private destinationGen : Gen<UserBuffer> =
+    let private destinationGen : Gen<UserBuffer<unit>> =
         Gen.oneof
             [
                 Gen.elements [ 0UL ; 0x1000UL ; 0x1_0000_0000UL ; 0xFFFF_FFFF_FFFF_F000UL ; UInt64.MaxValue ]
@@ -541,12 +543,12 @@ module TestStatDestination =
     /// refused; anything else the call answers stands, whatever the
     /// destination. A refusal that no storage makes `moot` is EFAULT through
     /// no storage too.
-    let private reference (moot : bool) (throughStorage : Seen) (destination : UserBuffer) : Seen =
+    let private reference (moot : bool) (throughStorage : Seen) (destination : UserBuffer<unit>) : Seen =
         match throughStorage, destination with
         | Ok None, UserBuffer.Unmapped _ -> Ok (Some UnixError.EFAULT)
         | Ok None, UserBuffer.Opaque -> Error (BufferRefusal.describe BufferRefusal.OpaqueAtTransfer)
         | Ok None, UserBuffer.Addressless -> Error (BufferRefusal.describe BufferRefusal.AddresslessAtTransfer)
-        | Ok None, UserBuffer.Mapped -> throughStorage
+        | Ok None, UserBuffer.Mapped _ -> throughStorage
         | Error _, UserBuffer.Unmapped _ when moot -> Ok (Some UnixError.EFAULT)
         | Ok (Some _), _
         | Error _, _ -> throughStorage
@@ -557,8 +559,8 @@ module TestStatDestination =
         let mutable reported = 0
         let mutable failed = 0
 
-        let property (call : Call) (destination : UserBuffer) : unit =
-            let throughStorage = make probe call UserBuffer.Mapped
+        let property (call : Call) (destination : UserBuffer<unit>) : unit =
+            let throughStorage = make probe call (UserBuffer.Mapped ())
 
             match throughStorage with
             | Ok None -> reported <- reported + 1

@@ -43,7 +43,7 @@ module TestKqueueTimerReserved =
 
     /// A Darwin system holding a listener, a connected pair, an idle socket, a pipe holding
     /// bytes, and two kqueues; with the descriptors other than the kqueues.
-    let private world : Lazy<int list * int * int * UnixSystem<int, string>> =
+    let private world : Lazy<int list * int * int * UnixSystem<int, string, unit>> =
         lazy
             (let listener, system = KeventWorld.listenerAt 5300us KeventWorld.darwin
              let client, system = KeventWorld.client 5300us system
@@ -51,7 +51,7 @@ module TestKqueueTimerReserved =
              let idle, system = KeventWorld.stream true system
 
              let (readEnd, writeEnd), system =
-                 match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+                 match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
                  | Ok (Pipe2Answer.Created (readFd, writeFd), system) -> (readFd, writeFd), system
                  | other -> failwith $"pipe did not make a pipe: %A{other}"
 
@@ -63,7 +63,7 @@ module TestKqueueTimerReserved =
         keys |> Seq.exists (fun (_, filter) -> filter = KqueueFilter.Timer)
 
     /// Every kqueue a descriptor of `system` names.
-    let private kqueues (system : UnixSystem<int, string>) : KqueueState list =
+    let private kqueues (system : UnixSystem<int, string, unit>) : KqueueState list =
         FileDescriptorRegistry.fds (Lone.fileDescriptors system)
         |> Map.toList
         |> List.choose (fun (fd, _) ->
@@ -72,7 +72,7 @@ module TestKqueueTimerReserved =
             | _ -> None
         )
 
-    let private noTimerAnywhere (system : UnixSystem<int, string>) : unit =
+    let private noTimerAnywhere (system : UnixSystem<int, string, unit>) : unit =
         for state in kqueues system do
             holdsTimer (Map.keys state.Registrations) |> shouldEqual false
             holdsTimer state.Active |> shouldEqual false
@@ -116,7 +116,7 @@ module TestKqueueTimerReserved =
                         1
                         [ change ]
                         1
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         (TimespecArgument.Readable
                             {
                                 Seconds = 0L
@@ -179,7 +179,7 @@ module TestKqueueTimerReserved =
                             (List.length changes)
                             changes
                             room
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             (TimespecArgument.Readable
                                 {
                                     Seconds = 0L

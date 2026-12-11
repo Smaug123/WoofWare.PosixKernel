@@ -193,7 +193,7 @@ module TestPollUnreadableEntries =
     /// A system of `run`'s platform, with its address limit, whose thread 1
     /// is running, as root if the run was, and the write end of a pipe it
     /// holds, which is ready for `POLLOUT`.
-    let private worldOf (run : Run) : UnixSystem<int, string> * int =
+    let private worldOf (run : Run) : UnixSystem<int, string, unit> * int =
         let configure (launch : ProcessLaunch<int>) : ProcessLaunch<int> =
             if run.Privileged then
                 launch
@@ -203,7 +203,7 @@ module TestPollUnreadableEntries =
             else
                 launch
 
-        let image = UnixSystem.initial<int, string> run.Platform
+        let image = UnixSystem.initial<int, string, unit> run.Platform
 
         let image =
             match run.AddressLimit with
@@ -215,13 +215,13 @@ module TestPollUnreadableEntries =
             |> Launched.bootWith configure UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.ensure thread
 
-        match UnixPipe.pipe2 (Callers.thread thread system) 0 UserBuffer.Mapped system with
+        match UnixPipe.pipe2 (Callers.thread thread system) 0 (UserBuffer.Mapped ()) system with
         | Pipe2Answer.Created (_, writeFd), system -> system, writeFd
         | other -> failwith $"pipe2: %A{other}"
 
     /// `worldOf` a run of `platform`, as root if `privileged`, at the
     /// platform's default address limit.
-    let private world (privileged : bool) (platform : SimulatedUnixPlatform) : UnixSystem<int, string> * int =
+    let private world (privileged : bool) (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> * int =
         worldOf
             {
                 Name = "generated"
@@ -232,7 +232,7 @@ module TestPollUnreadableEntries =
             }
 
     /// The array of a `poll`, and its `nfds`, as `Syscall.Poll` holds them.
-    type private PollArray = CopiedArgument<PollEntry list> * uint32
+    type private PollArray = CopiedArgument<unit, PollEntry list> * uint32
 
     /// An array of `count` entries at `address`, which names no storage, as
     /// a client passes an array the process can read only in part.
@@ -253,7 +253,7 @@ module TestPollUnreadableEntries =
 
     /// A readable array holding `entries`.
     let private readableArray (entries : PollEntry list) : PollArray =
-        CopiedArgument.Readable entries, uint32 (List.length entries)
+        CopiedArgument.Readable ((), entries), uint32 (List.length entries)
 
     /// What the measured kernels' screen of the entry count does, as the
     /// library can answer it without the process's `RLIMIT_NOFILE`: written
@@ -287,9 +287,9 @@ module TestPollUnreadableEntries =
     /// -1, which are refused. Written out from `docs/probes/poll-timeout` and
     /// `poll-darwin.c` rather than taken from the library.
     let private isEmptyPoll
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         (milliseconds : int)
-        (answer : Result<PollOutcome * UnixSystem<int, string>, PollRefusal>)
+        (answer : Result<PollOutcome * UnixSystem<int, string, unit>, PollRefusal>)
         : bool
         =
         match SimulatedUnixPlatform.flavour (UnixSystem.platform system), milliseconds, answer with
@@ -308,10 +308,10 @@ module TestPollUnreadableEntries =
     /// positive timeout a deadline that many milliseconds on, at which the
     /// finished call answers 0 with `revents`.
     let private waitsAsMeasured
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         (revents : int16 list)
         (milliseconds : int)
-        (parked : UnixSystem<int, string>)
+        (parked : UnixSystem<int, string, unit>)
         : bool
         =
         if milliseconds < 0 then
@@ -333,8 +333,8 @@ module TestPollUnreadableEntries =
     let private poll
         (argument : PollArray)
         (milliseconds : int)
-        (system : UnixSystem<int, string>)
-        : Result<PollOutcome * UnixSystem<int, string>, PollRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<PollOutcome * UnixSystem<int, string, unit>, PollRefusal>
         =
         let caller = Callers.thread thread system
         let fds, nfds = argument
@@ -357,10 +357,10 @@ module TestPollUnreadableEntries =
     /// the disagreement.
     let private judge
         (run : Run)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         (argument : PollArray)
         (row : Row)
-        (expectReadAnswer : Result<PollOutcome * UnixSystem<int, string>, PollRefusal> -> bool)
+        (expectReadAnswer : Result<PollOutcome * UnixSystem<int, string, unit>, PollRefusal> -> bool)
         : unit
         =
         let answer = poll argument row.Timeout system
@@ -398,9 +398,9 @@ module TestPollUnreadableEntries =
     /// `slept`, which a delay in scheduling the probe can also set, is not
     /// consulted for a row under timeout 0, which could not sleep.
     let private faulted
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         (row : Row)
-        (answer : Result<PollOutcome * UnixSystem<int, string>, PollRefusal>)
+        (answer : Result<PollOutcome * UnixSystem<int, string, unit>, PollRefusal>)
         : bool
         =
         row.Errno = "Bad address"
@@ -433,7 +433,7 @@ module TestPollUnreadableEntries =
                     // a sleep this kernel does not model.
                     let address = addressOf row.Label
 
-                    let expected (answer : Result<PollOutcome * UnixSystem<int, string>, PollRefusal>) : bool =
+                    let expected (answer : Result<PollOutcome * UnixSystem<int, string, unit>, PollRefusal>) : bool =
                         match row.Timeout with
                         // `slept`, which a delay in scheduling the probe can
                         // also set, says nothing of a call that cannot sleep.
@@ -448,7 +448,7 @@ module TestPollUnreadableEntries =
                 | "Y" ->
                     // No entries are read, so an unreadable array of none is
                     // answered as an empty one, sleeping where it would sleep.
-                    let expected (answer : Result<PollOutcome * UnixSystem<int, string>, PollRefusal>) : bool =
+                    let expected (answer : Result<PollOutcome * UnixSystem<int, string, unit>, PollRefusal>) : bool =
                         isEmptyPoll system row.Timeout answer
                         && match answer with
                            | Ok (PollOutcome.Answered ([], 0), after) -> after = system && row.Rv = 0 && row.Timeout = 0
@@ -498,7 +498,10 @@ module TestPollUnreadableEntries =
                                     Events = pollIn
                                 }
 
-                        let expected (answer : Result<PollOutcome * UnixSystem<int, string>, PollRefusal>) : bool =
+                        let expected
+                            (answer : Result<PollOutcome * UnixSystem<int, string, unit>, PollRefusal>)
+                            : bool
+                            =
                             match answer with
                             | Ok (PollOutcome.Answered (revents, 1), _) ->
                                 ready && row.Rv = 1 && row.Revents0 = "0x4" && List.head revents = pollOut
@@ -533,7 +536,7 @@ module TestPollUnreadableEntries =
                                 }
                         ]
 
-                    let expected (answer : Result<PollOutcome * UnixSystem<int, string>, PollRefusal>) : bool =
+                    let expected (answer : Result<PollOutcome * UnixSystem<int, string, unit>, PollRefusal>) : bool =
                         row.Errno = "Bad address"
                         && row.Revents0 = "0x5a5a"
                         && match answer with
@@ -650,7 +653,7 @@ module TestPollUnreadableEntries =
                         CopyIn.bindAs
                             caller
                             receiver
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             16u
                             (CopyIn.inet run.Platform (Ipv4Endpoint.ofParts Ipv4Address.loopback 0us))
                             system
@@ -676,7 +679,7 @@ module TestPollUnreadableEntries =
                         CopyIn.connectAs
                             caller
                             sender
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             16u
                             (CopyIn.inet run.Platform (Ipv4Endpoint.ofParts Ipv4Address.loopback port))
                             system
@@ -684,10 +687,10 @@ module TestPollUnreadableEntries =
                     | Ok (SyscallAnswer.Completed 0L, system) -> system
                     | other -> failwith $"connect: %A{other}"
 
-                let ten (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+                let ten (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
                     (system, [ 1..10 ])
                     ||> List.fold (fun system _ ->
-                        match WriteOutcomes.admitThenSendAs caller sender UserBuffer.Mapped payload 0 system with
+                        match WriteOutcomes.admitThenSendAs caller sender (UserBuffer.Mapped ()) payload 0 system with
                         | Ok (WriteStep.Returns (WriteAnswer.Completed 1000L, system)) -> system
                         | other -> failwith $"send: %A{other}"
                     )
@@ -715,7 +718,7 @@ module TestPollUnreadableEntries =
                     | _ ->
                         let argument =
                             match cut with
-                            | "none" -> CopiedArgument.Readable (lead :: List.replicate (k - 1) idle), nfds
+                            | "none" -> CopiedArgument.Readable ((), lead :: List.replicate (k - 1) idle), nfds
                             // Readable in part: passed at its address as an
                             // unmapped array.
                             | _ -> unmappedArrayAt address nfds
@@ -730,7 +733,9 @@ module TestPollUnreadableEntries =
                 let system =
                     (system, [ 1..10 ])
                     ||> List.fold (fun system _ ->
-                        match UnixReadWrite.tryRecv caller receiver UserBuffer.Mapped 2000UL msgDontWait system with
+                        match
+                            UnixReadWrite.tryRecv caller receiver (UserBuffer.Mapped ()) 2000UL msgDontWait system
+                        with
                         | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length = 1000 ->
                             system
                         | other -> failwith $"recv: %A{other}"
@@ -839,29 +844,29 @@ module TestPollUnreadableEntries =
                 platform : SimulatedUnixPlatform,
                 privileged : bool,
                 count : uint32,
-                buffer : UserBuffer,
+                buffer : UserBuffer<unit>,
                 milliseconds : int
             )
             : bool
             =
             let system, _ = world privileged platform
 
-            let fds : CopiedArgument<PollEntry list> =
+            let fds : CopiedArgument<unit, PollEntry list> =
                 match buffer with
                 | UserBuffer.Unmapped address -> CopiedArgument.Unmapped address
                 | UserBuffer.Opaque -> CopiedArgument.Opaque
                 | UserBuffer.Addressless -> CopiedArgument.Addressless
-                | UserBuffer.Mapped -> failwith "the generator makes no readable array"
+                | UserBuffer.Mapped _ -> failwith "the generator makes no readable array"
 
             let answer = poll (fds, count) milliseconds system
 
             // What the buffer decides, once the count has passed the screen.
-            let byBuffer : Result<PollOutcome * UnixSystem<int, string>, PollRefusal> =
+            let byBuffer : Result<PollOutcome * UnixSystem<int, string, unit>, PollRefusal> =
                 match buffer with
                 | UserBuffer.Unmapped _ -> Ok (PollOutcome.Failed UnixError.EFAULT, system)
                 | UserBuffer.Opaque -> Error (PollRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
                 | UserBuffer.Addressless -> Error (PollRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-                | UserBuffer.Mapped -> failwith "unreachable"
+                | UserBuffer.Mapped _ -> failwith "unreachable"
 
             if count = 0u then
                 // Linux checks the address of no entries against its limit
@@ -916,7 +921,7 @@ module TestPollUnreadableEntries =
             let system, writeEnd = world false platform
             let caller = Callers.thread thread system
 
-            match UnixPoll.tryPoll caller UserBuffer.Mapped 3u 0 system with
+            match UnixPoll.tryPoll caller (UserBuffer.Mapped ()) 3u 0 system with
             | Ok (CallProgress.NeedsCopyIn paused) ->
                 PausedPoll.count paused |> shouldEqual 3
 
@@ -1033,7 +1038,7 @@ module TestPollUnreadableEntries =
             }
 
         let step (entries : PollEntry list) (nfds : uint32) =
-            UnixSystem.tryStep caller (Syscall.Poll (CopiedArgument.Readable entries, nfds, 0)) system
+            UnixSystem.tryStep caller (Syscall.Poll (CopiedArgument.Readable ((), entries), nfds, 0)) system
 
         match step [ ready ; idle ; ready ] 2u with
         | Ok (SteppedCall.Poll (PollOutcome.Answered (revents, count), _)) ->

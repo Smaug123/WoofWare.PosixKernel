@@ -99,10 +99,11 @@ module internal InotifyAddWatchRefusal =
 /// it does anything else to the system: anything done in between is lost (see
 /// "What every client does" in the README).
 [<NoEquality ; NoComparison>]
-type PausedInotifyAddWatch<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedInotifyAddWatch<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     private
         {
-            System : ProcessView<'Thread, 'Handler>
+            System : ProcessView<'Thread, 'Handler, 'Address>
             Instance : OpenFileDescriptionId
             State : InotifyState
             Word : InotifyMaskWord
@@ -135,9 +136,10 @@ module UnixInotify =
     /// that is not open, and `EINVAL` for one that names anything else
     /// (measured, `inotify-probe.c` row W bad-fd, and
     /// `inotify-instance-probe.c` section G).
-    let private instanceOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private instanceOf<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<OpenFileDescriptionId * InotifyState, UnixError>
         =
         match FileDescriptorRegistry.tryFindWithId fd (UnixSystemState.fileDescriptors system) with
@@ -155,10 +157,11 @@ module UnixInotify =
             | OpenFileTarget.Pipe _ -> Error UnixError.EINVAL
 
     /// `tryInotifyInit1` once `Entry` has admitted its caller.
-    let private tryInotifyInit1In<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryInotifyInit1In<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler>, InotifyRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler, 'Address>, InotifyRefusal>
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
         | SimulatedUnixFlavour.Darwin -> Error (InotifyRefusal.Flavour SimulatedUnixFlavour.Darwin)
@@ -207,11 +210,12 @@ module UnixInotify =
         Ok (DescriptorAnswer.Returned fd, UnixSystemState.withFileDescriptors registry system)
 
     /// `inotifyInit1`, with a refusal answered as the `Error` rather than raised.
-    let internal tryInotifyInit1<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryInotifyInit1<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<DescriptorAnswer * UnixSystem<'Thread, 'Handler>, InotifyRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<DescriptorAnswer * UnixSystem<'Thread, 'Handler, 'Address>, InotifyRefusal>
         =
         Entry.call
             "UnixInotify.inotifyInit1"
@@ -237,22 +241,27 @@ module UnixInotify =
     /// `PlatformNotSupportedException`: Darwin has no inotify.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This kernel is of `flavour` (Darwin), which has no inotify: no Darwin kernel has the call, so there is no answer to measure.</exception>
-    let inotifyInit1<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let inotifyInit1<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : DescriptorAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : DescriptorAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryInotifyInit1 caller flags system
         |> Refusal.orRaise "UnixInotify.inotifyInit1" InotifyRefusal.kind InotifyRefusal.describe
 
     /// `tryInotifyAddWatch` once `Entry` has admitted its caller.
-    let private tryInotifyAddWatchIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryInotifyAddWatchIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (mask : uint32)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedInotifyAddWatch<'Thread, 'Handler>, SyscallAnswer * ProcessView<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedInotifyAddWatch<'Thread, 'Handler, 'Address>,
+                  SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>
+               >,
               InotifyAddWatchRefusal
            >
         =
@@ -290,13 +299,17 @@ module UnixInotify =
         )
 
     /// `inotifyAddWatch`, with a refusal answered as the `Error` rather than raised.
-    let internal tryInotifyAddWatch<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryInotifyAddWatch<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (mask : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedInotifyAddWatch<'Thread, 'Handler>, SyscallAnswer * UnixSystem<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedInotifyAddWatch<'Thread, 'Handler, 'Address>,
+                  SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
               InotifyAddWatchRefusal
            >
         =
@@ -348,21 +361,26 @@ module UnixInotify =
     /// throws `PlatformNotSupportedException`.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This kernel is of `flavour` (Darwin), which has no inotify.</exception>
-    let inotifyAddWatch<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let inotifyAddWatch<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (mask : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedInotifyAddWatch<'Thread, 'Handler>, SyscallAnswer * UnixSystem<'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedInotifyAddWatch<'Thread, 'Handler, 'Address>,
+              SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+           >
         =
         tryInotifyAddWatch caller fd mask system
         |> Refusal.orRaise "UnixInotify.inotifyAddWatch" InotifyAddWatchRefusal.kind InotifyAddWatchRefusal.describe
 
     /// `tryInotifyAddWatchWithPath`, before `Entry.resume` hands its answer back.
-    let private tryInotifyAddWatchWithPathIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryInotifyAddWatchWithPathIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
-        (paused : PausedInotifyAddWatch<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, InotifyAddWatchRefusal>
+        (paused : PausedInotifyAddWatch<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, InotifyAddWatchRefusal>
         =
         CallProgress.requirePaused "UnixInotify.inotifyAddWatchWithPath" "UnixInotify.inotifyAddWatch" paused
 
@@ -423,7 +441,7 @@ module UnixInotify =
 
         let modelledEvents = word.Events |> Set.filter InotifyEvent.modelled
 
-        let commit (state : InotifyState) : ProcessView<'Thread, 'Handler> =
+        let commit (state : InotifyState) : ProcessView<'Thread, 'Handler, 'Address> =
             UnixSystemState.mapOpenFiles
                 (OpenFileTable.setInotifyState "UnixInotify.inotifyAddWatch" instance state)
                 system
@@ -508,10 +526,11 @@ module UnixInotify =
         Ok (SyscallAnswer.Completed (int64 (WatchDescriptor.toInt watch)), added)
 
     /// `inotifyAddWatchWithPath`, with a refusal answered as the `Error` rather than raised.
-    let internal tryInotifyAddWatchWithPath<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryInotifyAddWatchWithPath<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
-        (paused : PausedInotifyAddWatch<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, InotifyAddWatchRefusal>
+        (paused : PausedInotifyAddWatch<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, InotifyAddWatchRefusal>
         =
         Entry.resume (Shape.result Shape.withSystem) (tryInotifyAddWatchWithPathIn path paused)
 
@@ -522,10 +541,11 @@ module UnixInotify =
     /// <remarks>
     /// See `inotifyAddWatch` for what it answers and refuses.
     /// </remarks>
-    let inotifyAddWatchWithPath<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let inotifyAddWatchWithPath<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
-        (paused : PausedInotifyAddWatch<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (paused : PausedInotifyAddWatch<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryInotifyAddWatchWithPath path paused
         |> Refusal.orRaise
@@ -534,11 +554,12 @@ module UnixInotify =
             InotifyAddWatchRefusal.describe
 
     /// `tryInotifyRmWatch` once `Entry` has admitted its caller.
-    let private tryInotifyRmWatchIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryInotifyRmWatchIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (wd : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, InotifyRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, InotifyRefusal>
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
         | SimulatedUnixFlavour.Darwin -> Error (InotifyRefusal.Flavour SimulatedUnixFlavour.Darwin)
@@ -566,12 +587,13 @@ module UnixInotify =
         Ok (SyscallAnswer.Completed 0L, removed)
 
     /// `inotifyRmWatch`, with a refusal answered as the `Error` rather than raised.
-    let internal tryInotifyRmWatch<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryInotifyRmWatch<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (wd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, InotifyRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, InotifyRefusal>
         =
         Entry.call
             "UnixInotify.inotifyRmWatch"
@@ -598,12 +620,13 @@ module UnixInotify =
     /// `PlatformNotSupportedException`.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This kernel is of `flavour` (Darwin), which has no inotify: no Darwin kernel has the call, so there is no answer to measure.</exception>
-    let inotifyRmWatch<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let inotifyRmWatch<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
         (wd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryInotifyRmWatch caller fd wd system
         |> Refusal.orRaise "UnixInotify.inotifyRmWatch" InotifyRefusal.kind InotifyRefusal.describe

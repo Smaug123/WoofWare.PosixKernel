@@ -143,9 +143,9 @@ module TestCloneFile =
         (platform : SimulatedUnixPlatform)
         (credentials : Credentials)
         (vfs : VirtualFileSystem)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.bootWith
                 (Launched.credentials credentials >> configure)
@@ -171,7 +171,7 @@ module TestCloneFile =
         (platform : SimulatedUnixPlatform)
         (credentials : Credentials)
         (vfs : VirtualFileSystem)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         systemOnWith id platform credentials vfs
 
@@ -179,19 +179,19 @@ module TestCloneFile =
         (source : string)
         (destination : string)
         (flags : int)
-        (system : UnixSystem<int, string>)
-        : Result<SyscallAnswer * UnixSystem<int, string>, CloneFileRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<SyscallAnswer * UnixSystem<int, string, unit>, CloneFileRefusal>
         =
         Eager.tryCloneFileAs (Callers.leader system) (argument source) (argument destination) flags system
 
-    let private answerText (result : Result<SyscallAnswer * UnixSystem<int, string>, CloneFileRefusal>) : string =
+    let private answerText (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, CloneFileRefusal>) : string =
         match result with
         | Ok (SyscallAnswer.Completed 0L, _) -> "ok"
         | Ok (SyscallAnswer.Completed n, _) -> $"completed %d{n}"
         | Ok (SyscallAnswer.Failed error, _) -> $"%O{error}"
         | Error refusal -> $"refused: %A{refusal}"
 
-    let private entryAt (system : UnixSystem<int, string>) (p : string) : Inode =
+    let private entryAt (system : UnixSystem<int, string, unit>) (p : string) : Inode =
         (VirtualFileSystem.tryGet (inodeAt (UnixSystem.fileSystem system) p) (UnixSystem.fileSystem system)).Value
 
     [<Test>]

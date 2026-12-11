@@ -57,7 +57,7 @@ module TestKillTargetsMeasured =
     /// had a thread 2, which has exited.
     type private World =
         {
-            System : UnixSystem<int, string>
+            System : UnixSystem<int, string, unit>
             Caller : Caller<int>
             Other : ProcessId
             Ended : ProcessId
@@ -69,7 +69,7 @@ module TestKillTargetsMeasured =
             ExitedThread : int32
         }
 
-    let private threadIdOf (pid : ProcessId) (thread : int) (system : UnixSystem<int, string>) : int32 =
+    let private threadIdOf (pid : ProcessId) (thread : int) (system : UnixSystem<int, string, unit>) : int32 =
         UnixSystem.threads pid system
         |> Map.find thread
         |> UnixThreadState.osThreadId

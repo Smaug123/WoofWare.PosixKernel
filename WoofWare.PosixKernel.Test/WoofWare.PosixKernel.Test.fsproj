@@ -47,6 +47,7 @@
     <Compile Include="OptionValue.fs" />
     <Compile Include="TestDarwinReleaseAgainstHost.fs" />
     <Compile Include="TestGcHeapHardLimit.fs" />
+    <Compile Include="TestLibraryIsHostFree.fs" />
     <Compile Include="HostFileSystemType.fs" />
     <Compile Include="HostStat.fs" />
     <Compile Include="ReuseAddress.fs" />
@@ -104,6 +105,7 @@
     <Compile Include="TestUnixThreadLifecycle.fs" />
     <Compile Include="TestThreadIds.fs" />
     <Compile Include="TestCpuRange.fs" />
+    <Compile Include="TestCopyRangeAcrossVectors.fs" />
     <Compile Include="TestUnixScheduling.fs" />
     <Compile Include="TestCallHolds.fs" />
     <Compile Include="TestProcessTermination.fs" />
@@ -375,6 +377,8 @@
     <Compile Include="TestSuppliedPipe.fs" />
     <Compile Include="TestBlockingPipe.fs" />
     <Compile Include="TestBlockingConnection.fs" />
+    <Compile Include="TestParkedAddress.fs" />
+    <Compile Include="TestTcpSendMsgProbe.fs" />
     <Compile Include="TestCloseDrainMeasured.fs" />
     <Compile Include="TestNonBlockingAsleepMeasured.fs" />
     <Compile Include="TestAccept4FlagsMeasured.fs" />
@@ -516,6 +520,25 @@
          code block runs and prints what the README says it prints. -->
     <EmbeddedResource Include="..\WoofWare.PosixKernel\README.md" LogicalName="WoofWare.PosixKernel.Test.README.md" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- The types and members outside the library that `TestLibraryIsHostFree` has reviewed as host-free. -->
+    <EmbeddedResource Include="hostFreeTypes.txt" LogicalName="WoofWare.PosixKernel.Test.hostFreeTypes.txt" />
+    <EmbeddedResource Include="hostFreeMembers.txt" LogicalName="WoofWare.PosixKernel.Test.hostFreeMembers.txt" />
+  </ItemGroup>
+
+  <!-- The library's package references as MSBuild evaluates them, each with its PrivateAssets,
+       which `TestLibraryIsHostFree` holds to FSharp.Core and a private Nerdbank.GitVersioning. -->
+  <Target Name="EmbedLibraryPackageReferences" BeforeTargets="BeforeBuild">
+    <!-- Without its inherited TargetFramework, the library evaluates for its own target, not this project's. -->
+    <MSBuild Projects="..\WoofWare.PosixKernel\WoofWare.PosixKernel.fsproj" Targets="ListPackageReferences" RemoveProperties="TargetFramework;RuntimeIdentifier">
+      <Output TaskParameter="TargetOutputs" ItemName="LibraryPackageReference" />
+    </MSBuild>
+    <WriteLinesToFile File="$(IntermediateOutputPath)libraryPackageReferences.txt" Lines="@(LibraryPackageReference->'%(Identity)|%(PrivateAssets)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <EmbeddedResource Include="$(IntermediateOutputPath)libraryPackageReferences.txt" LogicalName="WoofWare.PosixKernel.Test.libraryPackageReferences.txt" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <!-- What `setresuid(2)`, `setresgid(2)`, `setgroups(2)`, `getresuid(2)` and
@@ -860,6 +883,10 @@
     <EmbeddedResource Include="..\docs\plans\2026-10-18-udp-data-path\udp-sleepers.darwin-27.0.txt" LogicalName="WoofWare.PosixKernel.Test.udpSleepers.darwin.txt" />
     <EmbeddedResource Include="..\docs\plans\2026-10-18-udp-data-path\udp-msg.linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.udpMsg.linux.txt" />
     <EmbeddedResource Include="..\docs\plans\2026-10-18-udp-data-path\udp-msg.darwin-27.0.txt" LogicalName="WoofWare.PosixKernel.Test.udpMsg.darwin.txt" />
+    <EmbeddedResource Include="..\docs\probes\tcp-sendmsg\measured-linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.tcpSendMsg.linux.txt" />
+    <EmbeddedResource Include="..\docs\probes\tcp-sendmsg\measured-darwin-27.2.txt" LogicalName="WoofWare.PosixKernel.Test.tcpSendMsg.darwin.txt" />
+    <EmbeddedResource Include="..\docs\probes\tcp-sendmsg\measured-huge-iovec-linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.hugeIovec.linux.txt" />
+    <EmbeddedResource Include="..\docs\probes\tcp-sendmsg\measured-huge-iovec-darwin-27.2.txt" LogicalName="WoofWare.PosixKernel.Test.hugeIovec.darwin.txt" />
     <EmbeddedResource Include="..\docs\plans\2026-10-18-udp-data-path\udp-capacity.linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.udpCapacity.linux.txt" />
     <EmbeddedResource Include="..\docs\plans\2026-10-18-udp-data-path\udp-capacity.darwin-27.0.txt" LogicalName="WoofWare.PosixKernel.Test.udpCapacity.darwin.txt" />
     <EmbeddedResource Include="..\docs\plans\2026-10-18-udp-data-path\udp-truesize.linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.udpTruesize.linux.txt" />

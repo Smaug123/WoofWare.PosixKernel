@@ -48,8 +48,12 @@ module TestEphemeralPorts =
 
     /// A fresh system whose ephemeral range is `low..high`, so that the
     /// allocator wraps within a test.
-    let private systemOn (platform : SimulatedUnixPlatform) (low : uint16, high : uint16) : UnixSystem<int, string> =
-        let system : UnixBootImage<int, string> = UnixSystem.initial platform
+    let private systemOn
+        (platform : SimulatedUnixPlatform)
+        (low : uint16, high : uint16)
+        : UnixSystem<int, string, unit>
+        =
+        let system : UnixBootImage<int, string, unit> = UnixSystem.initial platform
 
 
         system
@@ -57,15 +61,15 @@ module TestEphemeralPorts =
         |> Configured.expectOk EphemeralPortRangeRefusal.describe
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private newStream (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private newStream (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
     let private bindWithReuse
         (reuseAddress : bool)
         (fd : int)
         (endpoint : Ipv4Endpoint)
-        (system : UnixSystem<int, string>)
-        : Result<BindAnswer, BindRefusal> * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : Result<BindAnswer, BindRefusal> * UnixSystem<int, string, unit>
         =
         let system =
             if reuseAddress then
@@ -73,15 +77,15 @@ module TestEphemeralPorts =
             else
                 system
 
-        match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system with
+        match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) endpoint) system with
         | Ok (answer, system) -> Ok answer, system
         | Error refusal -> Error refusal, system
 
     let private bindTo
         (fd : int)
         (endpoint : Ipv4Endpoint)
-        (system : UnixSystem<int, string>)
-        : Result<BindAnswer, BindRefusal> * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : Result<BindAnswer, BindRefusal> * UnixSystem<int, string, unit>
         =
         bindWithReuse false fd endpoint system
 
@@ -90,8 +94,8 @@ module TestEphemeralPorts =
     /// answers one, and the refusal where it does not.
     let private bindEphemeral
         (fd : int)
-        (system : UnixSystem<int, string>)
-        : Result<uint16, Choice<UnixError, BindRefusal>> * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : Result<uint16, Choice<UnixError, BindRefusal>> * UnixSystem<int, string, unit>
         =
         match bindTo fd (wildcard 0us) system with
         | Ok (BindAnswer.Bound (SocketAddress.Inet endpoint)), system -> Ok endpoint.Port, system
@@ -110,13 +114,21 @@ module TestEphemeralPorts =
         | SimulatedUnixFlavour.Linux -> Choice1Of2 UnixError.EADDRINUSE
         | SimulatedUnixFlavour.Darwin -> Choice2Of2 (BindRefusal.EphemeralPortsExhausted range)
 
-    let private listenOn (fd : int) (system : UnixSystem<int, string>) : ListenAnswer * UnixSystem<int, string> =
+    let private listenOn
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : ListenAnswer * UnixSystem<int, string, unit>
+        =
         match UnixSocket.tryListen (Callers.leader system) fd 8 system with
         | Ok (answer, system) -> answer, system
         | Error refusal -> failwith $"listen refused: %A{refusal}"
 
     /// A new socket bound to loopback at `port` and listening.
-    let private listener (port : uint16) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private listener
+        (port : uint16)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         let fd, system = newStream system
 
         let system =
@@ -131,15 +143,17 @@ module TestEphemeralPorts =
     let private connectTo
         (fd : int)
         (destination : Ipv4Endpoint)
-        (system : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
-        match CopyIn.connect fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) destination) system with
+        match
+            CopyIn.connect fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform system) destination) system
+        with
         | Ok result -> result
         | Error refusal -> failwith $"connect refused: %s{ConnectRefusal.describe refusal}"
 
-    let private acceptFrom (fd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
-        match UnixConnection.tryAccept (Callers.thread 0 system) fd UserBuffer.Mapped (Some 16u) 0 system with
+    let private acceptFrom (fd : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
+        match UnixConnection.tryAccept (Callers.thread 0 system) fd (UserBuffer.Mapped ()) (Some 16u) 0 system with
         | Ok (AcceptOutcome.Accepted (accepted, _), system) -> accepted, system
         | Ok (AcceptOutcome.Failed error, _) -> failwith $"accept failed with %A{error}"
         | Ok (AcceptOutcome.DroppedConnection error, _) -> failwith $"accept dropped the connection with %A{error}"
@@ -147,14 +161,14 @@ module TestEphemeralPorts =
         | Ok (AcceptOutcome.Interrupted, _) -> failwith "accept was interrupted"
         | Error refusal -> failwith $"accept refused: %A{refusal}"
 
-    let private closeFd (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private closeFd (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Ok (SyscallAnswer.Completed 0L, system) -> system
         | Ok (answer, _) -> failwith $"close answered %A{answer}"
         | Error refusal -> failwith $"close refused: %A{refusal}"
 
     /// The local port the socket behind `fd` holds.
-    let private localPort (fd : int) (system : UnixSystem<int, string>) : uint16 =
+    let private localPort (fd : int) (system : UnixSystem<int, string, unit>) : uint16 =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) ->
             match (UnixMachineState.socket socketId (Kernel.machine system)).Ipv4Binding with
@@ -162,7 +176,7 @@ module TestEphemeralPorts =
             | None -> failwith $"fd %d{fd} is unbound"
         | other -> failwith $"fd %d{fd} is %A{other}, not a socket"
 
-    let private noDefects (system : UnixSystem<int, string>) : unit =
+    let private noDefects (system : UnixSystem<int, string, unit>) : unit =
         UnixSystem.checkInvariants system |> shouldEqual []
 
     /// A listener at 5000, a client that connected to it from the first
@@ -171,7 +185,7 @@ module TestEphemeralPorts =
     let private closedClientAtFirstPort
         (platform : SimulatedUnixPlatform)
         (range : uint16 * uint16)
-        : uint16 * UnixSystem<int, string>
+        : uint16 * UnixSystem<int, string, unit>
         =
         let system = systemOn platform range
         let listenerFd, system = listener 5000us system
@@ -201,7 +215,7 @@ module TestEphemeralPorts =
     let private cursorOnClosedClient
         (platform : SimulatedUnixPlatform)
         (range : uint16 * uint16)
-        : uint16 * UnixSystem<int, string>
+        : uint16 * UnixSystem<int, string, unit>
         =
         let occupied, system = closedClientAtFirstPort platform range
 
@@ -254,7 +268,10 @@ module TestEphemeralPorts =
 
     /// The client's port is the one the cursor has come back round to, so
     /// the connect-time choice is between reusing it and skipping it.
-    let private cursorBackAtClosedClient (platform : SimulatedUnixPlatform) : uint16 * int * UnixSystem<int, string> =
+    let private cursorBackAtClosedClient
+        (platform : SimulatedUnixPlatform)
+        : uint16 * int * UnixSystem<int, string, unit>
+        =
         let occupied, system = closedClientAtFirstPort platform (40000us, 40001us)
         let listener1, system = listener 5001us system
 
@@ -356,7 +373,7 @@ module TestEphemeralPorts =
 
         // An explicit bind: a search for a port passes over every port held
         // at an overlapping address, whatever SO_REUSEADDR says.
-        let bindBesideListener (system : UnixSystem<int, string>) : uint16 =
+        let bindBesideListener (system : UnixSystem<int, string, unit>) : uint16 =
             let fd, system = newStream system
 
             match bindWithReuse true fd (loopback 40000us) system with
@@ -377,7 +394,7 @@ module TestEphemeralPorts =
 
     type private Run =
         {
-            System : UnixSystem<int, string>
+            System : UnixSystem<int, string, unit>
             /// The sockets this run created and has not closed, oldest first.
             Sockets : int list
             /// The fds of the two fixed listeners, at 5000 and 5001.
@@ -441,21 +458,21 @@ module TestEphemeralPorts =
     let private sockaddr
         (platform : SimulatedUnixPlatform)
         (endpoint : Ipv4Endpoint)
-        : CopiedArgument<ImmutableArray<byte>>
+        : CopiedArgument<unit, ImmutableArray<byte>>
         =
-        CopiedArgument.Readable (CopyIn.inetCopy platform endpoint)
+        CopiedArgument.Readable ((), CopyIn.inetCopy platform endpoint)
 
     /// The endpoint the `struct sockaddr_in` `address` holds.
-    let private endpointOf (address : CopiedArgument<ImmutableArray<byte>>) : Ipv4Endpoint =
+    let private endpointOf (address : CopiedArgument<unit, ImmutableArray<byte>>) : Ipv4Endpoint =
         match address with
-        | CopiedArgument.Readable bytes -> CopyOut.endpoint bytes
+        | CopiedArgument.Readable (_, bytes) -> CopyOut.endpoint bytes
         | CopiedArgument.Unmapped _
         | CopiedArgument.Opaque
         | CopiedArgument.Addressless -> failwith $"the walk makes no such sockaddr: %A{address}"
 
     /// What `stepped` answered, for a failure message: the refusal, or the
     /// answer without the system beside it.
-    let private describe (stepped : Result<SteppedCall<int, string>, SyscallRefusal<int>>) : string =
+    let private describe (stepped : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>) : string =
         match stepped with
         | Error refusal -> $"a refusal: %s{SyscallRefusal.describe refusal}"
         | Ok (SteppedCall.Socket (answer, _)) -> $"%A{answer}"
@@ -467,9 +484,9 @@ module TestEphemeralPorts =
         | Ok other -> $"SteppedCall.%s{UnionCaseName.ofValue other}"
 
     /// The bytes the sockaddr `address` holds.
-    let private bytesOf (address : CopiedArgument<ImmutableArray<byte>>) : byte[] =
+    let private bytesOf (address : CopiedArgument<unit, ImmutableArray<byte>>) : byte[] =
         match address with
-        | CopiedArgument.Readable bytes -> Seq.toArray bytes
+        | CopiedArgument.Readable (_, bytes) -> Seq.toArray bytes
         | CopiedArgument.Unmapped _
         | CopiedArgument.Opaque
         | CopiedArgument.Addressless -> failwith $"the walk makes no such sockaddr: %A{address}"
@@ -483,11 +500,12 @@ module TestEphemeralPorts =
         (fd : int)
         (address : byte[])
         (declaredLength : uint32)
-        (stepped : Result<SteppedCall<int, string>, SyscallRefusal<int>>)
-        (system : UnixSystem<int, string>)
+        (stepped : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>)
+        (system : UnixSystem<int, string, unit>)
         : unit
         =
-        let throughSteps = CopyIn.bind fd UserBuffer.Mapped declaredLength address system
+        let throughSteps =
+            CopyIn.bind fd (UserBuffer.Mapped ()) declaredLength address system
 
         match stepped, throughSteps with
         | Ok (SteppedCall.Bind (answer, after)), Ok (stepsAnswer, stepsAfter) when
@@ -508,11 +526,12 @@ module TestEphemeralPorts =
         (fd : int)
         (address : byte[])
         (declaredLength : uint32)
-        (stepped : Result<SteppedCall<int, string>, SyscallRefusal<int>>)
-        (system : UnixSystem<int, string>)
+        (stepped : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>)
+        (system : UnixSystem<int, string, unit>)
         : unit
         =
-        let throughSteps = CopyIn.connect fd UserBuffer.Mapped declaredLength address system
+        let throughSteps =
+            CopyIn.connect fd (UserBuffer.Mapped ()) declaredLength address system
 
         match stepped, throughSteps with
         | Ok (SteppedCall.Connect (SyscallOutcome.Answered answer, after)), Ok (stepsAnswer, stepsAfter) when
@@ -531,7 +550,7 @@ module TestEphemeralPorts =
     /// socket, an accept and a close must succeed. The property rejects
     /// besides a throw, an invariant defect, or an ephemeral port handed to
     /// `bind`/`listen` that a surviving connection endpoint still occupies.
-    let private execute (call : Syscall<int, string>) (run : Run) : Run =
+    let private execute (call : Syscall<int, string, unit>) (run : Run) : Run =
         let stepped = UnixSystem.tryStep (Callers.leader run.System) call run.System
 
         let unexpected () : Run =
@@ -601,13 +620,13 @@ module TestEphemeralPorts =
         | other -> failwith $"Syscall.%s{UnionCaseName.ofValue other} is not generated by the interleaving walk"
 
     /// The next call, chosen among those the model answers rather than refuses.
-    let private nextCall (rng : System.Random) (run : Run) : Syscall<int, string> =
+    let private nextCall (rng : System.Random) (run : Run) : Syscall<int, string, unit> =
         let platform = UnixSystem.platform run.System
 
         let domain, kind, protocol =
             NewSocket.arguments platform SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp
 
-        let candidates : Syscall<int, string> list =
+        let candidates : Syscall<int, string, unit> list =
             [
                 yield Syscall.Socket (domain, kind, protocol)
 
@@ -647,7 +666,7 @@ module TestEphemeralPorts =
 
                 for listener in run.Listeners do
                     if queueLength listener run > 0 then
-                        yield Syscall.Accept (listener, UserBuffer.Mapped, (Some 16u), 0)
+                        yield Syscall.Accept (listener, UserBuffer.Mapped (), (Some 16u), 0)
             ]
 
         candidates.[rng.Next candidates.Length]
@@ -664,7 +683,7 @@ module TestEphemeralPorts =
     /// The coverage label `call`, made on `run`, reaches, if any: a connect
     /// towards the closed port, or another bind, listen or connect on a socket
     /// whose refused connect gave its port back.
-    let private labelOf (call : Syscall<int, string>) (run : Run) : string option =
+    let private labelOf (call : Syscall<int, string, unit>) (run : Run) : string option =
         match call with
         | Syscall.Connect (_, address, _) when endpointOf address = loopback closedPort -> Some "a refused connect"
         | Syscall.Bind (fd, _, _)
@@ -743,7 +762,7 @@ module TestEphemeralPorts =
     /// Every port `bind(0)` or an unbound `listen` handed out in this run,
     /// checked against the endpoints of every surviving connection whose
     /// socket has gone.
-    let private orphanedEndpointPorts (system : UnixSystem<int, string>) : Set<uint16> =
+    let private orphanedEndpointPorts (system : UnixSystem<int, string, unit>) : Set<uint16> =
         let boundEndpoints =
             SocketTable.all (Kernel.machine system).Sockets
             |> Map.toSeq

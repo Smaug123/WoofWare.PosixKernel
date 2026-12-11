@@ -67,8 +67,8 @@ module TestLinkCount =
 
     let private completed
         (what : string)
-        (answer : SyscallAnswer, system : UnixSystem<int, string>)
-        : int64 * UnixSystem<int, string>
+        (answer : SyscallAnswer, system : UnixSystem<int, string, unit>)
+        : int64 * UnixSystem<int, string, unit>
         =
         match answer with
         | SyscallAnswer.Completed value -> value, system
@@ -76,16 +76,16 @@ module TestLinkCount =
 
     let private returned
         (what : string)
-        (answer : DescriptorAnswer, system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (answer : DescriptorAnswer, system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         match answer with
         | DescriptorAnswer.Returned fd -> fd, system
         | DescriptorAnswer.Failed error -> failwith $"%s{what} failed with %O{error}"
 
     /// A fresh system on `platform`, its filesystem the flavour's default.
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
-        let system : UnixBootImage<int, string> = UnixSystem.initial platform
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
+        let system : UnixBootImage<int, string, unit> = UnixSystem.initial platform
 
 
         let fsType =
@@ -97,9 +97,9 @@ module TestLinkCount =
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     let private applyToModel
-        (held : Map<string, int>, system : UnixSystem<int, string>)
+        (held : Map<string, int>, system : UnixSystem<int, string, unit>)
         (step : LinkCountStep)
-        : Map<string, int> * UnixSystem<int, string>
+        : Map<string, int> * UnixSystem<int, string, unit>
         =
         match step with
         | LinkCountStep.MakeDirectory path ->
@@ -143,7 +143,7 @@ module TestLinkCount =
 
     let private observeModel
         (held : Map<string, int>)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         (observation : LinkCountObservation)
         : FileStatus
         =
@@ -153,11 +153,11 @@ module TestLinkCount =
                 (Callers.leader system)
                 SymlinkPolicy.NoFollowFinal
                 (PathArg.ofPath (rooted path))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
             |> reported $"lstat %s{path}"
         | LinkCountObservation.Held path ->
-            UnixPathResolution.tryFstat (Callers.leader system) held.[path] UserBuffer.Mapped system
+            UnixPathResolution.tryFstat (Callers.leader system) held.[path] (UserBuffer.Mapped ()) system
             |> reported $"fstat %s{path}"
 
     /// The scenarios, each with what it observes. Every row is one
@@ -278,7 +278,7 @@ module TestLinkCount =
                     (Callers.leader system)
                     SymlinkPolicy.Follow
                     (PathArg.ofText "/")
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     system
                 |> reported "stat /"
 
@@ -304,7 +304,7 @@ module TestLinkCount =
                     (Callers.leader system)
                     SymlinkPolicy.Follow
                     (PathArg.ofText ".")
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     system
                 |> reported "stat ."
 
@@ -468,7 +468,7 @@ module TestLinkCount =
                 |> List.fold applyToModel (Map.empty, systemOn platform)
 
             let (readFd, writeFd), system =
-                match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+                match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
                 | Ok (Pipe2Answer.Created (readFd, writeFd), system) -> (readFd, writeFd), system
                 | other -> failwith $"pipe2: %A{other}"
 
@@ -478,9 +478,9 @@ module TestLinkCount =
                     observeModel held system (LinkCountObservation.Path "d/f")
                     observeModel held system (LinkCountObservation.Path "d/.hidden")
                     observeModel held system (LinkCountObservation.Held "d/f")
-                    UnixPathResolution.tryFstat (Callers.leader system) readFd UserBuffer.Mapped system
+                    UnixPathResolution.tryFstat (Callers.leader system) readFd (UserBuffer.Mapped ()) system
                     |> reported "fstat read end"
-                    UnixPathResolution.tryFstat (Callers.leader system) writeFd UserBuffer.Mapped system
+                    UnixPathResolution.tryFstat (Callers.leader system) writeFd (UserBuffer.Mapped ()) system
                     |> reported "fstat write end"
                 ]
 
@@ -501,16 +501,16 @@ module TestLinkCount =
             let system = systemOn platform
 
             let (readFd, writeFd), system =
-                match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+                match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
                 | Ok (Pipe2Answer.Created (readFd, writeFd), system) -> (readFd, writeFd), system
                 | other -> failwith $"pipe2: %A{other}"
 
-            (UnixPathResolution.tryFstat (Callers.leader system) readFd UserBuffer.Mapped system
+            (UnixPathResolution.tryFstat (Callers.leader system) readFd (UserBuffer.Mapped ()) system
              |> reported "read end")
                 .LinkCount
             |> shouldEqual expected
 
-            (UnixPathResolution.tryFstat (Callers.leader system) writeFd UserBuffer.Mapped system
+            (UnixPathResolution.tryFstat (Callers.leader system) writeFd (UserBuffer.Mapped ()) system
              |> reported "write end")
                 .LinkCount
             |> shouldEqual expected
@@ -520,7 +520,7 @@ module TestLinkCount =
                 | Ok (SyscallAnswer.Completed _, system) -> system
                 | other -> failwith $"close: %A{other}"
 
-            (UnixPathResolution.tryFstat (Callers.leader system) readFd UserBuffer.Mapped system
+            (UnixPathResolution.tryFstat (Callers.leader system) readFd (UserBuffer.Mapped ()) system
              |> reported "read end, writer closed")
                 .LinkCount
             |> shouldEqual expected
@@ -616,7 +616,7 @@ module TestLinkCount =
                 let system = systemOn (HostPlatform.platformOf flavour)
 
                 let (readFd, writeFd), system =
-                    match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+                    match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
                     | Ok (Pipe2Answer.Created (readFd, writeFd), system) -> (readFd, writeFd), system
                     | other -> failwith $"pipe2: %A{other}"
 
@@ -624,7 +624,7 @@ module TestLinkCount =
                     let host = HostStat.fstat flavour hostFd
 
                     let model =
-                        UnixPathResolution.tryFstat (Callers.leader system) modelFd UserBuffer.Mapped system
+                        UnixPathResolution.tryFstat (Callers.leader system) modelFd (UserBuffer.Mapped ()) system
                         |> reported "fstat pipe"
                         |> HostStat.ofModel
 

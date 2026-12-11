@@ -308,10 +308,11 @@ type internal RenameSourceProgress =
 /// Opaque: the only thing to do with one is give it to
 /// `UnixNamespace.renameWithDestination`.
 [<NoEquality ; NoComparison>]
-type PausedRename<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedRename<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    =
     private
         {
-            System : ProcessView<'Thread, 'Handler>
+            System : ProcessView<'Thread, 'Handler, 'Address>
             Rules : RenameRules
             SourceProgress : RenameSourceProgress
             /// Where a relative destination pathname starts, which is looked up
@@ -425,10 +426,11 @@ type internal CloneOwnership =
 /// Opaque: the only thing to do with one is give it to
 /// `UnixNamespace.cloneFileWithSource`.
 [<NoEquality ; NoComparison>]
-type PausedCloneFileSource<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedCloneFileSource<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     private
         {
-            System : ProcessView<'Thread, 'Handler>
+            System : ProcessView<'Thread, 'Handler, 'Address>
             Ownership : CloneOwnership
         }
 
@@ -442,10 +444,11 @@ type PausedCloneFileSource<'Thread, 'Handler when 'Thread : comparison and 'Hand
 /// Opaque: the only thing to do with one is give it to
 /// `UnixNamespace.cloneFileWithDestination`.
 [<NoEquality ; NoComparison>]
-type PausedCloneFile<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedCloneFile<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     private
         {
-            System : ProcessView<'Thread, 'Handler>
+            System : ProcessView<'Thread, 'Handler, 'Address>
             Source : InodeNumber
             Ownership : CloneOwnership
         }
@@ -481,10 +484,11 @@ module internal SymlinkRefusal =
 /// from `UnixNamespace.symlinkat` or `symlink`, and finish it with
 /// `UnixNamespace.symlinkWithPath`.
 [<NoEquality ; NoComparison>]
-type PausedSymlink<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedSymlink<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    =
     private
         {
-            System : ProcessView<'Thread, 'Handler>
+            System : ProcessView<'Thread, 'Handler, 'Address>
             Directory : AtDirectory
             /// `None` for an empty target, which only a flavour that accepts one
             /// gets this far with.
@@ -544,10 +548,10 @@ module internal LinkRefusal =
 /// `UnixNamespace.linkat` or `link`, and finish it with
 /// `UnixNamespace.linkWithDestination`.
 [<NoEquality ; NoComparison>]
-type PausedLink<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedLink<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     private
         {
-            System : ProcessView<'Thread, 'Handler>
+            System : ProcessView<'Thread, 'Handler, 'Address>
             Rules : LinkRules
             Source : InodeNumber
             Destination : AtDirectory
@@ -818,10 +822,11 @@ module UnixNamespace =
 
     /// Who owns an inode the process is about to create in `directory`, which
     /// the caller's walk has just established is a directory.
-    let private newInodeOwner<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private newInodeOwner<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (context : string)
         (directory : InodeNumber)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : InodeOwner
         =
         match VirtualFileSystem.tryGet directory system.Machine.FileSystem with
@@ -882,13 +887,14 @@ module UnixNamespace =
     /// gives `mode` and owned as any new inode there is: the file's inode, and
     /// the system holding it. `operation` names the caller in the failure a
     /// broken graph gives.
-    let private createRegularFile<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private createRegularFile<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (operation : string)
         (directory : InodeNumber)
         (name : DirectoryEntryName)
         (mode : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : InodeNumber * ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : InodeNumber * ProcessView<'Thread, 'Handler, 'Address>
         =
         let parent = VirtualFileSystem.get operation directory system.Machine.FileSystem
 
@@ -938,13 +944,14 @@ module UnixNamespace =
 
     /// `openat`, of a path this kernel has already copied in, starting from
     /// `directory` if it is relative.
-    let internal openPathParsed<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal openPathParsed<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (path : UnixPath)
         (flags : OpenFlags)
         (mode : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler>, OpenRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler, 'Address>, OpenRefusal>
         =
         // Measured (`openat-limit.c`): Linux's empty path is ENOENT even with
         // no descriptor left, since its copy-in refuses it; Darwin has
@@ -990,8 +997,8 @@ module UnixNamespace =
             (truncatedExisting : bool)
             (through : ReachedThrough)
             (inode : InodeNumber)
-            (system : ProcessView<'Thread, 'Handler>)
-            : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler>, OpenRefusal>
+            (system : ProcessView<'Thread, 'Handler, 'Address>)
+            : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler, 'Address>, OpenRefusal>
             =
             let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
             let descriptorFlags = DescriptorFlags.closingOnExec flavour flags.CloseOnExec
@@ -1268,18 +1275,19 @@ module UnixNamespace =
         truncated
         |> Result.bind (fun (truncatedExisting, system) -> opened truncatedExisting through inode system)
 
-    let private openFrom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private openFrom<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (path : PathArgumentBytes)
         (flags : int)
         (mode : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<OpenOutcome * ProcessView<'Thread, 'Handler>, OpenRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<OpenOutcome * ProcessView<'Thread, 'Handler, 'Address>, OpenRefusal>
         =
         // No open sleeps yet: nothing can make an object whose open waits.
         let answered
-            (result : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler>, OpenRefusal>)
-            : Result<OpenOutcome * ProcessView<'Thread, 'Handler>, OpenRefusal>
+            (result : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler, 'Address>, OpenRefusal>)
+            : Result<OpenOutcome * ProcessView<'Thread, 'Handler, 'Address>, OpenRefusal>
             =
             result
             |> Result.map (fun (answer, system) -> OpenOutcome.Answered answer, system)
@@ -1312,23 +1320,25 @@ module UnixNamespace =
         | Ok path -> openPathParsed directory path flags mode system |> answered
 
     /// `tryOpenPath` once `Entry` has admitted its caller.
-    let private tryOpenPathIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryOpenPathIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
         (flags : int)
         (mode : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<OpenOutcome * ProcessView<'Thread, 'Handler>, OpenRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<OpenOutcome * ProcessView<'Thread, 'Handler, 'Address>, OpenRefusal>
         =
         openFrom AtDirectory.CurrentDirectory path flags mode system
 
     /// `openPath`, with a refusal answered as the `Error` rather than raised.
-    let internal tryOpenPath<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryOpenPath<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
         (flags : int)
         (mode : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<OpenOutcome * UnixSystem<'Thread, 'Handler>, OpenRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<OpenOutcome * UnixSystem<'Thread, 'Handler, 'Address>, OpenRefusal>
         =
         Entry.call
             "UnixNamespace.openPath"
@@ -1391,38 +1401,40 @@ module UnixNamespace =
     ///    in `CharacterDevice.all`.
     ///
     /// Every other outcome is a descriptor or an errno.
-    let openPath<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let openPath<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
         (flags : int)
         (mode : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : OpenOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : OpenOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryOpenPath caller path flags mode system
         |> Refusal.orRaise "UnixNamespace.openPath" OpenRefusal.kind OpenRefusal.describe
 
     /// `tryOpenat` once `Entry` has admitted its caller.
-    let private tryOpenatIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryOpenatIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (dirfd : int)
         (path : PathArgumentBytes)
         (flags : int)
         (mode : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<OpenOutcome * ProcessView<'Thread, 'Handler>, OpenRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<OpenOutcome * ProcessView<'Thread, 'Handler, 'Address>, OpenRefusal>
         =
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
         openFrom (AtDirectory.decode flavour dirfd) path flags mode system
 
     /// `openat`, with a refusal answered as the `Error` rather than raised.
-    let internal tryOpenat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryOpenat<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (path : PathArgumentBytes)
         (flags : int)
         (mode : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<OpenOutcome * UnixSystem<'Thread, 'Handler>, OpenRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<OpenOutcome * UnixSystem<'Thread, 'Handler, 'Address>, OpenRefusal>
         =
         Entry.call
             "UnixNamespace.openat"
@@ -1443,26 +1455,27 @@ module UnixNamespace =
     /// a `dirfd` that names nothing or no directory, on both flavours; and on
     /// Linux an unreadable, over-long or empty path is answered ahead of that
     /// refusal, while on Darwin the refusal comes first.
-    let openat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let openat<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (path : PathArgumentBytes)
         (flags : int)
         (mode : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : OpenOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : OpenOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryOpenat caller dirfd path flags mode system
         |> Refusal.orRaise "UnixNamespace.openat" OpenRefusal.kind OpenRefusal.describe
 
     /// `readlinkat`, of a path this kernel has already copied in, starting
     /// from `directory` if it is relative.
-    let internal readlinkParsed<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal readlinkParsed<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (path : UnixPath)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (capacity : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<ReadLinkAnswer, ReadLinkRefusal>
         =
         let verdict =
@@ -1574,7 +1587,7 @@ module UnixNamespace =
         | UserBuffer.Unmapped _ -> Ok (ReadLinkAnswer.Failed UnixError.EFAULT)
         | UserBuffer.Opaque -> Error (ReadLinkRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
         | UserBuffer.Addressless -> Error (ReadLinkRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-        | UserBuffer.Mapped ->
+        | UserBuffer.Mapped _ ->
 
         let all = UnixByteString.toBytes (SymlinkTarget.toByteString target)
 
@@ -1587,11 +1600,12 @@ module UnixNamespace =
             Ok (ReadLinkAnswer.Reported (ImmutableArray.CreateRange (Seq.truncate capacity all)))
 
     /// `tryReadlink` once `Entry` has admitted its caller.
-    let private tryReadlinkIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryReadlinkIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (capacity : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<ReadLinkAnswer, ReadLinkRefusal>
         =
         // The size is screened before the path is copied in, on both flavours:
@@ -1608,12 +1622,13 @@ module UnixNamespace =
         | Ok path -> readlinkParsed AtDirectory.CurrentDirectory path destination capacity system
 
     /// `readlink`, with a refusal answered as the `Error` rather than raised.
-    let internal tryReadlink<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryReadlink<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (capacity : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<ReadLinkAnswer, ReadLinkRefusal>
         =
         Entry.call
@@ -1653,24 +1668,25 @@ module UnixNamespace =
     /// `UserBuffer.Addressless` is refused. On success the client stores the
     /// bytes of `ReadLinkAnswer.Reported` there (see "What every client does"
     /// in the README).
-    let readlink<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let readlink<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (capacity : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : ReadLinkAnswer
         =
         tryReadlink caller path destination capacity system
         |> Refusal.orRaise "UnixNamespace.readlink" ReadLinkRefusal.kind ReadLinkRefusal.describe
 
     /// `tryReadlinkat` once `Entry` has admitted its caller.
-    let private tryReadlinkatIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryReadlinkatIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (dirfd : int)
         (path : PathArgumentBytes)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (capacity : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<ReadLinkAnswer, ReadLinkRefusal>
         =
         match SimulatedUnixPlatform.readlinkCapacity system.Machine.UnixPlatform capacity with
@@ -1685,13 +1701,14 @@ module UnixNamespace =
             readlinkParsed (AtDirectory.decode flavour dirfd) path destination capacity system
 
     /// `readlinkat`, with a refusal answered as the `Error` rather than raised.
-    let internal tryReadlinkat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryReadlinkat<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (path : PathArgumentBytes)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (capacity : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<ReadLinkAnswer, ReadLinkRefusal>
         =
         Entry.call
@@ -1713,23 +1730,24 @@ module UnixNamespace =
     /// names nothing and ENOENT if it is not a symbolic link. No descriptor
     /// here names a symbolic link, since this library models neither
     /// `O_PATH` nor `O_SYMLINK`.
-    let readlinkat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let readlinkat<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (path : PathArgumentBytes)
-        (destination : UserBuffer)
+        (destination : UserBuffer<'Address>)
         (capacity : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : ReadLinkAnswer
         =
         tryReadlinkat caller dirfd path destination capacity system
         |> Refusal.orRaise "UnixNamespace.readlinkat" ReadLinkRefusal.kind ReadLinkRefusal.describe
 
     /// `tryReadDirectoryEntry` once `Entry` has admitted its caller.
-    let private tryReadDirectoryEntryIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryReadDirectoryEntryIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<ReadDirectoryAnswer * ProcessView<'Thread, 'Handler>, ReadDirectoryRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ReadDirectoryAnswer * ProcessView<'Thread, 'Handler, 'Address>, ReadDirectoryRefusal>
         =
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
 
@@ -1778,7 +1796,7 @@ module UnixNamespace =
             | SimulatedUnixFlavour.Darwin -> ReservedFifo.fail "UnixNamespace.getdents" inode
         | OpenFileTarget.Directory (inode, position) ->
 
-        let withPosition (position : DirectoryPosition) (system : ProcessView<'Thread, 'Handler>) =
+        let withPosition (position : DirectoryPosition) (system : ProcessView<'Thread, 'Handler, 'Address>) =
             UnixSystemState.withFileDescriptors
                 (FileDescriptorRegistry.setDirectoryPosition fd position (UnixSystemState.fileDescriptors system))
                 system
@@ -1859,11 +1877,12 @@ module UnixNamespace =
         Ok (ReadDirectoryAnswer.Entry record, withPosition (DirectoryPosition.Cursor next) read)
 
     /// `readDirectoryEntry`, with a refusal answered as the `Error` rather than raised.
-    let internal tryReadDirectoryEntry<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryReadDirectoryEntry<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<ReadDirectoryAnswer * UnixSystem<'Thread, 'Handler>, ReadDirectoryRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<ReadDirectoryAnswer * UnixSystem<'Thread, 'Handler, 'Address>, ReadDirectoryRefusal>
         =
         Entry.call
             "UnixNamespace.readDirectoryEntry"
@@ -1907,23 +1926,25 @@ module UnixNamespace =
     /// buffer with room for one record. A call at the end moves it the same
     /// way on Linux and on Darwin's devfs, and moves nothing elsewhere on
     /// Darwin.
-    let readDirectoryEntry<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let readDirectoryEntry<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ReadDirectoryAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ReadDirectoryAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryReadDirectoryEntry caller fd system
         |> Refusal.orRaise "UnixNamespace.readDirectoryEntry" ReadDirectoryRefusal.kind ReadDirectoryRefusal.describe
 
     /// `mkdirat`, of a path this kernel has already copied in, starting from
     /// `directory` if it is relative.
-    let internal mkdirParsed<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal mkdirParsed<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (path : UnixPath)
         (mode : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, PathRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, PathRefusal>
         =
         let rules = SimulatedUnixPlatform.mkDirRules system.Machine.UnixPlatform
 
@@ -1988,33 +2009,36 @@ module UnixNamespace =
             }
         )
 
-    let private mkdirFrom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private mkdirFrom<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (path : PathArgumentBytes)
         (mode : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, PathRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, PathRefusal>
         =
         match UnixPathResolution.copyIn path system with
         | Error error -> Ok (SyscallAnswer.Failed error, system)
         | Ok path -> mkdirParsed directory path mode system
 
     /// `tryMkdir` once `Entry` has admitted its caller.
-    let private tryMkdirIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryMkdirIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
         (mode : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, PathRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, PathRefusal>
         =
         mkdirFrom AtDirectory.CurrentDirectory path mode system
 
     /// `mkdir`, with a refusal answered as the `Error` rather than raised.
-    let internal tryMkdir<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryMkdir<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
         (mode : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, PathRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, PathRefusal>
         =
         Entry.call
             "UnixNamespace.mkdir"
@@ -2039,35 +2063,37 @@ module UnixNamespace =
     /// the client could not read it (`PathArgumentBytes.Unreadable`), and
     /// ENAMETOOLONG if the process's memory held no NUL within
     /// `PathLimits.pathMaxBytes` bytes.
-    let mkdir<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let mkdir<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
         (mode : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryMkdir caller path mode system
         |> Refusal.orRaise "UnixNamespace.mkdir" PathRefusal.kind PathRefusal.describe
 
     /// `tryMkdirat` once `Entry` has admitted its caller.
-    let private tryMkdiratIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryMkdiratIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (dirfd : int)
         (path : PathArgumentBytes)
         (mode : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, PathRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, PathRefusal>
         =
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
         mkdirFrom (AtDirectory.decode flavour dirfd) path mode system
 
     /// `mkdirat`, with a refusal answered as the `Error` rather than raised.
-    let internal tryMkdirat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryMkdirat<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (path : PathArgumentBytes)
         (mode : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, PathRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, PathRefusal>
         =
         Entry.call
             "UnixNamespace.mkdirat"
@@ -2085,24 +2111,25 @@ module UnixNamespace =
     /// path starts where `dirfd` says, as every `*at` call's does. Nothing
     /// about `mode` is screened, so
     /// it never decides an answer ahead of the path or `dirfd`.
-    let mkdirat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let mkdirat<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (path : PathArgumentBytes)
         (mode : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryMkdirat caller dirfd path mode system
         |> Refusal.orRaise "UnixNamespace.mkdirat" PathRefusal.kind PathRefusal.describe
 
-    let private mknodFrom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private mknodFrom<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (path : PathArgumentBytes)
         (mode : int)
         (dev : uint32)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, MkNodRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, MkNodRefusal>
         =
         let platform = system.Machine.UnixPlatform
         let credentials = system.Process.Credentials
@@ -2164,23 +2191,25 @@ module UnixNamespace =
             Ok (SyscallAnswer.Completed 0L, system)
 
     /// `tryMknod` once `Entry` has admitted its caller.
-    let private tryMknodIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryMknodIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
         (mode : int)
         (dev : uint32)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, MkNodRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, MkNodRefusal>
         =
         mknodFrom AtDirectory.CurrentDirectory path mode dev system
 
     /// `mknod`, with a refusal answered as the `Error` rather than raised.
-    let internal tryMknod<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryMknod<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
         (mode : int)
         (dev : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, MkNodRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, MkNodRefusal>
         =
         Entry.call
             "UnixNamespace.mknod"
@@ -2192,38 +2221,40 @@ module UnixNamespace =
 
     /// `mknod(2)`: make a node of the type `mode` names at `path`. It is
     /// `mknodat` from `AT_FDCWD`; see there for what it answers and refuses.
-    let mknod<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let mknod<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
         (mode : int)
         (dev : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryMknod caller path mode dev system
         |> Refusal.orRaise "UnixNamespace.mknod" MkNodRefusal.kind MkNodRefusal.describe
 
     /// `tryMknodat` once `Entry` has admitted its caller.
-    let private tryMknodatIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryMknodatIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (dirfd : int)
         (path : PathArgumentBytes)
         (mode : int)
         (dev : uint32)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, MkNodRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, MkNodRefusal>
         =
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
         mknodFrom (AtDirectory.decode flavour dirfd) path mode dev system
 
     /// `mknodat`, with a refusal answered as the `Error` rather than raised.
-    let internal tryMknodat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryMknodat<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (path : PathArgumentBytes)
         (mode : int)
         (dev : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, MkNodRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, MkNodRefusal>
         =
         Entry.call
             "UnixNamespace.mknodat"
@@ -2259,25 +2290,26 @@ module UnixNamespace =
     /// models, but answers Linux's EPERM to a caller without privilege who
     /// asks for a device. Refuses an unprivileged Darwin FIFO, which is
     /// `mkfifo(2)`, before the path is read.
-    let mknodat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let mknodat<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (path : PathArgumentBytes)
         (mode : int)
         (dev : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryMknodat caller dirfd path mode dev system
         |> Refusal.orRaise "UnixNamespace.mknodat" MkNodRefusal.kind MkNodRefusal.describe
 
     /// `unlinkat` without `AT_REMOVEDIR`, of a path this kernel has already
     /// copied in, starting from `directory` if it is relative.
-    let internal unlinkParsed<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal unlinkParsed<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (path : UnixPath)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, RemovalRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, RemovalRefusal>
         =
         // `NoFollowFinal` on both flavours — `unlink` removes the name it was
         // given, never what that name points at. The trailing separator is the
@@ -2339,21 +2371,23 @@ module UnixNamespace =
         Ok (SyscallAnswer.Completed 0L, ObjectLifetime.commitRemoving target mutation system)
 
     /// `tryUnlink` once `Entry` has admitted its caller.
-    let private tryUnlinkIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryUnlinkIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, RemovalRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, RemovalRefusal>
         =
         match UnixPathResolution.copyIn path system with
         | Error error -> Ok (SyscallAnswer.Failed error, system)
         | Ok path -> unlinkParsed AtDirectory.CurrentDirectory path system
 
     /// `unlink`, with a refusal answered as the `Error` rather than raised.
-    let internal tryUnlink<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryUnlink<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, RemovalRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, RemovalRefusal>
         =
         Entry.call
             "UnixNamespace.unlink"
@@ -2374,22 +2408,23 @@ module UnixNamespace =
     /// the client could not read it (`PathArgumentBytes.Unreadable`), and
     /// ENAMETOOLONG if the process's memory held no NUL within
     /// `PathLimits.pathMaxBytes` bytes.
-    let unlink<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let unlink<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryUnlink caller path system
         |> Refusal.orRaise "UnixNamespace.unlink" RemovalRefusal.kind RemovalRefusal.describe
 
     /// `unlinkat` with `AT_REMOVEDIR`, of a path this kernel has already
     /// copied in, starting from `directory` if it is relative.
-    let internal rmdirParsed<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal rmdirParsed<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (path : UnixPath)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, RemovalRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, RemovalRefusal>
         =
         let rules = SimulatedUnixPlatform.rmDirRules system.Machine.UnixPlatform
 
@@ -2451,21 +2486,23 @@ module UnixNamespace =
         Ok (SyscallAnswer.Completed 0L, ObjectLifetime.commitRemoving target mutation system)
 
     /// `tryRmdir` once `Entry` has admitted its caller.
-    let private tryRmdirIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryRmdirIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, RemovalRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, RemovalRefusal>
         =
         match UnixPathResolution.copyIn path system with
         | Error error -> Ok (SyscallAnswer.Failed error, system)
         | Ok path -> rmdirParsed AtDirectory.CurrentDirectory path system
 
     /// `rmdir`, with a refusal answered as the `Error` rather than raised.
-    let internal tryRmdir<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryRmdir<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, RemovalRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, RemovalRefusal>
         =
         Entry.call
             "UnixNamespace.rmdir"
@@ -2486,22 +2523,23 @@ module UnixNamespace =
     /// the client could not read it (`PathArgumentBytes.Unreadable`), and
     /// ENAMETOOLONG if the process's memory held no NUL within
     /// `PathLimits.pathMaxBytes` bytes.
-    let rmdir<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let rmdir<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryRmdir caller path system
         |> Refusal.orRaise "UnixNamespace.rmdir" RemovalRefusal.kind RemovalRefusal.describe
 
     /// `tryUnlinkat` once `Entry` has admitted its caller.
-    let private tryUnlinkatIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryUnlinkatIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (dirfd : int)
         (path : PathArgumentBytes)
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, UnlinkAtRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, UnlinkAtRefusal>
         =
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
 
@@ -2522,13 +2560,14 @@ module UnixNamespace =
         |> Result.mapError UnlinkAtRefusal.Removal
 
     /// `unlinkat`, with a refusal answered as the `Error` rather than raised.
-    let internal tryUnlinkat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryUnlinkat<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (path : PathArgumentBytes)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, UnlinkAtRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, UnlinkAtRefusal>
         =
         Entry.call
             "UnixNamespace.unlinkat"
@@ -2551,31 +2590,38 @@ module UnixNamespace =
     /// Refuses a flag word carrying flags the flavour accepts and this library
     /// does not model, and whatever `unlink` or `rmdir` refuses. A refusal
     /// changes nothing.
-    let unlinkat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let unlinkat<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
         (path : PathArgumentBytes)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryUnlinkat caller dirfd path flags system
         |> Refusal.orRaise "UnixNamespace.unlinkat" UnlinkAtRefusal.kind UnlinkAtRefusal.describe
 
     let private renameStopped
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         (error : UnixError)
-        : CallProgress<PausedRename<'Thread, 'Handler>, SyscallAnswer * ProcessView<'Thread, 'Handler>>
+        : CallProgress<
+              PausedRename<'Thread, 'Handler, 'Address>,
+              SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>
+           >
         =
         CallProgress.Answered (SyscallAnswer.Failed error, system)
 
-    let private renameSourceFrom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private renameSourceFrom<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (sourceDirectory : AtDirectory)
         (destinationDirectory : AtDirectory)
         (source : PathArgumentBytes)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedRename<'Thread, 'Handler>, SyscallAnswer * ProcessView<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedRename<'Thread, 'Handler, 'Address>,
+                  SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>
+               >,
               RenameRefusal
            >
         =
@@ -2642,13 +2688,17 @@ module UnixNamespace =
         | None -> paused (RenameSourceProgress.Resolved sourceResolution)
 
     /// `tryRenameat` once `Entry` has admitted its caller.
-    let private tryRenameatIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryRenameatIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (olddirfd : int)
         (oldpath : PathArgumentBytes)
         (newdirfd : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedRename<'Thread, 'Handler>, SyscallAnswer * ProcessView<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedRename<'Thread, 'Handler, 'Address>,
+                  SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>
+               >,
               RenameRefusal
            >
         =
@@ -2657,14 +2707,18 @@ module UnixNamespace =
         renameSourceFrom (AtDirectory.decode flavour olddirfd) (AtDirectory.decode flavour newdirfd) oldpath system
 
     /// `renameat`, with a refusal answered as the `Error` rather than raised.
-    let internal tryRenameat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryRenameat<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (olddirfd : int)
         (oldpath : PathArgumentBytes)
         (newdirfd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedRename<'Thread, 'Handler>, SyscallAnswer * UnixSystem<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedRename<'Thread, 'Handler, 'Address>,
+                  SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
               RenameRefusal
            >
         =
@@ -2695,35 +2749,46 @@ module UnixNamespace =
     /// nothing else about the call changes: `rename` is this from `AT_FDCWD`
     /// on both sides.
     /// </remarks>
-    let renameat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let renameat<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (olddirfd : int)
         (oldpath : PathArgumentBytes)
         (newdirfd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedRename<'Thread, 'Handler>, SyscallAnswer * UnixSystem<'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedRename<'Thread, 'Handler, 'Address>,
+              SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+           >
         =
         tryRenameat caller olddirfd oldpath newdirfd system
         |> Refusal.orRaise "UnixNamespace.renameat" RenameRefusal.kind RenameRefusal.describe
 
     /// `tryRename` once `Entry` has admitted its caller.
-    let private tryRenameIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryRenameIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (source : PathArgumentBytes)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedRename<'Thread, 'Handler>, SyscallAnswer * ProcessView<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedRename<'Thread, 'Handler, 'Address>,
+                  SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>
+               >,
               RenameRefusal
            >
         =
         renameSourceFrom AtDirectory.CurrentDirectory AtDirectory.CurrentDirectory source system
 
     /// `rename`, with a refusal answered as the `Error` rather than raised.
-    let internal tryRename<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryRename<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (source : PathArgumentBytes)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedRename<'Thread, 'Handler>, SyscallAnswer * UnixSystem<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedRename<'Thread, 'Handler, 'Address>,
+                  SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
               RenameRefusal
            >
         =
@@ -2736,20 +2801,24 @@ module UnixNamespace =
             system
 
     /// `rename(2)`: `renameat` from `AT_FDCWD` on both sides.
-    let rename<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let rename<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (source : PathArgumentBytes)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedRename<'Thread, 'Handler>, SyscallAnswer * UnixSystem<'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedRename<'Thread, 'Handler, 'Address>,
+              SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+           >
         =
         tryRename caller source system
         |> Refusal.orRaise "UnixNamespace.rename" RenameRefusal.kind RenameRefusal.describe
 
     /// `tryRenameWithDestination`, before `Entry.resume` hands its answer back.
-    let private tryRenameWithDestinationIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryRenameWithDestinationIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (destination : PathArgumentBytes)
-        (paused : PausedRename<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, RenameRefusal>
+        (paused : PausedRename<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, RenameRefusal>
         =
         CallProgress.requirePaused "UnixNamespace.renameWithDestination" "UnixNamespace.renameat or rename" paused
 
@@ -2984,10 +3053,11 @@ module UnixNamespace =
         )
 
     /// `renameWithDestination`, with a refusal answered as the `Error` rather than raised.
-    let internal tryRenameWithDestination<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryRenameWithDestination<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (destination : PathArgumentBytes)
-        (paused : PausedRename<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, RenameRefusal>
+        (paused : PausedRename<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, RenameRefusal>
         =
         Entry.resume (Shape.result Shape.withSystem) (tryRenameWithDestinationIn destination paused)
 
@@ -3000,20 +3070,25 @@ module UnixNamespace =
     /// combination of paths naming a mount point whose answer has not been
     /// measured, and for a source on the device filesystem. A refusal changes
     /// nothing.
-    let renameWithDestination<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let renameWithDestination<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (destination : PathArgumentBytes)
-        (paused : PausedRename<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (paused : PausedRename<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryRenameWithDestination destination paused
         |> Refusal.orRaise "UnixNamespace.renameWithDestination" RenameRefusal.kind RenameRefusal.describe
 
     /// `tryCloneFile` once `Entry` has admitted its caller.
-    let private tryCloneFileIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryCloneFileIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedCloneFileSource<'Thread, 'Handler>, SyscallAnswer * ProcessView<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedCloneFileSource<'Thread, 'Handler, 'Address>,
+                  SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>
+               >,
               CloneFileRefusal
            >
         =
@@ -3063,12 +3138,16 @@ module UnixNamespace =
         )
 
     /// `cloneFile`, with a refusal answered as the `Error` rather than raised.
-    let internal tryCloneFile<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryCloneFile<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedCloneFileSource<'Thread, 'Handler>, SyscallAnswer * UnixSystem<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedCloneFileSource<'Thread, 'Handler, 'Address>,
+                  SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
               CloneFileRefusal
            >
         =
@@ -3097,21 +3176,28 @@ module UnixNamespace =
     /// takes.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This kernel is not Darwin-flavoured, and only Darwin has `clonefile`.</exception>
-    let cloneFile<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let cloneFile<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedCloneFileSource<'Thread, 'Handler>, SyscallAnswer * UnixSystem<'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedCloneFileSource<'Thread, 'Handler, 'Address>,
+              SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+           >
         =
         tryCloneFile caller flags system
         |> Refusal.orRaise "UnixNamespace.cloneFile" CloneFileRefusal.kind CloneFileRefusal.describe
 
     /// `tryCloneFileWithSource`, before `Entry.resume` hands its answer back.
-    let private tryCloneFileWithSourceIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryCloneFileWithSourceIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (source : PathArgumentBytes)
-        (paused : PausedCloneFileSource<'Thread, 'Handler>)
+        (paused : PausedCloneFileSource<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedCloneFile<'Thread, 'Handler>, SyscallAnswer * ProcessView<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedCloneFile<'Thread, 'Handler, 'Address>,
+                  SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>
+               >,
               CloneFileRefusal
            >
         =
@@ -3164,11 +3250,15 @@ module UnixNamespace =
                 $"UnixNamespace.cloneFileWithSource: following every link, the source resolved to inode %O{inode}, which is a symbolic link or absent (this is a bug in this library)."
 
     /// `cloneFileWithSource`, with a refusal answered as the `Error` rather than raised.
-    let internal tryCloneFileWithSource<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryCloneFileWithSource<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (source : PathArgumentBytes)
-        (paused : PausedCloneFileSource<'Thread, 'Handler>)
+        (paused : PausedCloneFileSource<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedCloneFile<'Thread, 'Handler>, SyscallAnswer * UnixSystem<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedCloneFile<'Thread, 'Handler, 'Address>,
+                  SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
               CloneFileRefusal
            >
         =
@@ -3182,19 +3272,24 @@ module UnixNamespace =
     /// reading the destination.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This kernel is not Darwin-flavoured, and only Darwin has `clonefile`.</exception>
-    let cloneFileWithSource<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let cloneFileWithSource<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (source : PathArgumentBytes)
-        (paused : PausedCloneFileSource<'Thread, 'Handler>)
-        : CallProgress<PausedCloneFile<'Thread, 'Handler>, SyscallAnswer * UnixSystem<'Thread, 'Handler>>
+        (paused : PausedCloneFileSource<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedCloneFile<'Thread, 'Handler, 'Address>,
+              SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+           >
         =
         tryCloneFileWithSource source paused
         |> Refusal.orRaise "UnixNamespace.cloneFileWithSource" CloneFileRefusal.kind CloneFileRefusal.describe
 
     /// `tryCloneFileWithDestination`, before `Entry.resume` hands its answer back.
-    let private tryCloneFileWithDestinationIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryCloneFileWithDestinationIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (destination : PathArgumentBytes)
-        (paused : PausedCloneFile<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, CloneFileRefusal>
+        (paused : PausedCloneFile<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, CloneFileRefusal>
         =
         // Measured on Darwin 27.0 at uid 501 (`clonefile-rules.c`, APFS). The
         // destination: an existing file, directory ("e" and "e/"), link to a
@@ -3293,10 +3388,11 @@ module UnixNamespace =
             )
 
     /// `cloneFileWithDestination`, with a refusal answered as the `Error` rather than raised.
-    let internal tryCloneFileWithDestination<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryCloneFileWithDestination<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (destination : PathArgumentBytes)
-        (paused : PausedCloneFile<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, CloneFileRefusal>
+        (paused : PausedCloneFile<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, CloneFileRefusal>
         =
         Entry.resume (Shape.result Shape.withSystem) (tryCloneFileWithDestinationIn destination paused)
 
@@ -3318,19 +3414,24 @@ module UnixNamespace =
     /// status-change times move. The source does not change.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This kernel is not Darwin-flavoured, and only Darwin has `clonefile`.</exception>
-    let cloneFileWithDestination<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let cloneFileWithDestination<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (destination : PathArgumentBytes)
-        (paused : PausedCloneFile<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (paused : PausedCloneFile<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryCloneFileWithDestination destination paused
         |> Refusal.orRaise "UnixNamespace.cloneFileWithDestination" CloneFileRefusal.kind CloneFileRefusal.describe
 
-    let private symlinkTargetFrom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private symlinkTargetFrom<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
         (target : PathArgumentBytes)
-        (system : ProcessView<'Thread, 'Handler>)
-        : CallProgress<PausedSymlink<'Thread, 'Handler>, SyscallAnswer * ProcessView<'Thread, 'Handler>>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedSymlink<'Thread, 'Handler, 'Address>,
+              SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>
+           >
         =
         // Measured by `link-symlink.c` (SYMORDER) on Linux 6.18.5 and Darwin
         // 27.0: the target is copied in before anything else, so an unreadable
@@ -3364,11 +3465,15 @@ module UnixNamespace =
                 $"UnixNamespace.symlink: the copied-in target has a text defect (%A{defect}), which only a target parsed from a .NET string can have (this is a bug in this library)."
 
     /// `symlinkat` once `Entry` has admitted its caller.
-    let private symlinkatIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private symlinkatIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (target : PathArgumentBytes)
         (dirfd : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : CallProgress<PausedSymlink<'Thread, 'Handler>, SyscallAnswer * ProcessView<'Thread, 'Handler>>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedSymlink<'Thread, 'Handler, 'Address>,
+              SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>
+           >
         =
         let directory =
             AtDirectory.decode (SimulatedUnixPlatform.flavour system.Machine.UnixPlatform) dirfd
@@ -3384,12 +3489,15 @@ module UnixNamespace =
     /// link's own pathname is never read. Otherwise the call stops where the
     /// kernel copies that pathname in, and `symlinkWithPath` finishes it; see
     /// it for what the call answers and refuses.
-    let symlinkat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let symlinkat<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (target : PathArgumentBytes)
         (dirfd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedSymlink<'Thread, 'Handler>, SyscallAnswer * UnixSystem<'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedSymlink<'Thread, 'Handler, 'Address>,
+              SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+           >
         =
         Entry.call
             "UnixNamespace.symlinkat"
@@ -3400,19 +3508,26 @@ module UnixNamespace =
             system
 
     /// `symlink` once `Entry` has admitted its caller.
-    let private symlinkIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private symlinkIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (target : PathArgumentBytes)
-        (system : ProcessView<'Thread, 'Handler>)
-        : CallProgress<PausedSymlink<'Thread, 'Handler>, SyscallAnswer * ProcessView<'Thread, 'Handler>>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedSymlink<'Thread, 'Handler, 'Address>,
+              SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>
+           >
         =
         symlinkTargetFrom AtDirectory.CurrentDirectory target system
 
     /// `symlink(2)`: `symlinkat` from the current directory.
-    let symlink<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let symlink<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (target : PathArgumentBytes)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedSymlink<'Thread, 'Handler>, SyscallAnswer * UnixSystem<'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedSymlink<'Thread, 'Handler, 'Address>,
+              SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+           >
         =
         Entry.call
             "UnixNamespace.symlink"
@@ -3423,10 +3538,11 @@ module UnixNamespace =
             system
 
     /// `trySymlinkWithPath`, before `Entry.resume` hands its answer back.
-    let private trySymlinkWithPathIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private trySymlinkWithPathIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
-        (paused : PausedSymlink<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, SymlinkRefusal>
+        (paused : PausedSymlink<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, SymlinkRefusal>
         =
         CallProgress.requirePaused "UnixNamespace.symlinkWithPath" "UnixNamespace.symlinkat or symlink" paused
 
@@ -3492,10 +3608,11 @@ module UnixNamespace =
         )
 
     /// `symlinkWithPath`, with a refusal answered as the `Error` rather than raised.
-    let internal trySymlinkWithPath<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal trySymlinkWithPath<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
-        (paused : PausedSymlink<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, SymlinkRefusal>
+        (paused : PausedSymlink<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, SymlinkRefusal>
         =
         Entry.resume (Shape.result Shape.withSystem) (trySymlinkWithPathIn path paused)
 
@@ -3514,22 +3631,27 @@ module UnixNamespace =
     /// Refuses a pathname this kernel will not resolve, and a call that would
     /// create a link with an empty target, which this library does not
     /// represent.
-    let symlinkWithPath<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let symlinkWithPath<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
-        (paused : PausedSymlink<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (paused : PausedSymlink<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         trySymlinkWithPath path paused
         |> Refusal.orRaise "UnixNamespace.symlinkWithPath" SymlinkRefusal.kind SymlinkRefusal.describe
 
-    let private linkSourceFrom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private linkSourceFrom<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (arguments : AtFlagArguments)
         (source : AtDirectory)
         (destination : AtDirectory)
         (path : PathArgumentBytes)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedLink<'Thread, 'Handler>, SyscallAnswer * ProcessView<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedLink<'Thread, 'Handler, 'Address>,
+                  SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>
+               >,
               LinkRefusal
            >
         =
@@ -3630,14 +3752,18 @@ module UnixNamespace =
             )
 
     /// `tryLinkat` once `Entry` has admitted its caller.
-    let private tryLinkatIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryLinkatIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (olddirfd : int)
         (oldpath : PathArgumentBytes)
         (newdirfd : int)
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedLink<'Thread, 'Handler>, SyscallAnswer * ProcessView<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedLink<'Thread, 'Handler, 'Address>,
+                  SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>
+               >,
               LinkRefusal
            >
         =
@@ -3655,14 +3781,21 @@ module UnixNamespace =
                 system
 
     /// `linkat`, with a refusal answered as the `Error` rather than raised.
-    let internal tryLinkat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryLinkat<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (olddirfd : int)
         (oldpath : PathArgumentBytes)
         (newdirfd : int)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<CallProgress<PausedLink<'Thread, 'Handler>, SyscallAnswer * UnixSystem<'Thread, 'Handler>>, LinkRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedLink<'Thread, 'Handler, 'Address>,
+                  SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
+              LinkRefusal
+           >
         =
         Entry.call
             "UnixNamespace.linkat"
@@ -3693,24 +3826,28 @@ module UnixNamespace =
     /// with, a nameless source, and a source on a filesystem whose rules for
     /// `link(2)` have not been measured.
     /// </remarks>
-    let linkat<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let linkat<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (olddirfd : int)
         (oldpath : PathArgumentBytes)
         (newdirfd : int)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedLink<'Thread, 'Handler>, SyscallAnswer * UnixSystem<'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<PausedLink<'Thread, 'Handler, 'Address>, SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>>
         =
         tryLinkat caller olddirfd oldpath newdirfd flags system
         |> Refusal.orRaise "UnixNamespace.linkat" LinkRefusal.kind LinkRefusal.describe
 
     /// `tryLink` once `Entry` has admitted its caller.
-    let private tryLinkIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryLinkIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (oldpath : PathArgumentBytes)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
-              CallProgress<PausedLink<'Thread, 'Handler>, SyscallAnswer * ProcessView<'Thread, 'Handler>>,
+              CallProgress<
+                  PausedLink<'Thread, 'Handler, 'Address>,
+                  SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>
+               >,
               LinkRefusal
            >
         =
@@ -3727,11 +3864,18 @@ module UnixNamespace =
             system
 
     /// `link`, with a refusal answered as the `Error` rather than raised.
-    let internal tryLink<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryLink<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (oldpath : PathArgumentBytes)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<CallProgress<PausedLink<'Thread, 'Handler>, SyscallAnswer * UnixSystem<'Thread, 'Handler>>, LinkRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedLink<'Thread, 'Handler, 'Address>,
+                  SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
+              LinkRefusal
+           >
         =
         Entry.call
             "UnixNamespace.link"
@@ -3744,20 +3888,21 @@ module UnixNamespace =
     /// `link(2)`: `linkat` from the current directory on both sides,
     /// following a final symbolic link in the source on Darwin and not on
     /// Linux (`LinkRules.PlainLinkSource`).
-    let link<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let link<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (oldpath : PathArgumentBytes)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedLink<'Thread, 'Handler>, SyscallAnswer * UnixSystem<'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<PausedLink<'Thread, 'Handler, 'Address>, SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>>
         =
         tryLink caller oldpath system
         |> Refusal.orRaise "UnixNamespace.link" LinkRefusal.kind LinkRefusal.describe
 
     /// `tryLinkWithDestination`, before `Entry.resume` hands its answer back.
-    let private tryLinkWithDestinationIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryLinkWithDestinationIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (newpath : PathArgumentBytes)
-        (paused : PausedLink<'Thread, 'Handler>)
-        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler>, LinkRefusal>
+        (paused : PausedLink<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, LinkRefusal>
         =
         CallProgress.requirePaused "UnixNamespace.linkWithDestination" "UnixNamespace.linkat or link" paused
 
@@ -3821,10 +3966,11 @@ module UnixNamespace =
         )
 
     /// `linkWithDestination`, with a refusal answered as the `Error` rather than raised.
-    let internal tryLinkWithDestination<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryLinkWithDestination<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (newpath : PathArgumentBytes)
-        (paused : PausedLink<'Thread, 'Handler>)
-        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler>, LinkRefusal>
+        (paused : PausedLink<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, LinkRefusal>
         =
         Entry.resume (Shape.result Shape.withSystem) (tryLinkWithDestinationIn newpath paused)
 
@@ -3837,10 +3983,11 @@ module UnixNamespace =
     /// the source gains a
     /// name, its status-change time moves, and so do the new name's
     /// directory's modification and status-change times.
-    let linkWithDestination<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let linkWithDestination<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (newpath : PathArgumentBytes)
-        (paused : PausedLink<'Thread, 'Handler>)
-        : SyscallAnswer * UnixSystem<'Thread, 'Handler>
+        (paused : PausedLink<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryLinkWithDestination newpath paused
         |> Refusal.orRaise "UnixNamespace.linkWithDestination" LinkRefusal.kind LinkRefusal.describe

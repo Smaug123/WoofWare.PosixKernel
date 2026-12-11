@@ -45,8 +45,8 @@ module TestClockAgainstHost =
     let private sweptIds : int list =
         [ -4096 .. 4096 ] @ [ System.Int32.MinValue ; System.Int32.MaxValue ]
 
-    let private imageOn (flavour : SimulatedUnixFlavour) : UnixBootImage<int, string> =
-        UnixSystem.initial<int, string> (HostPlatform.platformOf flavour)
+    let private imageOn (flavour : SimulatedUnixFlavour) : UnixBootImage<int, string, unit> =
+        UnixSystem.initial<int, string, unit> (HostPlatform.platformOf flavour)
 
     [<Test>]
     let ``an id is EINVAL here exactly when the host says so, unless it is refused`` () : unit =

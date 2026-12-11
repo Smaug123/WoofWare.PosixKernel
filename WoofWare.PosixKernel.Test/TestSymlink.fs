@@ -163,9 +163,9 @@ module TestSymlink =
         (envelope : Envelope)
         (umask : int)
         (seed : Map<DirectoryEntryName, SeedEntry>)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
-        let image : UnixBootImage<int, string> = UnixSystem.initial envelope.Platform
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial envelope.Platform
 
         match UnixBootImage.tryWithFileSystem epoch (InodeOwner.ofProcess envelope.Credentials) seed image with
         | Ok image ->
@@ -179,7 +179,7 @@ module TestSymlink =
                 image
         | Error fault -> failwith $"%s{context}: could not build the probe's cell: %A{fault}"
 
-    let private probeCell (envelope : Envelope) : UnixSystem<int, string> = boot envelope 0o022 (cell None 0o755)
+    let private probeCell (envelope : Envelope) : UnixSystem<int, string, unit> = boot envelope 0o022 (cell None 0o755)
 
     let private ofBytes (raw : byte list) : PathArgumentBytes = PathArg.ofBytes raw
 
@@ -188,7 +188,7 @@ module TestSymlink =
     let private pathMax (envelope : Envelope) : int =
         PathLimits.pathMaxBytes (SimulatedUnixPlatform.pathLimits envelope.Platform)
 
-    let private rendered (result : Result<SyscallAnswer * UnixSystem<int, string>, SymlinkRefusal>) : string =
+    let private rendered (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, SymlinkRefusal>) : string =
         match result with
         | Ok (SyscallAnswer.Completed _, _) -> "ok"
         | Ok (SyscallAnswer.Failed error, _) -> $"%A{error}"
@@ -196,13 +196,13 @@ module TestSymlink =
         | Error refusal -> $"refused: %s{SymlinkRefusal.describe refusal}"
 
     /// What `lstat` makes of `p` in `system`: absent, or the kind it names.
-    let private kindAt (p : string) (system : UnixSystem<int, string>) : string =
+    let private kindAt (p : string) (system : UnixSystem<int, string, unit>) : string =
         match
             UnixPathResolution.tryStat
                 (Callers.leader system)
                 SymlinkPolicy.NoFollowFinal
                 (text p)
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
         with
         | Ok (FileStatusAnswer.Reported status) ->
@@ -278,7 +278,7 @@ module TestSymlink =
                         (Callers.leader after)
                         SymlinkPolicy.NoFollowFinal
                         (text created)
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         after
                 with
                 | Ok (FileStatusAnswer.Reported status) -> $"ok%s{kinds}(size=%d{status.Size})"
@@ -438,19 +438,19 @@ module TestSymlink =
 
     // ------------------------------------------------------------ SYMMODE and SYMGROUP
 
-    let private modeOf (p : string) (system : UnixSystem<int, string>) : int =
+    let private modeOf (p : string) (system : UnixSystem<int, string, unit>) : int =
         match
             UnixPathResolution.tryStat
                 (Callers.leader system)
                 SymlinkPolicy.NoFollowFinal
                 (text p)
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
         with
         | Ok (FileStatusAnswer.Reported status) -> status.Mode &&& 0o7777
         | other -> failwith $"%s{context}: lstat(%s{p}) did not report: %A{other}"
 
-    let private created (result : Result<SyscallAnswer * UnixSystem<int, string>, SymlinkRefusal>) =
+    let private created (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, SymlinkRefusal>) =
         match result with
         | Ok (SyscallAnswer.Completed 0L, system) -> system
         | other -> failwith $"%s{context}: symlink did not create: %A{other}"
@@ -506,7 +506,7 @@ module TestSymlink =
                             (Callers.leader system)
                             SymlinkPolicy.NoFollowFinal
                             (text "e/n")
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             system
                     with
                     | Ok (FileStatusAnswer.Reported status) -> GroupId.toUInt32 status.GroupId
@@ -533,7 +533,7 @@ module TestSymlink =
             let system =
                 Eager.trySymlink (ofBytes target) (text "n") (probeCell envelope) |> created
 
-            match UnixNamespace.tryReadlink (Callers.leader system) (text "n") UserBuffer.Mapped 4096 system with
+            match UnixNamespace.tryReadlink (Callers.leader system) (text "n") (UserBuffer.Mapped ()) 4096 system with
             | Ok (ReadLinkAnswer.Reported written) -> written |> List.ofSeq |> shouldEqual target
             | other -> failwith $"%s{context}: readlink did not report: %A{other}"
 
@@ -542,7 +542,7 @@ module TestSymlink =
                     (Callers.leader system)
                     SymlinkPolicy.NoFollowFinal
                     (text "n")
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     system
             with
             | Ok (FileStatusAnswer.Reported status) -> status.Size |> shouldEqual (int64 target.Length)

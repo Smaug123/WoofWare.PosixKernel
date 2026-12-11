@@ -19,19 +19,24 @@ module TestDualMode =
     let private platforms : SimulatedUnixPlatform list =
         [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ]
 
-    let private fresh (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private fresh (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         UnixSystem.initial platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     let private loopback (port : uint16) : Ipv4Endpoint =
         Ipv4Endpoint.ofParts Ipv4Address.loopback port
 
-    let private socketIdOf (fd : int) (system : UnixSystem<int, string>) : SocketId =
+    let private socketIdOf (fd : int) (system : UnixSystem<int, string, unit>) : SocketId =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) -> socketId
         | other -> failwith $"fd %d{fd} names %A{other}"
 
-    let private ipv6Only (system : UnixSystem<int, string>) (fd : int) (value : int) : UnixSystem<int, string> =
+    let private ipv6Only
+        (system : UnixSystem<int, string, unit>)
+        (fd : int)
+        (value : int)
+        : UnixSystem<int, string, unit>
+        =
         let platform = UnixSystem.platform system
         let level = SimulatedUnixPlatform.ipv6OptionLevel platform
         let name = SimulatedUnixPlatform.ipv6OnlyOption platform
@@ -41,7 +46,7 @@ module TestDualMode =
                 fd
                 level
                 name
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 4u
                 (Some (ImmutableArray.CreateRange (SimulatedUnixPlatform.encodeCInt platform value)))
                 system
@@ -54,7 +59,7 @@ module TestDualMode =
     let private listenerAndClient
         (platform : SimulatedUnixPlatform)
         (v6only : int)
-        : uint16 * int * UnixSystem<int, string>
+        : uint16 * int * UnixSystem<int, string, unit>
         =
         let system = fresh platform
 
@@ -62,7 +67,7 @@ module TestDualMode =
             NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
         let port, system =
-            match CopyIn.bind listener UserBuffer.Mapped 16u (CopyIn.inet platform (loopback 0us)) system with
+            match CopyIn.bind listener (UserBuffer.Mapped ()) 16u (CopyIn.inet platform (loopback 0us)) system with
             | Ok (BindAnswer.Bound (SocketAddress.Inet endpoint), system) -> endpoint.Port, system
             | other -> failwith $"listener bind answered %A{other}"
 
@@ -85,7 +90,7 @@ module TestDualMode =
 
         let system = ipv6Only system fd 0
 
-        match CopyIn.bind fd UserBuffer.Mapped 28u (CopyIn.inet6Mapped platform (loopback 5000us)) system with
+        match CopyIn.bind fd (UserBuffer.Mapped ()) 28u (CopyIn.inet6Mapped platform (loopback 5000us)) system with
         | Ok (BindAnswer.Bound address, system) ->
             address
             |> shouldEqual (
@@ -117,7 +122,7 @@ module TestDualMode =
         let viaSocket =
             Lone.UnixConnection.connectSocket socketId false 28u (CopyIn.mapped platform 28u blob) system
 
-        let viaDescriptor = CopyIn.connect client UserBuffer.Mapped 28u blob system
+        let viaDescriptor = CopyIn.connect client (UserBuffer.Mapped ()) 28u blob system
         viaSocket |> shouldEqual viaDescriptor
 
         match viaSocket with
@@ -139,7 +144,10 @@ module TestDualMode =
     /// the segment size (`docs/probes/dual-mode/`, G8).
     [<TestCaseSource(nameof platforms)>]
     let ``a dual-mode connection is sized as an IPv4 one`` (platform : SimulatedUnixPlatform) : unit =
-        let transfer (connect : uint16 -> int -> UnixSystem<int, string> -> UnixSystem<int, string>) (v6 : bool) =
+        let transfer
+            (connect : uint16 -> int -> UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>)
+            (v6 : bool)
+            =
             let port, client, system = listenerAndClient platform 0
 
             let client, system =
@@ -156,7 +164,7 @@ module TestDualMode =
             | other -> failwith $"the client is %A{other}"
 
         let connectWith (blob : uint16 -> byte[]) (length : uint32) (port : uint16) (fd : int) system =
-            match CopyIn.connect fd UserBuffer.Mapped length (blob port) system with
+            match CopyIn.connect fd (UserBuffer.Mapped ()) length (blob port) system with
             | Ok (SyscallAnswer.Completed 0L, system) -> system
             | other -> failwith $"connect answered %A{other}"
 
@@ -177,7 +185,7 @@ module TestDualMode =
         let blob =
             CopyIn.blob6 platform (SimulatedUnixPlatform.internetV6AddressFamily platform) address 5000us
 
-        match CopyIn.connect client UserBuffer.Mapped 28u blob system with
+        match CopyIn.connect client (UserBuffer.Mapped ()) 28u blob system with
         | Error (ConnectRefusal.Ipv6Destination (socket, refused) as refusal) ->
             socket |> shouldEqual (socketIdOf client system)
 
@@ -237,7 +245,7 @@ module TestDualMode =
             // Host order, which is little-endian on both presets.
             BinaryPrimitives.WriteUInt32LittleEndian (System.Span<byte> (blob, 24, 4), scopeId)
 
-            match CopyIn.connect client UserBuffer.Mapped length blob system with
+            match CopyIn.connect client (UserBuffer.Mapped ()) length blob system with
             | Error (ConnectRefusal.Ipv6Destination (_, refused)) ->
                 refused
                 |> shouldEqual
@@ -257,7 +265,7 @@ module TestDualMode =
         let family = SimulatedUnixPlatform.internetV6AddressFamily platform
 
         for address in [ Array.zeroCreate<byte> 16 ; CopyIn.mappedAddress 0u ] do
-            match CopyIn.bind client UserBuffer.Mapped 28u (CopyIn.blob6 platform family address 0us) system with
+            match CopyIn.bind client (UserBuffer.Mapped ()) 28u (CopyIn.blob6 platform family address 0us) system with
             | Error (BindRefusal.UnmodelledIpv6Address (_, refused) as refusal) ->
                 Ipv6Address.toBytes refused |> shouldEqual address
 
@@ -283,17 +291,17 @@ module TestDualMode =
         let socketId = socketIdOf fd system
         let blob = CopyIn.inet6Mapped platform (loopback 5000us)
 
-        CopyIn.connect fd UserBuffer.Mapped 28u blob system
+        CopyIn.connect fd (UserBuffer.Mapped ()) 28u blob system
         |> shouldEqual (
             Error (ConnectRefusal.Copy (SockaddrCopyRefusal.UnmodelledInet6Kind (socketId, SocketKind.Datagram)))
         )
 
-        CopyIn.bind fd UserBuffer.Mapped 28u blob system
+        CopyIn.bind fd (UserBuffer.Mapped ()) 28u blob system
         |> shouldEqual (
             Error (BindRefusal.Copy (SockaddrCopyRefusal.UnmodelledInet6Kind (socketId, SocketKind.Datagram)))
         )
 
-        UnixSocket.tryGetsockname (Callers.leader system) fd UserBuffer.Mapped 28u system
+        UnixSocket.tryGetsockname (Callers.leader system) fd (UserBuffer.Mapped ()) 28u system
         |> shouldEqual (Error (GetSockNameRefusal.UnmodelledInet6Kind (socketId, SocketKind.Datagram)))
 
     [<Test>]
@@ -304,12 +312,12 @@ module TestDualMode =
         let blob = CopyIn.inet6Mapped platform (loopback port)
 
         for length in [ 0u ; 2u ; 16u ; 23u ] do
-            CopyIn.connect client UserBuffer.Mapped length blob system
+            CopyIn.connect client (UserBuffer.Mapped ()) length blob system
             |> shouldEqual (
                 Error (ConnectRefusal.Copy (SockaddrCopyRefusal.DarwinShortInet6Sockaddr (socketId, length)))
             )
 
         // From 24 it is answered.
-        match CopyIn.connect client UserBuffer.Mapped 24u blob system with
+        match CopyIn.connect client (UserBuffer.Mapped ()) 24u blob system with
         | Ok (SyscallAnswer.Completed 0L, _) -> ()
         | other -> failwith $"connect at 24 answered %A{other}"

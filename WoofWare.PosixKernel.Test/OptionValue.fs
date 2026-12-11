@@ -56,15 +56,15 @@ module internal SockOptCalls =
     /// A `setsockopt` of the value buffer `value`, declared `optionLength`
     /// bytes long, whose first `count` bytes are `contents count` wherever the
     /// kernel copies `count` of them.
-    let set<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let set<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (level : int)
         (optionName : int)
-        (value : UserBuffer)
+        (value : UserBuffer<'Address>)
         (optionLength : uint32)
         (contents : int -> ImmutableArray<byte>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SetSockOptAnswer * UnixSystem<'Thread, 'Handler>, SocketOptionRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SetSockOptAnswer * UnixSystem<'Thread, 'Handler, 'Address>, SocketOptionRefusal>
         =
         let expected =
             let supplied =
@@ -91,15 +91,15 @@ module internal SockOptCalls =
 
     /// A `getsockopt` into the value buffer `value` whose length cell, at
     /// `length`, holds `cell`.
-    let get<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let get<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (level : int)
         (optionName : int)
-        (value : UserBuffer)
-        (length : UserBuffer)
+        (value : UserBuffer<'Address>)
+        (length : UserBuffer<'Address>)
         (cell : uint32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<GetSockOptAnswer * UnixSystem<'Thread, 'Handler>, SocketOptionRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<GetSockOptAnswer * UnixSystem<'Thread, 'Handler, 'Address>, SocketOptionRefusal>
         =
         let expected =
             let read =

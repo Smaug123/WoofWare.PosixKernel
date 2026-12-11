@@ -40,7 +40,7 @@ module TestSignalReceiver =
         (flavour : SimulatedUnixFlavour)
         (disposition : SignalDisposition<string>)
         (blocking : Set<int>)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         let system =
             UnixSystem.initial (HostPlatform.platformOf flavour)
@@ -68,11 +68,11 @@ module TestSignalReceiver =
     let private usr1 (flavour : SimulatedUnixFlavour) : int =
         Signal.toRawSignoUnder (HostPlatform.signalNumberingOf flavour) Signal.SIGUSR1
 
-    let private self (system : UnixSystem<int, string>) : int32 = ProcessId.toInt32 (Lone.pid system)
+    let private self (system : UnixSystem<int, string, unit>) : int32 = ProcessId.toInt32 (Lone.pid system)
 
     /// The handler frames each of the four threads takes next, in thread order:
     /// `None` for a thread that takes nothing.
-    let private takenBy (system : UnixSystem<int, string>) : HandlerFrame<int, string> list option list =
+    let private takenBy (system : UnixSystem<int, string, unit>) : HandlerFrame<int, string> list option list =
         [ 0..3 ]
         |> List.map (fun thread ->
             match UnixSignal.tryOnReturnToUser (Callers.thread thread system) system with
@@ -453,12 +453,12 @@ module TestSignalReceiver =
         let signo = Signal.toRawSignoUnder numbering row.Signal
         let only = SignalMask.ofSignals numbering (Set.singleton row.Signal)
 
-        let resumes (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let resumes (thread : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             match UnixSignal.tryOnReturnToUser (Callers.thread thread system) system with
             | Ok (ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system)) -> system
             | other -> failwith $"%s{row.Line}: thread %d{thread} did not resume: %A{other}"
 
-        let mask (thread : int) (change : SignalMaskChange) (system : UnixSystem<int, string>) =
+        let mask (thread : int) (change : SignalMaskChange) (system : UnixSystem<int, string, unit>) =
             match
                 UnixSignal.pthreadSigmask
                     (Callers.thread thread system)
@@ -501,7 +501,7 @@ module TestSignalReceiver =
          UnixSignal.sigpending (Callers.thread 1 sent) sent |> SignalMask.toWord)
         |> shouldEqual (row.MainPending, row.SecondPending)
 
-        let returned (thread : int) (system : UnixSystem<int, string>) : Result<UnblockEnd, string> =
+        let returned (thread : int) (system : UnixSystem<int, string, unit>) : Result<UnblockEnd, string> =
             match UnixSignal.tryOnReturnToUser (Callers.thread thread system) system with
             | Ok (ProcessFate.Continues (ReturnToUserOutcome.Resumes None, _)) -> Ok UnblockEnd.RanOn
             // A sigsuspend the signal interrupted fails with EINTR as the

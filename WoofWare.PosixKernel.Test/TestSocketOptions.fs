@@ -46,15 +46,15 @@ module TestSocketOptions =
             SimulatedUnixPlatform.socketOptionLevel platform,
             Option.get (SimulatedUnixPlatform.lingerSecondsOption platform)
 
-    let private fresh (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private fresh (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         UnixSystem.initial platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     let private socketOf
         (domain : SocketDomain)
         (kind : SocketKind)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         NewSocket.create domain kind SocketProtocol.Default system
 
@@ -63,29 +63,34 @@ module TestSocketOptions =
     let private set
         (option : Option)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (length : uint32)
         (value : ImmutableArray<byte>)
-        (system : UnixSystem<int, string>)
-        : Result<SetSockOptAnswer * UnixSystem<int, string>, SocketOptionRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<SetSockOptAnswer * UnixSystem<int, string, unit>, SocketOptionRefusal>
         =
         let level, name = numbered (UnixSystem.platform system) option
         let contents (count : int) = ImmutableArray.Create (value, 0, count)
         SockOptCalls.set fd level name buffer length contents system
 
     /// A set through real storage at the option's own size, which must succeed.
-    let private setOk (option : Option) (fd : int) (value : ImmutableArray<byte>) (system : UnixSystem<int, string>) =
-        match set option fd UserBuffer.Mapped (uint32 value.Length) value system with
+    let private setOk
+        (option : Option)
+        (fd : int)
+        (value : ImmutableArray<byte>)
+        (system : UnixSystem<int, string, unit>)
+        =
+        match set option fd (UserBuffer.Mapped ()) (uint32 value.Length) value system with
         | Ok (SetSockOptAnswer.Set, system) -> system
         | other -> failwith $"setting %A{option} on fd %d{fd} to %A{value} answered %A{other}"
 
     let private get
         (option : Option)
         (fd : int)
-        (value : UserBuffer)
-        (length : UserBuffer)
+        (value : UserBuffer<unit>)
+        (length : UserBuffer<unit>)
         (declared : uint32)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : GetSockOptAnswer
         =
         let level, name = numbered (UnixSystem.platform system) option
@@ -95,8 +100,8 @@ module TestSocketOptions =
         | Error refusal -> failwith $"getsockopt refused: %s{SocketOptionRefusal.describe refusal}"
 
     /// A read through real storage of eight bytes.
-    let private read (option : Option) (fd : int) (system : UnixSystem<int, string>) : GetSockOptAnswer =
-        get option fd UserBuffer.Mapped UserBuffer.Mapped 8u system
+    let private read (option : Option) (fd : int) (system : UnixSystem<int, string, unit>) : GetSockOptAnswer =
+        get option fd (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) 8u system
 
     let private int' (value : int) : GetSockOptAnswer = OptionValue.reported value 4u
 
@@ -198,7 +203,7 @@ module TestSocketOptions =
             let fd, system = socketOf SocketDomain.Inet SocketKind.Stream system
 
             let system =
-                match set Option.Linger fd UserBuffer.Mapped 8u (OptionValue.ofLinger onOff time) system with
+                match set Option.Linger fd (UserBuffer.Mapped ()) 8u (OptionValue.ofLinger onOff time) system with
                 | Ok (_, system) -> system
                 | Error refusal -> failwith $"{{%d{onOff}, %d{time}}}: %s{SocketOptionRefusal.describe refusal}"
 
@@ -219,7 +224,7 @@ module TestSocketOptions =
     let ``Linux refuses to say what a negative linger time reads back as`` () : unit =
         let fd, system = socketOf SocketDomain.Inet SocketKind.Stream (fresh linux)
 
-        match set Option.Linger fd UserBuffer.Mapped 8u (OptionValue.ofLinger 1 -1) system with
+        match set Option.Linger fd (UserBuffer.Mapped ()) 8u (OptionValue.ofLinger 1 -1) system with
         | Error (SocketOptionRefusal.NegativeLingerTime (_, -1)) -> ()
         | other -> failwith $"expected a refusal, got %A{other}"
 
@@ -264,11 +269,11 @@ module TestSocketOptions =
             ]
 
         for option, time in rows do
-            match set option fd UserBuffer.Mapped 8u (OptionValue.ofLinger 1 time) system with
+            match set option fd (UserBuffer.Mapped ()) 8u (OptionValue.ofLinger 1 time) system with
             | Ok (SetSockOptAnswer.Failed UnixError.EDOM, after) -> after |> shouldEqual system
             | other -> failwith $"%A{option} {{1, %d{time}}}: expected EDOM, got %A{other}"
 
-        match set Option.LingerSeconds fd UserBuffer.Mapped 8u (OptionValue.ofLinger 1 327) system with
+        match set Option.LingerSeconds fd (UserBuffer.Mapped ()) 8u (OptionValue.ofLinger 1 327) system with
         | Ok (SetSockOptAnswer.Set, system) -> read Option.Linger fd system |> shouldEqual (linger 1 32700)
         | other -> failwith $"327 seconds: expected a set, got %A{other}"
 
@@ -334,20 +339,20 @@ module TestSocketOptions =
             // A short length and an unmapped value do not get a look in.
             for buffer, length in
                 [
-                    UserBuffer.Mapped, 4u
-                    UserBuffer.Mapped, 1u
+                    UserBuffer.Mapped (), 4u
+                    UserBuffer.Mapped (), 1u
                     UserBuffer.Unmapped 0x1000UL, 4u
                 ] do
                 match set option fd buffer length (OptionValue.ofInt 1) system with
                 | Ok (SetSockOptAnswer.Failed error, _) when error = setErrno -> ()
                 | other -> failwith $"%s{describe}: set %A{buffer} %d{length}: expected %O{setErrno}, got %A{other}"
 
-            get option fd UserBuffer.Mapped UserBuffer.Mapped 4u system
+            get option fd (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) 4u system
             |> shouldEqual (failed getErrno)
 
             // Linux answers before it reads the cell; so does Darwin through a
             // null value buffer, but through any other it reads the cell first.
-            get option fd UserBuffer.Mapped (UserBuffer.Unmapped 0UL) 4u system
+            get option fd (UserBuffer.Mapped ()) (UserBuffer.Unmapped 0UL) 4u system
             |> shouldEqual (failed (flavourColumn platform getErrno UnixError.EFAULT))
 
             get option fd (UserBuffer.Unmapped 0UL) (UserBuffer.Unmapped 0UL) 4u system
@@ -358,7 +363,7 @@ module TestSocketOptions =
         let fd, system = socketOf SocketDomain.Unix SocketKind.SeqPacket (fresh linux)
 
         for option in [ Option.NoDelay ; Option.Ipv6Only ] do
-            match set option fd UserBuffer.Mapped 4u (OptionValue.ofInt 1) system with
+            match set option fd (UserBuffer.Mapped ()) 4u (OptionValue.ofInt 1) system with
             | Ok (SetSockOptAnswer.Failed UnixError.EOPNOTSUPP, _) -> ()
             | other -> failwith $"%A{option}: expected EOPNOTSUPP, got %A{other}"
 
@@ -382,7 +387,7 @@ module TestSocketOptions =
             ImmutableArray.CreateRange (Array.append (OptionValue.ofLinger 1 3 |> Seq.toArray) (Array.zeroCreate 8))
 
         let answer option fd length =
-            match set option fd UserBuffer.Mapped length value system with
+            match set option fd (UserBuffer.Mapped ()) length value system with
             | Ok (SetSockOptAnswer.Set, _) -> None
             | Ok (SetSockOptAnswer.Failed error, _) -> Some error
             | Error refusal -> failwith (SocketOptionRefusal.describe refusal)
@@ -459,13 +464,13 @@ module TestSocketOptions =
         let noDelay = flavourColumn platform 1 4
 
         for declared in [ 0u ; 1u ; 3u ; 4u ; 5u ; 8u ; 16u ; 0x7fff_ffffu ] do
-            get Option.NoDelay tcp UserBuffer.Mapped UserBuffer.Mapped declared system
+            get Option.NoDelay tcp (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) declared system
             |> shouldEqual (OptionValue.reported noDelay (min declared 4u))
 
-            get Option.Ipv6Only tcp6 UserBuffer.Mapped UserBuffer.Mapped declared system
+            get Option.Ipv6Only tcp6 (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) declared system
             |> shouldEqual (OptionValue.reported 1 (min declared 4u))
 
-            get Option.Linger tcp UserBuffer.Mapped UserBuffer.Mapped declared system
+            get Option.Linger tcp (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) declared system
             |> shouldEqual (
                 GetSockOptAnswer.Reported (ImmutableArray.Create (OptionValue.ofLinger 1 5, 0, int (min declared 8u)))
             )
@@ -473,13 +478,13 @@ module TestSocketOptions =
         // Linux's socket layer and TCP refuse a negative length; its IPv6 layer
         // reads it as unsigned, as Darwin does everywhere.
         for declared in [ 0x8000_0000u ; System.UInt32.MaxValue ] do
-            get Option.NoDelay tcp UserBuffer.Mapped UserBuffer.Mapped declared system
+            get Option.NoDelay tcp (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) declared system
             |> shouldEqual (flavourColumn platform (failed UnixError.EINVAL) (int' noDelay))
 
-            get Option.Linger tcp UserBuffer.Mapped UserBuffer.Mapped declared system
+            get Option.Linger tcp (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) declared system
             |> shouldEqual (flavourColumn platform (failed UnixError.EINVAL) (linger 1 5))
 
-            get Option.Ipv6Only tcp6 UserBuffer.Mapped UserBuffer.Mapped declared system
+            get Option.Ipv6Only tcp6 (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) declared system
             |> shouldEqual (int' 1)
 
     [<TestCaseSource(nameof platforms)>]
@@ -489,22 +494,22 @@ module TestSocketOptions =
         let system = fresh platform
         let tcp, system = socketOf SocketDomain.Inet SocketKind.Stream system
         let tcp6, system = socketOf SocketDomain.Inet6 SocketKind.Stream system
-        let unmapped = UserBuffer.Unmapped 0x1000UL
+        let unmapped : UserBuffer<unit> = UserBuffer.Unmapped 0x1000UL
 
         for declared in [ 1u ; 4u ; 16u ] do
             let written = flavourColumn platform (Some (min declared 4u)) None
 
-            get Option.NoDelay tcp unmapped UserBuffer.Mapped declared system
+            get Option.NoDelay tcp unmapped (UserBuffer.Mapped ()) declared system
             |> shouldEqual (GetSockOptAnswer.Failed (UnixError.EFAULT, written))
 
-            get Option.Ipv6Only tcp6 unmapped UserBuffer.Mapped declared system
+            get Option.Ipv6Only tcp6 unmapped (UserBuffer.Mapped ()) declared system
             |> shouldEqual (GetSockOptAnswer.Failed (UnixError.EFAULT, written))
 
-            get Option.Linger tcp unmapped UserBuffer.Mapped declared system
+            get Option.Linger tcp unmapped (UserBuffer.Mapped ()) declared system
             |> shouldEqual (GetSockOptAnswer.Failed (UnixError.EFAULT, None))
 
         // Darwin reads nothing through a null value and writes back 0.
-        get Option.NoDelay tcp (UserBuffer.Unmapped 0UL) UserBuffer.Mapped 4u system
+        get Option.NoDelay tcp (UserBuffer.Unmapped 0UL) (UserBuffer.Mapped ()) 4u system
         |> shouldEqual (
             flavourColumn
                 platform
@@ -523,7 +528,7 @@ module TestSocketOptions =
             match
                 CopyIn.bind
                     fd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback 5000us))
                     system
@@ -535,13 +540,13 @@ module TestSocketOptions =
         | Ok (ListenAnswer.Listening _, system) -> fd, system
         | other -> failwith $"listen answered %A{other}"
 
-    let private connectTo (port : uint16) (fd : int) (system : UnixSystem<int, string>) =
+    let private connectTo (port : uint16) (fd : int) (system : UnixSystem<int, string, unit>) =
         let platform = UnixSystem.platform system
 
         match
             CopyIn.connect
                 fd
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 16u
                 (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback port))
                 system
@@ -558,7 +563,9 @@ module TestSocketOptions =
         let system = connectTo 5000us client system
 
         let accepted, system =
-            match UnixConnection.tryAccept (Callers.thread 0 system) listener UserBuffer.Mapped (Some 16u) 0 system with
+            match
+                UnixConnection.tryAccept (Callers.thread 0 system) listener (UserBuffer.Mapped ()) (Some 16u) 0 system
+            with
             | Ok (AcceptOutcome.Accepted (fd, _), system) -> fd, system
             | other -> failwith $"accept answered %A{other}"
 
@@ -579,7 +586,7 @@ module TestSocketOptions =
                 Option.NoDelay, OptionValue.ofInt 1
                 Option.Linger, OptionValue.ofLinger 1 5
             ] do
-            match set option fd UserBuffer.Mapped (uint32 value.Length) value system with
+            match set option fd (UserBuffer.Mapped ()) (uint32 value.Length) value system with
             | Ok (SetSockOptAnswer.Set, _) when platform = linux -> ()
             | Ok (SetSockOptAnswer.Failed UnixError.EINVAL, _) when platform = darwin -> ()
             | other -> failwith $"%O{platform} %A{option}: got %A{other}"
@@ -641,7 +648,7 @@ module TestSocketOptions =
 
         for label, system in states do
             for value in [ 0 ; 1 ] do
-                match set Option.Ipv6Only fd UserBuffer.Mapped 4u (OptionValue.ofInt value) system with
+                match set Option.Ipv6Only fd (UserBuffer.Mapped ()) 4u (OptionValue.ofInt value) system with
                 | Ok (SetSockOptAnswer.Failed UnixError.EINVAL, after) -> after |> shouldEqual system
                 | other -> failwith $"%O{platform} %s{label}, set %d{value}: expected EINVAL, got %A{other}"
 
@@ -659,18 +666,20 @@ module TestSocketOptions =
         let system = connectTo 5000us client system
 
         let accepted, system =
-            match UnixConnection.tryAccept (Callers.thread 0 system) listener UserBuffer.Mapped (Some 16u) 0 system with
+            match
+                UnixConnection.tryAccept (Callers.thread 0 system) listener (UserBuffer.Mapped ()) (Some 16u) 0 system
+            with
             | Ok (AcceptOutcome.Accepted (fd, _), system) -> fd, system
             | other -> failwith $"accept answered %A{other}"
 
-        let close (fd : int) (system : UnixSystem<int, string>) =
+        let close (fd : int) (system : UnixSystem<int, string, unit>) =
             match UnixDescriptor.tryClose (Callers.leader system) fd system with
             | Ok (SyscallAnswer.Completed _, system) -> Ok system
             | Ok (SyscallAnswer.Failed error, _) -> failwith $"close answered %O{error}"
             | Error refusal -> Error refusal
 
-        let read (fd : int) (system : UnixSystem<int, string>) : ReadAnswer =
-            match UnixReadWrite.tryRead (Callers.thread 0 system) fd UserBuffer.Mapped 16UL system with
+        let read (fd : int) (system : UnixSystem<int, string, unit>) : ReadAnswer =
+            match UnixReadWrite.tryRead (Callers.thread 0 system) fd (UserBuffer.Mapped ()) 16UL system with
             | Ok (ReadOutcome.Answered answer, _) -> answer
             | other -> failwith $"%O{platform} fd %d{fd}: expected a read to answer, got %A{other}"
 
@@ -691,7 +700,9 @@ module TestSocketOptions =
         | Ok reset ->
             UnixSystem.checkInvariants reset |> shouldEqual []
 
-            match UnixConnection.tryAccept (Callers.thread 0 reset) listener UserBuffer.Mapped (Some 16u) 0 reset with
+            match
+                UnixConnection.tryAccept (Callers.thread 0 reset) listener (UserBuffer.Mapped ()) (Some 16u) 0 reset
+            with
             | Ok (AcceptOutcome.Accepted (fd, _), reset) ->
                 read fd reset |> shouldEqual (ReadAnswer.Failed UnixError.ECONNRESET)
             | other -> failwith $"%O{platform}: accepting the reset connection answered %A{other}"
@@ -726,13 +737,13 @@ module TestSocketOptions =
             UnixConnection.tryAccept
                 (Callers.thread 0 system)
                 listener
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 (Some System.UInt32.MaxValue)
                 0
                 system
 
-        let clientRead (client : int) (system : UnixSystem<int, string>) : ReadAnswer =
-            match UnixReadWrite.tryRead (Callers.thread 0 system) client UserBuffer.Mapped 16UL system with
+        let clientRead (client : int) (system : UnixSystem<int, string, unit>) : ReadAnswer =
+            match UnixReadWrite.tryRead (Callers.thread 0 system) client (UserBuffer.Mapped ()) 16UL system with
             | Ok (ReadOutcome.Answered answer, _) -> answer
             | other -> failwith $"expected the client's read to answer, got %A{other}"
 
@@ -764,7 +775,7 @@ module TestSocketOptions =
                     fd
                     level
                     name
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     8u
                     (Some (OptionValue.ofInt 1))
                     system

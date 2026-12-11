@@ -29,8 +29,8 @@ module TestEpollCtl =
 
     /// A simulated process on the flavour asked for, before anything has
     /// happened to it.
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
-        let system : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -42,17 +42,17 @@ module TestEpollCtl =
             )
             system
 
-    let private linux : UnixSystem<int, string> =
+    let private linux : UnixSystem<int, string, unit> =
         systemOn SimulatedUnixPlatform.linuxX64
 
     let private withRegistry
         (registry : FileDescriptorRegistry)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Lone.withFileDescriptors registry system
 
-    let private withEpoll (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private withEpoll (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         let fd, registry =
             FileDescriptorRegistry.createEpoll
                 (SimulatedUnixPlatform.flavour (UnixSystem.platform system))
@@ -64,8 +64,8 @@ module TestEpollCtl =
         (domain : SocketDomain)
         (kind : SocketKind)
         (phase : SocketPhase)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let socketId = (Kernel.machine system).NextSocketId
         let (SocketId raw) = socketId
@@ -104,10 +104,10 @@ module TestEpollCtl =
             system
         |> withRegistry registry
 
-    let private idleSocket (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private idleSocket (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         withSocket SocketDomain.Inet SocketKind.Stream SocketPhase.Idle system
 
-    let private withFile (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private withFile (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         let fd, registry =
             FileDescriptorRegistry.openFile
                 (DescriptorFlags.none (SimulatedUnixPlatform.flavour (UnixSystem.platform system)))
@@ -120,7 +120,7 @@ module TestEpollCtl =
 
         fd, withRegistry registry system
 
-    let private dupOf (fd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private dupOf (fd : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match
             FileDescriptorRegistry.dup
                 (SimulatedUnixPlatform.flavour (UnixSystem.platform system))
@@ -130,17 +130,17 @@ module TestEpollCtl =
         | Ok (copy, registry) -> copy, withRegistry registry system
         | Error error -> failwith $"dup of fd %d{fd} failed: %O{error}"
 
-    let private idOf (fd : int) (system : UnixSystem<int, string>) : OpenFileDescriptionId =
+    let private idOf (fd : int) (system : UnixSystem<int, string, unit>) : OpenFileDescriptionId =
         match FileDescriptorRegistry.tryFindId fd (Lone.fileDescriptors system) with
         | Some id -> id
         | None -> failwith $"fd %d{fd} is not live"
 
-    let private epollOf (queueFd : int) (system : UnixSystem<int, string>) : EpollState =
+    let private epollOf (queueFd : int) (system : UnixSystem<int, string, unit>) : EpollState =
         match FileDescriptorRegistry.tryFindTarget queueFd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Epoll queueState) -> queueState
         | other -> failwith $"expected an epoll instance, got %A{other}"
 
-    let private ready (queueFd : int) (system : UnixSystem<int, string>) : (int * OpenFileDescriptionId) list =
+    let private ready (queueFd : int) (system : UnixSystem<int, string, unit>) : (int * OpenFileDescriptionId) list =
         (epollOf queueFd system).Ready
 
     let private ctl
@@ -148,8 +148,8 @@ module TestEpollCtl =
         (op : int)
         (fd : int)
         (events : uint32)
-        (system : UnixSystem<int, string>)
-        : Result<EpollCtlAnswer * UnixSystem<int, string>, EpollCtlRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<EpollCtlAnswer * UnixSystem<int, string, unit>, EpollCtlRefusal>
         =
         UnixPoll.tryEpollCtl (Callers.leader system) epfd op fd (EpollEventArgument.Readable (events, 42UL)) system
 
@@ -158,8 +158,8 @@ module TestEpollCtl =
         (op : int)
         (fd : int)
         (events : uint32)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match ctl epfd op fd events system with
         | Ok (EpollCtlAnswer.Changed, system) -> system
@@ -283,7 +283,12 @@ module TestEpollCtl =
 
     /// A descriptor of the probe's kind `kind`, made in `system`. `epfd` is the
     /// epoll descriptor already made, for the two kinds defined relative to it.
-    let private make (kind : string) (epfd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private make
+        (kind : string)
+        (epfd : int)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         match kind with
         | "closed" -> 50, system
         | "-1" -> -1, system
@@ -506,7 +511,7 @@ module TestEpollCtl =
     /// `epoll_wait` reported to a registration of `0x0FFFFFFF`. For every one,
     /// every one of 21024 request masks reported exactly this mask restricted
     /// to the request plus `EPOLLERR` and `EPOLLHUP`.
-    let private measuredLevels : (string * int * uint32) list * UnixSystem<int, string> =
+    let private measuredLevels : (string * int * uint32) list * UnixSystem<int, string, unit> =
         let connection = ConnectionId 7L
         let orphan = ConnectionId 8L
         let queued = ConnectionId 9L

@@ -54,9 +54,9 @@ module TestInodeLifetime =
             ]
 
     /// A system on the tree above, standing at `dir`.
-    let private standingAt (dir : string) : UnixSystem<int, string> =
+    let private standingAt (dir : string) : UnixSystem<int, string, unit> =
         match
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
             |> UnixBootImage.tryWithFileSystem createdAt Owners.linuxDefault seed
         with
         | Ok image ->
@@ -68,14 +68,14 @@ module TestInodeLifetime =
                 image
         | Error fault -> failwith $"the fixture's own seed did not boot at %s{dir}: %O{fault}."
 
-    let private kernel () : UnixSystem<int, string> = standingAt "/outer/inner"
+    let private kernel () : UnixSystem<int, string, unit> = standingAt "/outer/inner"
 
     /// The same tree, but standing at the root — so that `/outer/inner` can be
     /// orphaned with a descriptor as its only holder, which is the shape the
     /// cascade rows need.
-    let private kernelAtRoot () : UnixSystem<int, string> = standingAt "/"
+    let private kernelAtRoot () : UnixSystem<int, string, unit> = standingAt "/"
 
-    let private inodeOf (kernel : UnixSystem<int, string>) (path : string) : InodeNumber =
+    let private inodeOf (kernel : UnixSystem<int, string, unit>) (path : string) : InodeNumber =
         match
             PathWalk.resolveExisting
                 (SimulatedUnixPlatform.pathLimits (UnixSystem.platform kernel))
@@ -91,7 +91,11 @@ module TestInodeLifetime =
 
     /// Open `inode` read-only, answering the descriptor and the kernel holding it.
     /// A directory gets a directory description, as `open(2)` gives it one.
-    let private opened (inode : InodeNumber) (kernel : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private opened
+        (inode : InodeNumber)
+        (kernel : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         let fd, registry =
             match VirtualFileSystem.tryGetContent inode (UnixSystem.fileSystem kernel) with
             | Some (InodeContent.Directory _) ->
@@ -120,8 +124,8 @@ module TestInodeLifetime =
     let private unbound
         (path : string)
         (entry : string)
-        (kernel : UnixSystem<int, string>)
-        : InodeNumber * UnixSystem<int, string>
+        (kernel : UnixSystem<int, string, unit>)
+        : InodeNumber * UnixSystem<int, string, unit>
         =
         match
             VirtualFileSystem.unbind
@@ -135,13 +139,13 @@ module TestInodeLifetime =
         | Ok (inode, mutation) ->
             inode, Kernel.mapMachine (UnixMachineState.commitFileSystem ChangeNotice.Names mutation) kernel
 
-    let private closed (fd : int) (kernel : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private closed (fd : int) (kernel : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixDescriptor.tryClose (Callers.leader kernel) fd kernel with
         | Error refusal -> failwith $"close of fd %d{fd} refused: %s{CloseRefusal.describe refusal}"
         | Ok (SyscallAnswer.Failed error, _) -> failwith $"could not close fd %d{fd}: %O{error}"
         | Ok (SyscallAnswer.Completed _, system) -> system
 
-    let private contains (inode : InodeNumber) (kernel : UnixSystem<int, string>) : bool =
+    let private contains (inode : InodeNumber) (kernel : UnixSystem<int, string, unit>) : bool =
         (VirtualFileSystem.tryGet inode (UnixSystem.fileSystem kernel)).IsSome
 
     // -------------------------------------------------------------- heldInodes
@@ -351,7 +355,7 @@ module TestInodeLifetime =
 
     /// Empty `/outer/inner` out, then unbind it from `/outer`, answering the
     /// three inodes and the kernel holding the orphan through `fd`.
-    let private orphanedInner () : int * InodeNumber * InodeNumber * UnixSystem<int, string> =
+    let private orphanedInner () : int * InodeNumber * InodeNumber * UnixSystem<int, string, unit> =
         let kernel = kernelAtRoot ()
         let inner = inodeOf kernel "/outer/inner"
         let outer = inodeOf kernel "/outer"
@@ -474,7 +478,10 @@ module TestInodeLifetime =
     // ------------------------------------------ open directory descriptions
 
     /// An `opendir`-style open of `/outer/inner`, and the inode it is on.
-    let private openedDirectory (kernel : UnixSystem<int, string>) : int * InodeNumber * UnixSystem<int, string> =
+    let private openedDirectory
+        (kernel : UnixSystem<int, string, unit>)
+        : int * InodeNumber * UnixSystem<int, string, unit>
+        =
         let inner = inodeOf kernel "/outer/inner"
 
         let flags : OpenFlags =

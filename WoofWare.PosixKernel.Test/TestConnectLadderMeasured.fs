@@ -202,7 +202,7 @@ module TestConnectLadderMeasured =
         let before = local (socketOf fd system)
 
         match
-            CopyIn.connect fd UserBuffer.Mapped call.Length (CopyIn.blob platform call.Family call.Endpoint) system
+            CopyIn.connect fd (UserBuffer.Mapped ()) call.Length (CopyIn.blob platform call.Family call.Endpoint) system
         with
         | Error refusal ->
             let name = UnionCaseName.ofValue refusal

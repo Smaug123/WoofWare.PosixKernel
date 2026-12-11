@@ -114,14 +114,19 @@ module TestPrivilegedPortMeasured =
         | _ -> None
 
     /// A booted system whose process has the probe's uid.
-    let private systemOn (platform : SimulatedUnixPlatform) (uid : uint32) : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) (uid : uint32) : UnixSystem<int, string, unit> =
         let credentials =
             Credentials.ofIds (UserId.parseOrFail context uid) (GroupId.parseOrFail context uid) []
 
         UnixSystem.initial platform
         |> Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private setV6Only (fd : int) (value : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private setV6Only
+        (fd : int)
+        (value : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         let platform = UnixSystem.platform system
 
         match
@@ -129,7 +134,7 @@ module TestPrivilegedPortMeasured =
                 fd
                 (SimulatedUnixPlatform.ipv6OptionLevel platform)
                 (SimulatedUnixPlatform.ipv6OnlyOption platform)
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 4u
                 (Some (ImmutableArray.CreateRange (SimulatedUnixPlatform.encodeCInt platform value)))
                 system
@@ -179,7 +184,7 @@ module TestPrivilegedPortMeasured =
                 fd, system, blob, 28u
             | other -> failwith $"unknown socket %s{other}"
 
-        match CopyIn.bind fd UserBuffer.Mapped length blob system with
+        match CopyIn.bind fd (UserBuffer.Mapped ()) length blob system with
         | Ok (BindAnswer.Bound _, _) -> "OK", None
         | Ok (BindAnswer.Failed error, _) -> $"%A{error}", None
         | Error refusal -> "REFUSED", Some (BindRefusal.describe refusal)

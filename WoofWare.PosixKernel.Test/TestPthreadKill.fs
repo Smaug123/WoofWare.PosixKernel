@@ -23,9 +23,9 @@ module TestPthreadKill =
     let private worker : int = 1
 
     let private systemOnWith
-        (configure : UnixBootImage<int, string> -> UnixBootImage<int, string>)
+        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
         (flavour : SimulatedUnixFlavour)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         UnixSystem.initial (HostPlatform.platformOf flavour)
         |> configure
@@ -34,16 +34,17 @@ module TestPthreadKill =
     let private systemLaunchedWith
         (configure : ProcessLaunch<int> -> ProcessLaunch<int>)
         (flavour : SimulatedUnixFlavour)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         UnixSystem.initial (HostPlatform.platformOf flavour)
         |> Launched.bootWith configure UnixSystem.pipedStandardStreams leader (CpuId 0)
 
-    let private systemOn (flavour : SimulatedUnixFlavour) : UnixSystem<int, string> = systemOnWith id flavour
+    let private systemOn (flavour : SimulatedUnixFlavour) : UnixSystem<int, string, unit> = systemOnWith id flavour
 
-    let private withWorker (system : UnixSystem<int, string>) : UnixSystem<int, string> = Threads.spawn worker system
+    let private withWorker (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+        Threads.spawn worker system
 
-    let private self (system : UnixSystem<int, string>) : int32 = ProcessId.toInt32 (Lone.pid system)
+    let private self (system : UnixSystem<int, string, unit>) : int32 = ProcessId.toInt32 (Lone.pid system)
 
     /// The highest signal number, written out rather than taken from
     /// `Signal.highestSignoUnder`, so that this oracle and the implementation
@@ -82,7 +83,7 @@ module TestPthreadKill =
                 ArbMap.defaults |> ArbMap.generate<int>
             ]
 
-    let private answer (system : UnixSystem<int, string>) (target : int) (signo : int) : string =
+    let private answer (system : UnixSystem<int, string, unit>) (target : int) (signo : int) : string =
         match UnixSignal.tryPthreadKill (Callers.leader system) target signo system with
         | Ok (ProcessFate.Continues (KillAnswer.Completed _, _))
         | Ok (ProcessFate.ProcessEnded _) -> "OK"
@@ -199,7 +200,7 @@ module TestPthreadKill =
                         | Ok generation -> generation
                         | Error refusal -> failwith $"generating %d{signo} at %d{target} was refused: %O{refusal}"
 
-                let survivor (after : UnixSystem<int, string>) : unit =
+                let survivor (after : UnixSystem<int, string, unit>) : unit =
                     after
                     |> Lone.mapProc (fun proc ->
                         { proc with
@@ -237,10 +238,10 @@ module TestPthreadKill =
     let private drain
         (signal : Signal)
         (thread : int)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
-        let rec go (count : int) (rounds : int) (system : UnixSystem<int, string>) =
+        let rec go (count : int) (rounds : int) (system : UnixSystem<int, string, unit>) =
             if rounds > 100 then
                 failwith $"%O{thread} was still being given signals after 100 returns"
 
@@ -266,7 +267,7 @@ module TestPthreadKill =
 
         go 0 0 system
 
-    let private catchIn (signal : Signal) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private catchIn (signal : Signal) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         system
         |> Lone.mapProc (fun proc ->
             { proc with
@@ -281,7 +282,12 @@ module TestPthreadKill =
 
     /// `thread` inside a handler that blocks `signal`, entered through a carrier
     /// other than `signal`.
-    let private blocking (signal : Signal) (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private blocking
+        (signal : Signal)
+        (thread : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         let carrier =
             if signal = HandlerFrames.carrier then
                 Signal.SIGWINCH
@@ -306,7 +312,7 @@ module TestPthreadKill =
             }
         )
 
-    let private leave (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private leave (thread : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         system
         |> Lone.mapProc (fun proc ->
             { proc with
@@ -314,7 +320,7 @@ module TestPthreadKill =
             }
         )
 
-    let private continues (what : string) (answer : Result<ProcessFate<KillAnswer, int, string>, 'Refusal>) =
+    let private continues (what : string) (answer : Result<ProcessFate<KillAnswer, int, string, unit>, 'Refusal>) =
         match answer with
         | Ok (ProcessFate.Continues (KillAnswer.Completed KillOutcome.ProcessRuns, system)) -> system
         | other -> failwith $"%s{what}: %O{other}"
@@ -458,7 +464,7 @@ module TestPthreadKill =
                         (catchIn signal system, shape.Threads)
                         ||> List.fold (fun system thread -> blocking signal thread system)
 
-                    let send (system : UnixSystem<int, string>) (target : int option) =
+                    let send (system : UnixSystem<int, string, unit>) (target : int option) =
                         match target with
                         | None ->
                             match UnixSignal.tryKill (Callers.leader system) (self system) signo system with
@@ -505,7 +511,11 @@ module TestPthreadKill =
         // process rather than leaving a second instance.
         let numbering = HostPlatform.signalNumberingOf SimulatedUnixFlavour.Darwin
 
-        let pendingOnProcess (signal : Signal) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let pendingOnProcess
+            (signal : Signal)
+            (system : UnixSystem<int, string, unit>)
+            : UnixSystem<int, string, unit>
+            =
             let signo = Signal.toRawSignoUnder numbering signal
 
             system

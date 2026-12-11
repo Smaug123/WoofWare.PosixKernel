@@ -194,7 +194,7 @@ module TestInotifyAgainstHost =
                             name "l", SeedEntry.Symlink (SymlinkTarget.parseOrFail context "d1", None)
                         ]
 
-                let initial : UnixSystem<int, string> =
+                let initial : UnixSystem<int, string, unit> =
                     UnixSystem.initial platform
                     |> Launched.fileSystem
                         (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
@@ -287,7 +287,7 @@ module TestInotifyAgainstHost =
                                             (Callers.thread 0 system)
                                             modelFd
                                             (if mapped then
-                                                 UserBuffer.Mapped
+                                                 (UserBuffer.Mapped ())
                                              else
                                                  UserBuffer.Unmapped 0UL)
                                             (uint64 count)
@@ -355,7 +355,7 @@ module TestInotifyAgainstHost =
                                         UnixDescriptor.tryBytesAvailable
                                             (Callers.leader system)
                                             modelFd
-                                            UserBuffer.Mapped
+                                            (UserBuffer.Mapped ())
                                             system
                                     with
                                     | Ok (BytesAvailableAnswer.Reported count, _) -> count |> shouldEqual available
@@ -408,7 +408,7 @@ module TestInotifyAgainstHost =
                                         WriteOutcomes.admitThenWrite
                                             0
                                             modelFd
-                                            UserBuffer.Mapped
+                                            (UserBuffer.Mapped ())
                                             (ImmutableArray.Create<byte> 0x78uy)
                                             system
                                         |> WriteOutcomes.returned
@@ -473,7 +473,7 @@ module TestInotifyAgainstHost =
         onLinux (fun platform ->
             let numbering = SimulatedUnixPlatform.rawErrnoNumbering platform
 
-            let system : UnixSystem<int, string> =
+            let system : UnixSystem<int, string, unit> =
                 UnixSystem.initial platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 

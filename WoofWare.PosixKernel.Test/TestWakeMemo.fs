@@ -32,21 +32,21 @@ module TestWakeMemo =
     let private linux : SimulatedUnixPlatform = SimulatedUnixPlatform.linuxX64
 
     /// `machine` remembering no sweep, so that `UnixWait.wake` sweeps it.
-    let private forgetting (machine : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private forgetting (machine : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         { machine with
             Sweep = WakeMemo.none
         }
 
     /// Whether `machine` carries a memo of a sweep.
-    let private remembers (machine : UnixSystem<int, string>) : bool = machine.Sweep.Remembered.IsSome
+    let private remembers (machine : UnixSystem<int, string, unit>) : bool = machine.Sweep.Remembered.IsSome
 
     /// `UnixWait.wake` of `machine`, which must answer what the reference sweep
     /// answers given the threads its parks hold asleep (`ReferenceWake`), and
     /// wake what a sweep of `machine` without its memo wakes; and the system it
     /// answers.
     let private waking
-        (machine : UnixSystem<int, string>)
-        : ((ProcessId * int) * Set<WakePrimitive>) list * UnixSystem<int, string>
+        (machine : UnixSystem<int, string, unit>)
+        : ((ProcessId * int) * Set<WakePrimitive>) list * UnixSystem<int, string, unit>
         =
         let asleep =
             Machines.parkStates machine
@@ -69,14 +69,14 @@ module TestWakeMemo =
         (pid : ProcessId)
         (thread : int)
         (listener : int)
-        (machine : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (machine : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Machines.doIn
             pid
             (fun view ->
                 match
-                    UnixConnection.tryAccept (Caller.make pid thread) listener UserBuffer.Mapped (Some 16u) 0 view
+                    UnixConnection.tryAccept (Caller.make pid thread) listener (UserBuffer.Mapped ()) (Some 16u) 0 view
                 with
                 | Ok (AcceptOutcome.WouldBlock _, view) -> view
                 | other -> failwith $"accept by thread %d{thread}: %A{other}"
@@ -142,7 +142,7 @@ module TestWakeMemo =
     /// One process whose threads 0 and 1 sleep in `accept` on its listener, which
     /// holds a connection; the sweep has woken thread 0, whose call has not yet
     /// finished, so thread 1 waits behind it. The process's ID, and the machine.
-    let private behindAWokenAccepter () : ProcessId * UnixSystem<int, string> =
+    let private behindAWokenAccepter () : ProcessId * UnixSystem<int, string, unit> =
         let pids, machine = Machines.withThreads linux 1 3
         let pid = pids.[0]
 
@@ -162,7 +162,11 @@ module TestWakeMemo =
     /// `machine` with thread 0 of `pid` unparked in the thread table alone, as its
     /// finished `accept` leaves it: a forged state, whose open file table still
     /// counts the park's hold.
-    let private finishedInThreadsAlone (pid : ProcessId) (machine : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private finishedInThreadsAlone
+        (pid : ProcessId)
+        (machine : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         let slot = ProcessTable.find "test" (ProcessId.toInt32 pid) machine.Processes
 
         { machine with
@@ -236,14 +240,14 @@ module TestWakeMemo =
 
     /// One process whose threads 0 and 1 poll its idle listener, for 5 ms and
     /// for 10 ms; the process's ID, and the machine.
-    let private twoPollers () : ProcessId * UnixSystem<int, string> =
+    let private twoPollers () : ProcessId * UnixSystem<int, string, unit> =
         let pids, machine = Machines.withThreads linux 1 2
         let pid = pids.[0]
 
         let listener, machine =
             Machines.inProcess pid (KeventWorld.listenerAtIn pid 8080us) machine
 
-        let pollFor (thread : int) (milliseconds : int) (machine : UnixSystem<int, string>) =
+        let pollFor (thread : int) (milliseconds : int) (machine : UnixSystem<int, string, unit>) =
             Machines.doIn
                 pid
                 (fun view ->
@@ -329,15 +333,15 @@ module TestWakeMemo =
         remembers after |> shouldEqual false
 
     /// `a` and `b` are equal, through every way .NET and F# ask, and hash alike.
-    let private equalEveryWay (a : UnixSystem<int, string>) (b : UnixSystem<int, string>) : unit =
+    let private equalEveryWay (a : UnixSystem<int, string, unit>) (b : UnixSystem<int, string, unit>) : unit =
         (a = b) |> shouldEqual true
         a.Equals (b :> obj) |> shouldEqual true
-        (a :> IEquatable<UnixSystem<int, string>>).Equals b |> shouldEqual true
+        (a :> IEquatable<UnixSystem<int, string, unit>>).Equals b |> shouldEqual true
 
-        EqualityComparer<UnixSystem<int, string>>.Default.Equals (a, b)
+        EqualityComparer<UnixSystem<int, string, unit>>.Default.Equals (a, b)
         |> shouldEqual true
 
-        HashIdentity.Structural<UnixSystem<int, string>>.Equals (a, b)
+        HashIdentity.Structural<UnixSystem<int, string, unit>>.Equals (a, b)
         |> shouldEqual true
 
         (a :> IStructuralEquatable).Equals (b, StructuralComparisons.StructuralEqualityComparer)
@@ -384,10 +388,10 @@ module TestWakeMemo =
 
     [<Test>]
     let ``a system has no comparison, so no comparison can read its memo`` () : unit =
-        typeof<IComparable>.IsAssignableFrom typeof<UnixSystem<int, string>>
+        typeof<IComparable>.IsAssignableFrom typeof<UnixSystem<int, string, unit>>
         |> shouldEqual false
 
-        typeof<IStructuralComparable>.IsAssignableFrom typeof<UnixSystem<int, string>>
+        typeof<IStructuralComparable>.IsAssignableFrom typeof<UnixSystem<int, string, unit>>
         |> shouldEqual false
 
     [<Test>]
@@ -406,7 +410,7 @@ module TestWakeMemo =
         /// The bytes allocated while `answers` answers after the checked ones
         /// were given, of a system that has been swept once; and whether each
         /// answered the system itself.
-        let measure (answers : int) (machine : UnixSystem<int, string>) : int64 * bool =
+        let measure (answers : int) (machine : UnixSystem<int, string, unit>) : int64 * bool =
             let woken, swept = UnixWait.wake (forgetting machine)
             woken |> shouldEqual []
 
@@ -469,7 +473,7 @@ module TestWakeMemo =
     [<Test>]
     let ``a memo counts the answers it has given since its sweep, from none after each sweep`` () : unit =
 #if DEBUG
-        let hits (machine : UnixSystem<int, string>) : int =
+        let hits (machine : UnixSystem<int, string, unit>) : int =
             machine.Sweep.Remembered.Value.HitsSinceSweep
 
         let pid, machine = behindAWokenAccepter ()

@@ -77,13 +77,13 @@ module TestCopyFileSyscalls =
             (VirtualFileSystem.empty EntryNameMatching.Bytes epoch (owner 0u 0u))
 
     let private systemOnWith
-        (configure : UnixBootImage<int, string> -> UnixBootImage<int, string>)
+        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
         (platform : SimulatedUnixPlatform)
         (credentials : Credentials)
         (vfs : VirtualFileSystem)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> configure
             |> Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)
@@ -106,11 +106,11 @@ module TestCopyFileSyscalls =
         (platform : SimulatedUnixPlatform)
         (credentials : Credentials)
         (vfs : VirtualFileSystem)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         systemOnWith id platform credentials vfs
 
-    let private inodeAt (system : UnixSystem<int, string>) (fileName : string) : InodeNumber =
+    let private inodeAt (system : UnixSystem<int, string, unit>) (fileName : string) : InodeNumber =
         match
             Lone.UnixPathResolution.resolvePath
                 AtDirectory.CurrentDirectory
@@ -121,31 +121,31 @@ module TestCopyFileSyscalls =
         | Ok inode -> inode
         | Error error -> failwith $"/%s{fileName}: %O{error}"
 
-    let private entryOf (system : UnixSystem<int, string>) (fileName : string) : Inode =
+    let private entryOf (system : UnixSystem<int, string, unit>) (fileName : string) : Inode =
         match VirtualFileSystem.tryGet (inodeAt system fileName) (UnixSystem.fileSystem system) with
         | Some entry -> entry
         | None -> failwith $"/%s{fileName} is absent"
 
-    let private contentsOf (system : UnixSystem<int, string>) (fileName : string) : byte[] =
+    let private contentsOf (system : UnixSystem<int, string, unit>) (fileName : string) : byte[] =
         match (entryOf system fileName).Content with
         | InodeContent.RegularFile (contents, _) -> contents |> FileContents.toImmutableArray |> Seq.toArray
         | other -> failwith $"/%s{fileName} is %A{other}"
 
-    let private modeOf (system : UnixSystem<int, string>) (fileName : string) : int =
+    let private modeOf (system : UnixSystem<int, string, unit>) (fileName : string) : int =
         PermissionBits.toInt (Inode.permissions (entryOf system fileName))
 
     let private withRegistry
         (registry : FileDescriptorRegistry)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Lone.withFileDescriptors registry system
 
     let private opened
         (fileName : string)
         (access : FileAccessMode)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let fd, registry =
             FileDescriptorRegistry.openFile
@@ -159,12 +159,17 @@ module TestCopyFileSyscalls =
 
         fd, withRegistry registry system
 
-    let private offsetOf (fd : int) (system : UnixSystem<int, string>) : int64 =
+    let private offsetOf (fd : int) (system : UnixSystem<int, string, unit>) : int64 =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.File (_, offset)) -> offset
         | other -> failwith $"fd %d{fd} names %A{other}"
 
-    let private seekTo (fd : int) (offset : int64) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private seekTo
+        (fd : int)
+        (offset : int64)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         withRegistry (FileDescriptorRegistry.setOffset fd offset (Lone.fileDescriptors system)) system
 
     let private answerText (answer : SyscallAnswer) : string =
@@ -195,8 +200,8 @@ module TestCopyFileSyscalls =
     let private make
         (kind : string)
         (fileName : string)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         match kind with
         | "file-ro" -> opened fileName FileAccessMode.ReadOnly system
@@ -215,7 +220,7 @@ module TestCopyFileSyscalls =
             fd, withRegistry registry system
         | "pipe-r"
         | "pipe-w" ->
-            match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+            match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
             | Ok (Pipe2Answer.Created (readFd, writeFd), system) ->
                 (if kind = "pipe-r" then readFd else writeFd), system
             | other -> failwith $"pipe2: %A{other}"
@@ -232,8 +237,8 @@ module TestCopyFileSyscalls =
         | other -> failwith $"unknown kind %s{other}"
 
     let private kindsSystemWith
-        (configure : UnixBootImage<int, string> -> UnixBootImage<int, string>)
-        : UnixSystem<int, string>
+        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         systemOnWith
             configure
@@ -241,7 +246,7 @@ module TestCopyFileSyscalls =
             root
             (filesystem [ "ksrc", owner 0u 0u, 0o644, "hello" ; "kdst", owner 0u 0u, 0o644, "" ])
 
-    let private kindsSystem () : UnixSystem<int, string> = kindsSystemWith id
+    let private kindsSystem () : UnixSystem<int, string, unit> = kindsSystemWith id
 
     /// The probe's two kinds matrices as it printed them on tmpfs: the lines
     /// starting "in=" between the tmpfs run's header and the ext4 run's, whose
@@ -285,8 +290,8 @@ module TestCopyFileSyscalls =
         (outFd : int)
         (length : uint64)
         (flags : int)
-        (system : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         match UnixReadWrite.tryCopyFileRange (Callers.leader system) inFd outFd length flags system with
         | Ok result -> result
@@ -559,7 +564,7 @@ module TestCopyFileSyscalls =
 
     /// The probe's files: a 5-byte "src" (or `source`) and an empty "dst", both
     /// uid 1000's, copied by uid 1000.
-    let private overflowSystem (source : string) : UnixSystem<int, string> =
+    let private overflowSystem (source : string) : UnixSystem<int, string, unit> =
         systemOn
             SimulatedUnixPlatform.linuxX64
             u1000
@@ -646,13 +651,13 @@ module TestCopyFileSyscalls =
     /// The descriptors the probe's ORDER row `label` made, and the flags it
     /// passed, in a fresh system; `None` for the one row this kernel cannot
     /// make, a copy between two filesystems (it has one mount).
-    let private orderRow (label : string) : (int * int * int * UnixSystem<int, string>) option =
+    let private orderRow (label : string) : (int * int * int * UnixSystem<int, string, unit>) option =
         let at
             (fileName : string)
             (access : FileAccessMode)
             (offset : int64)
-            (system : UnixSystem<int, string>)
-            : int * UnixSystem<int, string>
+            (system : UnixSystem<int, string, unit>)
+            : int * UnixSystem<int, string, unit>
             =
             let fd, system = opened fileName access system
             fd, seekTo fd offset system
@@ -988,7 +993,7 @@ module TestCopyFileSyscalls =
         (fd : int)
         (access : UnixTimestamp)
         (modification : UnixTimestamp)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         =
         UnixPathResolution.tryUtimensat
             (Callers.leader system)
@@ -1050,13 +1055,15 @@ module TestCopyFileSyscalls =
         // Both ends of a pipe report the times set through either.
         let kinds = kindsSystem ()
 
-        match UnixPipe.tryPipe2 (Callers.leader kinds) 0 UserBuffer.Mapped kinds with
+        match UnixPipe.tryPipe2 (Callers.leader kinds) 0 (UserBuffer.Mapped ()) kinds with
         | Ok (Pipe2Answer.Created (readFd, writeFd), system) ->
             for fd in [ readFd ; writeFd ] do
                 match futimens fd atime mtime system with
                 | Ok (SyscallAnswer.Completed 0L, after) ->
                     for pipeEnd in [ readFd ; writeFd ] do
-                        match UnixPathResolution.tryFstat (Callers.leader after) pipeEnd UserBuffer.Mapped after with
+                        match
+                            UnixPathResolution.tryFstat (Callers.leader after) pipeEnd (UserBuffer.Mapped ()) after
+                        with
                         | Ok (FileStatusAnswer.Reported status) ->
                             (status.AccessTime, status.ModificationTime) |> shouldEqual (atime, mtime)
                         | other -> failwith $"fd %d{fd}: fstat(%d{pipeEnd}): %A{other}"

@@ -25,8 +25,8 @@ module internal DirectoryReading =
     /// Open `path` as `opendir` does, answering the descriptor or the errno.
     let openDirectory<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (path : UnixPath)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<int, UnixError> * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<int, UnixError> * UnixSystem<'Thread, 'Handler, unit>
         =
         match Answered.openPath path flags 0 system with
         | DescriptorAnswer.Returned fd, system -> Ok fd, system
@@ -36,10 +36,10 @@ module internal DirectoryReading =
     /// fails the fixture, as does a position that never reaches the end.
     let drain<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (fd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : DirectoryRecord list * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : DirectoryRecord list * UnixSystem<'Thread, 'Handler, unit>
         =
-        let rec go (fuel : int) (acc : DirectoryRecord list) (system : UnixSystem<'Thread, 'Handler>) =
+        let rec go (fuel : int) (acc : DirectoryRecord list) (system : UnixSystem<'Thread, 'Handler, unit>) =
             if fuel <= 0 then
                 failwith $"fd %d{fd} did not reach end-of-directory after %d{List.length acc} entries"
 

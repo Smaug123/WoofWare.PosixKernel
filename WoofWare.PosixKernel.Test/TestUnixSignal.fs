@@ -17,9 +17,9 @@ module TestUnixSignal =
         [ SimulatedUnixFlavour.Linux ; SimulatedUnixFlavour.Darwin ]
 
     let private systemOnWith
-        (configure : UnixBootImage<int, string> -> UnixBootImage<int, string>)
+        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
         (flavour : SimulatedUnixFlavour)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         UnixSystem.initial (HostPlatform.platformOf flavour)
         |> configure
@@ -28,17 +28,18 @@ module TestUnixSignal =
     let private systemLaunchedWith
         (configure : ProcessLaunch<int> -> ProcessLaunch<int>)
         (flavour : SimulatedUnixFlavour)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         UnixSystem.initial (HostPlatform.platformOf flavour)
         |> Launched.bootWith configure UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private systemOn (flavour : SimulatedUnixFlavour) : UnixSystem<int, string> = systemOnWith id flavour
+    let private systemOn (flavour : SimulatedUnixFlavour) : UnixSystem<int, string, unit> = systemOnWith id flavour
 
-    let private linux : UnixSystem<int, string> = systemOn SimulatedUnixFlavour.Linux
+    let private linux : UnixSystem<int, string, unit> =
+        systemOn SimulatedUnixFlavour.Linux
 
     /// A Linux process booted with `pid`.
-    let private linuxWithPid (pid : int32) : UnixSystem<int, string> =
+    let private linuxWithPid (pid : int32) : UnixSystem<int, string, unit> =
         systemOnWith (Launched.processId (ProcessId.parseOrFail "test" pid)) SimulatedUnixFlavour.Linux
 
     let private self : int32 = ProcessId.toInt32 (Lone.pid linux)
@@ -77,11 +78,11 @@ module TestUnixSignal =
     [<Test>]
     let ``sigreturn of a frame that is not the thread's innermost is the client's mistake`` () : unit =
         for flavour in flavours do
-            let refused (frame : HandlerFrameId) (system : UnixSystem<int, string>) : unit =
+            let refused (frame : HandlerFrameId) (system : UnixSystem<int, string, unit>) : unit =
                 let exn =
                     Assert.Throws<ArgumentException> (fun () ->
                         UnixSignal.sigreturn (Callers.leader system) frame system
-                        |> ignore<UnixSystem<int, string>>
+                        |> ignore<UnixSystem<int, string, unit>>
                     )
 
                 exn.ParamName |> shouldEqual "frame"
@@ -255,7 +256,7 @@ module TestUnixSignal =
 
                 // Everything but the signals is untouched by a process that
                 // carries on or stops.
-                let survivor (after : UnixSystem<int, string>) : unit =
+                let survivor (after : UnixSystem<int, string, unit>) : unit =
                     after
                     |> Lone.mapProc (fun proc ->
                         { proc with
@@ -340,7 +341,7 @@ module TestUnixSignal =
         (flavour : SimulatedUnixFlavour)
         (coreDumps : CoreDumps)
         (signal : Signal)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         let system = systemLaunchedWith (ProcessLaunch.withCoreDumps coreDumps) flavour
         let numbering = Kernel.signalNumbering system
@@ -358,7 +359,7 @@ module TestUnixSignal =
     /// The process `before` was, ended by `onReturnToUser` of its only thread:
     /// how it ended. The system it leaves holds no process, and is what
     /// `exit_group` leaves of `before`.
-    let private endedOnReturn (before : UnixSystem<int, string>) : ProcessTermination =
+    let private endedOnReturn (before : UnixSystem<int, string, unit>) : ProcessTermination =
         match UnixSignal.tryOnReturnToUser (Callers.thread 0 before) before with
         | Ok (ProcessFate.ProcessEnded (ended, after)) ->
             EndedProcess.processId ended |> shouldEqual (Lone.pid before)
@@ -520,8 +521,8 @@ module TestUnixSignal =
     /// send.
     let private sender : int = 9
 
-    let private sentFor (case : ReturnCase) : UnixSystem<int, string> option =
-        let setMask (thread : int) (signals : Set<Signal>) (system : UnixSystem<int, string>) =
+    let private sentFor (case : ReturnCase) : UnixSystem<int, string, unit> option =
+        let setMask (thread : int) (signals : Set<Signal>) (system : UnixSystem<int, string, unit>) =
             let numbering = Kernel.signalNumbering system
             let mask = SignalMask.ofSignals numbering signals
 
@@ -589,7 +590,7 @@ module TestUnixSignal =
         // rather than set by a mask call: a send may have made a signal
         // deliverable to the thread under the mask it was sent under, and a
         // thread that owes a return to user mode makes no call.
-        let maskedOnReturn (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let maskedOnReturn (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             let numbering = Kernel.signalNumbering system
 
             system
@@ -654,7 +655,7 @@ module TestUnixSignal =
             // a signal is still deliverable to it; and, for the leader, whose
             // frames may come to block a signal of the process's, each other
             // thread owing one where such a signal is now deliverable to it.
-            let withSignalsAfter (goesOn : bool) (signals : SignalState<int, string>) : UnixSystem<int, string> =
+            let withSignalsAfter (goesOn : bool) (signals : SignalState<int, string>) : UnixSystem<int, string, unit> =
                 let returned =
                     system
                     |> Lone.mapProc (fun proc ->
@@ -685,7 +686,7 @@ module TestUnixSignal =
                     | None -> returned
                 )
 
-            let withSignals : SignalState<int, string> -> UnixSystem<int, string> =
+            let withSignals : SignalState<int, string> -> UnixSystem<int, string, unit> =
                 withSignalsAfter false
 
             match UnixSignal.tryOnReturnToUser (Callers.thread case.Returning system) system, decided with

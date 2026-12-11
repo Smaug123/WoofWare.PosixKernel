@@ -52,20 +52,20 @@ module PendingSignal =
     let make
         (transferrer : int)
         (pending : PendingSignal)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         if transferrer = 1 then
             failwith "PendingSignal.make: thread 1 is the other thread"
 
         let system = Threads.ensure 1 system
 
-        let install (disposition : SignalDisposition<string>) (system : UnixSystem<int, string>) =
+        let install (disposition : SignalDisposition<string>) (system : UnixSystem<int, string, unit>) =
             match UnixSignal.sigaction (Callers.leader system) 10 (Some disposition) system with
             | SigactionAnswer.Completed _, system -> system
             | SigactionAnswer.Failed error, _ -> failwith $"sigaction: %O{error}"
 
-        let send (target : int) (signo : int) (system : UnixSystem<int, string>) =
+        let send (target : int) (signo : int) (system : UnixSystem<int, string, unit>) =
             match UnixSignal.tryPthreadKill (Callers.thread 1 system) target signo system with
             | Ok (ProcessFate.Continues (KillAnswer.Completed KillOutcome.ProcessRuns, system)) -> system
             | other -> failwith $"pthread_kill %d{target} %d{signo}: %A{other}"
@@ -91,8 +91,8 @@ module PendingSignal =
     let returned
         (transferrer : int)
         (pending : PendingSignal)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let owed = Lone.owedBy transferrer system
 

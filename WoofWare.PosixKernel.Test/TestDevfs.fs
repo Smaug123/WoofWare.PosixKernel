@@ -154,7 +154,7 @@ module TestDevfs =
         (credentials : Credentials)
         (seed : Map<DirectoryEntryName, SeedEntry>)
         (contents : Map<DirectoryEntryName, SeedEntry>)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         UnixSystem.initial darwin
         |> UnixBootImage.withBootTime bootTime
@@ -164,11 +164,15 @@ module TestDevfs =
         |> Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     /// The probed machine, as uid 501.
-    let private probed () : UnixSystem<int, string> =
+    let private probed () : UnixSystem<int, string, unit> =
         bootedWith user501 probedSeed probedContents
 
     /// `system` with its realtime clock moved on to `instant`.
-    let private clockAt (instant : UnixTimestamp) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private clockAt
+        (instant : UnixTimestamp)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         let now = UnixSystem.realtime system
 
         let nanoseconds =
@@ -180,15 +184,15 @@ module TestDevfs =
 
         UnixSystem.advanceClock nanoseconds system
 
-    let private lstat (path : string) (system : UnixSystem<int, string>) : Result<FileStatusAnswer, StatRefusal> =
+    let private lstat (path : string) (system : UnixSystem<int, string, unit>) : Result<FileStatusAnswer, StatRefusal> =
         UnixPathResolution.tryStat
             (Callers.leader system)
             SymlinkPolicy.NoFollowFinal
             (PathArg.ofText path)
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             system
 
-    let private reported (path : string) (system : UnixSystem<int, string>) : FileStatus =
+    let private reported (path : string) (system : UnixSystem<int, string, unit>) : FileStatus =
         match lstat path system with
         | Ok (FileStatusAnswer.Reported status) -> status
         | other -> failwith $"lstat %s{path}: expected a status, got %A{other}"
@@ -298,7 +302,7 @@ module TestDevfs =
         let dev = (reported "/dev" system).Inode
         let monotonic = (reported "/dev/monotonic" system).Inode
 
-        let listed (path : string) (system : UnixSystem<int, string>) =
+        let listed (path : string) (system : UnixSystem<int, string, unit>) =
             match DirectoryReading.openDirectory (UnixPath.parseOrFail context path) system with
             | Ok fd, system -> DirectoryReading.drain fd system |> fst
             | Error error, _ -> failwith $"opening %s{path}: %O{error}"
@@ -394,7 +398,7 @@ module TestDevfs =
             // end each move it to now, truncated to the microsecond.
             let system = probed ()
 
-            let atime (system : UnixSystem<int, string>) = (reported directory system).AccessTime
+            let atime (system : UnixSystem<int, string, unit>) = (reported directory system).AccessTime
 
             let clockFor (step : string) =
                 steps |> List.find (fun (label, _) -> label = step) |> snd |> clockOf
@@ -416,12 +420,12 @@ module TestDevfs =
 
             atime system |> shouldEqual before
 
-            let readOne (system : UnixSystem<int, string>) =
+            let readOne (system : UnixSystem<int, string, unit>) =
                 match UnixNamespace.tryReadDirectoryEntry (Callers.leader system) fd system with
                 | Ok (answer, system) -> answer, system
                 | Error refusal -> failwith $"reading %s{directory}: %s{ReadDirectoryRefusal.describe refusal}"
 
-            let stepped (step : string) (system : UnixSystem<int, string>) =
+            let stepped (step : string) (system : UnixSystem<int, string, unit>) =
                 let system = clockAt (clockFor step) system
                 let answer, system = readOne system
 
@@ -441,7 +445,7 @@ module TestDevfs =
             let _, system = stepped second system
 
             // Read on to the end, then the call there.
-            let rec toEnd (system : UnixSystem<int, string>) =
+            let rec toEnd (system : UnixSystem<int, string, unit>) =
                 match readOne system with
                 | ReadDirectoryAnswer.Entry _, system -> toEnd system
                 | ReadDirectoryAnswer.EndOfDirectory, system -> system
@@ -465,7 +469,11 @@ module TestDevfs =
             let fields = fieldsOf row
 
             match
-                UnixPathResolution.tryStatfs (Callers.leader system) (PathArg.ofText row.[1]) UserBuffer.Mapped system
+                UnixPathResolution.tryStatfs
+                    (Callers.leader system)
+                    (PathArg.ofText row.[1])
+                    (UserBuffer.Mapped ())
+                    system
             with
             | Ok (FileSystemStatisticsAnswer.Reported (FileSystemStatistics.Darwin statistics)) ->
                 statistics.Type |> shouldEqual (uint32 fields.["type"])
@@ -538,7 +546,7 @@ module TestDevfs =
         seek 5L 0 |> shouldEqual (SyscallAnswer.Completed 5L)
         seek -1L 0 |> shouldEqual (SyscallAnswer.Failed UnixError.EINVAL)
 
-        match UnixPathResolution.fstatfs (Callers.leader system) fd UserBuffer.Mapped system with
+        match UnixPathResolution.fstatfs (Callers.leader system) fd (UserBuffer.Mapped ()) system with
         | FileSystemStatisticsAnswer.Reported (FileSystemStatistics.Darwin statistics) ->
             statistics.Type |> shouldEqual 19u
         | other -> failwith $"fstatfs: %A{other}"
@@ -546,7 +554,7 @@ module TestDevfs =
         // Measured, a read returns bytes, which this kernel does not model.
         fields.["read(16)"] |> shouldEqual "-> ok"
 
-        match UnixReadWrite.tryRead (Callers.leader system) fd UserBuffer.Mapped 16UL system with
+        match UnixReadWrite.tryRead (Callers.leader system) fd (UserBuffer.Mapped ()) 16UL system with
         | Error (ReadRefusal.DevfsDirectory _) -> ()
         | other -> failwith $"read of /dev: expected a refusal, got %A{other}"
 
@@ -555,7 +563,7 @@ module TestDevfs =
     /// What the model answers one NS row's call, rendered as the probe renders
     /// its answer ("ok" or the errno), or `None` for a call this library has
     /// no syscall for. A refusal renders as "refused: " and its description.
-    let private answerOf (call : string) (system : UnixSystem<int, string>) : string option =
+    let private answerOf (call : string) (system : UnixSystem<int, string, unit>) : string option =
         let open' = call.IndexOf '('
         let syscall = call.Substring (0, open')
         let inside = call.Substring (open' + 1, call.Length - open' - 2)
@@ -582,7 +590,7 @@ module TestDevfs =
 
         let ofResult
             (describe : 'refusal -> string)
-            (result : Result<SyscallAnswer * UnixSystem<int, string>, 'refusal>)
+            (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, 'refusal>)
             =
             match result with
             | Ok (answer, _) -> rendered answer
@@ -1182,7 +1190,7 @@ module TestDevfs =
 
     [<Test>]
     let ``devfs contents a Darwin kernel could not hold are refused`` () : unit =
-        let image : UnixBootImage<int, string> = UnixSystem.initial darwin
+        let image : UnixBootImage<int, string, unit> = UnixSystem.initial darwin
 
         let refused (contents : Map<DirectoryEntryName, SeedEntry>) =
             UnixBootImage.tryWithDeviceFileSystem contents image |> Result.map ignore
@@ -1219,7 +1227,7 @@ module TestDevfs =
         // On Linux, a devtmpfs takes 255 bytes and any number.
         UnixBootImage.tryWithDeviceFileSystem
             (Map.ofList [ long, SeedEntry.CharacterDevice (DeviceNumber (256u, 0u), bits 0o666, None) ])
-            (UnixSystem.initial<int, string> linux)
+            (UnixSystem.initial<int, string, unit> linux)
         |> Result.isOk
         |> shouldEqual true
 
@@ -1228,7 +1236,7 @@ module TestDevfs =
         let property (contents : Map<DirectoryEntryName, SeedEntry>, seconds : int64, order : int) =
             let boot = UnixTimestamp.ofSeconds seconds
 
-            let steps : (UnixBootImage<int, string> -> UnixBootImage<int, string>) list =
+            let steps : (UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>) list =
                 [
                     UnixBootImage.withBootTime boot
                     Launched.fileSystem boot rootOwner probedSeed
@@ -1272,7 +1280,7 @@ module TestDevfs =
                 |> Launched.fileSystem bootTime rootOwner probedSeed
                 |> Launched.bootWith (Launched.credentials rootCredentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-            let rec find (path : string) (system : UnixSystem<int, string>) : int =
+            let rec find (path : string) (system : UnixSystem<int, string, unit>) : int =
                 let fd, system =
                     match DirectoryReading.openDirectory (UnixPath.parseOrFail context path) system with
                     | Ok fd, system -> fd, system

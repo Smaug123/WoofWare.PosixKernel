@@ -32,21 +32,21 @@ module TestPollTimeout =
 
     let private withRegistry
         (registry : FileDescriptorRegistry)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Lone.withFileDescriptors registry system
 
-    let private idOf (fd : int) (system : UnixSystem<int, string>) : OpenFileDescriptionId =
+    let private idOf (fd : int) (system : UnixSystem<int, string, unit>) : OpenFileDescriptionId =
         match FileDescriptorRegistry.tryFindWithId fd (Lone.fileDescriptors system) with
         | Some (id, _) -> id
         | None -> failwith $"fd %d{fd} names no description"
 
     /// A Linux-flavoured system with thread 1 registered, a listening socket with an
     /// empty accept queue, and the descriptor onto it.
-    let private world : int * UnixSystem<int, string> =
+    let private world : int * UnixSystem<int, string, unit> =
         let system =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let system = Threads.spawn thread system
@@ -103,10 +103,14 @@ module TestPollTimeout =
         |> withRegistry registry
 
     let private listener : int = fst world
-    let private idle : UnixSystem<int, string> = snd world
+    let private idle : UnixSystem<int, string, unit> = snd world
 
     /// `system` with the listener's accept queue holding `queue`.
-    let private withQueue (queue : ConnectionId list) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private withQueue
+        (queue : ConnectionId list)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         let socketId =
             match FileDescriptorRegistry.tryFindTarget listener (Lone.fileDescriptors system) with
             | Some (OpenFileTarget.Socket socketId) -> socketId
@@ -133,10 +137,10 @@ module TestPollTimeout =
             )
             system
 
-    let private ready : UnixSystem<int, string> -> UnixSystem<int, string> =
+    let private ready : UnixSystem<int, string, unit> -> UnixSystem<int, string, unit> =
         withQueue [ ConnectionId 99L ]
 
-    let private after (nanoseconds : int64) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private after (nanoseconds : int64) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         UnixSystem.advanceClock nanoseconds system
 
     let private entry (fd : int) (events : int16) : PollEntry =
@@ -148,26 +152,26 @@ module TestPollTimeout =
     let private parks
         (entries : PollEntry list)
         (milliseconds : int)
-        (system : UnixSystem<int, string>)
-        : WakeCondition * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : WakeCondition * UnixSystem<int, string, unit>
         =
         match PollCall.tryPoll (Callers.thread thread system) entries milliseconds system with
         | Ok (PollOutcome.WouldBlock condition, parked) -> condition, parked
         | other -> failwith $"expected a park, got %A{other}"
 
-    let private finishes (system : UnixSystem<int, string>) : int16 list * int * UnixSystem<int, string> =
+    let private finishes (system : UnixSystem<int, string, unit>) : int16 list * int * UnixSystem<int, string, unit> =
         let system = Woken.thread thread system
 
         match UnixPoll.tryFinishPoll (Callers.thread thread system) system with
         | Ok (PollOutcome.Answered (reported, count), finished) -> reported, count, finished
         | other -> failwith $"expected the poll to finish, got %A{other}"
 
-    let private reparks (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private reparks (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixPoll.tryFinishPoll (Callers.thread thread system) system with
         | Ok (PollOutcome.WouldBlock _, parked) -> parked
         | other -> failwith $"expected the poll to park again, got %A{other}"
 
-    let private woken (system : UnixSystem<int, string>) : Set<WakePrimitive> option =
+    let private woken (system : UnixSystem<int, string, unit>) : Set<WakePrimitive> option =
         match Lone.wakes system with
         | [] -> None
         | [ woken, fired ] when woken = thread -> Some fired
@@ -341,7 +345,7 @@ module TestPollTimeout =
     let ``a deadline past the clock's range is refused, and one just inside it parks`` () : unit =
         let timeout = 1_000_000L
 
-        let nearTheEnd (uptime : int64) : UnixSystem<int, string> = UnixSystem.advanceClock uptime idle
+        let nearTheEnd (uptime : int64) : UnixSystem<int, string, unit> = UnixSystem.advanceClock uptime idle
 
         let late = nearTheEnd (System.Int64.MaxValue - timeout + 1L)
 
@@ -463,7 +467,7 @@ module TestPollTimeout =
     /// going around `UnixDescriptor.close` could, and every hold a call had on
     /// what `fd` named let go of behind the calls' backs, so that the close
     /// destroys it if no other descriptor names it.
-    let private forgeRebind (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private forgeRebind (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let registry = Lone.fileDescriptors system
         let id = FileDescriptorRegistry.tryFindId fd registry |> Option.get
 
@@ -495,7 +499,7 @@ module TestPollTimeout =
         reopened |> shouldEqual fd
         withRegistry registry system
 
-    let private pollDefects (system : UnixSystem<int, string>) : UnixSystemDefect<int> list =
+    let private pollDefects (system : UnixSystem<int, string, unit>) : UnixSystemDefect<int, unit> list =
         // `Is*` tests rather than a match: `UnixSystemDefect` has 64 cases, so a
         // match with two outcomes compiles to a 64-entry switch with two targets,
         // whose branch the x64 JIT of runtimes 10.0.0 to 10.0.11 inverts
@@ -596,7 +600,7 @@ module TestPollTimeout =
                     {
                         Epoll = idOf listener idle
                         MaxEvents = 1
-                        Buffer = UserBuffer.Mapped
+                        Buffer = UserBuffer.Mapped ()
                         Deadline = None
                     }
             ] do

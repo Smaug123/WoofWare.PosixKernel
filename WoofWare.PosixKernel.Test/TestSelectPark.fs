@@ -32,7 +32,7 @@ module TestSelectPark =
         : unit
         =
         let property (select : ParkedSelect) : unit =
-            let parked = ParkedSyscall.Select select
+            let parked : ParkedSyscall<unit> = ParkedSyscall.Select select
             let signal = WakeCondition.Primitive WakePrimitive.SignalDeliverable
 
             let expected =
@@ -57,7 +57,7 @@ module TestSelectPark =
 
         Check.One (propertyConfig, Prop.forAll (Arb.fromGen selectGen) property)
 
-    let private boot (flavour : SimulatedUnixFlavour) : UnixSystem<int, string> =
+    let private boot (flavour : SimulatedUnixFlavour) : UnixSystem<int, string, unit> =
         UnixSystem.initial (HostPlatform.platformOf flavour)
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 

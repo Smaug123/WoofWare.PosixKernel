@@ -23,19 +23,20 @@ module TestKeventMeasured =
     /// One scenario's state and the rows it has recorded so far.
     type private Script () =
         let rows = ResizeArray<string list * KeventWorld.Observed> ()
-        member val System : UnixSystem<int, string> = KeventWorld.darwin with get, set
+        member val System : UnixSystem<int, string, unit> = KeventWorld.darwin with get, set
         member val Names : Map<int, string> = Map.empty with get, set
         member this.Rows : (string list * KeventWorld.Observed) list = List.ofSeq rows
 
         member this.Name (fd : int) (name : string) : unit =
             this.Names <- Map.add fd name this.Names
 
-        member this.Fresh (f : UnixSystem<int, string> -> int * UnixSystem<int, string>) : int =
+        member this.Fresh (f : UnixSystem<int, string, unit> -> int * UnixSystem<int, string, unit>) : int =
             let fd, system = f this.System
             this.System <- system
             fd
 
-        member this.Step (f : UnixSystem<int, string> -> UnixSystem<int, string>) : unit = this.System <- f this.System
+        member this.Step (f : UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>) : unit =
+            this.System <- f this.System
 
         /// `kevent(kq, changes, nchanges, out, nevents, {0,0})`, recorded under `prefix`.
         member this.KeventN
@@ -53,7 +54,7 @@ module TestKeventMeasured =
                     nchanges
                     changes
                     nevents
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (TimespecArgument.Readable
                         {
                             Seconds = 0L
@@ -941,7 +942,7 @@ module TestKeventMeasured =
                         0
                         []
                         4
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         TimespecArgument.Null
                         system
                 with

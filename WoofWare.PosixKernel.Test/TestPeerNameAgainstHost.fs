@@ -328,7 +328,7 @@ module TestPeerNameAgainstHost =
 
     // --------------------------------------------------------------- model
 
-    let private modelName (fd : int) (system : UnixSystem<int, string>) : Ipv4Endpoint =
+    let private modelName (fd : int) (system : UnixSystem<int, string, unit>) : Ipv4Endpoint =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) ->
             match (UnixMachineState.socket socketId (Kernel.machine system)).Ipv4Binding with
@@ -339,26 +339,26 @@ module TestPeerNameAgainstHost =
     let private modelBuild
         (platform : SimulatedUnixPlatform)
         (scenario : Scenario)
-        : int * Roles * UnixSystem<int, string>
+        : int * Roles * UnixSystem<int, string, unit>
         =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let create (domain : SocketDomain) (kind : SocketKind) (protocol : SocketProtocol) system =
             NewSocket.create domain kind protocol system
 
-        let bindTo (fd : int) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string>) =
-            match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet platform endpoint) system with
+        let bindTo (fd : int) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string, unit>) =
+            match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform endpoint) system with
             | Ok (BindAnswer.Bound _, system) -> system
             | other -> failwith $"the model's bind of fd %d{fd} answered %A{other}"
 
-        let connectTo (fd : int) (blob : byte[]) (system : UnixSystem<int, string>) =
-            match CopyIn.connect fd UserBuffer.Mapped 16u blob system with
+        let connectTo (fd : int) (blob : byte[]) (system : UnixSystem<int, string, unit>) =
+            match CopyIn.connect fd (UserBuffer.Mapped ()) 16u blob system with
             | Ok (_, system) -> system
             | Error refusal -> failwith $"the model refused a connect: %s{ConnectRefusal.describe refusal}"
 
-        let listener (address : Ipv4Endpoint) (system : UnixSystem<int, string>) =
+        let listener (address : Ipv4Endpoint) (system : UnixSystem<int, string, unit>) =
             let fd, system =
                 create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
@@ -368,12 +368,14 @@ module TestPeerNameAgainstHost =
             | Ok (ListenAnswer.Listening _, system) -> fd, (modelName fd system).Port, system
             | other -> failwith $"the model's listen answered %A{other}"
 
-        let accept (listener : int) (system : UnixSystem<int, string>) =
-            match UnixConnection.tryAccept (Callers.thread 0 system) listener UserBuffer.Mapped (Some 16u) 0 system with
+        let accept (listener : int) (system : UnixSystem<int, string, unit>) =
+            match
+                UnixConnection.tryAccept (Callers.thread 0 system) listener (UserBuffer.Mapped ()) (Some 16u) 0 system
+            with
             | Ok (AcceptOutcome.Accepted (fd, _), system) -> fd, system
             | other -> failwith $"the model's accept answered %A{other}"
 
-        let close (fd : int) (system : UnixSystem<int, string>) =
+        let close (fd : int) (system : UnixSystem<int, string, unit>) =
             match UnixDescriptor.tryClose (Callers.leader system) fd system with
             | Ok (SyscallAnswer.Completed _, system) -> system
             | Ok (SyscallAnswer.Failed error, _) -> failwith $"the model's close answered %O{error}"
@@ -392,7 +394,7 @@ module TestPeerNameAgainstHost =
 
             listenerFd, client, roles, system
 
-        let deadPort (system : UnixSystem<int, string>) =
+        let deadPort (system : UnixSystem<int, string, unit>) =
             let fd, system =
                 create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
@@ -467,8 +469,8 @@ module TestPeerNameAgainstHost =
                             client
                             level
                             optionName
-                            UserBuffer.Mapped
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
+                            (UserBuffer.Mapped ())
                             (Some 4u)
                             system
                     with
@@ -691,14 +693,14 @@ module TestPeerNameAgainstHost =
         (fd : int)
         (destination : Destination)
         (declared : uint32)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         : Observed
         =
         let platform = UnixSystem.platform system
 
         let userBuffer =
             match destination with
-            | Destination.Real -> UserBuffer.Mapped
+            | Destination.Real -> UserBuffer.Mapped ()
             | Destination.Null -> UserBuffer.Unmapped 0UL
             | Destination.Faulting -> UserBuffer.Unmapped faultingPage.Value
 

@@ -135,22 +135,22 @@ module internal OpenFlagWords =
     /// `OpenOutcomes.openPathIn`, by the leader of the process `pid` and
     /// failing the test if the call sleeps, given the flag word that stands
     /// for `flags` on the system's own platform.
-    let openPathIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let openPathIn<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
         (path : PathArgumentBytes)
         (flags : OpenFlags)
         (mode : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<DescriptorAnswer * UnixSystem<'Thread, 'Handler>, OpenRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<DescriptorAnswer * UnixSystem<'Thread, 'Handler, 'Address>, OpenRefusal>
         =
         OpenOutcomes.openPathIn pid path (encode (UnixSystem.platform system) flags) mode system
 
     /// `openPathIn` the only process on the machine.
-    let openPath<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let openPath<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (path : PathArgumentBytes)
         (flags : OpenFlags)
         (mode : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<DescriptorAnswer * UnixSystem<'Thread, 'Handler>, OpenRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<DescriptorAnswer * UnixSystem<'Thread, 'Handler, 'Address>, OpenRefusal>
         =
         openPathIn (Lone.pid system) path flags mode system
