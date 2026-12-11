@@ -76,6 +76,7 @@ module TestQueryCost =
 
         match name with
         | "owesReturn" -> fun system -> UnixSignal.owesReturn leader system |> ignore<bool>
+        | "owingReturn" -> fun system -> UnixSignal.owingReturn pid system |> ignore<Set<int>>
         | "runningOn" -> fun system -> UnixScheduling.runningOn leader system |> ignore<CpuId option>
         | "satisfied" ->
             fun system ->
@@ -99,6 +100,7 @@ module TestQueryCost =
         | name -> failwith $"no question named %s{name}"
 
     [<TestCase "owesReturn">]
+    [<TestCase "owingReturn">]
     [<TestCase "runningOn">]
     [<TestCase "satisfied">]
     [<TestCase "leader">]

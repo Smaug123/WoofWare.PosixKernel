@@ -1079,3 +1079,51 @@ module TestSignalDue =
                 (false, CallAdmission.Absent), 11000
             ] do
             (label, coverage.Count label > floor) |> shouldEqual (label, true)
+
+    /// Which threads `UnixSignal.owingReturn` names, for coverage.
+    [<RequireQualifiedAccess>]
+    type private Owing =
+        | Nobody
+        | LeaderAlone
+        | AnotherThread
+
+    /// `UnixSignal.owingReturn` names exactly the threads of the process of
+    /// which `UnixSignal.owesReturn` answers `true`, in every system the run
+    /// reaches. The fixed sample reaches systems where nobody owes, where the
+    /// leader alone does, and where another thread does.
+    [<Test>]
+    let ``owingReturn names exactly the threads of which owesReturn answers true`` () : unit =
+        let agrees
+            (cover : Owing -> unit)
+            (context : string)
+            (pid : ProcessId)
+            (system : UnixSystem<int, string, unit>)
+            : unit
+            =
+            let owing = UnixSignal.owingReturn pid system
+
+            let expected =
+                UnixSystem.threads pid system
+                |> Map.keys
+                |> Seq.filter (fun thread -> UnixSignal.owesReturn (Caller.make pid thread) system)
+                |> Set.ofSeq
+
+            if owing <> expected then
+                failwith $"%s{context}: owingReturn answered %A{owing}, and owesReturn answers true of %A{expected}"
+
+            let leader = UnixSystem.leader pid system
+
+            if Set.isEmpty owing then Owing.Nobody
+            elif owing = Set.singleton leader then Owing.LeaderAlone
+            else Owing.AnotherThread
+            |> cover
+
+        let coverage =
+            CoverageSample.check
+                (Config.QuickThrowOnFailure.WithMaxTest 500)
+                (Arb.fromGen runGen)
+                (fun cover case -> run ignore (agrees cover) case)
+
+        // Each about a third of what the fixed sample reaches.
+        for label, floor in [ Owing.Nobody, 2900 ; Owing.LeaderAlone, 300 ; Owing.AnotherThread, 500 ] do
+            (label, coverage.Count label > floor) |> shouldEqual (label, true)
