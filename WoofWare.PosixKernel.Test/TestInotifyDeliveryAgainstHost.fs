@@ -27,8 +27,14 @@ open WoofWare.PosixKernel.Test.InotifyDeliveryOps
 /// and every `IN_IGNORED` is compared, that of a watched inode's going as
 /// well as that of an `inotify_rm_watch`. Linux only; elsewhere the test is
 /// ignored.
+///
+/// It runs alone. What a close queues when it releases a file (`IN_CLOSE_*`,
+/// or a dead inode's `IN_DELETE_SELF`) is queued only by the release, so a
+/// reference another test's thread holds meanwhile delays it, perhaps past a
+/// watch added since; a process forked from the test host, for one, holds a
+/// copy of every descriptor until it closes its copy or exits.
 [<TestFixture>]
-[<Parallelizable(ParallelScope.All)>]
+[<NonParallelizable>]
 module TestInotifyDeliveryAgainstHost =
 
     [<DllImport("libc", EntryPoint = "link", SetLastError = true)>]
