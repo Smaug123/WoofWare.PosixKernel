@@ -2240,18 +2240,10 @@ module UnixPoll =
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<EpollWaitOutcome * ProcessView<'Thread, 'Handler, 'Address>, EpollWaitRefusal>
         =
-        let held =
-            match UnixThreadTable.parkedFor thread system.Threads with
-            | Some parked -> ParkedSyscall.descriptions parked
-            | None -> []
-
         // The call's reference to the epoll instance goes as it returns, and with it the
         // epoll instance, if no descriptor names it any more (`open-file-references.c`
         // section E).
-        finishEpollWaitHolding thread system
-        |> Result.map (fun (outcome, after) ->
-            outcome, ObjectLifetime.releaseUnreferencedUnrefusable "UnixPoll.finishEpollWait" held after
-        )
+        ObjectLifetime.finishReleasingPark "UnixPoll.finishEpollWait" thread (finishEpollWaitHolding thread) system
 
     /// `finishEpollWait`, with a refusal answered as the `Error` rather than raised.
     let internal tryFinishEpollWait<'Thread, 'Handler, 'Address
