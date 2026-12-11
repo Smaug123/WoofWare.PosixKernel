@@ -678,7 +678,8 @@ module TestTcpSendMsgProbe =
     /// that is less), then a `sendmsg` of three iovecs of `each` bytes; and
     /// what that came to, the peer having taken the rest of the filler and
     /// then everything the call sent. A call that sleeps is taken as a
-    /// real one is at its `SO_SNDTIMEO`: what it has sent, or `EAGAIN`.
+    /// real one is at its `SO_SNDTIMEO`: what its park counts as sent, or
+    /// `EAGAIN` if that is nothing.
     let private t6 (platform : SimulatedUnixPlatform) (inputs : Map<string, string>) : Sent =
         let system = boot platform
         let flavour = SimulatedUnixPlatform.flavour platform
@@ -761,7 +762,12 @@ module TestTcpSendMsgProbe =
             | SteppedCall.SendMsg (ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Failed errno), system)) ->
                 Error $"%O{errno}", false, system
             | SteppedCall.SendMsg (ProcessFate.Continues (WriteOutcome.WouldBlock _, system)) ->
-                Error "EAGAIN", true, system
+                let written =
+                    match Proc.parkedIn (Callers.leader system) system with
+                    | Some (ParkedSyscall.ConnectionWrite write) -> write.Written
+                    | other -> failwith $"the sendmsg slept parked as %A{other}"
+
+                (if written > 0 then Ok written else Error "EAGAIN"), true, system
             | other -> failwith $"sendmsg: %A{other}"
 
         let _, system = take (filler - drained) 0 system
@@ -776,10 +782,7 @@ module TestTcpSendMsgProbe =
             )
 
         {
-            Returned =
-                match returned, slept with
-                | Error _, true when not received.IsEmpty -> Ok received.Length
-                | returned, _ -> returned
+            Returned = returned
             Slept = slept
             Received = received.Length
             Prefix =
