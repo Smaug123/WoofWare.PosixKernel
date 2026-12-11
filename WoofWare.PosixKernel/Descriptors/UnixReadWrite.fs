@@ -3505,18 +3505,10 @@ module UnixReadWrite =
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<ReadOutcome * ProcessView<'Thread, 'Handler, 'Address>, ReadRefusal>
         =
-        let held =
-            match UnixThreadTable.parkedFor thread system.Threads with
-            | Some parked -> ParkedSyscall.descriptions parked
-            | None -> []
-
         // The call's reference to the read end goes as it returns, and with it
         // the read end, if no descriptor names it any more
         // (`open-file-references.c` section B1).
-        finishReadHolding thread system
-        |> Result.map (fun (outcome, after) ->
-            outcome, ObjectLifetime.releaseUnreferencedUnrefusable "UnixReadWrite.finishRead" held after
-        )
+        ObjectLifetime.finishReleasingPark "UnixReadWrite.finishRead" thread (finishReadHolding thread) system
 
     /// `finishRead`, with a refusal answered as the `Error` rather than raised.
     let internal tryFinishRead<'Thread, 'Handler, 'Address
