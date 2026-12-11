@@ -864,6 +864,8 @@
     <EmbeddedResource Include="..\docs\plans\2026-10-18-udp-data-path\udp-msg.darwin-27.0.txt" LogicalName="WoofWare.PosixKernel.Test.udpMsg.darwin.txt" />
     <EmbeddedResource Include="..\docs\probes\tcp-sendmsg\measured-linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.tcpSendMsg.linux.txt" />
     <EmbeddedResource Include="..\docs\probes\tcp-sendmsg\measured-darwin-27.2.txt" LogicalName="WoofWare.PosixKernel.Test.tcpSendMsg.darwin.txt" />
+    <EmbeddedResource Include="..\docs\probes\tcp-sendmsg\measured-huge-iovec-linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.hugeIovec.linux.txt" />
+    <EmbeddedResource Include="..\docs\probes\tcp-sendmsg\measured-huge-iovec-darwin-27.2.txt" LogicalName="WoofWare.PosixKernel.Test.hugeIovec.darwin.txt" />
     <EmbeddedResource Include="..\docs\plans\2026-10-18-udp-data-path\udp-capacity.linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.udpCapacity.linux.txt" />
     <EmbeddedResource Include="..\docs\plans\2026-10-18-udp-data-path\udp-capacity.darwin-27.0.txt" LogicalName="WoofWare.PosixKernel.Test.udpCapacity.darwin.txt" />
     <EmbeddedResource Include="..\docs\plans\2026-10-18-udp-data-path\udp-truesize.linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.udpTruesize.linux.txt" />

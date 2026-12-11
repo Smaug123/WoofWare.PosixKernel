@@ -930,6 +930,219 @@ module TestTcpSendMsgProbe =
                 "other", string (third - current - copied)
             ]
 
+    // ------------------------------------------------------------ huge-iovec.c
+
+    /// The embedded resource holding what `huge-iovec.c` printed on each
+    /// kernel of `recordings`.
+    let private hugeIovecResources : Map<string, string> =
+        [
+            "darwin 27.2", "WoofWare.PosixKernel.Test.hugeIovec.darwin.txt"
+            "6.18.5 container", "WoofWare.PosixKernel.Test.hugeIovec.linux.txt"
+        ]
+        |> Map.ofList
+
+    /// One `sendmsg` of `huge-iovec.c`: the address its payload began at,
+    /// whether the sender had shut its side, how it was made (`blocking`,
+    /// `dontwait` or `nonblock`), its iovec's length, what it answered (a
+    /// count, or `strerror`'s text), and whether it slept.
+    type private HugeRow =
+        {
+            Payload : uint64
+            Shut : bool
+            Mode : string
+            Length : uint64
+            Answer : string
+            Slept : bool
+            Line : string
+        }
+
+    let private hugeRows (resource : string) : HugeRow list =
+        use stream =
+            match Assembly.GetExecutingAssembly().GetManifestResourceStream resource with
+            | null -> failwith $"embedded resource %s{resource} not found"
+            | stream -> stream
+
+        use reader = new StreamReader (stream)
+
+        let payloadAt = Regex @"^payload at 0x([0-9a-f]+)$"
+
+        let row =
+            Regex @"^shut=([01]) mode=(\w+) len=0x([0-9a-f]+): sendmsg=(.*?)\s+slept=(yes|no)$"
+
+        let hex (text : string) = System.Convert.ToUInt64 (text, 16)
+
+        reader.ReadToEnd().Split '\n'
+        |> Array.map (fun line -> line.TrimEnd '\r')
+        |> Array.fold
+            (fun (payload : uint64 option, rows : HugeRow list) (line : string) ->
+                let at = payloadAt.Match line
+                let m = row.Match line
+
+                if at.Success then
+                    Some (hex at.Groups.[1].Value), rows
+                elif m.Success then
+                    match payload with
+                    | None -> failwith $"%s{resource}: a row before any payload address: %s{line}"
+                    | Some address ->
+                        let row =
+                            {
+                                Payload = address
+                                Shut = m.Groups.[1].Value = "1"
+                                Mode = m.Groups.[2].Value
+                                Length = hex m.Groups.[3].Value
+                                Answer = m.Groups.[4].Value
+                                Slept = m.Groups.[5].Value = "yes"
+                                Line = line
+                            }
+
+                        payload, row :: rows
+                elif line.StartsWith "shut=" then
+                    failwith $"%s{resource}: an unparsed row: %s{line}"
+                else
+                    payload, rows
+            )
+            (None, [])
+        |> snd
+        |> List.rev
+
+    /// Whether Linux faults a `huge-iovec.c` row for where its payload lay:
+    /// the range it screens, the iovec's length cut to one call's worth from
+    /// 10 bytes into the payload, ends past the top of a 48-bit user address
+    /// space (aarch64 with 4 KiB pages, as the container's kernel is).
+    let private faultsForPlacement (platform : SimulatedUnixPlatform) (row : HugeRow) : bool =
+        match SimulatedUnixPlatform.flavour platform with
+        | SimulatedUnixFlavour.Darwin -> false
+        | SimulatedUnixFlavour.Linux ->
+            let maxTransfer =
+                uint64 (TransferCountLimit.maxTransfer (SimulatedUnixPlatform.transferCountLimit platform))
+
+            row.Payload + 10UL + min row.Length maxTransfer > (1UL <<< 48)
+
+    /// The model's payload from byte 10, as far as the probe's 64 MiB of it
+    /// goes: byte i of the payload is i % 251. The probe leaves its payload
+    /// as it found it and its peer reads nothing, so this pattern is the
+    /// model's own, chosen so that bytes sent from the wrong place show.
+    let private hugePayload : Lazy<ImmutableArray<byte>> =
+        lazy (ImmutableArray.Create<byte> (Array.init (64 * 1024 * 1024 - 10) (fun i -> byte ((10 + i) % 251))))
+
+    /// A call of `hugeIovec`'s: `huge-iovec.c`'s `sendmsg` of one iovec of
+    /// this many bytes, or a `send` of this many, to compare it with.
+    [<RequireQualifiedAccess>]
+    type private HugeCall =
+        | SendMsg of length : uint64
+        /// The `sendmsg` of a row whose range faults from where its payload
+        /// lay, made from that address. The model screens only an unmapped
+        /// buffer's address, and a range that faults there is refused before
+        /// any byte is copied, so that the storage is real does not matter.
+        | SendMsgFaulting of address : uint64 * length : uint64
+        | Send of count : uint64
+
+    /// What a call made as `huge-iovec.c` makes its `sendmsg`, on a fresh
+    /// connection whose peer reads nothing, came to in the model: `sent n`
+    /// (it returned n, and the peer received n bytes, the payload's prefix),
+    /// `slept n` (it slept, the peer having received n bytes, a nonempty
+    /// prefix), or the errno it answered.
+    let private hugeIovec (platform : SimulatedUnixPlatform) (shut : bool) (mode : string) (call : HugeCall) : string =
+        let system = boot platform
+        let s, p, system = pair system
+        let system = if shut then shutWrite s system else system
+
+        let dontWait =
+            MessageFlag.number (SimulatedUnixPlatform.flavour platform) MessageFlag.DontWait
+            |> Option.get
+
+        let system =
+            match mode with
+            | "nonblock" -> snd (UnixDescriptor.setNonBlocking (Callers.leader system) s true system)
+            | "blocking"
+            | "dontwait" -> system
+            | other -> failwith $"unknown mode %s{other}"
+
+        let payload = hugePayload.Force ()
+
+        let message (iovBase : CopiedArgument<int, ImmutableArray<byte>>) (length : uint64) : SentMessage<int> =
+            {
+                SentName = CopiedArgument.Unmapped 0UL
+                SentNameLength = 0u
+                SentVectors =
+                    CopiedArgument.Readable (
+                        0,
+                        ImmutableArray.Create
+                            {
+                                SentBase = iovBase
+                                SentLength = length
+                            }
+                    )
+                SentVectorCount = 1UL
+                SentControl = CopiedArgument.Unmapped 0UL
+                SentControlLength = 0UL
+            }
+
+        let flags = if mode = "dontwait" then dontWait else 0
+
+        // How many bytes the peer can take without waiting, and whether they
+        // are the payload's prefix of that length, each chunk compared as it
+        // arrives. The peer's reads are thread 1's, since the leader may
+        // sleep in the sendmsg.
+        let rec received (offset : int) (prefix : bool) (system : World) : int * bool =
+            match steppedBy 1 (Syscall.Recv (p, UserBuffer.Mapped 0, 70000UL, dontWait)) system with
+            | SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length > 0 ->
+                let matches =
+                    offset + bytes.Length <= payload.Length
+                    && System.MemoryExtensions.SequenceEqual (bytes.AsSpan (), payload.AsSpan (offset, bytes.Length))
+
+                received (offset + bytes.Length) (prefix && matches) system
+            | SteppedCall.Recv (ReadOutcome.Answered _, _) -> offset, prefix
+            | other -> failwith $"recv: %A{other}"
+
+        let fate =
+            match call with
+            | HugeCall.SendMsg length ->
+                let sent = message (CopiedArgument.Readable (0, payload)) length
+
+                match stepped (Syscall.SendMsg (s, CopiedArgument.Readable (0, sent), flags)) system with
+                | SteppedCall.SendMsg fate -> fate
+                | other -> failwith $"sendmsg: %A{other}"
+            | HugeCall.SendMsgFaulting (address, length) ->
+                let sent = message (CopiedArgument.Unmapped address) length
+
+                match stepped (Syscall.SendMsg (s, CopiedArgument.Readable (0, sent), flags)) system with
+                | SteppedCall.SendMsg fate -> fate
+                | other -> failwith $"sendmsg: %A{other}"
+            | HugeCall.Send count ->
+                match stepped (Syscall.Send (s, CopiedArgument.Readable (0, payload), count, flags)) system with
+                | SteppedCall.Send fate -> fate
+                | other -> failwith $"send: %A{other}"
+
+        match fate with
+        | ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Completed count), system) ->
+            match received 0 true system with
+            | taken, true when taken > 0 && int64 taken = count -> $"sent %d{taken}"
+            | taken, prefix -> $"returned %d{count}, the peer receiving %d{taken} (prefix: %b{prefix})"
+        | ProcessFate.Continues (WriteOutcome.WouldBlock _, system) ->
+            // A sleeping call is parked for all it asked for, after the
+            // platform's limit on one call's transfer, having written what
+            // the peer receives.
+            let maxTransfer =
+                uint64 (TransferCountLimit.maxTransfer (SimulatedUnixPlatform.transferCountLimit platform))
+
+            let wanted =
+                match call with
+                | HugeCall.SendMsg length
+                | HugeCall.SendMsgFaulting (_, length) -> min length maxTransfer
+                | HugeCall.Send count -> min count maxTransfer
+
+            match Lone.parkedIn 0 system with
+            | Some (ParkedSyscall.ConnectionWrite parked) when uint64 parked.Count = wanted ->
+                match received 0 true system with
+                | taken, true when taken > 0 && taken = parked.Written -> $"slept %d{taken}"
+                | taken, prefix ->
+                    $"slept having written %d{parked.Written}, the peer receiving %d{taken} (prefix: %b{prefix})"
+            | parked -> $"slept, parked as %A{parked}, not as a write of %d{wanted}"
+        | ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Failed errno), _)
+        | ProcessFate.Continues (WriteOutcome.ReturnsRaising (WriteAnswer.Failed errno, _), _) -> $"-1 %O{errno}"
+        | other -> $"%A{other}"
+
     // ------------------------------------------------------------ the tests
 
     /// Whether a T1 row's arguments fail the call before it reaches its
@@ -974,7 +1187,8 @@ module TestTcpSendMsgProbe =
     /// of the address space, so the range faults there; this kernel never
     /// learns where mapped memory is, and screens it as though it began at
     /// address 0, where the same call sends what fits. `huge-iovec.c`
-    /// measured both placements.
+    /// measured both placements, and the model is held to it in
+    /// `a sendmsg of one huge iovec answers as its kernel did`.
     let private unplaced (platform : SimulatedUnixPlatform) (row : Row) : bool =
         SimulatedUnixPlatform.flavour platform = SimulatedUnixFlavour.Linux
         && row.Section = "T1"
@@ -1147,3 +1361,94 @@ module TestTcpSendMsgProbe =
             for key in [ "answer" ; "received" ; "current" ; "copied" ; "other" ] do
                 (key, model.[key]) |> shouldEqual (key, row.Seen.[key])
         | rows -> failwith $"%s{name} recorded %d{rows.Length} T9 rows, not 1"
+
+    /// A `sendmsg` of one iovec longer than the probe's payload, as
+    /// `huge-iovec.c` measured it. Linux cuts the iovec to one call's worth
+    /// and sends what fits, or answers `EPIPE` once the sender has shut its
+    /// side; but it screens that cut range from the iovec's own address, and
+    /// answers `EFAULT` where the range passes the top of the address space,
+    /// which this kernel, screening mapped memory as though it began at
+    /// address 0, does not model. Darwin answers `EINVAL` for a length past
+    /// `INT_MAX`, ahead of `EPIPE`, and otherwise sends what fits, or answers
+    /// `EPIPE` once shut. (A length negative as an `ssize_t` is T1's `neg0`.)
+    /// The kernels' buffers differ from the model's, so a call that sent
+    /// some (never all) is held to a `send` of 16 MiB, more than fits, made
+    /// the same way in the model: it must send as much, and sleep where the
+    /// probe's did, parked for the whole of its count after the platform's
+    /// limit.
+    [<TestCaseSource(nameof recordingNames)>]
+    let ``a sendmsg of one huge iovec answers as its kernel did`` (name : string) : unit =
+        let platform = recordings.[name].Platform
+        let rows = hugeRows hugeIovecResources.[name]
+
+        if rows.Length <> 84 then
+            failwith $"%s{name} recorded %d{rows.Length} huge-iovec.c rows, not 84"
+
+        let unplaced, placed = rows |> List.partition (faultsForPlacement platform)
+
+        // The Linux recording must show the contrast that sets its faulting
+        // rows aside: each made again from the low payload, and not faulting.
+        if SimulatedUnixPlatform.flavour platform = SimulatedUnixFlavour.Linux then
+            if unplaced.IsEmpty then
+                failwith $"%s{name}: no row's payload lay high enough to fault"
+
+            for row in unplaced do
+                let twin =
+                    placed
+                    |> List.tryFind (fun other ->
+                        other.Shut = row.Shut && other.Mode = row.Mode && other.Length = row.Length
+                    )
+
+                match twin with
+                | Some twin when twin.Answer <> "-1 Bad address" -> ()
+                | _ -> failwith $"%s{name}: no row from a low payload, not faulting, matches %s{row.Line}"
+
+        let wrong =
+            [
+                for row in unplaced do
+                    if row.Answer <> "-1 Bad address" || row.Slept then
+                        $"%s{row.Line}\n    should have faulted for where its payload lay"
+                    else
+                        let model =
+                            hugeIovec
+                                platform
+                                row.Shut
+                                row.Mode
+                                (HugeCall.SendMsgFaulting (row.Payload + 10UL, row.Length))
+
+                        if model <> "-1 EFAULT" then
+                            $"%s{row.Line}\n    expected: -1 EFAULT\n    model: %s{model}"
+
+                for row in placed do
+                    let expected =
+                        match row.Answer with
+                        | "-1 Broken pipe" -> "-1 EPIPE"
+                        | "-1 Invalid argument" -> "-1 EINVAL"
+                        | answer ->
+                            match System.Int64.TryParse answer with
+                            | true, count when count > 0L && uint64 count >= row.Length ->
+                                $"a recording of a write of all %d{row.Length} bytes, which every row is too long for"
+                            | true, count when count > 0L ->
+                                let control = hugeIovec platform row.Shut row.Mode (HugeCall.Send 0x1000000UL)
+                                let kind = if row.Slept then "slept " else "sent "
+
+                                // The control must itself have come to a count:
+                                // anything else is the model failing it too.
+                                if Regex.IsMatch (control, "^" + kind + "[0-9]+$") then
+                                    control
+                                else
+                                    $"%s{kind}as a send does, which came to: %s{control}"
+                            | _ -> $"unrecognised answer %s{answer}"
+
+                    if expected.StartsWith "-1 " && row.Slept then
+                        $"%s{row.Line}\n    slept, then answered an error"
+                    else
+                        let model = hugeIovec platform row.Shut row.Mode (HugeCall.SendMsg row.Length)
+
+                        if model <> expected then
+                            $"%s{row.Line}\n    expected: %s{expected}\n    model: %s{model}"
+            ]
+
+        if not wrong.IsEmpty then
+            let shown = String.concat "\n" wrong
+            failwith $"%d{wrong.Length} of %d{rows.Length} rows differ on %s{name}:\n%s{shown}"
