@@ -188,6 +188,24 @@ jobs:
       - name: Check NuGet contents
         # Verify that there is exactly one nupkg in the artifact that would be NuGet published
         run: if [[ $(find packed -maxdepth 1 -name 'WoofWare.PosixKernel.*.nupkg' -printf c | wc -c) -ne "1" ]]; then exit 1; fi
+      - name: Check the package depends on nothing but FSharp.Core and .NET 8
+        # What consumers receive. TestLibraryIsHostFree checks the package references it is made from.
+        run: |
+          unzip -Z1 packed/WoofWare.PosixKernel.*.nupkg | grep -Fqx 'lib/net8.0/WoofWare.PosixKernel.dll' || { echo "the package holds no lib/net8.0/WoofWare.PosixKernel.dll"; exit 1; }
+          unzip -p packed/WoofWare.PosixKernel.*.nupkg '*.nuspec' > package.nuspec
+          python3 - package.nuspec <<'EOF'
+          import sys
+          import xml.etree.ElementTree as ET
+          elements = list(ET.parse(sys.argv[1]).iter())
+          def named(tag):
+              return {e.get("name") or e.get("id") for e in elements if e.tag.split("}")[-1] == tag}
+          ids = named("dependency")
+          frameworks = named("frameworkReference")
+          groups = {e.get("targetFramework") for e in elements if e.tag.split("}")[-1] == "group"}
+          if ids != {"FSharp.Core"} or frameworks or groups != {"net8.0"}:
+              sys.exit(f"the package depends on {sorted(ids)} and the shared frameworks {sorted(frameworks)}, in groups for {sorted(groups)}; only FSharp.Core, for net8.0, is allowed")
+          print(f"the package depends on {sorted(ids)}")
+          EOF
 
   github-release-dry-run:
     runs-on: ubuntu-latest
