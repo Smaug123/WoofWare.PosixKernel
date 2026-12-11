@@ -15,10 +15,10 @@ module internal PollCall =
         (caller : Caller<'Thread>)
         (entries : PollEntry list)
         (milliseconds : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<PollOutcome * UnixSystem<'Thread, 'Handler>, PollRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<PollOutcome * UnixSystem<'Thread, 'Handler, unit>, PollRefusal>
         =
-        UnixPoll.tryPoll caller UserBuffer.Mapped (uint32 (List.length entries)) milliseconds system
+        UnixPoll.tryPoll caller (UserBuffer.Mapped ()) (uint32 (List.length entries)) milliseconds system
         |> CallProgress.resumeWith (fun paused -> UnixPoll.tryPollWithEntries entries paused)
 
     /// `UnixPoll.poll` of a readable array holding `entries`, and if it stops
@@ -27,10 +27,10 @@ module internal PollCall =
         (caller : Caller<'Thread>)
         (entries : PollEntry list)
         (milliseconds : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : PollOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : PollOutcome * UnixSystem<'Thread, 'Handler, unit>
         =
-        match UnixPoll.poll caller UserBuffer.Mapped (uint32 (List.length entries)) milliseconds system with
+        match UnixPoll.poll caller (UserBuffer.Mapped ()) (uint32 (List.length entries)) milliseconds system with
         | CallProgress.Answered answer -> answer
         | CallProgress.NeedsCopyIn paused -> UnixPoll.pollWithEntries entries paused
 
@@ -43,11 +43,11 @@ module internal PollCall =
     /// copy of an array holding too few entries.
     let tryPollCopied<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
-        (fds : CopiedArgument<PollEntry list>)
+        (fds : CopiedArgument<unit, PollEntry list>)
         (nfds : uint32)
         (milliseconds : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<PollOutcome * UnixSystem<'Thread, 'Handler>, PollRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<PollOutcome * UnixSystem<'Thread, 'Handler, unit>, PollRefusal>
         =
         let progress =
             UnixPoll.tryPoll caller (CopiedArgument.userBuffer fds) nfds milliseconds system
@@ -74,7 +74,7 @@ module internal PollCall =
             progress
             |> CallProgress.resumeWith (fun paused ->
                 match fds with
-                | CopiedArgument.Readable entries when List.length (List.truncate (int nfds) entries) = int nfds ->
+                | CopiedArgument.Readable (_, entries) when List.length (List.truncate (int nfds) entries) = int nfds ->
                     UnixPoll.tryPollWithEntries (List.truncate (int nfds) entries) paused
                 | other -> failwith $"poll stopped to copy %d{nfds} entries from %A{other}"
             )
@@ -87,7 +87,7 @@ module internal PollCall =
 
         let shouldPause =
             match fds with
-            | CopiedArgument.Readable _ -> nfds > 0u && not screenAnswered
+            | CopiedArgument.Readable (_, _) -> nfds > 0u && not screenAnswered
             | _ -> false
 
         if paused <> shouldPause then

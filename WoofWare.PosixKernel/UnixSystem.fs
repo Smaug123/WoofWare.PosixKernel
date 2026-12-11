@@ -8,7 +8,7 @@ open System.Collections.Immutable
 /// The client decides what a refusal means for it; nothing here is recoverable
 /// by retrying.
 [<RequireQualifiedAccess>]
-type internal SyscallRefusal<'Thread> =
+type internal SyscallRefusal<'Thread, 'Address> =
     | Dup of DescriptorLimitRefusal
     | Dup2 of Dup2Refusal<'Thread>
     | Dup3 of Dup3Refusal<'Thread>
@@ -105,7 +105,7 @@ type internal SyscallRefusal<'Thread> =
     | ExitThread of ThreadExitRefusal<'Thread>
     | ExitGroup of ProcessEndRefusal
     | GetCpu of GetCpuRefusal
-    | Futex of FutexRefusal
+    | Futex of FutexRefusal<'Address>
     | GetHostName of GetHostNameRefusal
     | FStatFs of BufferRefusal
     /// The call is `call`, a reserved case: this library does not model the
@@ -117,7 +117,7 @@ module internal SyscallRefusal =
     /// What this kernel knows about why it cannot answer, after the name of
     /// the syscall it refused. The client supplies its own half: which thread
     /// made the call.
-    let describe<'Thread> (refusal : SyscallRefusal<'Thread>) : string =
+    let describe<'Thread, 'Address> (refusal : SyscallRefusal<'Thread, 'Address>) : string =
         match refusal with
         | SyscallRefusal.Dup refusal -> $"dup: %s{DescriptorLimitRefusal.describe refusal}"
         | SyscallRefusal.Dup2 refusal -> $"dup2: %s{Dup2Refusal.describe refusal}"
@@ -223,7 +223,7 @@ module internal SyscallRefusal =
             $"%s{call} is a reserved case: this library does not model the call it names yet, and nothing makes one."
 
     /// Which exception a public entry point raises this refusal as.
-    let kind (refusal : SyscallRefusal<'Thread>) : RefusalKind =
+    let kind (refusal : SyscallRefusal<'Thread, 'Address>) : RefusalKind =
         match refusal with
         | SyscallRefusal.Dup _ -> RefusalKind.Unmodelled
         | SyscallRefusal.Dup2 inner -> Dup2Refusal.kind inner
@@ -344,7 +344,7 @@ module internal SyscallRefusal =
 /// which rule broke. Any version may add a rule or remove one, for instance
 /// when the types come to make a state it forbids unrepresentable.
 [<RequireQualifiedAccess>]
-type UnixSystemDefect<'Thread> =
+type UnixSystemDefect<'Thread, 'Address> =
     internal
     /// A live open file description names a socket the socket table does not
     /// hold, so resolving that descriptor would fail.
@@ -647,6 +647,14 @@ type UnixSystemDefect<'Thread> =
     /// bytes with `written` of them taken, where a sleeping write has taken at
     /// least none and fewer than all.
     | ParkedConnectionTransferProgress of thread : Caller<'Thread> * count : int * written : int
+    /// A thread is asleep in a `sendmsg` on a connection whose iovecs
+    /// (`TcpSendCall.SendMsg`) no call could have recorded: their lengths
+    /// together are not the call's `count`, which the call cuts them to,
+    /// there are more than the 1024 iovecs either flavour takes, or the
+    /// park's `ParkedConnectionWrite.Buffer` is not the one they gather into
+    /// (the first with bytes to send that is not real storage, or else the
+    /// first with bytes to send).
+    | ParkedSendMsgVectors of thread : Caller<'Thread> * count : int * vectors : IoVector<'Address> list
     /// A thread's park records an ordinal at or above the next one to mint, so
     /// some future park would repeat it, and the two waiters' order would be
     /// unspecified.
@@ -691,7 +699,7 @@ type UnixSystemDefect<'Thread> =
     /// `sigsuspend` to restore. A thread has one only while it is in that call or
     /// returning from it, and a thread returns to user mode before it makes
     /// another call.
-    | MaskToRestoreOutsideSigsuspend of thread : Caller<'Thread> * parked : ParkedSyscall
+    | MaskToRestoreOutsideSigsuspend of thread : Caller<'Thread> * parked : ParkedSyscall<'Address>
     /// A thread asleep in `sigsuspend(2)` has no mask to restore, so its return
     /// would leave it with the call's temporary mask.
     | SigsuspendWithoutMaskToRestore of thread : Caller<'Thread>
@@ -818,7 +826,7 @@ type UnixSystemDefect<'Thread> =
     /// `ParkedSyscall.Select` or `ParkedSyscall.SignalWait`: a case reserved
     /// for behaviour not yet modelled, which no call produces and no finishing
     /// call answers.
-    | ReservedPark of thread : Caller<'Thread> * parked : ParkedSyscall
+    | ReservedPark of thread : Caller<'Thread> * parked : ParkedSyscall<'Address>
     /// A thread is parked in a read of an inotify instance through the open file
     /// description `description`, which names `target` rather than an
     /// inotify instance.
@@ -953,7 +961,7 @@ type UnixSystemDefect<'Thread> =
 module UnixSystemDefect =
     /// The defect, for a bug report: the rule that does not hold, by the name
     /// this library's source gives it, and the values that break it.
-    let describe<'Thread> (defect : UnixSystemDefect<'Thread>) : string =
+    let describe<'Thread, 'Address> (defect : UnixSystemDefect<'Thread, 'Address>) : string =
         $"the system's tables disagree with each other, in a state no kernel could be in, which is a bug in this library: %A{defect}"
 
 /// Why `UnixBootImage.withFileSystem` refuses a seed: it describes a filesystem
@@ -1254,38 +1262,42 @@ module UnixSystem =
 
     /// The first thread of the process `pid`, which it started with: its
     /// thread-group leader.
-    let leader<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let leader<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : 'Thread
         =
-        Entry.query "UnixSystem.leader" pid (fun (system : ProcessReading<'Thread, 'Handler>) -> system.Leader) system
+        Entry.query
+            "UnixSystem.leader"
+            pid
+            (fun (system : ProcessReading<'Thread, 'Handler, 'Address>) -> system.Leader)
+            system
 
     /// Every thread the process `pid` has, by the client's name for it, which
     /// `UnixThreadState`'s readers read. A name the process has no thread by,
     /// because the thread was never created or has exited, has no entry.
-    let threads<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let threads<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Map<'Thread, UnixThreadState>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Map<'Thread, UnixThreadState<'Address>>
         =
         Entry.query
             "UnixSystem.threads"
             pid
-            (fun (system : ProcessReading<'Thread, 'Handler>) -> UnixThreadTable.byName system.Threads)
+            (fun (system : ProcessReading<'Thread, 'Handler, 'Address>) -> UnixThreadTable.byName system.Threads)
             system
 
     /// The signal state of the process `pid`, which `SignalState`'s queries
     /// read.
-    let signals<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let signals<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : SignalState<'Thread, 'Handler>
         =
         Entry.query
             "UnixSystem.signals"
             pid
-            (fun (system : ProcessReading<'Thread, 'Handler>) -> UnixProcessState.signals system.Process)
+            (fun (system : ProcessReading<'Thread, 'Handler, 'Address>) -> UnixProcessState.signals system.Process)
             system
 
     /// The environment the process `pid` was started with: the `envp` that
@@ -1295,15 +1307,16 @@ module UnixSystem =
     /// This is the exec-time image, not the C library's `environ`:
     /// `setenv(3)` and `putenv(3)` change the process's own copy in user
     /// space, which this library does not model.
-    let environment<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let environment<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : UnixByteString list
         =
         Entry.query
             "UnixSystem.environment"
             pid
-            (fun (system : ProcessReading<'Thread, 'Handler>) -> UnixProcessState.environment system.Process)
+            (fun (system : ProcessReading<'Thread, 'Handler, 'Address>) -> UnixProcessState.environment system.Process)
             system
 
     /// The path of the executable that started the process `pid`, or `None` if
@@ -1311,28 +1324,30 @@ module UnixSystem =
     /// models no `exec(2)`, so a process has a path only if its launch set one
     /// (`ProcessLaunch.withProcessPath`). The path is not resolved against the
     /// filesystem, so a client that wants it to name a file seeds the file.
-    let processPath<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let processPath<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : AbsoluteUnixPath option
         =
         Entry.query
             "UnixSystem.processPath"
             pid
-            (fun (system : ProcessReading<'Thread, 'Handler>) -> UnixProcessState.processPath system.Process)
+            (fun (system : ProcessReading<'Thread, 'Handler, 'Address>) -> UnixProcessState.processPath system.Process)
             system
 
     /// The platform the machine impersonates.
-    let platform<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let platform<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : SimulatedUnixPlatform
         =
         UnixMachineState.platform system.Machine
 
     /// The number of logical processors the machine reports to the process:
     /// at least 1, and fixed at boot (`UnixBootImage.withProcessorCount`).
-    let processorCount<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let processorCount<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : int
         =
         UnixMachineState.processorCount system.Machine
@@ -1341,8 +1356,9 @@ module UnixSystem =
     /// moves it: a syscall takes no time, so every call between two advances
     /// sees the same instant. A process reads the same instant through
     /// `UnixClock.clockGettime`, at the granularity its flavour reports.
-    let nanosecondsSinceBoot<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let nanosecondsSinceBoot<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : int64
         =
         UnixSchedulingState.nanosecondsSinceBoot system.Scheduling
@@ -1360,10 +1376,11 @@ module UnixSystem =
     /// Throws `ArgumentOutOfRangeException` for a negative amount, since no
     /// clock this kernel models runs backwards, and for one that would take the
     /// uptime past `Int64.MaxValue` nanoseconds (about 292 years).
-    let advanceClock<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let advanceClock<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (nanoseconds : int64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         { system with
             Scheduling = UnixSchedulingState.advanceClock nanoseconds system.Scheduling
@@ -1372,89 +1389,96 @@ module UnixSystem =
     /// The descriptor table of the process `pid`, which
     /// `FileDescriptorRegistry`'s queries read: every descriptor it holds, and
     /// the open file description each names.
-    let fileDescriptors<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let fileDescriptors<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : FileDescriptorRegistry
         =
         Entry.query
             "UnixSystem.fileDescriptors"
             pid
-            (fun (system : ProcessReading<'Thread, 'Handler>) -> ProcessReading.fileDescriptors system)
+            (fun (system : ProcessReading<'Thread, 'Handler, 'Address>) -> ProcessReading.fileDescriptors system)
             system
 
     /// The machine's open file descriptions, which `OpenFileTable`'s queries
     /// read: every one any descriptor names, and any a call in flight holds.
-    let openFiles<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let openFiles<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : OpenFileTable
         =
         system.Machine.OpenFiles
 
     /// The machine's filesystem, which `VirtualFileSystem`'s queries read.
-    let fileSystem<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let fileSystem<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : VirtualFileSystem
         =
         system.Machine.FileSystem
 
     /// The inode of the directory the process `pid` is standing in. The path
     /// `getcwd(3)` reports is `UnixPathResolution.currentDirectoryPath`.
-    let currentDirectoryInode<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let currentDirectoryInode<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : InodeNumber
         =
         Entry.query
             "UnixSystem.currentDirectoryInode"
             pid
-            (fun (system : ProcessReading<'Thread, 'Handler>) -> system.Process.CurrentDirectoryInode)
+            (fun (system : ProcessReading<'Thread, 'Handler, 'Address>) -> system.Process.CurrentDirectoryInode)
             system
 
     /// Who the process `pid` is: all six of its IDs, and its supplementary
     /// groups.
-    let credentials<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let credentials<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Credentials
         =
         Entry.query
             "UnixSystem.credentials"
             pid
-            (fun (system : ProcessReading<'Thread, 'Handler>) -> system.Process.Credentials)
+            (fun (system : ProcessReading<'Thread, 'Handler, 'Address>) -> system.Process.Credentials)
             system
 
     /// The file-mode creation mask of the process `pid`, without replacing it
     /// as `umask` does.
-    let fileModeCreationMask<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let fileModeCreationMask<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : PermissionBits
         =
         Entry.query
             "UnixSystem.fileModeCreationMask"
             pid
-            (fun (system : ProcessReading<'Thread, 'Handler>) -> system.Process.Umask)
+            (fun (system : ProcessReading<'Thread, 'Handler, 'Address>) -> system.Process.Umask)
             system
 
     /// The machine's entropy pool, from which every random-bytes syscall draws.
-    let entropyPool<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let entropyPool<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : EntropyPool
         =
         system.Machine.EntropyPool
 
     /// The lowest port a process without privilege may bind
     /// (`UnixBootImage.withUnprivilegedPortStart`).
-    let unprivilegedPortStart<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let unprivilegedPortStart<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : uint16
         =
         system.Machine.UnprivilegedPortStart
 
     /// The range a `bind(2)` of port 0 draws from, inclusive at both ends.
-    let ephemeralPortRange<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let ephemeralPortRange<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : uint16 * uint16
         =
         system.Machine.EphemeralPortRange
@@ -1462,8 +1486,8 @@ module UnixSystem =
     /// The machine's `somaxconn` sysctl (`net.core.somaxconn` on Linux,
     /// `kern.ipc.somaxconn` on Darwin): the ceiling `listen(2)` clamps its
     /// backlog to. See `UnixBootImage.withSoMaxConn`.
-    let soMaxConn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let soMaxConn<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : int
         =
         system.Machine.SoMaxConn
@@ -1471,16 +1495,17 @@ module UnixSystem =
     /// The mount the machine's root filesystem claims to be: its type and what
     /// `statfs(2)` reports about it. Fixed for the run, since this library
     /// models no `mount(2)`; see `UnixBootImage.withMount`.
-    let mount<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let mount<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : EmulatedMount
         =
         system.Machine.Mount
 
     /// The machine's `fs.protected_*` sysctls. See
     /// `UnixBootImage.withProtectedFiles`.
-    let protectedFiles<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let protectedFiles<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : ProtectedFiles
         =
         system.Machine.ProtectedFiles
@@ -1491,8 +1516,8 @@ module UnixSystem =
     /// process's descriptors, the outside world may hold the far end, until it
     /// closes it; `PipeState.heldByClient` says whether it still does (see
     /// "The far end of a launched pipe" in the README).
-    let pipes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let pipes<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Map<PipeId, PipeState>
         =
         system.Machine.Pipes
@@ -1501,16 +1526,17 @@ module UnixSystem =
     /// `nanosecondsSinceBoot`. This is the instant the kernel stamps on an
     /// inode it changes. `clock_gettime(CLOCK_REALTIME)` reports the same
     /// clock, at the granularity its flavour reports it at.
-    let realtime<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let realtime<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : UnixTimestamp
         =
         UnixMachineState.realtime system.Scheduling system.Machine
 
     /// Whether, and where, the machine's kernel screens a read or write buffer
     /// before performing the operation. See `UnixBootImage.withUserAddressLimit`.
-    let userBufferCheck<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let userBufferCheck<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : UserBufferCheck
         =
         UnixMachineState.userBufferCheck system.Machine
@@ -1519,9 +1545,9 @@ module UnixSystem =
     /// that identity: a socket goes when its last open file description does,
     /// so an identity read from a descriptor that has since closed names
     /// nothing.
-    let socket<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let socket<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socketId : SocketId)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : SocketDescription option
         =
         SocketTable.tryFind socketId system.Machine.Sockets
@@ -1529,50 +1555,53 @@ module UnixSystem =
     /// The kqueue of the sleeping Darwin `poll` whose park names `queue`
     /// (`ParkedKqueuePoll.Queue`), or `None` if the machine holds none by that
     /// identity.
-    let pollQueue<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let pollQueue<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (queue : PollQueueId)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : PollQueue option
         =
         PollQueueTable.tryFind queue system.Machine.PollQueues
 
     /// The pipe `pipeId` names. Loudly partial, as `UnixMachineState.pipe` is.
-    let internal pipe<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal pipe<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pipeId : PipeId)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : PipeState
         =
         UnixMachineState.pipe pipeId system.Machine
 
     /// How ready the socket `socketId` is. See
     /// `UnixMachineState.socketReadinessLevel`.
-    let internal socketReadinessLevel<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal socketReadinessLevel<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socketId : SocketId)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : ReadinessLevel
         =
         UnixMachineState.socketReadinessLevel socketId system.Machine
 
     /// What the descriptor `fd` of the process `pid` names, or `None` if the
     /// process has no such descriptor open.
-    let descriptorTarget<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let descriptorTarget<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
         (fd : int)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : OpenFileTarget option
         =
         Entry.query
             "UnixSystem.descriptorTarget"
             pid
-            (fun (system : ProcessReading<'Thread, 'Handler>) ->
+            (fun (system : ProcessReading<'Thread, 'Handler, 'Address>) ->
                 FileDescriptorRegistry.tryFindTarget fd (ProcessReading.fileDescriptors system)
             )
             system
 
     /// The ID of every process the system holds, of which a query can ask and
     /// in which a call can be made.
-    let processIds<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
+    let processIds<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Set<ProcessId>
         =
         ProcessTable.slots system.Processes
@@ -1581,8 +1610,9 @@ module UnixSystem =
         |> Set.ofSeq
 
     /// `processId` once `Entry` has admitted its caller.
-    let private processIdIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : ProcessView<'Thread, 'Handler>)
+    let private processIdIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : ProcessId
         =
         system.Process.ProcessId
@@ -1590,18 +1620,19 @@ module UnixSystem =
     /// The process ID, as `getpid(2)` reports it to `caller`.
     ///
     /// Total, and changes nothing: `getpid` cannot fail.
-    let processId<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let processId<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : ProcessId
         =
         Entry.call "UnixSystem.processId" CallerRequirement.Running caller Shape.answer processIdIn system
 
     /// `umask` once `Entry` has admitted its caller.
-    let private umaskIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private umaskIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (mask : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : PermissionBits * ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : PermissionBits * ProcessView<'Thread, 'Handler, 'Address>
         =
         let kept =
             mask
@@ -1626,11 +1657,11 @@ module UnixSystem =
     ///
     /// The mask is the process's, shared by all its threads: measured on both,
     /// a thread's `umask` is what every other thread's next call answers.
-    let umask<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let umask<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (mask : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : PermissionBits * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : PermissionBits * UnixSystem<'Thread, 'Handler, 'Address>
         =
         Entry.call "UnixSystem.umask" CallerRequirement.Running caller Shape.withSystem (umaskIn mask) system
 
@@ -1639,13 +1670,17 @@ module UnixSystem =
     /// Each call `step` makes is made through its own family's function, whose
     /// `Entry` checks `caller` before anything else; a reserved call checks
     /// `caller` here, before it is refused.
-    let internal tryStep<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryStep<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (call : Syscall<'Thread, 'Handler>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<SteppedCall<'Thread, 'Handler>, SyscallRefusal<'Thread>>
+        (call : Syscall<'Thread, 'Handler, 'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SteppedCall<'Thread, 'Handler, 'Address>, SyscallRefusal<'Thread, 'Address>>
         =
-        let reserved (call : string) : Result<SteppedCall<'Thread, 'Handler>, SyscallRefusal<'Thread>> =
+        let reserved
+            (call : string)
+            : Result<SteppedCall<'Thread, 'Handler, 'Address>, SyscallRefusal<'Thread, 'Address>>
+            =
             Entry.admit "UnixSystem.step" CallerRequirement.Running caller system
             Error (SyscallRefusal.Reserved call)
 
@@ -1933,24 +1968,24 @@ module UnixSystem =
             // Each copy after the header, from what `sent` says the caller's
             // memory held. A call stops to copy only from storage it was told
             // is readable.
-            let readable (what : string) (argument : CopiedArgument<'T>) : 'T =
+            let readable (what : string) (argument : CopiedArgument<'Address, 'T>) : 'T =
                 match argument with
-                | CopiedArgument.Readable contents -> contents
+                | CopiedArgument.Readable (_, contents) -> contents
                 | other ->
                     failwith
                         $"%s{operation}: the call stopped to copy its %s{what}, which it was given as %A{CopiedArgument.userBuffer other} rather than as readable storage (this is a bug in this library)."
 
             let rec copied
-                (sent : SentMessage)
+                (sent : SentMessage<'Address>)
                 (progress :
                     Result<
                         CallProgress<
-                            SendMsgCopy<'Thread, 'Handler>,
-                            ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>
+                            SendMsgCopy<'Thread, 'Handler, 'Address>,
+                            ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
                          >,
                         SendRefusal
                      >)
-                : Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>, SendRefusal>
+                : Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>, SendRefusal>
                 =
 
                 progress
@@ -1978,24 +2013,21 @@ module UnixSystem =
                     | SendMsgCopy.Bytes paused ->
                         let vectors = readable "iovec array" sent.SentVectors
 
-                        let bytes =
-                            Seq.map2
-                                (fun (range : CopyRange) (vector : SentVector) ->
-                                    if range.ByteCount = 0 then
-                                        ImmutableArray.Empty
-                                    else
-                                        CopiedArgument.slice operation range (readable "iovec" vector.SentBase)
-                                )
-                                (PausedSendMsgBytes.copyRanges paused)
-                                vectors
+                        let ranges =
+                            PausedSendMsgBytes.copyRanges paused
+                            |> Seq.map snd
                             |> ImmutableArray.CreateRange
 
-                        UnixReadWrite.trySendMsgWithBytes bytes paused
+                        match SentMessage.bytesOf operation ranges vectors with
+                        | Ok bytes -> UnixReadWrite.trySendMsgWithBytes bytes paused
+                        | Error unreadable ->
+                            failwith
+                                $"%s{operation}: the call stopped to copy an iovec's bytes, which it was given as %A{CopiedArgument.userBuffer unreadable} rather than as readable storage (this is a bug in this library)."
                 )
 
             CopiedArgument.copyValue
                 operation
-                (fun (sent : SentMessage) paused ->
+                (fun (sent : SentMessage<'Address>) paused ->
                     UnixReadWrite.trySendMsgWithHeader (SentMessage.header sent) paused
                     |> copied sent
                 )
@@ -2305,11 +2337,11 @@ module UnixSystem =
     /// </remarks>
     /// <exception cref="T:System.InvalidOperationException">`caller` is not a thread of one of the system's processes, or is asleep in another syscall, or owes a return to user mode. A `CopiedArgument.Readable` buffer ends before the bytes the call copies from it do, or is the default `ImmutableArray`.</exception>
     /// <exception cref="T:System.PlatformNotSupportedException">The flavour has no `dup3`. This kernel is not Linux-flavoured, and only Linux has `copy_file_range`. This kernel is not Linux-flavoured, and `FICLONE` is a Linux request. This kernel is not Darwin-flavoured, and only Darwin has `clonefile`. This flavour has no such call: Darwin declares neither `setresuid` nor `setresgid`, nor `getresuid` nor `getresgid`. This kernel is of `flavour` (Darwin), which has no inotify: no Darwin kernel has the call, so there is no answer to measure. The simulated platform's libc has no `posix_fadvise` (`SimulatedUnixPlatform.providesPosixFadvise` is `false`), so no program could have made the call and there is no answer to give. This kernel is not Linux-flavoured, and only Linux has epoll. This kernel is not Darwin-flavoured, and only Darwin has kqueue. The simulated kernel has no `getrandom` system call, or no `getentropy` system call. This kernel is not Linux-flavoured, and only Linux has `getcpu`. A Darwin process has neither `rt_sigprocmask` nor `rt_sigsuspend`.</exception>
-    let step<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let step<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (call : Syscall<'Thread, 'Handler>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : SteppedCall<'Thread, 'Handler>
+        (call : Syscall<'Thread, 'Handler, 'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SteppedCall<'Thread, 'Handler, 'Address>
         =
         tryStep caller call system
         |> Refusal.orRaise "UnixSystem.step" SyscallRefusal.kind SyscallRefusal.describe
@@ -2330,13 +2362,14 @@ module UnixSystem =
     /// filesystem type, buffer check and symbolic links against its platform.
     ///
     /// `processes` is every process on the machine, each with its threads.
-    let internal machineDefects<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (processes : (UnixProcessState<'Thread, 'Handler> * Map<'Thread, UnixThreadState>) list)
+    let internal machineDefects<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (processes : (UnixProcessState<'Thread, 'Handler, 'Address> * Map<'Thread, UnixThreadState<'Address>>) list)
         (scheduling : UnixSchedulingState)
         (machine : UnixMachineState)
-        : UnixSystemDefect<'Thread> list
+        : UnixSystemDefect<'Thread, 'Address> list
         =
-        let allThreads : (Caller<'Thread> * UnixThreadState) list =
+        let allThreads : (Caller<'Thread> * UnixThreadState<'Address>) list =
             processes
             |> List.collect (fun (proc, threads) ->
                 threads
@@ -3584,9 +3617,10 @@ module UnixSystem =
     /// state against the thread table, the leader against the threads, each thread's
     /// processor against the machine's, and the process's supplementary groups
     /// and file-mode creation mask against its platform.
-    let private processDefects<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : ProcessView<'Thread, 'Handler>)
-        : UnixSystemDefect<'Thread> list
+    let private processDefects<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : UnixSystemDefect<'Thread, 'Address> list
         =
         let pid = system.ProcessId
 
@@ -4056,7 +4090,7 @@ module UnixSystem =
                         | SimulatedUnixFlavour.Linux, ParkedDatagramReceiveCall.ReceiveFrom (_, _, _, _, Some read) ->
                             [ UnixSystemDefect.ParkedRecvFromLengthRead (caller thread, Some read) ]
                         | SimulatedUnixFlavour.Darwin,
-                          ParkedDatagramReceiveCall.ReceiveFrom (_, _, source, UserBuffer.Mapped, None) when
+                          ParkedDatagramReceiveCall.ReceiveFrom (_, _, source, UserBuffer.Mapped _, None) when
                             source <> UserBuffer.Unmapped 0UL
                             ->
                             [ UnixSystemDefect.ParkedRecvFromLengthRead (caller thread, None) ]
@@ -4134,7 +4168,28 @@ module UnixSystem =
                                 )
                             ]
 
-                    progress @ connectionTarget thread write.Socket
+                    // Summed unbounded, so that no lengths wrap round to the
+                    // count.
+                    let vectors =
+                        match write.Call with
+                        | TcpSendCall.SendMsg (_, vectors) when
+                            List.sumBy (fun (vector : IoVector<'Address>) -> bigint vector.VectorLength) vectors
+                            <> bigint write.Count
+                            || List.length vectors > 1024
+                            // Reflexive, so that a token unequal to itself,
+                            // such as a NaN, is still the one the park holds.
+                            || not (
+                                LanguagePrimitives.GenericEqualityER
+                                    write.Buffer
+                                    (UnixReadWrite.gathered (ImmutableArray.CreateRange vectors))
+                            )
+                            ->
+                            [ UnixSystemDefect.ParkedSendMsgVectors (caller thread, write.Count, vectors) ]
+                        | TcpSendCall.SendMsg _
+                        | TcpSendCall.Write
+                        | TcpSendCall.Send _ -> []
+
+                    progress @ vectors @ connectionTarget thread write.Socket
             )
 
 
@@ -4341,9 +4396,10 @@ module UnixSystem =
     ///
     /// A client that holds its own references into these tables checks its own
     /// rules about them on top of these.
-    let checkInvariants<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystemDefect<'Thread> list
+    let checkInvariants<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystemDefect<'Thread, 'Address> list
         =
         let slots =
             ProcessTable.slots system.Processes
@@ -4643,9 +4699,9 @@ module UnixSystem =
     ///
     /// Throws `ArgumentNullException` for a null `platform`, which only
     /// `Unchecked.defaultof` or C# `default` makes.
-    let initial<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let initial<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (platform : SimulatedUnixPlatform)
-        : UnixBootImage<'Thread, 'Handler>
+        : UnixBootImage<'Thread, 'Handler, 'Address>
         =
         // `SimulatedUnixPlatform.create` validates at construction, so a value
         // of the type is already a platform some Unix could be; this catches
@@ -4757,10 +4813,11 @@ module UnixSystem =
     /// 301 to 4194304 (`ThreadIdAllocator.linuxPidMaxFloor` to
     /// `ThreadIdAllocator.linuxPidMaxCeiling`), which Linux's sysctl answers
     /// with EINVAL.
-    let writePidMaxSysctl<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let writePidMaxSysctl<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pidMax : int32)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         // Measured on Linux 6.18.5 aarch64 by
         // `docs/plans/2026-08-23-posix-kernel-extraction/pid-max-below-live.c`:
@@ -4782,10 +4839,10 @@ module UnixSystem =
     /// `launch`, with a refusal answered as the `Error` rather than raised: one
     /// of the launch's settings (`ProcessCreationRefusal.launch`), or the
     /// machine's want of an ID for the process.
-    let tryLaunch<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let tryLaunch<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (launch : ProcessLaunch<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<ProcessId * UnixSystem<'Thread, 'Handler>, ProcessCreationRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<ProcessId * UnixSystem<'Thread, 'Handler, 'Address>, ProcessCreationRefusal>
         =
         let current = system.Machine
 
@@ -4839,7 +4896,7 @@ module UnixSystem =
         match ProcessLaunch.launchOnto launch pid leaderThreadId allocatedMachine with
         | Error refusal -> Error (ProcessCreationRefusal.Launch refusal)
         | Ok (launched, proc, threads) ->
-            let slot : ProcessSlot<'Thread, 'Handler> =
+            let slot : ProcessSlot<'Thread, 'Handler, 'Address> =
                 {
                     Process = proc
                     Threads = threads
@@ -4881,10 +4938,10 @@ module UnixSystem =
     /// <exception cref="T:System.ArgumentException">The launch requests too many supplementary groups, umask bits the platform never stores, an unavailable processor, or an unusable current directory.</exception>
     /// <exception cref="T:WoofWare.PosixKernel.UnmodelledException">A descriptor reaches the model's bound or supplies more bytes than one write(2) moves, or Darwin credentials have differing real, effective or saved IDs. The machine has no process ID or thread ID left to hand out.</exception>
     /// <exception cref="T:System.PlatformNotSupportedException">An explicit pending-signal limit was requested on Darwin.</exception>
-    let launch<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let launch<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (launch : ProcessLaunch<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ProcessId * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ProcessId * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryLaunch launch system
         |> Refusal.orRaise "UnixSystem.launch" ProcessCreationRefusal.kind ProcessCreationRefusal.describe

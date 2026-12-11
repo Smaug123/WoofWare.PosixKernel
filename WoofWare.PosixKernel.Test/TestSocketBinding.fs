@@ -33,10 +33,10 @@ module TestSocketBinding =
     /// The boot image of a simulated process. Nothing the port allocator does
     /// is flavour-dependent, so the flavour here is arbitrary; every row that
     /// *is* flavour-dependent names its platform.
-    let private initialImage : UnixBootImage<int, string> =
+    let private initialImage : UnixBootImage<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
 
-    let private initialSystem : UnixSystem<int, string> =
+    let private initialSystem : UnixSystem<int, string, unit> =
         Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) initialImage
 
     /// The machine of a system booted with the ephemeral port range `range`.
@@ -281,7 +281,7 @@ module TestSocketBinding =
                 for kind in [ SocketKind.Stream ; SocketKind.Datagram ] do
                     for address in [ multicast ; broadcast ] do
                         let system =
-                            UnixSystem.initial<int, string> platform
+                            UnixSystem.initial<int, string, unit> platform
                             |> UnixBootImage.withLocalIpv4Addresses addresses routes
                             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -294,7 +294,12 @@ module TestSocketBinding =
                         let fd, system = NewSocket.create SocketDomain.Inet kind protocol system
 
                         match
-                            CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet platform (endpoint address 5000us)) system
+                            CopyIn.bind
+                                fd
+                                (UserBuffer.Mapped ())
+                                16u
+                                (CopyIn.inet platform (endpoint address 5000us))
+                                system
                         with
                         | Ok (BindAnswer.Bound _, _) ->
                             failwith
@@ -481,7 +486,7 @@ module TestSocketBinding =
         let refusal (low : uint16) (high : uint16) : Result<unit, EphemeralPortRangeRefusal> =
             initialImage
             |> UnixBootImage.tryWithEphemeralPortRange (low, high)
-            |> Result.map ignore<UnixBootImage<int, string>>
+            |> Result.map ignore<UnixBootImage<int, string, unit>>
 
         refusal 0us 100us
         |> shouldEqual (Error (EphemeralPortRangeRefusal.LowIsZero 100us))

@@ -181,16 +181,16 @@ module TestUTimensAt =
             | SimulatedUnixFlavour.Darwin -> []
         )
 
-    let private nofollowStat (caller : Caller) (path : string) (system : UnixSystem<int, string>) =
+    let private nofollowStat (caller : Caller) (path : string) (system : UnixSystem<int, string, unit>) =
         UnixPathResolution.tryFstatat
             (Callers.leader system)
             (atFdCwd caller)
             (PathArg.ofText path)
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             (noFollow caller)
             system
 
-    let private inodeAt (caller : Caller) (path : string) (system : UnixSystem<int, string>) : InodeNumber =
+    let private inodeAt (caller : Caller) (path : string) (system : UnixSystem<int, string, unit>) : InodeNumber =
         match nofollowStat caller path system with
         | Ok (FileStatusAnswer.Reported status) -> status.Inode
         | other -> failwith $"%s{context}: lstat(%s{path}) did not report: %A{other}"
@@ -203,7 +203,7 @@ module TestUTimensAt =
     /// `/private/etc/hosts` (0644) and `/tmp -> private/tmp` stand for another
     /// user's objects. The system is root's: `dropped` gives it the caller's
     /// credentials.
-    let private boot (caller : Caller) : UnixSystem<int, string> =
+    let private boot (caller : Caller) : UnixSystem<int, string, unit> =
         let callerId = UserId.toUInt32 caller.Credentials.EffectiveUser
 
         let mine =
@@ -268,7 +268,7 @@ module TestUTimensAt =
             |> List.map (fun (n, e) -> name n, e)
             |> Map.ofList
 
-        let image : UnixBootImage<int, string> =
+        let image : UnixBootImage<int, string, unit> =
             UnixSystem.initial caller.Platform
             |> UnixBootImage.tryWithBootTime bootTime
             |> Configured.expectOk BootTimeRefusal.describe
@@ -319,7 +319,7 @@ module TestUTimensAt =
 
     /// `system` with the caller's credentials, as the probe's child had once it
     /// dropped.
-    let private dropped (caller : Caller) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private dropped (caller : Caller) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         system
         |> Lone.mapProc (fun proc ->
             { proc with
@@ -344,20 +344,24 @@ module TestUTimensAt =
     let private opened
         (flags : OpenFlags)
         (path : string)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         match Answered.openPath (UnixPath.parseOrFail context path) flags 0 system with
         | DescriptorAnswer.Returned fd, system -> fd, system
         | other -> failwith $"%s{context}: open(%s{path}) did not open: %O{other}"
 
-    let private completed (what : string) (answer : SyscallAnswer * UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private completed
+        (what : string)
+        (answer : SyscallAnswer * UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match answer with
         | SyscallAnswer.Completed _, system -> system
         | other -> failwith $"%s{context}: %s{what} failed: %O{other}"
 
-    let private pipe (system : UnixSystem<int, string>) : int * int * UnixSystem<int, string> =
-        match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+    let private pipe (system : UnixSystem<int, string, unit>) : int * int * UnixSystem<int, string, unit> =
+        match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
         | Ok (Pipe2Answer.Created (readFd, writeFd), system) -> readFd, writeFd, system
         | other -> failwith $"%s{context}: pipe2 did not make a pipe: %A{other}"
 
@@ -405,8 +409,8 @@ module TestUTimensAt =
     let private directoryArgument
         (caller : Caller)
         (kind : string)
-        (system : UnixSystem<int, string>)
-        : int * int option * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * int option * UnixSystem<int, string, unit>
         =
         // Root's pipe, made before the drop, as the probe's cell made it.
         let rootRead, rootWrite, asRoot = pipe system
@@ -603,7 +607,12 @@ module TestUTimensAt =
                     Birth = status.BirthTime
                 }
 
-    let private pathSnapshot (caller : Caller) (system : UnixSystem<int, string>) (path : string) : Snapshot option =
+    let private pathSnapshot
+        (caller : Caller)
+        (system : UnixSystem<int, string, unit>)
+        (path : string)
+        : Snapshot option
+        =
         match nofollowStat caller path system with
         | Ok answer -> snapshotOf answer
         | Error refusal -> failwith $"%s{context}: lstat(%s{path}) was refused: %s{FStatAtRefusal.describe refusal}"
@@ -611,8 +620,8 @@ module TestUTimensAt =
     /// What `fstat` reports of `fd`; nothing where it fails, and nothing
     /// where this library will not say, as for an event queue, whose times
     /// the probe never saw move.
-    let private descriptorSnapshot (system : UnixSystem<int, string>) (fd : int) : Snapshot option =
-        match UnixPathResolution.tryFstat (Callers.leader system) fd UserBuffer.Mapped system with
+    let private descriptorSnapshot (system : UnixSystem<int, string, unit>) (fd : int) : Snapshot option =
+        match UnixPathResolution.tryFstat (Callers.leader system) fd (UserBuffer.Mapped ()) system with
         | Ok answer -> snapshotOf answer
         | Error _ -> None
 
@@ -678,8 +687,8 @@ module TestUTimensAt =
         (caller : Caller)
         (held : Held)
         (reportObjects : bool)
-        (call : UnixSystem<int, string> -> Result<SyscallAnswer * UnixSystem<int, string>, UTimensAtRefusal>)
-        (system : UnixSystem<int, string>)
+        (call : UnixSystem<int, string, unit> -> Result<SyscallAnswer * UnixSystem<int, string, unit>, UTimensAtRefusal>)
+        (system : UnixSystem<int, string, unit>)
         : Result<string * string, UTimensAtRefusal>
         =
         // The probe let the clock move on before it looked.
@@ -688,7 +697,7 @@ module TestUTimensAt =
         let now = UnixSystem.realtime system
         let paths = if reportObjects then objects caller else []
 
-        let heldSnapshots (system : UnixSystem<int, string>) : (string * Snapshot option) list =
+        let heldSnapshots (system : UnixSystem<int, string, unit>) : (string * Snapshot option) list =
             match held with
             | Held.Nothing -> []
             | Held.Descriptor fd -> [ "fd", descriptorSnapshot system fd ]
@@ -698,7 +707,7 @@ module TestUTimensAt =
                     "other-end", descriptorSnapshot system otherEnd
                 ]
 
-        let snapshots (system : UnixSystem<int, string>) : (string * Snapshot option) list =
+        let snapshots (system : UnixSystem<int, string, unit>) : (string * Snapshot option) list =
             heldSnapshots system
             @ (paths |> List.map (fun path -> path, pathSnapshot caller system path))
 
@@ -1003,7 +1012,7 @@ module TestUTimensAt =
 
             let inode, vfs = vfs
 
-            let system : UnixSystem<int, string> =
+            let system : UnixSystem<int, string, unit> =
                 UnixSystem.initial darwin
                 |> Launched.bootWith (Launched.credentials caller) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -1475,7 +1484,7 @@ module TestUTimensAt =
             let flavour = flavourOf caller
             let atFdCwd = atFdCwd caller
 
-            let system : UnixSystem<int, string> =
+            let system : UnixSystem<int, string, unit> =
                 UnixSystem.initial platform
                 |> UnixBootImage.tryWithMount (Some EmulatedMount.Nfs)
                 |> Configured.expectOk MountRefusal.describe
@@ -1560,7 +1569,7 @@ module TestUTimensAt =
             |> shouldEqual (Ok (SyscallAnswer.Completed 0L))
 
         // A link root made under umask 0, so that uid 501 may write it.
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             boot user
             |> fun system ->
                 system

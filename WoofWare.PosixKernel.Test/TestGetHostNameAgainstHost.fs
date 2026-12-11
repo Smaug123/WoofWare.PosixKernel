@@ -77,7 +77,7 @@ module TestGetHostNameAgainstHost =
             | Ok name -> name
             | Error defect -> failwith $"unreachable: %s{UnixByteString.describe defect}"
 
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> UnixBootImage.tryWithHostName name
             |> Configured.expectOk HostNameRefusal.describe
@@ -99,7 +99,7 @@ module TestGetHostNameAgainstHost =
                         match
                             UnixHostName.tryGetHostName
                                 (Callers.thread 0 system)
-                                UserBuffer.Mapped
+                                (UserBuffer.Mapped ())
                                 (uint64 capacity)
                                 system
                         with

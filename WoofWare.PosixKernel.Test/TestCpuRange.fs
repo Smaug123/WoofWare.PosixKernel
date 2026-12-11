@@ -45,12 +45,12 @@ module TestCpuRange =
 
     let private inRange (count : int) (cpu : int) : bool = cpu >= 0 && cpu < count
 
-    let private imageWith (platform : SimulatedUnixPlatform) (count : int) : UnixBootImage<int, string> =
+    let private imageWith (platform : SimulatedUnixPlatform) (count : int) : UnixBootImage<int, string, unit> =
         UnixSystem.initial platform
         |> UnixBootImage.tryWithProcessorCount count
         |> Configured.expectOk ProcessorCountRefusal.describe
 
-    let private systemWith (platform : SimulatedUnixPlatform) (count : int) : UnixSystem<int, string> =
+    let private systemWith (platform : SimulatedUnixPlatform) (count : int) : UnixSystem<int, string, unit> =
         imageWith platform count
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -144,7 +144,12 @@ module TestCpuRange =
 
     /// `system` with thread `thread`'s processor overwritten with `cpu`, as no
     /// public route can do.
-    let private forgeCpu (thread : int) (cpu : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private forgeCpu
+        (thread : int)
+        (cpu : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         system
         |> ForgedThread.withState
             (Callers.thread thread system)

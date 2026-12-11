@@ -855,7 +855,7 @@ module TestVirtualFileSystemAgainstHost =
         if read >= 0n then Ok (int read) else Error (errno ())
 
     let private modelReadLink (vfs : VirtualFileSystem) (relative : string) (capacity : int) : Result<int, int> =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial (hostPlatform ())
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -878,7 +878,7 @@ module TestVirtualFileSystemAgainstHost =
             UnixNamespace.tryReadlink
                 (Callers.leader system)
                 (PathArg.ofPath (UnixPath.parseOrFail "test" relative))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 capacity
                 system
         with
@@ -2769,13 +2769,13 @@ module TestVirtualFileSystemAgainstHost =
         | Succeeded
 
     /// A system at this host's flavour and privilege, holding `vfs`.
-    let private renameModelSystem (vfs : VirtualFileSystem) : UnixSystem<int, string> =
+    let private renameModelSystem (vfs : VirtualFileSystem) : UnixSystem<int, string, unit> =
         let userId =
             match hostPrivilege () with
             | CallerPrivilege.Privileged -> 0u
             | CallerPrivilege.Unprivileged -> 1000u
 
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial (hostPlatform ())
             |> (Launched.bootWith
                     (Launched.credentials (
@@ -3105,7 +3105,7 @@ module TestVirtualFileSystemAgainstHost =
             | CallerPrivilege.Privileged -> 0u
             | CallerPrivilege.Unprivileged -> 1000u
 
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial (hostPlatform ())
             |> (Launched.bootWith
                     (Launched.credentials (

@@ -55,7 +55,7 @@ module TestDarwinPoll =
     /// its helpers make their own calls as other threads.
     let private poller : int = 2
 
-    let private sound (system : UnixSystem<int, string>) : unit =
+    let private sound (system : UnixSystem<int, string, unit>) : unit =
         UnixSystem.checkInvariants system |> shouldEqual []
 
     // ------------------------------------------------------------------
@@ -65,22 +65,27 @@ module TestDarwinPoll =
     let private payload (count : int) : ImmutableArray<byte> =
         ImmutableArray.Create<byte> (Array.init count (fun i -> byte (i % 251)))
 
-    let private write (fd : int) (count : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private write
+        (fd : int)
+        (count : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match
             WriteOutcomes.returned (
-                WriteOutcomes.admitThenWrite (Lone.leader system) fd UserBuffer.Mapped (payload count) system
+                WriteOutcomes.admitThenWrite (Lone.leader system) fd (UserBuffer.Mapped ()) (payload count) system
             )
         with
         | Ok (WriteAnswer.Completed written, system) when written = int64 count -> system
         | other -> failwith $"writing %d{count} bytes to fd %d{fd}: %A{other}"
 
-    let private read (fd : int) (count : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-        match ReadOutcomes.read fd UserBuffer.Mapped (uint64 count) system with
+    let private read (fd : int) (count : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+        match ReadOutcomes.read fd (UserBuffer.Mapped ()) (uint64 count) system with
         | Ok (ReadAnswer.Completed _, system) -> system
         | other -> failwith $"reading %d{count} bytes from fd %d{fd}: %A{other}"
 
-    let private pipe (system : UnixSystem<int, string>) : (int * int) * UnixSystem<int, string> =
-        match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+    let private pipe (system : UnixSystem<int, string, unit>) : (int * int) * UnixSystem<int, string, unit> =
+        match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
         | Ok (Pipe2Answer.Created (readFd, writeFd), system) -> (readFd, writeFd), system
         | other -> failwith $"pipe did not make a pipe: %A{other}"
 
@@ -105,8 +110,8 @@ module TestDarwinPoll =
     let private openPath
         (directory : bool)
         (path : string)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         match Answered.openPath (UnixPath.parseOrFail "TestDarwinPoll" path) (openFlags directory) 0o644 system with
         | DescriptorAnswer.Returned fd, system -> fd, system
@@ -164,7 +169,7 @@ module TestDarwinPoll =
 
     /// A Darwin system holding a descriptor in every state the library models
     /// `poll` for, each with the filters `poll-darwin.c` measured for it.
-    let private world : Lazy<(int * Kind) list * UnixSystem<int, string>> =
+    let private world : Lazy<(int * Kind) list * UnixSystem<int, string, unit>> =
         lazy
             (let system = KeventWorld.darwin
              let unbound, system = KeventWorld.stream true system
@@ -361,12 +366,12 @@ module TestDarwinPoll =
     let private pollNow
         (entries : PollEntry list)
         (milliseconds : int)
-        (system : UnixSystem<int, string>)
-        : Result<PollOutcome * UnixSystem<int, string>, PollRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<PollOutcome * UnixSystem<int, string, unit>, PollRefusal>
         =
         PollCall.tryPoll (Callers.thread poller system) entries milliseconds system
 
-    let private answered (entries : PollEntry list) (system : UnixSystem<int, string>) : int16 list * int =
+    let private answered (entries : PollEntry list) (system : UnixSystem<int, string, unit>) : int16 list * int =
         match pollNow entries 0 system with
         | Ok (PollOutcome.Answered (revents, count), after) ->
             after |> shouldEqual system
@@ -592,8 +597,8 @@ module TestDarwinPoll =
     let private parks
         (entries : PollEntry list)
         (milliseconds : int)
-        (system : UnixSystem<int, string>)
-        : WakeCondition * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : WakeCondition * UnixSystem<int, string, unit>
         =
         match pollNow entries milliseconds system with
         | Ok (PollOutcome.WouldBlock condition, parked) ->
@@ -601,22 +606,29 @@ module TestDarwinPoll =
             condition, parked
         | other -> failwith $"poll of %A{entries} did not park: %A{other}"
 
-    let private wakes (condition : WakeCondition) (system : UnixSystem<int, string>) : bool =
+    let private wakes (condition : WakeCondition) (system : UnixSystem<int, string, unit>) : bool =
         not (Set.isEmpty (Lone.WakeCondition.satisfied poller condition system))
 
     /// The poller's poll, woken (`Woken.thread`), finished.
-    let private finish (system : UnixSystem<int, string>) : Result<PollOutcome * UnixSystem<int, string>, PollRefusal> =
+    let private finish
+        (system : UnixSystem<int, string, unit>)
+        : Result<PollOutcome * UnixSystem<int, string, unit>, PollRefusal>
+        =
         let system = Woken.thread poller system
         UnixPoll.tryFinishPoll (Callers.thread poller system) system
 
-    let private finishAnswer (system : UnixSystem<int, string>) : int16 list * int =
+    let private finishAnswer (system : UnixSystem<int, string, unit>) : int16 list * int =
         match finish system with
         | Ok (PollOutcome.Answered (revents, count), after) ->
             Lone.parkedIn poller after |> shouldEqual None
             revents, count
         | other -> failwith $"the finish did not answer: %A{other}"
 
-    let private advanceTo (nanoseconds : int64) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private advanceTo
+        (nanoseconds : int64)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         Kernel.mapScheduling
             (fun scheduling ->
                 { scheduling with

@@ -266,11 +266,15 @@ module TestSignalMaskAgainstHost =
                 fun platform calls answers ->
                     let numbering = SimulatedUnixPlatform.signalNumbering platform
 
-                    let system : UnixSystem<int, unit> =
+                    let system : UnixSystem<int, unit, unit> =
                         UnixSystem.initial platform
                         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-                    let rec go (system : UnixSystem<int, unit>) (pairs : (MaskCall * MaskAnswer) list) : string option =
+                    let rec go
+                        (system : UnixSystem<int, unit, unit>)
+                        (pairs : (MaskCall * MaskAnswer) list)
+                        : string option
+                        =
                         match pairs with
                         | [] -> None
                         | (call, answer) :: rest ->

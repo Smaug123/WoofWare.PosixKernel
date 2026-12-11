@@ -543,16 +543,16 @@ module TestConnectedTransferAgainstHost =
     let private kernelLoopback (platform : SimulatedUnixPlatform) : byte[] =
         CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback kernelPort)
 
-    let private kernelClose (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private kernelClose (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Ok (SyscallAnswer.Completed 0L, system) -> system
         | other -> failwith $"closing fd %d{fd}: %A{other}"
 
     /// A booted system of `platform`, with thread 1 for `accept` and `SIGPIPE`
     /// ignored, as the test host and the .NET runtime ignore it.
-    let private kernelSystem (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private kernelSystem (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.ensure 1
 
@@ -570,14 +570,14 @@ module TestConnectedTransferAgainstHost =
 
     /// A connected loopback pair in the kernel, both ends non-blocking, as
     /// `hostPair` makes one: the connecting socket, then the accepted one.
-    let private kernelPair (platform : SimulatedUnixPlatform) : int * int * UnixSystem<int, string> =
+    let private kernelPair (platform : SimulatedUnixPlatform) : int * int * UnixSystem<int, string, unit> =
         let system = kernelSystem platform
 
         let listener, system =
             NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
         let system =
-            match CopyIn.bind listener UserBuffer.Mapped 16u (kernelLoopback platform) system with
+            match CopyIn.bind listener (UserBuffer.Mapped ()) 16u (kernelLoopback platform) system with
             | Ok (BindAnswer.Bound _, system) -> system
             | other -> failwith $"bind: %A{other}"
 
@@ -590,12 +590,14 @@ module TestConnectedTransferAgainstHost =
             NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
         let system =
-            match CopyIn.connect client UserBuffer.Mapped 16u (kernelLoopback platform) system with
+            match CopyIn.connect client (UserBuffer.Mapped ()) 16u (kernelLoopback platform) system with
             | Ok (SyscallAnswer.Completed 0L, system) -> system
             | other -> failwith $"connect: %A{other}"
 
         let server, system =
-            match UnixConnection.tryAccept (Callers.thread 1 system) listener UserBuffer.Mapped (Some 16u) 0 system with
+            match
+                UnixConnection.tryAccept (Callers.thread 1 system) listener (UserBuffer.Mapped ()) (Some 16u) 0 system
+            with
             | Ok (AcceptOutcome.Accepted (accepted, _), system) -> accepted, system
             | other -> failwith $"accept: %A{other}"
 
@@ -614,12 +616,12 @@ module TestConnectedTransferAgainstHost =
     let private kernelWrite
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : Seen * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : Seen * UnixSystem<int, string, unit>
         =
         let bytes = System.Collections.Immutable.ImmutableArray.Create (payload, 0, count)
 
-        match WriteOutcomes.admitThenWrite (Lone.leader system) fd UserBuffer.Mapped bytes system with
+        match WriteOutcomes.admitThenWrite (Lone.leader system) fd (UserBuffer.Mapped ()) bytes system with
         | Ok (WriteStep.Returns (WriteAnswer.Completed written, system)) -> Seen.Returned written, system
         | Ok (WriteStep.Returns (WriteAnswer.Failed error, system)) -> Seen.Failed (error, false), system
         | Ok (WriteStep.ReturnsRaising (WriteAnswer.Failed error, entry, system)) when entry.Signal = Signal.SIGPIPE ->
@@ -629,10 +631,10 @@ module TestConnectedTransferAgainstHost =
     let private kernelRead
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : Seen * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : Seen * UnixSystem<int, string, unit>
         =
-        match ReadOutcomes.read fd UserBuffer.Mapped (uint64 count) system with
+        match ReadOutcomes.read fd (UserBuffer.Mapped ()) (uint64 count) system with
         | Ok (ReadAnswer.Completed bytes, system) -> Seen.Returned (int64 bytes.Length), system
         | Ok (ReadAnswer.Failed error, system) -> Seen.Failed (error, false), system
         | other -> failwith $"a read of %d{count} through fd %d{fd}: %A{other}"
@@ -640,8 +642,8 @@ module TestConnectedTransferAgainstHost =
     let private kernelWriteExactly
         (fd : int)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match kernelWrite fd count system with
         | Seen.Returned written, system when written = int64 count -> system
@@ -649,10 +651,10 @@ module TestConnectedTransferAgainstHost =
 
     /// Bring a fresh pair in the kernel to `state`, as `hostBuild` does on the
     /// host: the observed socket, and the system.
-    let private kernelBuild (platform : SimulatedUnixPlatform) (state : State) : int * UnixSystem<int, string> =
+    let private kernelBuild (platform : SimulatedUnixPlatform) (state : State) : int * UnixSystem<int, string, unit> =
         let s, p, system = kernelPair platform
 
-        let rec fill (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let rec fill (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             match kernelWrite s 65536 system with
             | Seen.Returned _, system -> fill system
             | Seen.Failed (UnixError.EAGAIN, false), system -> system
@@ -684,8 +686,8 @@ module TestConnectedTransferAgainstHost =
     /// `FIONREAD`, and the waiters as the probe printed them.
     let private kernelReadiness
         (fd : int)
-        (system : UnixSystem<int, string>)
-        : Readiness * string * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : Readiness * string * UnixSystem<int, string, unit>
         =
         let platform = UnixSystem.platform system
         let flavour = SimulatedUnixPlatform.flavour platform
@@ -707,7 +709,7 @@ module TestConnectedTransferAgainstHost =
             | other -> failwith $"poll: %A{other}"
 
         let readable =
-            match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd UserBuffer.Mapped system with
+            match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd (UserBuffer.Mapped ()) system with
             | Ok (BytesAvailableAnswer.Reported count, _) -> count
             | other -> failwith $"FIONREAD: %A{other}"
 
@@ -753,12 +755,12 @@ module TestConnectedTransferAgainstHost =
     let private kernelCalls
         (s : int)
         (operation : Operation)
-        (system : UnixSystem<int, string>)
-        : Seen list * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : Seen list * UnixSystem<int, string, unit>
         =
         let thrice
-            (call : UnixSystem<int, string> -> Seen * UnixSystem<int, string>)
-            : Seen list * UnixSystem<int, string>
+            (call : UnixSystem<int, string, unit> -> Seen * UnixSystem<int, string, unit>)
+            : Seen list * UnixSystem<int, string, unit>
             =
             (([], system), [ 1..3 ])
             ||> List.fold (fun (seen, system) _ ->
@@ -778,8 +780,8 @@ module TestConnectedTransferAgainstHost =
                     s
                     level
                     optionName
-                    UserBuffer.Mapped
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
+                    (UserBuffer.Mapped ())
                     (Some 4u)
                     system
             with

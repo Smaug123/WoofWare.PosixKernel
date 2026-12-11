@@ -24,8 +24,8 @@ module internal AnswersBeforeInterrupted =
     /// `outcome`, a return from a call no signal interrupted, as it was
     /// answered then. Fails for a return from an interrupted call, which the
     /// transcript has no shape for.
-    let ofReturn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (outcome : ReturnToUserOutcome<'Thread, 'Handler>)
+    let ofReturn<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (outcome : ReturnToUserOutcome<'Thread, 'Handler, 'Address>)
         : ReturnBeforeInterrupted<'Thread, 'Handler>
         =
         match outcome with
@@ -38,9 +38,10 @@ module internal AnswersBeforeInterrupted =
             failwith $"AnswersBeforeInterrupted.ofReturn: %A{outcome} is the return from an interrupted call"
 
     /// `fate`, a return's, with its outcome as it was answered then.
-    let ofReturnFate<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (fate : ProcessFate<ReturnToUserOutcome<'Thread, 'Handler>, 'Thread, 'Handler>)
-        : ProcessFate<ReturnBeforeInterrupted<'Thread, 'Handler>, 'Thread, 'Handler>
+    let ofReturnFate<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (fate : ProcessFate<ReturnToUserOutcome<'Thread, 'Handler, 'Address>, 'Thread, 'Handler, 'Address>)
+        : ProcessFate<ReturnBeforeInterrupted<'Thread, 'Handler>, 'Thread, 'Handler, 'Address>
         =
         match fate with
         | ProcessFate.Continues (outcome, system) -> ProcessFate.Continues (ofReturn outcome, system)

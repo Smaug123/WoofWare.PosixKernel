@@ -186,7 +186,7 @@ module TestInotifyDeliveryMeasured =
             let entry = String (char (int 'a' + i % 26), length)
             system <- writeFile $"l/%s{entry}" "x" system
 
-            match UnixReadWrite.tryRead (Callers.thread 0 system) fd UserBuffer.Mapped 1024UL system with
+            match UnixReadWrite.tryRead (Callers.thread 0 system) fd (UserBuffer.Mapped ()) 1024UL system with
             | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), s) ->
                 system <- s
                 let first = parse bytes |> List.head
@@ -244,7 +244,7 @@ module TestInotifyDeliveryMeasured =
         system <- chmod "c/f" 0o644 system
 
         let first =
-            match UnixReadWrite.tryRead (Callers.thread 0 system) fd UserBuffer.Mapped 1024UL system with
+            match UnixReadWrite.tryRead (Callers.thread 0 system) fd (UserBuffer.Mapped ()) 1024UL system with
             | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), s) ->
                 system <- s
                 bytes.Length
@@ -253,7 +253,7 @@ module TestInotifyDeliveryMeasured =
         system <- chmod "c/f" 0o600 system
 
         let second =
-            match UnixReadWrite.tryRead (Callers.thread 0 system) fd UserBuffer.Mapped 1024UL system with
+            match UnixReadWrite.tryRead (Callers.thread 0 system) fd (UserBuffer.Mapped ()) 1024UL system with
             | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), s) ->
                 system <- s
                 bytes.Length
@@ -315,7 +315,7 @@ module TestInotifyDeliveryMeasured =
         fill ()
 
         let available =
-            match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd UserBuffer.Mapped system with
+            match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd (UserBuffer.Mapped ()) system with
             | Ok (BytesAvailableAnswer.Reported count, _) -> count
             | other -> failwith $"FIONREAD: %A{other}"
 
@@ -412,14 +412,14 @@ module TestInotifyDeliveryMeasured =
         (a : string)
         (b : string)
         (limit : int)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let system =
             (system, [ 0 .. limit - 2 ])
             ||> List.fold (fun system i -> chmod (if i % 2 = 1 then a else b) (0o600 + i % 2) system)
 
-        match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd UserBuffer.Mapped system with
+        match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd (UserBuffer.Mapped ()) system with
         | Ok (BytesAvailableAnswer.Reported count, _) when count = (limit - 1) * 32 -> system
         | other -> failwith $"filled to %A{other}, not %d{(limit - 1) * 32} bytes"
 
@@ -545,7 +545,7 @@ module TestInotifyDeliveryMeasured =
             let fd, s = init1 nonblock system
             let _, s = watch fd d mask s
 
-            let truncate (system : UnixSystem<int, string>) =
+            let truncate (system : UnixSystem<int, string, unit>) =
                 let t, s =
                     openFd (openFlags FileAccessMode.WriteOnly false false true) $"%s{d}/f" 0 system
 

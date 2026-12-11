@@ -27,8 +27,14 @@ open WoofWare.PosixKernel.Test.InotifyDeliveryOps
 /// and every `IN_IGNORED` is compared, that of a watched inode's going as
 /// well as that of an `inotify_rm_watch`. Linux only; elsewhere the test is
 /// ignored.
+///
+/// It runs alone. What a close queues when it releases a file (`IN_CLOSE_*`,
+/// or a dead inode's `IN_DELETE_SELF`) is queued only by the release, so a
+/// reference another test's thread holds meanwhile delays it, perhaps past a
+/// watch added since; a process forked from the test host, for one, holds a
+/// copy of every descriptor until it closes its copy or exits.
 [<TestFixture>]
-[<Parallelizable(ParallelScope.All)>]
+[<NonParallelizable>]
 module TestInotifyDeliveryAgainstHost =
 
     [<DllImport("libc", EntryPoint = "link", SetLastError = true)>]
@@ -106,7 +112,12 @@ module TestInotifyDeliveryAgainstHost =
     /// `root`, and each of the model's descriptors replaced by the host's that
     /// `hostFd` maps it to. A symbolic link's target is the model's. Its
     /// return, or the errno it set.
-    let private onHost (root : string) (hostFd : int -> int) (syscall : Syscall<int, string>) : Result<int64, int> =
+    let private onHost
+        (root : string)
+        (hostFd : int -> int)
+        (syscall : Syscall<int, string, unit>)
+        : Result<int64, int>
+        =
         let under (path : PathArgumentBytes) : byte[] =
             Array.append (Encoding.UTF8.GetBytes (root + "/")) (terminated path)
 
@@ -150,7 +161,7 @@ module TestInotifyDeliveryAgainstHost =
         | Syscall.InotifyAddWatch (fd, path, mask) ->
             returned (int64 (HostCalls.inotifyAddWatch (hostFd fd, under path, mask)))
         | Syscall.InotifyRmWatch (fd, wd) -> returned (int64 (HostCalls.inotifyRmWatch (hostFd fd, wd)))
-        | Syscall.Write (fd, CopiedArgument.Readable bytes, count) ->
+        | Syscall.Write (fd, CopiedArgument.Readable (_, bytes), count) ->
             returned (int64 (HostCalls.write (hostFd fd, Seq.toArray bytes, unativeint count)))
         | Syscall.FTruncate (fd, length) -> returned (int64 (HostCalls.ftruncate (hostFd fd, length)))
         | Syscall.FChMod (fd, mode) -> returned (int64 (hostFchmod (hostFd fd, mode)))
@@ -177,7 +188,7 @@ module TestInotifyDeliveryAgainstHost =
                 |> List.map (fun (entry, seeded) -> DirectoryEntryName.parseOrFail context entry, seeded)
                 |> Map.ofList
 
-            let initial : UnixSystem<int, string> =
+            let initial : UnixSystem<int, string, unit> =
                 UnixSystem.initial platform
                 |> Launched.fileSystem (UnixTimestamp.ofMillisecondsSinceEpoch 0L) owner tree
                 |> Launched.bootWith
@@ -224,7 +235,7 @@ module TestInotifyDeliveryAgainstHost =
                         | Some (keptHostFd, _) -> keptHostFd
                         | None -> failwith $"the model's descriptor %d{modelFd} is neither an instance nor kept"
 
-                let make (op : Op) (syscall : Syscall<int, string>) : unit =
+                let make (op : Op) (syscall : Syscall<int, string, unit>) : unit =
                     let host =
                         match op, onHost root hostFd syscall with
                         // The descriptor a creating open answers is closed at

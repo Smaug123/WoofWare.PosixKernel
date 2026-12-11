@@ -6,15 +6,16 @@ open WoofWare.PosixKernel
 /// user mode: the call answered `Interrupted`, and the return says whether it
 /// fails with `EINTR` or restarts.
 [<RequireQualifiedAccess>]
-type internal Settled<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type internal Settled<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     /// The return said how the call ends, having pushed `frames` (empty for
     /// none), and left `system`.
     | Ends of
         call : InterruptedCall *
         frames : HandlerFrame<'Thread, 'Handler> list *
-        system : UnixSystem<'Thread, 'Handler>
+        system : UnixSystem<'Thread, 'Handler, 'Address>
     /// The return ended the process.
-    | ProcessEnded of ended : EndedProcess * system : UnixSystem<'Thread, 'Handler>
+    | ProcessEnded of ended : EndedProcess * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// The return was refused.
     | Refused of ReturnToUserRefusal
 
@@ -25,10 +26,11 @@ module internal ReturnsToUser =
     /// The thread `caller` names, returning to user mode until it takes
     /// nothing more, every handler it takes running and returning
     /// (`handlersReturn`). Fails the test on anything else.
-    let rec untilResumed<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let rec untilResumed<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         match UnixSignal.tryOnReturnToUser caller system with
         | Ok (ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system)) -> system
@@ -40,11 +42,12 @@ module internal ReturnsToUser =
     /// (`sigreturn`), and the thread `caller` names returning to user mode
     /// after each (`untilResumed`), as it does from a `sigreturn`: one may
     /// restore a mask that lets a pending signal through.
-    and handlersReturn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    and handlersReturn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (frames : HandlerFrame<'Thread, 'Handler> list)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         (system, frames)
         ||> List.fold (fun system frame -> UnixSignal.sigreturn caller frame.Id system |> untilResumed caller)
@@ -58,10 +61,10 @@ module internal Interruptions =
     /// The thread `caller` names, whose call answered `Interrupted` in
     /// `system`, returned to user mode. Fails the test if the return says
     /// nothing of the interrupted call.
-    let settle<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let settle<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Settled<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Settled<'Thread, 'Handler, 'Address>
         =
         match UnixSignal.tryOnReturnToUser caller system with
         | Error refusal -> Settled.Refused refusal
@@ -80,10 +83,10 @@ module internal Interruptions =
     /// the thread next runs its own code, which for a call that restarts is
     /// the call made again. `Error` where the return is refused; fails the
     /// test where it ends the process.
-    let handled<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let handled<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<InterruptedCall * UnixSystem<'Thread, 'Handler>, ReturnToUserRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<InterruptedCall * UnixSystem<'Thread, 'Handler, 'Address>, ReturnToUserRefusal>
         =
         match settle caller system with
         | Settled.Refused refusal -> Error refusal
@@ -93,10 +96,10 @@ module internal Interruptions =
 
     /// `settle`, for a test that expects the return to end the call: how it
     /// ends, the frames the return pushed, and the system it left.
-    let ends<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let ends<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : InterruptedCall * HandlerFrame<'Thread, 'Handler> list * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : InterruptedCall * HandlerFrame<'Thread, 'Handler> list * UnixSystem<'Thread, 'Handler, 'Address>
         =
         match settle caller system with
         | Settled.Ends (call, frames, system) -> call, frames, system

@@ -16,11 +16,12 @@ open WoofWare.PosixKernel
 [<RequireQualifiedAccess>]
 module internal Proc =
 
-    let private slot<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private slot<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (operation : string)
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ProcessSlot<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ProcessSlot<'Thread, 'Handler, 'Address>
         =
         match ProcessTable.tryFind (ProcessId.toInt32 pid) system.Processes with
         | Some slot -> slot
@@ -28,12 +29,13 @@ module internal Proc =
             failwith
                 $"Proc.%s{operation}: asked about process %O{pid}, but the system holds the processes %A{UnixSystem.processIds system}"
 
-    let private mapSlot<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private mapSlot<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (operation : string)
         (pid : ProcessId)
-        (f : ProcessSlot<'Thread, 'Handler> -> ProcessSlot<'Thread, 'Handler>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (f : ProcessSlot<'Thread, 'Handler, 'Address> -> ProcessSlot<'Thread, 'Handler, 'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         let slot = slot operation pid system
 
@@ -43,10 +45,10 @@ module internal Proc =
 
     /// The view of `system` from the process `pid`: what a function that works
     /// on one process's view, such as a call's body, takes.
-    let view<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let view<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         match ProcessTable.tryFind (ProcessId.toInt32 pid) system.Processes with
         | Some slot -> ProcessView.ofSlot pid slot system
@@ -56,10 +58,10 @@ module internal Proc =
 
     /// The reading of `system` from the process `pid`: what a function that
     /// answers a question about one process, such as a query's body, takes.
-    let reading<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let reading<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ProcessReading<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ProcessReading<'Thread, 'Handler, 'Address>
         =
         match ProcessTable.tryFind (ProcessId.toInt32 pid) system.Processes with
         | Some slot -> ProcessReading.ofSlot pid slot system
@@ -69,53 +71,55 @@ module internal Proc =
 
     /// The system `view` is a view of, with the view's process as the view
     /// has it.
-    let unview<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (view : ProcessView<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+    let unview<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (view : ProcessView<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         ProcessView.unfocus view
 
     /// The system `view` is a view of, without the view's process, which has
     /// ended. Fails loudly if the process still has a thread.
-    let unviewWithout<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (view : ProcessView<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+    let unviewWithout<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (view : ProcessView<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         ProcessView.unfocusWithout view
 
     /// `unview` of a view whose process carries on, and `unviewWithout` of one
     /// whose process has ended, as `Shape.map` takes them.
-    let unfocus<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        : Unfocus<ProcessView<'Thread, 'Handler>, UnixSystem<'Thread, 'Handler>> =
+    let unfocus<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        : Unfocus<ProcessView<'Thread, 'Handler, 'Address>, UnixSystem<'Thread, 'Handler, 'Address>> =
         {
             Back = unview
             Without = unviewWithout
         }
 
     /// `f` in the view of `pid`, and the system its view is a view of.
-    let inView<'Thread, 'Handler, 'Result when 'Thread : comparison and 'Handler : equality>
+    let inView<'Thread, 'Handler, 'Result, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (f : ProcessView<'Thread, 'Handler> -> 'Result * ProcessView<'Thread, 'Handler>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : 'Result * UnixSystem<'Thread, 'Handler>
+        (f : ProcessView<'Thread, 'Handler, 'Address> -> 'Result * ProcessView<'Thread, 'Handler, 'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : 'Result * UnixSystem<'Thread, 'Handler, 'Address>
         =
         let result, view = f (view pid system)
         result, unview view
 
     /// The process `pid`'s own state.
-    let state<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let state<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixProcessState<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixProcessState<'Thread, 'Handler, 'Address>
         =
         (slot "state" pid system).Process
 
     /// `system` with the process `pid`'s own state rewritten by `f`.
-    let mapState<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let mapState<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (f : UnixProcessState<'Thread, 'Handler> -> UnixProcessState<'Thread, 'Handler>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (f : UnixProcessState<'Thread, 'Handler, 'Address> -> UnixProcessState<'Thread, 'Handler, 'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         mapSlot
             "mapState"
@@ -131,20 +135,22 @@ module internal Proc =
     /// `UnixThreadTable` take it: for the tests of the table itself, and for
     /// `ForgedThread`. Every other test asks about one thread at a time
     /// (`thread`, `parkOf`, `parkedIn`, `owedBy`), or reads `threadMap`.
-    let threadTable<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let threadTable<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ThreadTable<'Thread>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ThreadTable<'Thread, 'Address>
         =
         (slot "threadTable" pid system).Threads
 
     /// `system` with the process `pid`'s thread table rewritten by `f`: for
     /// `ForgedThread`, through which every test forges a thread's state.
-    let mapThreadTable<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let mapThreadTable<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (f : ThreadTable<'Thread> -> ThreadTable<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (f : ThreadTable<'Thread, 'Address> -> ThreadTable<'Thread, 'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         mapSlot
             "mapThreadTable"
@@ -159,19 +165,19 @@ module internal Proc =
     /// The process `pid`'s threads, by the client's name for each, read from
     /// its thread table rather than through `UnixSystem.threads`, so that a
     /// test may hold the one to the other.
-    let threadMap<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let threadMap<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Map<'Thread, UnixThreadState>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Map<'Thread, UnixThreadState<'Address>>
         =
         UnixThreadTable.byName (threadTable pid system)
 
     /// The thread `caller` names, as a client reads it (`UnixSystem.threads`).
     /// Fails loudly unless its process has that thread.
-    let thread<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let thread<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixThreadState
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixThreadState<'Address>
         =
         let threads = UnixSystem.threads (Caller.processId caller) system
 
@@ -183,46 +189,46 @@ module internal Proc =
 
     /// The park the thread `caller` names is in, with its place in park order,
     /// if it is parked (`UnixThreadState.park`).
-    let parkOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let parkOf<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ThreadPark option
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ThreadPark<'Address> option
         =
         UnixThreadState.park (thread caller system)
 
     /// The syscall the thread `caller` names is parked in, if any
     /// (`UnixThreadState.parkedIn`).
-    let parkedIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let parkedIn<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : ParkedSyscall option
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ParkedSyscall<'Address> option
         =
         UnixThreadState.parkedIn (thread caller system)
 
     /// What the thread `caller` names owes before it makes another call, if
     /// anything (`UnixThreadState.Owes`).
-    let owedBy<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let owedBy<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : OwedReturn option
         =
         (thread caller system).Owes
 
     /// The process `pid`'s leader: the thread it started with.
-    let leader<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let leader<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : 'Thread
         =
         (slot "leader" pid system).Leader
 
     /// `system` with `leader` recorded as the process `pid`'s leader, whether
     /// or not it is one of that process's threads.
-    let withLeader<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let withLeader<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
         (leader : 'Thread)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         mapSlot
             "withLeader"
@@ -237,11 +243,11 @@ module internal Proc =
     /// `system` with the process `pid` held under the ID `renumbered` instead,
     /// its own state recording that ID too, and nothing else changed: neither
     /// the machine's record of process IDs nor any other process.
-    let renumber<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let renumber<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
         (renumbered : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         let slot = slot "renumber" pid system
 
@@ -261,19 +267,21 @@ module internal Proc =
 
     /// The process `pid`'s descriptor table, read against the machine's open
     /// file descriptions.
-    let fileDescriptors<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let fileDescriptors<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
-        (system : UnixSystem<'Thread, 'Handler>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : FileDescriptorRegistry
         =
         UnixSystemState.fileDescriptors (view pid system)
 
     /// `system` with `registry`'s descriptor table as the process `pid`'s, and
     /// its open file descriptions as the machine's.
-    let withFileDescriptors<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let withFileDescriptors<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (pid : ProcessId)
         (registry : FileDescriptorRegistry)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : UnixSystem<'Thread, 'Handler, 'Address>
         =
         view pid system |> UnixSystemState.withFileDescriptors registry |> unview

@@ -23,8 +23,8 @@ module TestAccept =
 
     /// A simulated process on the flavour asked for, before anything has
     /// happened to it.
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
-        let system : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -57,8 +57,8 @@ module TestAccept =
     let private withSocket
         (socketId : SocketId)
         (socket : SocketDescription)
-        (system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         let fd, registry =
             FileDescriptorRegistry.createSocket
@@ -108,8 +108,8 @@ module TestAccept =
     /// order.
     let private withConnections
         (count : int)
-        (system : UnixSystem<int, string>)
-        : ConnectionId list * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : ConnectionId list * UnixSystem<int, string, unit>
         =
         let ids, connections, next =
             List.fold
@@ -144,7 +144,7 @@ module TestAccept =
     let private listenerWith
         (platform : SimulatedUnixPlatform)
         (queued : int)
-        : int * ConnectionId list * UnixSystem<int, string>
+        : int * ConnectionId list * UnixSystem<int, string, unit>
         =
         let connections, system = withConnections queued (systemOn platform)
 
@@ -162,16 +162,16 @@ module TestAccept =
 
     let private acceptOrFail
         (fd : int)
-        (destination : UserBuffer)
+        (destination : UserBuffer<unit>)
         (declaredLength : uint32)
-        (system : UnixSystem<int, string>)
-        : AcceptOutcome * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : AcceptOutcome * UnixSystem<int, string, unit>
         =
         match UnixConnection.tryAccept (Callers.thread 0 system) fd destination (Some declaredLength) 0 system with
         | Ok result -> result
         | Error refusal -> failwith $"expected an answer, got a refusal: %s{AcceptRefusal.describe refusal}"
 
-    let private queueOf (socketId : SocketId) (system : UnixSystem<int, string>) : ConnectionId list =
+    let private queueOf (socketId : SocketId) (system : UnixSystem<int, string, unit>) : ConnectionId list =
         match (UnixMachineState.socket socketId (Kernel.machine system)).Phase with
         | SocketPhase.Listening listenState -> ListenState.connections listenState
         | other -> failwith $"expected Listening, got %A{other}"
@@ -187,7 +187,7 @@ module TestAccept =
         =
         let fd, connections, system = listenerWith platform 2
 
-        match acceptOrFail fd UserBuffer.Mapped 16u system with
+        match acceptOrFail fd (UserBuffer.Mapped ()) 16u system with
         | AcceptOutcome.Failed error, _ -> failwith $"expected an accept, got %O{error}"
         | AcceptOutcome.DroppedConnection error, _ ->
             failwith $"expected an accept, but the connection was dropped with %O{error}"
@@ -256,7 +256,7 @@ module TestAccept =
 
         let fd, system = withSocket (SocketId 0L) listener system
 
-        match acceptOrFail fd UserBuffer.Mapped 16u system with
+        match acceptOrFail fd (UserBuffer.Mapped ()) 16u system with
         | AcceptOutcome.Failed error, _ -> failwith $"expected an accept, got %O{error}"
         | AcceptOutcome.DroppedConnection error, _ ->
             failwith $"expected an accept, but the connection was dropped with %O{error}"
@@ -279,7 +279,7 @@ module TestAccept =
         let peers, system =
             List.fold
                 (fun (peers, system) (_ : int) ->
-                    match acceptOrFail fd UserBuffer.Mapped 16u system with
+                    match acceptOrFail fd (UserBuffer.Mapped ()) 16u system with
                     | AcceptOutcome.Failed error, _ -> failwith $"expected an accept, got %O{error}"
                     | AcceptOutcome.DroppedConnection error, _ ->
                         failwith $"expected an accept, but the connection was dropped with %O{error}"
@@ -306,7 +306,7 @@ module TestAccept =
         for declaredLength in [ 1u ; 8u ; 16u ; 17u ; 128u ; 4096u ] do
             let fd, _, system = listenerWith platform 1
 
-            match acceptOrFail fd UserBuffer.Mapped declaredLength system with
+            match acceptOrFail fd (UserBuffer.Mapped ()) declaredLength system with
             | AcceptOutcome.Failed error, _ -> failwith $"expected an accept at %d{declaredLength}, got %O{error}"
             | AcceptOutcome.DroppedConnection error, _ ->
                 failwith $"expected an accept, but the connection was dropped with %O{error}"
@@ -323,7 +323,7 @@ module TestAccept =
     /// since it might be NULL (`TestSocketAddressLength`).
     [<TestCaseSource(nameof platforms)>]
     let ``a declared length of zero accepts through any buffer`` (platform : SimulatedUnixPlatform) : unit =
-        for destination in [ UserBuffer.Mapped ; UserBuffer.Unmapped 4096UL ; UserBuffer.Opaque ] do
+        for destination in [ UserBuffer.Mapped () ; UserBuffer.Unmapped 4096UL ; UserBuffer.Opaque ] do
             let fd, _, system = listenerWith platform 1
 
             match acceptOrFail fd destination 0u system with
@@ -347,7 +347,7 @@ module TestAccept =
     let ``a descriptor that is not open is EBADF`` (platform : SimulatedUnixPlatform) : unit =
         let _, _, system = listenerWith platform 1
 
-        acceptOrFail 99 UserBuffer.Mapped 16u system
+        acceptOrFail 99 (UserBuffer.Mapped ()) 16u system
         |> fst
         |> shouldEqual (AcceptOutcome.Failed UnixError.EBADF)
 
@@ -373,7 +373,7 @@ module TestAccept =
         let system = Lone.withFileDescriptors registry system
 
         for fd in [ 0 ; fileFd ; queueFd ] do
-            acceptOrFail fd UserBuffer.Mapped 16u system
+            acceptOrFail fd (UserBuffer.Mapped ()) 16u system
             |> fst
             |> shouldEqual (AcceptOutcome.Failed UnixError.ENOTSOCK)
 
@@ -395,7 +395,7 @@ module TestAccept =
                     (FileDescriptorRegistry.setNonBlocking fd nonBlocking (Lone.fileDescriptors system))
                     system
 
-            acceptOrFail fd UserBuffer.Mapped 16u system
+            acceptOrFail fd (UserBuffer.Mapped ()) 16u system
             |> fst
             |> shouldEqual (AcceptOutcome.Failed UnixError.EOPNOTSUPP)
 
@@ -417,7 +417,7 @@ module TestAccept =
         for phase in phases do
             let fd, system = withSocket (SocketId 0L) (streamSocket phase) (systemOn platform)
 
-            acceptOrFail fd UserBuffer.Mapped 16u system
+            acceptOrFail fd (UserBuffer.Mapped ()) 16u system
             |> fst
             |> shouldEqual (AcceptOutcome.Failed UnixError.EINVAL)
 
@@ -430,7 +430,7 @@ module TestAccept =
                 (FileDescriptorRegistry.setNonBlocking fd true (Lone.fileDescriptors system))
                 system
 
-        acceptOrFail fd UserBuffer.Mapped 16u system
+        acceptOrFail fd (UserBuffer.Mapped ()) 16u system
         |> fst
         |> shouldEqual (AcceptOutcome.Failed UnixError.EAGAIN)
 
@@ -452,7 +452,7 @@ module TestAccept =
 
         let system = Lone.withFileDescriptors registry system
 
-        acceptOrFail duplicate UserBuffer.Mapped 16u system
+        acceptOrFail duplicate (UserBuffer.Mapped ()) 16u system
         |> fst
         |> shouldEqual (AcceptOutcome.Failed UnixError.EAGAIN)
 
@@ -463,7 +463,7 @@ module TestAccept =
     let ``a failed accept changes nothing`` (platform : SimulatedUnixPlatform) : unit =
         let _, _, system = listenerWith platform 1
 
-        let _, after = acceptOrFail 99 UserBuffer.Mapped 16u system
+        let _, after = acceptOrFail 99 (UserBuffer.Mapped ()) 16u system
         after |> shouldEqual system
 
     // ------------------------------------------------------------------
@@ -484,7 +484,7 @@ module TestAccept =
 
             let fd, system = withSocket (SocketId 0L) socket (systemOn platform)
 
-            UnixConnection.tryAccept (Callers.thread 0 system) fd UserBuffer.Mapped (Some 16u) 0 system
+            UnixConnection.tryAccept (Callers.thread 0 system) fd (UserBuffer.Mapped ()) (Some 16u) 0 system
             |> shouldEqual (Error (AcceptRefusal.UnmodelledDomain (SocketId 0L, domain)))
 
     [<TestCaseSource(nameof platforms)>]
@@ -497,7 +497,7 @@ module TestAccept =
 
             let fd, system = withSocket (SocketId 0L) socket (systemOn platform)
 
-            UnixConnection.tryAccept (Callers.thread 0 system) fd UserBuffer.Mapped (Some 16u) 0 system
+            UnixConnection.tryAccept (Callers.thread 0 system) fd (UserBuffer.Mapped ()) (Some 16u) 0 system
             |> shouldEqual (Error (AcceptRefusal.UnmeasuredKind (SocketId 0L, kind)))
 
     /// The park itself, and what finishes it, are `TestBlockingAccept`'s.
@@ -505,7 +505,7 @@ module TestAccept =
     let ``an empty queue on a blocking listener parks the caller`` (platform : SimulatedUnixPlatform) : unit =
         let fd, _, system = listenerWith platform 0
 
-        match UnixConnection.tryAccept (Callers.thread 0 system) fd UserBuffer.Mapped (Some 16u) 0 system with
+        match UnixConnection.tryAccept (Callers.thread 0 system) fd (UserBuffer.Mapped ()) (Some 16u) 0 system with
         | Ok (AcceptOutcome.WouldBlock condition, _) ->
             condition
             |> shouldEqual (
@@ -581,7 +581,7 @@ module TestAccept =
     // O_NONBLOCK inheritance
     // ------------------------------------------------------------------
 
-    let private acceptedDescription (acceptedFd : int) (system : UnixSystem<int, string>) : OpenFileDescription =
+    let private acceptedDescription (acceptedFd : int) (system : UnixSystem<int, string, unit>) : OpenFileDescription =
         match FileDescriptorRegistry.tryFind acceptedFd (Lone.fileDescriptors system) with
         | Some description -> description
         | None -> failwith $"the accepted descriptor %d{acceptedFd} is not live"
@@ -617,7 +617,7 @@ module TestAccept =
                 (FileDescriptorRegistry.setNonBlocking fd true (Lone.fileDescriptors system))
                 system
 
-        match acceptOrFail fd UserBuffer.Mapped 16u system with
+        match acceptOrFail fd (UserBuffer.Mapped ()) 16u system with
         | AcceptOutcome.Failed error, _ -> failwith $"expected an accept, got %O{error}"
         | AcceptOutcome.DroppedConnection error, _ ->
             failwith $"expected an accept, but the connection was dropped with %O{error}"
@@ -635,7 +635,7 @@ module TestAccept =
     let ``a blocking listener's accepted socket is blocking`` (platform : SimulatedUnixPlatform) : unit =
         let fd, _, system = listenerWith platform 1
 
-        match acceptOrFail fd UserBuffer.Mapped 16u system with
+        match acceptOrFail fd (UserBuffer.Mapped ()) 16u system with
         | AcceptOutcome.Failed error, _ -> failwith $"expected an accept, got %O{error}"
         | AcceptOutcome.DroppedConnection error, _ ->
             failwith $"expected an accept, but the connection was dropped with %O{error}"
@@ -666,7 +666,7 @@ module TestAccept =
 
         let system = Lone.withFileDescriptors registry system
 
-        match acceptOrFail duplicate UserBuffer.Mapped 16u system with
+        match acceptOrFail duplicate (UserBuffer.Mapped ()) 16u system with
         | AcceptOutcome.Failed error, _ -> failwith $"expected an accept, got %O{error}"
         | AcceptOutcome.DroppedConnection error, _ ->
             failwith $"expected an accept, but the connection was dropped with %O{error}"
@@ -708,7 +708,7 @@ module TestAccept =
 
         let e =
             Assert.Throws<exn> (fun () ->
-                UnixConnection.tryAccept (Callers.thread 0 system) fd UserBuffer.Mapped (Some 16u) 0 system
+                UnixConnection.tryAccept (Callers.thread 0 system) fd (UserBuffer.Mapped ()) (Some 16u) 0 system
                 |> ignore<_>
             )
 

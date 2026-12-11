@@ -73,7 +73,7 @@ module TestTimeWaitMeasured =
 
     type private Row =
         {
-            System : UnixSystem<int, string>
+            System : UnixSystem<int, string, unit>
             Flavour : SimulatedUnixFlavour
             /// The fixed listeners' descriptors.
             X : int
@@ -95,7 +95,7 @@ module TestTimeWaitMeasured =
         }
 
     let private bind (fd : int) (endpoint : Ipv4Endpoint) (row : Row) : Result<BindAnswer * Row, BindRefusal> =
-        CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform row.System) endpoint) row.System
+        CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet (UnixSystem.platform row.System) endpoint) row.System
         |> Result.map (fun (answer, system) ->
             answer,
             { row with
@@ -120,7 +120,7 @@ module TestTimeWaitMeasured =
     let private connect (fd : int) (destination : uint16) (row : Row) : Result<SyscallAnswer * Row, ConnectRefusal> =
         CopyIn.connect
             fd
-            UserBuffer.Mapped
+            (UserBuffer.Mapped ())
             16u
             (CopyIn.inet (UnixSystem.platform row.System) (loopback destination))
             row.System
@@ -133,7 +133,13 @@ module TestTimeWaitMeasured =
 
     let private accept (listener : int) (row : Row) : int * Row =
         match
-            UnixConnection.tryAccept (Callers.thread 0 row.System) listener UserBuffer.Mapped (Some 16u) 0 row.System
+            UnixConnection.tryAccept
+                (Callers.thread 0 row.System)
+                listener
+                (UserBuffer.Mapped ())
+                (Some 16u)
+                0
+                row.System
         with
         | Ok (AcceptOutcome.Accepted (accepted, _), system) ->
             accepted,
@@ -276,7 +282,7 @@ module TestTimeWaitMeasured =
 
     /// What `getsockname(2)` reports of the socket behind `fd`.
     let private nameOf (fd : int) (row : Row) : Ipv4Endpoint =
-        match UnixSocket.tryGetsockname (Callers.leader row.System) fd UserBuffer.Mapped 16u row.System with
+        match UnixSocket.tryGetsockname (Callers.leader row.System) fd (UserBuffer.Mapped ()) 16u row.System with
         | Ok (GetSockNameAnswer.Reported (bytes, _)) ->
             match (SimulatedUnixPlatform.decodeInternetSockaddr (UnixSystem.platform row.System) bytes).Endpoint with
             | Some endpoint -> endpoint
@@ -635,7 +641,7 @@ module TestTimeWaitMeasured =
                                 UnixConnection.tryAccept
                                     (Callers.thread 0 row.System)
                                     row.X
-                                    UserBuffer.Mapped
+                                    (UserBuffer.Mapped ())
                                     (Some 16u)
                                     0
                                     row.System
@@ -763,7 +769,7 @@ module TestTimeWaitMeasured =
         let chunk =
             Collections.Immutable.ImmutableArray.CreateRange (Array.create 4096 'x'B)
 
-        let rec go (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let rec go (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             match WriteOutcomes.writeBytes 0 fd chunk system with
             | Ok (WriteStep.Returns (WriteAnswer.Completed _, system)) -> go system
             | Ok (WriteStep.Returns (WriteAnswer.Failed UnixError.EAGAIN, system)) -> system

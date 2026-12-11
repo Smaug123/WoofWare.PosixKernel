@@ -94,8 +94,8 @@ module TestLaunchRefusals =
 
     /// A machine of `platform` with `count` logical processors and `seed` as
     /// its filesystem.
-    let private imageOf (platform : SimulatedUnixPlatform) (count : int) : UnixBootImage<int, string> =
-        UnixSystem.initial<int, string> platform
+    let private imageOf (platform : SimulatedUnixPlatform) (count : int) : UnixBootImage<int, string, unit> =
+        UnixSystem.initial<int, string, unit> platform
         |> UnixBootImage.withProcessorCount count
         |> UnixBootImage.withFileSystem createdAt Owners.linuxDefault seed
 
@@ -368,7 +368,7 @@ module TestLaunchRefusals =
 
     /// The first process booted onto `imageOf platform count` as
     /// `ProcessLaunch.create` makes it.
-    let private bootedOn (platform : SimulatedUnixPlatform) (count : int) : UnixSystem<int, string> =
+    let private bootedOn (platform : SimulatedUnixPlatform) (count : int) : UnixSystem<int, string, unit> =
         imageOf platform count |> UnixBootImage.boot (Machines.defaultLaunch ())
 
     [<Test>]

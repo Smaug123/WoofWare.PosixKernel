@@ -27,21 +27,21 @@ module TestWakeCondition =
 
     let private withRegistry
         (registry : FileDescriptorRegistry)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Lone.withFileDescriptors registry system
 
-    let private idOf (fd : int) (system : UnixSystem<int, string>) : OpenFileDescriptionId =
+    let private idOf (fd : int) (system : UnixSystem<int, string, unit>) : OpenFileDescriptionId =
         match FileDescriptorRegistry.tryFindWithId fd (Lone.fileDescriptors system) with
         | Some (id, _) -> id
         | None -> failwith $"fd %d{fd} names no description"
 
     /// The world, and the two epoll instances' descriptions: `locker` holds an exclusive lock and
     /// `blocked` contends with it.
-    let private world : UnixSystem<int, string> * OpenFileDescriptionId * OpenFileDescriptionId =
+    let private world : UnixSystem<int, string, unit> * OpenFileDescriptionId * OpenFileDescriptionId =
         let system =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let lockerFd, registry =
@@ -83,7 +83,12 @@ module TestWakeCondition =
 
         let system =
             match
-                CopyIn.bind listenerFd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) loopback) system
+                CopyIn.bind
+                    listenerFd
+                    (UserBuffer.Mapped ())
+                    16u
+                    (CopyIn.inet (UnixSystem.platform system) loopback)
+                    system
             with
             | Ok (BindAnswer.Bound _, system) -> system
             | other -> failwith $"binding the listener: %A{other}"
@@ -98,7 +103,12 @@ module TestWakeCondition =
 
         let system =
             match
-                CopyIn.connect clientFd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) loopback) system
+                CopyIn.connect
+                    clientFd
+                    (UserBuffer.Mapped ())
+                    16u
+                    (CopyIn.inet (UnixSystem.platform system) loopback)
+                    system
             with
             | Ok (SyscallAnswer.Completed 0L, system) -> system
             | other -> failwith $"connecting: %A{other}"
@@ -157,10 +167,10 @@ module TestWakeCondition =
     /// Two inotify instances in `world`'s system, for `InotifyRecordQueued`'s
     /// two answers: the first holds the `IN_IGNORED` record of a watch removed
     /// from it, and the second holds nothing.
-    let private withInotify : UnixSystem<int, string> * OpenFileDescriptionId * OpenFileDescriptionId =
+    let private withInotify : UnixSystem<int, string, unit> * OpenFileDescriptionId * OpenFileDescriptionId =
         let system, _, _ = world
 
-        let created (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+        let created (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
             match UnixInotify.tryInotifyInit1 (Callers.leader system) 0 system with
             | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
             | other -> failwith $"creating an inotify instance: %A{other}"
@@ -180,7 +190,7 @@ module TestWakeCondition =
 
         system, idOf queuedFd system, idOf emptyFd system
 
-    let private system : UnixSystem<int, string> =
+    let private system : UnixSystem<int, string, unit> =
         let system, _, _ = withInotify
         system
 
@@ -244,7 +254,7 @@ module TestWakeCondition =
             WakePrimitive.InotifyRecordQueued (let _, _, empty = withInotify in empty), false
         ]
 
-    let private at (clock : int64) : UnixSystem<int, string> = UnixSystem.advanceClock clock system
+    let private at (clock : int64) : UnixSystem<int, string, unit> = UnixSystem.advanceClock clock system
 
     /// The thread with a caught signal pending; the other, 0, has none.
     let private signalled : int = 1
@@ -525,7 +535,7 @@ module TestWakeCondition =
                 {
                     Epoll = locker
                     MaxEvents = 1
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Deadline = None
                 }
         ]

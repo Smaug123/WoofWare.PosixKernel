@@ -33,20 +33,20 @@ module TestEpollWait =
 
     let private withRegistry
         (registry : FileDescriptorRegistry)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Lone.withFileDescriptors registry system
 
-    let private idOf (fd : int) (system : UnixSystem<int, string>) : OpenFileDescriptionId =
+    let private idOf (fd : int) (system : UnixSystem<int, string, unit>) : OpenFileDescriptionId =
         match FileDescriptorRegistry.tryFindWithId fd (Lone.fileDescriptors system) with
         | Some (id, _) -> id
         | None -> failwith $"fd %d{fd} names no description"
 
-    let private withThread (name : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private withThread (name : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         Threads.ensure name system
 
-    let private createEpoll (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private createEpoll (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match UnixPoll.tryEpollCreate1 (Callers.leader system) 0 system with
         | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
         | other -> failwith $"expected an epoll instance, got %A{other}"
@@ -55,9 +55,9 @@ module TestEpollWait =
     /// with an empty accept queue, and an epoll instance holding one
     /// edge-triggered `EPOLLIN` registration of it: the listener's descriptor,
     /// and the epoll instance's.
-    let private world : int * int * UnixSystem<int, string> =
+    let private world : int * int * UnixSystem<int, string, unit> =
         let system =
-            (UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+            (UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
              |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)),
              [ 1..6 ])
             ||> List.fold (fun system name -> withThread name system)
@@ -138,14 +138,18 @@ module TestEpollWait =
         let _, fd, _ = world
         fd
 
-    let private idle : UnixSystem<int, string> =
+    let private idle : UnixSystem<int, string, unit> =
         let _, _, system = world
         system
 
     let private queueId : OpenFileDescriptionId = idOf epoll idle
 
     /// `system` with the listener's accept queue holding `queue`.
-    let private withQueue (queue : ConnectionId list) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private withQueue
+        (queue : ConnectionId list)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         let socketId =
             match FileDescriptorRegistry.tryFindTarget listener (Lone.fileDescriptors system) with
             | Some (OpenFileTarget.Socket socketId) -> socketId
@@ -174,7 +178,7 @@ module TestEpollWait =
 
     /// A connection arrives: the listener becomes ready, and its registration is
     /// signalled onto the epoll instance's ready list.
-    let private signal (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private signal (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let key = listener, idOf listener system
 
         let system = withQueue [ ConnectionId 99L ] system
@@ -191,15 +195,15 @@ module TestEpollWait =
 
     /// The connection is taken by someone else: the listener's level drops, and
     /// the pending entry goes stale.
-    let private unready : UnixSystem<int, string> -> UnixSystem<int, string> =
+    let private unready : UnixSystem<int, string, unit> -> UnixSystem<int, string, unit> =
         withQueue []
 
-    let private pendingEntries (system : UnixSystem<int, string>) : int =
+    let private pendingEntries (system : UnixSystem<int, string, unit>) : int =
         match FileDescriptorRegistry.tryFindTarget epoll (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Epoll state) -> List.length state.Ready
         | other -> failwith $"expected the epoll instance, got %O{other}"
 
-    let private after (nanoseconds : int64) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private after (nanoseconds : int64) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         UnixSystem.advanceClock nanoseconds system
 
     /// What the one registration reports when the listener is ready: `IN`, since
@@ -208,33 +212,36 @@ module TestEpollWait =
 
     let private waits
         (milliseconds : int)
-        (system : UnixSystem<int, string>)
-        : Result<EpollWaitOutcome * UnixSystem<int, string>, EpollWaitRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<EpollWaitOutcome * UnixSystem<int, string, unit>, EpollWaitRefusal>
         =
-        UnixPoll.tryEpollWait (Callers.thread thread system) epoll 8 UserBuffer.Mapped milliseconds system
+        UnixPoll.tryEpollWait (Callers.thread thread system) epoll 8 (UserBuffer.Mapped ()) milliseconds system
 
     let private parks
         (milliseconds : int)
-        (system : UnixSystem<int, string>)
-        : WakeCondition * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : WakeCondition * UnixSystem<int, string, unit>
         =
         match waits milliseconds system with
         | Ok (EpollWaitOutcome.WouldBlock condition, parked) -> condition, parked
         | other -> failwith $"expected a park, got %A{other}"
 
-    let private finishes (system : UnixSystem<int, string>) : (uint64 * uint32) list * UnixSystem<int, string> =
+    let private finishes
+        (system : UnixSystem<int, string, unit>)
+        : (uint64 * uint32) list * UnixSystem<int, string, unit>
+        =
         let system = Woken.thread thread system
 
         match UnixPoll.tryFinishEpollWait (Callers.thread thread system) system with
         | Ok (EpollWaitOutcome.Answered events, finished) -> events, finished
         | other -> failwith $"expected the wait to finish, got %A{other}"
 
-    let private reparks (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private reparks (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixPoll.tryFinishEpollWait (Callers.thread thread system) system with
         | Ok (EpollWaitOutcome.WouldBlock _, parked) -> parked
         | other -> failwith $"expected the wait to park again, got %A{other}"
 
-    let private woken (system : UnixSystem<int, string>) : Set<WakePrimitive> option =
+    let private woken (system : UnixSystem<int, string, unit>) : Set<WakePrimitive> option =
         match Lone.wakes system with
         | [] -> None
         | [ woken, fired ] when woken = thread -> Some fired
@@ -269,7 +276,7 @@ module TestEpollWait =
     // ------------------------------------------------------------------
 
     /// An address every modelled architecture's screen rejects.
-    let private wild : UserBuffer = UserBuffer.Unmapped System.UInt64.MaxValue
+    let private wild : UserBuffer<unit> = UserBuffer.Unmapped System.UInt64.MaxValue
 
     [<Test>]
     let ``every count is screened by Linux's ladder: descriptor, count, buffer, kind`` () : unit =
@@ -292,13 +299,13 @@ module TestEpollWait =
                         ]
                 ]
 
-        let buffers = Gen.elements [ UserBuffer.Mapped ; wild ]
+        let buffers = Gen.elements [ UserBuffer.Mapped () ; wild ]
 
         // Measured (`epoll-wait.c`, section G, and TestSocketWait's rows): EBADF for a
         // descriptor that is not open, then EINVAL for a count outside 1..EP_MAX_EVENTS
         // (178956970 on x86-64), then EFAULT for a range reaching the kernel half, then
         // EINVAL for anything but an epoll instance.
-        let oracle (fd : int) (maxEvents : int) (buffer : UserBuffer) : UnixError option =
+        let oracle (fd : int) (maxEvents : int) (buffer : UserBuffer<unit>) : UnixError option =
             if fd = 99 then
                 Some UnixError.EBADF
             elif maxEvents <= 0 || maxEvents > 178956970 then
@@ -310,7 +317,7 @@ module TestEpollWait =
             else
                 None
 
-        let property ((fd : int, maxEvents : int), (buffer : UserBuffer, milliseconds : int)) : unit =
+        let property ((fd : int, maxEvents : int), (buffer : UserBuffer<unit>, milliseconds : int)) : unit =
             match
                 oracle fd maxEvents buffer,
                 UnixPoll.tryEpollWait (Callers.thread thread idle) fd maxEvents buffer milliseconds idle
@@ -333,12 +340,12 @@ module TestEpollWait =
         let property (maxEvents : int, milliseconds : int) : unit =
             for fd, buffer, expected in
                 [
-                    99, UserBuffer.Mapped, UnixError.EBADF
+                    99, UserBuffer.Mapped (), UnixError.EBADF
                     99, wild, UnixError.EBADF
                     epoll, wild, UnixError.EINVAL
-                    epoll, UserBuffer.Mapped, UnixError.EINVAL
+                    epoll, UserBuffer.Mapped (), UnixError.EINVAL
                     listener, wild, UnixError.EINVAL
-                    0, UserBuffer.Mapped, UnixError.EINVAL
+                    0, UserBuffer.Mapped (), UnixError.EINVAL
                 ] do
                 UnixPoll.tryEpollWait (Callers.thread thread idle) fd maxEvents buffer milliseconds idle
                 |> shouldEqual (Ok (EpollWaitOutcome.Failed expected, idle))
@@ -355,11 +362,11 @@ module TestEpollWait =
     [<Test>]
     let ``Darwin has no epoll, so every wait is refused`` () : unit =
         let darwin =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.macOsArm64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> withThread thread
 
-        UnixPoll.tryEpollWait (Callers.thread thread darwin) 3 8 UserBuffer.Mapped -1 darwin
+        UnixPoll.tryEpollWait (Callers.thread thread darwin) 3 8 (UserBuffer.Mapped ()) -1 darwin
         |> shouldEqual (Error (EpollWaitRefusal.UnmodelledFlavour SimulatedUnixFlavour.Darwin))
 
     // ------------------------------------------------------------------
@@ -466,7 +473,7 @@ module TestEpollWait =
                     {
                         Epoll = queueId
                         MaxEvents = 8
-                        Buffer = UserBuffer.Mapped
+                        Buffer = UserBuffer.Mapped ()
                         Deadline = None
                     }
             | other -> failwith $"expected an epoll_wait, got %A{other}"
@@ -576,7 +583,7 @@ module TestEpollWait =
     /// Buffers every screen passes, but that this library cannot copy events out to, with
     /// the refusal each earns: an address in user space that names no storage, and real
     /// memory whose bytes the caller cannot produce.
-    let private uncopyable : (UserBuffer * EpollWaitRefusal) list =
+    let private uncopyable : (UserBuffer<unit> * EpollWaitRefusal) list =
         [
             UserBuffer.Unmapped 0x1000UL, EpollWaitRefusal.UnmeasuredCopyOutFault queueId
             UserBuffer.Opaque, EpollWaitRefusal.Buffer BufferRefusal.OpaqueAtTransfer
@@ -723,7 +730,7 @@ module TestEpollWait =
                             {
                                 Epoll = epolls.[park.EpollIndex]
                                 MaxEvents = 1
-                                Buffer = UserBuffer.Mapped
+                                Buffer = UserBuffer.Mapped ()
                                 Deadline = park.Deadline
                             })
                         system

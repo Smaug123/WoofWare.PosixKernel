@@ -27,7 +27,7 @@ module TestKqueueOwner =
             Socket = socket
         }
 
-    let private socketOf (fd : int) (system : UnixSystem<int, string>) : SocketId =
+    let private socketOf (fd : int) (system : UnixSystem<int, string, unit>) : SocketId =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socket) -> socket
         | other -> failwith $"fd %d{fd} names %A{other}"
@@ -35,7 +35,7 @@ module TestKqueueOwner =
     /// A Darwin system with a listener, and a kqueue that registers the
     /// listener's `EVFILT_READ` through the listener's descriptor and is owned by
     /// `owner`: the listener's descriptor, the kqueue's, and the system.
-    let private world (owner : ProcessId option) : int * int * UnixSystem<int, string> =
+    let private world (owner : ProcessId option) : int * int * UnixSystem<int, string, unit> =
         let listener, system = KeventWorld.listenerAt 8080us KeventWorld.darwin
         let kqueue, system = KeventWorld.kqueue system
         let id = KeventWorld.idOf kqueue system
@@ -62,7 +62,7 @@ module TestKqueueOwner =
 
         listener, kqueue, system
 
-    let private registrationsOf (kqueue : int) (system : UnixSystem<int, string>) =
+    let private registrationsOf (kqueue : int) (system : UnixSystem<int, string, unit>) =
         match FileDescriptorRegistry.tryFindTarget kqueue (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Kqueue state) -> state.Registrations
         | other -> failwith $"fd %d{kqueue} names %A{other}"
@@ -112,7 +112,7 @@ module TestKqueueOwner =
             let _, connected = KeventWorld.connect client 8080us system
             let id = KeventWorld.idOf kqueue connected
 
-            let withActive (active : (int * KqueueFilter) list) (system : UnixSystem<int, string>) =
+            let withActive (active : (int * KqueueFilter) list) (system : UnixSystem<int, string, unit>) =
                 match OpenFileTable.tryFind id (UnixSystem.openFiles system) with
                 | Some {
                            Target = OpenFileTarget.Kqueue state

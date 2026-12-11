@@ -61,7 +61,7 @@ module TestInotifySelfMeasured =
 
     /// Records `case` with what `fd` holds, as the probe's `drain`.
     let private recorder (produced : ResizeArray<string * string>) (fd : int) =
-        fun (case : string) (system : UnixSystem<int, string>) ->
+        fun (case : string) (system : UnixSystem<int, string, unit>) ->
             let drained, system = drain fd system
             produced.Add (case, drained)
             system
@@ -119,7 +119,7 @@ module TestInotifySelfMeasured =
 
     /// The probe's `namesSetup`: `n/a`, also named `n/b`, and an instance
     /// watching `n` and then the file.
-    let private namesSetup () : int * int * UnixSystem<int, string> =
+    let private namesSetup () : int * int * UnixSystem<int, string, unit> =
         let system =
             boot root [ "n", directory 0o755 [ "a", file "x" ] ] |> link "n/a" "n/b"
 
@@ -152,7 +152,7 @@ module TestInotifySelfMeasured =
         let system = system |> unlink "n/a" |> row "two-unlink-a"
         let system = system |> unlink "n/b" |> row "two-unlink-b"
         let system = system |> close fa |> row "two-close-a"
-        system |> close fb |> row "two-close-b" |> ignore<UnixSystem<int, string>>
+        system |> close fb |> row "two-close-b" |> ignore<UnixSystem<int, string, unit>>
 
         // Opened through a twice: one name, two descriptions.
         let instance, _, system = namesSetup ()
@@ -166,7 +166,7 @@ module TestInotifySelfMeasured =
         system
         |> close fa2
         |> row "same-close-second"
-        |> ignore<UnixSystem<int, string>>
+        |> ignore<UnixSystem<int, string, unit>>
 
         // Opened through b, b unlinked and linked again, and opened again.
         let instance, _, system = namesSetup ()
@@ -181,7 +181,7 @@ module TestInotifySelfMeasured =
         system
         |> close renewed
         |> row "relinked-close-renewed"
-        |> ignore<UnixSystem<int, string>>
+        |> ignore<UnixSystem<int, string, unit>>
 
         // Opened through a, a unlinked, and the last name b renamed over.
         let instance, _, system = namesSetup ()
@@ -191,7 +191,10 @@ module TestInotifySelfMeasured =
         let _, system = system |> unlink "n/a" |> drain instance
         let system = system |> rename "n/x" "n/b" |> row "rename-over-last-name"
 
-        system |> close fa |> row "rename-over-close" |> ignore<UnixSystem<int, string>>
+        system
+        |> close fa
+        |> row "rename-over-close"
+        |> ignore<UnixSystem<int, string, unit>>
 
         actual produced |> shouldEqual (expected selfProbe "N")
 
@@ -255,7 +258,11 @@ module TestInotifySelfMeasured =
         let wd, system = watch fd "d" dotnetMask system
         let ws, system = watch fd "d/sub" dotnetMask system
         produced.Add ("dotnet-wds", $"d=%d{wd} sub=%d{ws}")
-        system |> rmdir "d/sub" |> row "dotnet-rmdir" |> ignore<UnixSystem<int, string>>
+
+        system
+        |> rmdir "d/sub"
+        |> row "dotnet-rmdir"
+        |> ignore<UnixSystem<int, string, unit>>
 
         let dfd, system =
             openFd
@@ -272,7 +279,7 @@ module TestInotifySelfMeasured =
         let ws, system = watch fd "d/sub" graphEvents system
         produced.Add ("held-wds", $"d=%d{wd} sub=%d{ws}")
         let system = system |> rmdir "d/sub" |> row "held-rmdir"
-        system |> close dfd |> row "held-close" |> ignore<UnixSystem<int, string>>
+        system |> close dfd |> row "held-close" |> ignore<UnixSystem<int, string, unit>>
 
         let fd, system = init1 nonblock (fresh ())
         let row = recorder produced fd
@@ -280,7 +287,7 @@ module TestInotifySelfMeasured =
         let ws, system = watch fd "d/sub" graphEvents system
         produced.Add ("cwd-wds", $"d=%d{wd} sub=%d{ws}")
         let system = system |> chdir "d/sub" |> rmdir "/d/sub" |> row "cwd-rmdir"
-        system |> chdir "/" |> row "cwd-leave" |> ignore<UnixSystem<int, string>>
+        system |> chdir "/" |> row "cwd-leave" |> ignore<UnixSystem<int, string, unit>>
 
         let system =
             boot root [ "d", directory 0o755 [ "a", directory 0o755 [ "b", directory 0o755 [] ] ] ]
@@ -293,7 +300,11 @@ module TestInotifySelfMeasured =
         produced.Add ("chain-wds", $"d=%d{wd} a=%d{wa} b=%d{wb}")
         let system = system |> chdir "d/a/b" |> rmdir "/d/a/b" |> row "chain-rmdir-inner"
         let system = system |> rmdir "/d/a" |> row "chain-rmdir-outer"
-        system |> chdir "/" |> row "chain-leave" |> ignore<UnixSystem<int, string>>
+
+        system
+        |> chdir "/"
+        |> row "chain-leave"
+        |> ignore<UnixSystem<int, string, unit>>
 
         actual produced |> shouldEqual (expected selfProbe "D")
 

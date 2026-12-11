@@ -18,7 +18,7 @@ module TestDatagramPark =
 
     let private propertyConfig : Config = Config.QuickThrowOnFailure.WithMaxTest 1000
 
-    let private parkGen : Gen<ParkedSyscall> =
+    let private parkGen : Gen<ParkedSyscall<unit>> =
         gen {
             let! socket = ArbMap.defaults |> ArbMap.generate<int64> |> Gen.map OpenFileDescriptionId
 
@@ -29,7 +29,7 @@ module TestDatagramPark =
                     }
         }
 
-    let private socketOf (parked : ParkedSyscall) : OpenFileDescriptionId =
+    let private socketOf (parked : ParkedSyscall<unit>) : OpenFileDescriptionId =
         match parked with
         | ParkedSyscall.DatagramSend send -> send.Socket
         | other -> failwith $"not a datagram send's park: %A{other}"
@@ -39,7 +39,7 @@ module TestDatagramPark =
         ()
         : unit
         =
-        let property (parked : ParkedSyscall) : unit =
+        let property (parked : ParkedSyscall<unit>) : unit =
             WakeCondition.ofPark parked
             |> shouldEqual (WakeCondition.Primitive WakePrimitive.SignalDeliverable)
 
@@ -57,7 +57,7 @@ module TestDatagramPark =
 
         Check.One (propertyConfig, Prop.forAll (Arb.fromGen parkGen) property)
 
-    let private boot (flavour : SimulatedUnixFlavour) : UnixSystem<int, string> =
+    let private boot (flavour : SimulatedUnixFlavour) : UnixSystem<int, string, unit> =
         UnixSystem.initial (HostPlatform.platformOf flavour)
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 

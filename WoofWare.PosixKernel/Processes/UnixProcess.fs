@@ -13,7 +13,8 @@ namespace WoofWare.PosixKernel
 /// A second process on the same simulated kernel would have its own
 /// copy of <c>UnixProcessState</c> but would share <c>UnixMachineState</c>.
 /// </remarks>
-type internal UnixProcessState<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type internal UnixProcessState<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     internal
         {
             /// In-memory model of the simulated process's Unix file descriptor
@@ -147,24 +148,27 @@ module internal UnixProcessState =
     /// refused instead), and programs commonly
     /// skip their own guards when they find they are root. That is why
     /// `UnixSystem.defaultUserId` is not 0.
-    let callerPrivilege<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (proc : UnixProcessState<'Thread, 'Handler>)
+    let callerPrivilege<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (proc : UnixProcessState<'Thread, 'Handler, 'Address>)
         : CallerPrivilege
         =
         CallerPrivilege.ofCredentials proc.Credentials
 
     /// The environment the process was started with, entry by entry, in order.
     /// See `UnixProcessState.Environment`.
-    let environment<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (proc : UnixProcessState<'Thread, 'Handler>)
+    let environment<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (proc : UnixProcessState<'Thread, 'Handler, 'Address>)
         : UnixByteString list
         =
         proc.Environment
 
     /// The path of the executable that started the process, or `None` if it has
     /// none. See `UnixProcessState.ProcessPath`.
-    let processPath<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (proc : UnixProcessState<'Thread, 'Handler>)
+    let processPath<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (proc : UnixProcessState<'Thread, 'Handler, 'Address>)
         : AbsoluteUnixPath option
         =
         proc.ProcessPath
@@ -175,8 +179,8 @@ module internal UnixProcessState =
     /// invariants. A process sees parts of this through `sigaction(2)` and the
     /// handlers it runs; this is the whole of it, every thread's handler frames
     /// and every pending signal included.
-    let signals<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (proc : UnixProcessState<'Thread, 'Handler>)
+    let signals<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (proc : UnixProcessState<'Thread, 'Handler, 'Address>)
         : SignalState<'Thread, 'Handler>
         =
         proc.Signals

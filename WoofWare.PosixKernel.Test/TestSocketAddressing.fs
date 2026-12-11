@@ -108,7 +108,7 @@ module TestSocketAddressing =
         (platform : SimulatedUnixPlatform)
         (domain : SocketDomain)
         (kind : SocketKind)
-        : Syscall<int, string>
+        : Syscall<int, string, unit>
         =
         let domain, kind, protocol =
             NewSocket.arguments platform domain kind SocketProtocol.Default
@@ -116,14 +116,14 @@ module TestSocketAddressing =
         Syscall.Socket (domain, kind, protocol)
 
     /// `setsockopt(2)` of `IPV6_V6ONLY` to `value` on `fd`.
-    let private setCall (platform : SimulatedUnixPlatform) (fd : int) (value : int) : Syscall<int, string> =
+    let private setCall (platform : SimulatedUnixPlatform) (fd : int) (value : int) : Syscall<int, string, unit> =
         let level, name = ipv6OnlyOption platform
-        Syscall.SetSockOpt (fd, level, name, CopiedArgument.Readable (OptionValue.ofInt value), 4u)
+        Syscall.SetSockOpt (fd, level, name, CopiedArgument.Readable ((), OptionValue.ofInt value), 4u)
 
     /// `getsockopt(2)` of `IPV6_V6ONLY` on `fd`, into room for a C `int`.
-    let private getCall (platform : SimulatedUnixPlatform) (fd : int) : Syscall<int, string> =
+    let private getCall (platform : SimulatedUnixPlatform) (fd : int) : Syscall<int, string, unit> =
         let level, name = ipv6OnlyOption platform
-        Syscall.GetSockOpt (fd, level, name, UserBuffer.Mapped, CopiedArgument.Readable 4u)
+        Syscall.GetSockOpt (fd, level, name, UserBuffer.Mapped (), CopiedArgument.Readable ((), 4u))
 
     /// The sockaddr buffer of a bind to loopback and port 0 in `domain`'s own
     /// family, and the length its caller declares.
@@ -136,18 +136,23 @@ module TestSocketAddressing =
         | SocketDomain.Unix -> CopyIn.inet platform loopback, 16u
 
     /// `bind(2)` of `fd` to loopback and port 0, in `domain`'s own family.
-    let private bindCall (platform : SimulatedUnixPlatform) (fd : int) (domain : SocketDomain) : Syscall<int, string> =
+    let private bindCall
+        (platform : SimulatedUnixPlatform)
+        (fd : int)
+        (domain : SocketDomain)
+        : Syscall<int, string, unit>
+        =
         let blob, length = bindArguments platform domain
-        Syscall.Bind (fd, CopiedArgument.Readable (CopyIn.prefix blob (int length)), length)
+        Syscall.Bind (fd, CopiedArgument.Readable ((), CopyIn.prefix blob (int length)), length)
 
     /// `listen(2)` on `fd`.
-    let private listenCall (fd : int) : Syscall<int, string> = Syscall.Listen (fd, 8)
+    let private listenCall (fd : int) : Syscall<int, string, unit> = Syscall.Listen (fd, 8)
 
     /// `UnixSystem.tryStep` of `call` by the process's leader in `system`.
     let private stepped
-        (call : Syscall<int, string>)
-        (system : UnixSystem<int, string>)
-        : Result<SteppedCall<int, string>, SyscallRefusal<int>>
+        (call : Syscall<int, string, unit>)
+        (system : UnixSystem<int, string, unit>)
+        : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>
         =
         UnixSystem.tryStep (Callers.leader system) call system
 
@@ -155,10 +160,10 @@ module TestSocketAddressing =
     /// answered, says, reduced to what the reference model predicts, and the
     /// system after it.
     let private answerOf
-        (call : Syscall<int, string>)
-        (system : UnixSystem<int, string>)
-        (answered : Result<SteppedCall<int, string>, SyscallRefusal<int>>)
-        : Answer * UnixSystem<int, string>
+        (call : Syscall<int, string, unit>)
+        (system : UnixSystem<int, string, unit>)
+        (answered : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>)
+        : Answer * UnixSystem<int, string, unit>
         =
         match answered with
         | Error _ -> Answer.Refused, system
@@ -184,22 +189,22 @@ module TestSocketAddressing =
     let private requireSetAlike
         (fd : int)
         (value : int)
-        (answered : Result<SteppedCall<int, string>, SyscallRefusal<int>>)
-        (system : UnixSystem<int, string>)
+        (answered : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>)
+        (system : UnixSystem<int, string, unit>)
         : unit
         =
         let level, name = ipv6OnlyOption (UnixSystem.platform system)
         let bytes = OptionValue.ofInt value
 
         let supplied =
-            match Lone.UnixSocket.tryAdmitSetSockOpt fd level name UserBuffer.Mapped 4u system with
+            match Lone.UnixSocket.tryAdmitSetSockOpt fd level name (UserBuffer.Mapped ()) 4u system with
             | Ok (SetSockOptAdmission.Transfer count) -> Some (ImmutableArray.Create (bytes, 0, count))
             | Ok SetSockOptAdmission.NoCopy
             | Ok (SetSockOptAdmission.Answered _)
             | Error _ -> None
 
         let throughSteps =
-            Lone.UnixSocket.trySetsockoptBytes fd level name UserBuffer.Mapped 4u supplied system
+            Lone.UnixSocket.trySetsockoptBytes fd level name (UserBuffer.Mapped ()) 4u supplied system
 
         match answered, throughSteps with
         | Ok (SteppedCall.SetSockOpt (answer, after)), Ok (stepsAnswer, stepsAfter) when
@@ -218,19 +223,21 @@ module TestSocketAddressing =
     /// `requireSetAlike` holds a set.
     let private requireGotAlike
         (fd : int)
-        (answered : Result<SteppedCall<int, string>, SyscallRefusal<int>>)
-        (system : UnixSystem<int, string>)
+        (answered : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>)
+        (system : UnixSystem<int, string, unit>)
         : unit
         =
         let level, name = ipv6OnlyOption (UnixSystem.platform system)
 
         let read =
-            match Lone.UnixSocket.tryAdmitGetSockOpt fd level name UserBuffer.Mapped UserBuffer.Mapped system with
+            match
+                Lone.UnixSocket.tryAdmitGetSockOpt fd level name (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) system
+            with
             | Ok GetSockOptAdmission.ReadLength -> Some 4u
             | _ -> None
 
         let throughSteps =
-            Lone.UnixSocket.tryGetsockoptLength fd level name UserBuffer.Mapped UserBuffer.Mapped read system
+            Lone.UnixSocket.tryGetsockoptLength fd level name (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) read system
 
         // The bytes a report copies out, compared by content.
         let view (answer : GetSockOptAnswer) : Choice<byte list, UnixError * uint32 option> =
@@ -256,11 +263,11 @@ module TestSocketAddressing =
         (fd : int)
         (blob : byte[])
         (length : uint32)
-        (answered : Result<SteppedCall<int, string>, SyscallRefusal<int>>)
-        (system : UnixSystem<int, string>)
+        (answered : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>)
+        (system : UnixSystem<int, string, unit>)
         : unit
         =
-        let throughSteps = CopyIn.bind fd UserBuffer.Mapped length blob system
+        let throughSteps = CopyIn.bind fd (UserBuffer.Mapped ()) length blob system
 
         match answered, throughSteps with
         | Ok (SteppedCall.Bind (answer, after)), Ok (stepsAnswer, stepsAfter) when
@@ -303,7 +310,7 @@ module TestSocketAddressing =
                 |> UnixBootImage.withIpv6OnlyByDefault ipv6OnlyByDefault
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-            let check (describe : string) (system : UnixSystem<int, string>) : unit =
+            let check (describe : string) (system : UnixSystem<int, string, unit>) : unit =
                 match UnixSystem.checkInvariants system with
                 | [] -> ()
                 | defects -> failwith $"%s{describe}: the system broke its invariants: %A{defects}"
@@ -313,7 +320,7 @@ module TestSocketAddressing =
                 (index : int)
                 (calls : Call list)
                 (sockets : (int * Expected) list)
-                (system : UnixSystem<int, string>)
+                (system : UnixSystem<int, string, unit>)
                 : unit
                 =
                 match calls with

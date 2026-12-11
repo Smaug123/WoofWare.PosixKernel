@@ -88,7 +88,7 @@ module SocketLadder =
         (platform : SimulatedUnixPlatform)
         (kind : SocketKind)
         (state : State)
-        : int * UnixSystem<int, string>
+        : int * UnixSystem<int, string, unit>
         =
         let configure =
             match routes with
@@ -100,17 +100,17 @@ module SocketLadder =
             |> configure
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-        let bindTo (fd : int) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string>) =
-            match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet platform endpoint) system with
+        let bindTo (fd : int) (endpoint : Ipv4Endpoint) (system : UnixSystem<int, string, unit>) =
+            match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform endpoint) system with
             | Ok (BindAnswer.Bound _, system) -> system
             | other -> failwith $"setUp: bind answered %A{other}"
 
-        let listen (fd : int) (system : UnixSystem<int, string>) =
+        let listen (fd : int) (system : UnixSystem<int, string, unit>) =
             match UnixSocket.tryListen (Callers.leader system) fd 128 system with
             | Ok (ListenAnswer.Listening _, system) -> system
             | other -> failwith $"setUp: listen answered %A{other}"
 
-        let create (kind : SocketKind) (system : UnixSystem<int, string>) =
+        let create (kind : SocketKind) (system : UnixSystem<int, string, unit>) =
             let protocol =
                 if kind = SocketKind.Stream then
                     SocketProtocol.Tcp
@@ -133,7 +133,12 @@ module SocketLadder =
             | State.WildcardBound -> bindTo fd (Ipv4Endpoint.ofParts (Ipv4Address 0u) 0us) system
             | State.Connected ->
                 match
-                    CopyIn.connect fd UserBuffer.Mapped 16u (CopyIn.inet platform (loopback (peerPort kind))) system
+                    CopyIn.connect
+                        fd
+                        (UserBuffer.Mapped ())
+                        16u
+                        (CopyIn.inet platform (loopback (peerPort kind)))
+                        system
                 with
                 | Ok (SyscallAnswer.Completed 0L, system) -> system
                 | other -> failwith $"setUp: connect answered %A{other}"
@@ -141,7 +146,7 @@ module SocketLadder =
 
         fd, system
 
-    let socketOf (fd : int) (system : UnixSystem<int, string>) : SocketDescription =
+    let socketOf (fd : int) (system : UnixSystem<int, string, unit>) : SocketDescription =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) -> UnixMachineState.socket socketId (Kernel.machine system)
         | other -> failwith $"fd %d{fd} names %A{other}"

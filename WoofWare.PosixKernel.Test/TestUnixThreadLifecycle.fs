@@ -16,13 +16,13 @@ module TestUnixThreadLifecycle =
     let private platforms : SimulatedUnixPlatform list =
         [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ]
 
-    let private withThread (name : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private withThread (name : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         Threads.ensure name system
 
     let private mapSignals
         (f : SignalState<int, string> -> SignalState<int, string>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         system
         |> Lone.mapProc (fun proc ->
@@ -33,14 +33,18 @@ module TestUnixThreadLifecycle =
 
     /// `system` with `entry` generated, without deciding whether it takes
     /// effect at once (`SignalState.enqueue`).
-    let private enqueueIn (entry : PendingSignal<int>) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private enqueueIn
+        (entry : PendingSignal<int>)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         mapSignals (SignalState.enqueue (Kernel.signalNumbering system) entry) system
 
     /// A system with one epoll instance (a kqueue on Darwin), which a thread can park on
     /// in `flock`, and that instance's description.
-    let private world (platform : SimulatedUnixPlatform) : UnixSystem<int, string> * OpenFileDescriptionId =
+    let private world (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> * OpenFileDescriptionId =
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let create =
@@ -58,14 +62,14 @@ module TestUnixThreadLifecycle =
 
         Lone.withFileDescriptors registry system, id
 
-    let private flockOn (queue : OpenFileDescriptionId) : ParkedSyscall =
+    let private flockOn (queue : OpenFileDescriptionId) : ParkedSyscall<unit> =
         ParkedSyscall.Flock
             {
                 Requester = queue
                 Mode = FlockMode.Exclusive
             }
 
-    let private exitOrFail (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private exitOrFail (thread : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixThreadLifecycle.tryExitThread (Callers.thread thread system) 0 system with
         | Ok (ProcessFate.Continues ((), system)) -> system
         | Ok (ProcessFate.ProcessEnded (ended, _)) ->
@@ -160,7 +164,7 @@ module TestUnixThreadLifecycle =
     /// The leader and one other thread, which leaves, so that what follows is about
     /// being *last* rather than about being alone from the start. The leader, which
     /// stays, blocks a signal and has one pending on it alone.
-    let private lastThreadStanding (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private lastThreadStanding (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         let system, _ = world platform
 
         system
@@ -300,7 +304,7 @@ module TestUnixThreadLifecycle =
         let parked =
             Assert.Throws<System.InvalidOperationException> (fun () ->
                 UnixThreadLifecycle.exitGroup (Callers.thread 2 system) 0 system
-                |> ignore<EndedProcess * UnixSystem<int, string>>
+                |> ignore<EndedProcess * UnixSystem<int, string, unit>>
             )
 
         parked.Message |> shouldContainText "parked"
@@ -308,7 +312,7 @@ module TestUnixThreadLifecycle =
         let unknown =
             Assert.Throws<System.InvalidOperationException> (fun () ->
                 UnixThreadLifecycle.exitGroup (Callers.thread 3 system) 0 system
-                |> ignore<EndedProcess * UnixSystem<int, string>>
+                |> ignore<EndedProcess * UnixSystem<int, string, unit>>
             )
 
         unknown.Message |> shouldContainText "names no thread"
@@ -321,7 +325,7 @@ module TestUnixThreadLifecycle =
         let exn =
             Assert.Throws<System.InvalidOperationException> (fun () ->
                 UnixThreadLifecycle.tryExitThread (Callers.thread 3 system) 0 system
-                |> ignore<Result<ProcessFate<unit, int, string>, ThreadExitRefusal<int>>>
+                |> ignore<Result<ProcessFate<unit, int, string, unit>, ThreadExitRefusal<int>>>
             )
 
         exn.Message |> shouldContainText "names no thread"
@@ -338,7 +342,7 @@ module TestUnixThreadLifecycle =
             let taken =
                 Assert.Throws<System.ArgumentException> (fun () ->
                     UnixThreadLifecycle.spawn (Callers.thread 0 system) 1 (CpuId 0) system
-                    |> ignore<SpawnAnswer * UnixSystem<int, string>>
+                    |> ignore<SpawnAnswer * UnixSystem<int, string, unit>>
                 )
 
             taken.ParamName |> shouldEqual "child"
@@ -350,7 +354,7 @@ module TestUnixThreadLifecycle =
                 let beyond =
                     Assert.Throws<System.ArgumentOutOfRangeException> (fun () ->
                         UnixThreadLifecycle.spawn (Callers.thread 0 system) 2 (CpuId cpu) system
-                        |> ignore<SpawnAnswer * UnixSystem<int, string>>
+                        |> ignore<SpawnAnswer * UnixSystem<int, string, unit>>
                     )
 
                 beyond.ParamName |> shouldEqual "cpu"
@@ -359,7 +363,7 @@ module TestUnixThreadLifecycle =
     [<RequireQualifiedAccess>]
     type private Op =
         /// `call`, made by `thread` through `UnixSystem.tryStep`.
-        | Call of thread : int * call : Syscall<int, string>
+        | Call of thread : int * call : Syscall<int, string, unit>
         | Block of thread : int * Signal
         | Unblock of thread : int * Signal
         | EnqueueOnThread of thread : int * Signal
@@ -399,7 +403,7 @@ module TestUnixThreadLifecycle =
                 ]
 
         // `pthread_sigmask(SIG_BLOCK)` of the signal.
-        let block (signal : Signal) : Syscall<int, string> =
+        let block (signal : Signal) : Syscall<int, string, unit> =
             Syscall.PthreadSigMask (
                 MaskHow.block numbering,
                 Some (SignalMask.ofSignals numbering (Set.singleton signal))
@@ -452,7 +456,7 @@ module TestUnixThreadLifecycle =
         | EndedWithParkedThread
 
     /// The per-thread entries the system holds, each of which must name a thread.
-    let private orphans (system : UnixSystem<int, string>) : string list =
+    let private orphans (system : UnixSystem<int, string, unit>) : string list =
         let threads = Lone.threadMap system |> Map.keys |> Set.ofSeq
 
         let frames =
@@ -491,8 +495,8 @@ module TestUnixThreadLifecycle =
         (platform : SimulatedUnixPlatform)
         (status : int32)
         (caller : Caller<int>)
-        (before : UnixSystem<int, string>)
-        ((ended, after) : EndedProcess * UnixSystem<int, string>)
+        (before : UnixSystem<int, string, unit>)
+        ((ended, after) : EndedProcess * UnixSystem<int, string, unit>)
         : unit
         =
         match EndedProcess.termination ended with
@@ -509,9 +513,9 @@ module TestUnixThreadLifecycle =
 
         let step
             (cover : LifecycleLabel -> unit)
-            ((system, model) : UnixSystem<int, string> * Model)
+            ((system, model) : UnixSystem<int, string, unit> * Model)
             (op : Op)
-            : UnixSystem<int, string> * Model
+            : UnixSystem<int, string, unit> * Model
             =
             let live (thread : int) = Set.contains thread model.Live
 
@@ -800,7 +804,7 @@ module TestUnixThreadLifecycle =
               }),
              ops)
             ||> List.fold (step cover)
-            |> ignore<UnixSystem<int, string> * Model>
+            |> ignore<UnixSystem<int, string, unit> * Model>
 
         CoverageSample.check
             (Config.QuickThrowOnFailure.WithMaxTest 1000)

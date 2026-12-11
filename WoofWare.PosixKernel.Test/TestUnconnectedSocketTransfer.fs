@@ -282,18 +282,18 @@ module TestUnconnectedSocketTransfer =
     /// (socket-unconnected-autobind.c, the half-bound row).
     [<Test>]
     let ``a failed write gives a half-bound Linux UDP socket a port and keeps its address`` () : unit =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let fd, system =
             NewSocket.create SocketDomain.Inet SocketKind.Datagram SocketProtocol.Udp system
 
-        let connectTo (endpoint : Ipv4Endpoint) (family : int) (system : UnixSystem<int, string>) =
+        let connectTo (endpoint : Ipv4Endpoint) (family : int) (system : UnixSystem<int, string, unit>) =
             match
                 CopyIn.connect
                     fd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.blob (UnixSystem.platform system) family endpoint)
                     system
@@ -306,7 +306,12 @@ module TestUnconnectedSocketTransfer =
 
         let system =
             match
-                CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) (loopbackAt 0us)) system
+                CopyIn.bind
+                    fd
+                    (UserBuffer.Mapped ())
+                    16u
+                    (CopyIn.inet (UnixSystem.platform system) (loopbackAt 0us))
+                    system
             with
             | Ok (BindAnswer.Bound _, system) -> system
             | other -> failwith $"bind failed: %A{other}"
@@ -341,7 +346,7 @@ module TestUnconnectedSocketTransfer =
         |> Option.map _.Endpoint
         |> shouldEqual (Some (loopbackAt 0us))
 
-        match Lone.UnixReadWrite.tryAdmitWrite (Lone.leader system) fd UserBuffer.Mapped 1UL system with
+        match Lone.UnixReadWrite.tryAdmitWrite (Lone.leader system) fd (UserBuffer.Mapped ()) 1UL system with
         | Ok (WriteStep.Returns (WriteAdmission.Answered (WriteAnswer.Failed UnixError.EDESTADDRREQ), after)) ->
             let low, high = UnixSystem.ephemeralPortRange system
 
@@ -360,8 +365,8 @@ module TestUnconnectedSocketTransfer =
     /// The process the kernel-side rows run in: a leader, 0, and a worker, 1,
     /// which makes every call, as the probe made its writes on a worker; with
     /// `SIGPIPE` caught, so that a write raising it returns.
-    let private processOn (flavour : SimulatedUnixFlavour) : UnixSystem<int, string> =
-        let system : UnixSystem<int, string> =
+    let private processOn (flavour : SimulatedUnixFlavour) : UnixSystem<int, string, unit> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial (platformOf flavour)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.spawn 1
@@ -383,11 +388,11 @@ module TestUnconnectedSocketTransfer =
 
     /// The socket a row describes, made in the kernel, or `None` where the kernel
     /// cannot make one in that phase.
-    let private build (row : Row) : (int * UnixSystem<int, string>) option =
+    let private build (row : Row) : (int * UnixSystem<int, string, unit>) option =
         let fd, system =
             NewSocket.create row.Domain row.Kind SocketProtocol.Default (processOn row.Flavour)
 
-        let bound (system : UnixSystem<int, string>) =
+        let bound (system : UnixSystem<int, string, unit>) =
             match row.Domain with
             | SocketDomain.Inet6
             | SocketDomain.Unix -> None
@@ -395,7 +400,7 @@ module TestUnconnectedSocketTransfer =
                 match
                     CopyIn.bind
                         fd
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         16u
                         (CopyIn.inet (UnixSystem.platform system) loopbackAnyPort)
                         system
@@ -403,7 +408,7 @@ module TestUnconnectedSocketTransfer =
                 | Ok (BindAnswer.Bound _, system) -> Some system
                 | other -> failwith $"the kernel would not bind %A{row}: %A{other}"
 
-        let listening (system : UnixSystem<int, string>) =
+        let listening (system : UnixSystem<int, string, unit>) =
             match UnixSocket.tryListen (Callers.leader system) fd 4 system with
             | Ok (ListenAnswer.Listening _, system) -> Some system
             | Ok (ListenAnswer.Failed _, _)
@@ -436,8 +441,8 @@ module TestUnconnectedSocketTransfer =
     let private boundAsTheRulesSay
         (row : Row)
         (fd : int)
-        (before : UnixSystem<int, string>)
-        (after : UnixSystem<int, string>)
+        (before : UnixSystem<int, string, unit>)
+        (after : UnixSystem<int, string, unit>)
         : bool
         =
         let socketId =
@@ -501,10 +506,10 @@ module TestUnconnectedSocketTransfer =
     /// Whether the kernel's answer for `row`'s call on `fd` is the one the probe
     /// saw, or the refusal the rules call for where the answer is a sleep, a
     /// binding the kernel cannot record, or depends on the send buffer.
-    let private kernelAgrees (row : Row) (fd : int) (system : UnixSystem<int, string>) : bool =
+    let private kernelAgrees (row : Row) (fd : int) (system : UnixSystem<int, string, unit>) : bool =
         match row.Call with
         | Call.Read count ->
-            match UnixReadWrite.tryRead (Callers.thread 1 system) fd UserBuffer.Mapped count system, row.Seen with
+            match UnixReadWrite.tryRead (Callers.thread 1 system) fd (UserBuffer.Mapped ()) count system, row.Seen with
             | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), after), Seen.ReturnedZero ->
                 bytes.IsEmpty && after = system
             | Ok (ReadOutcome.Answered (ReadAnswer.Failed error), after), Seen.Failed seen ->
@@ -513,7 +518,8 @@ module TestUnconnectedSocketTransfer =
             | Error (ReadRefusal.UnixDomainDatagramSleep _), Seen.Sleeps -> true
             | _ -> false
         | Call.Write count ->
-            let admitted = Lone.UnixReadWrite.tryAdmitWrite 1 fd UserBuffer.Mapped count system
+            let admitted =
+                Lone.UnixReadWrite.tryAdmitWrite 1 fd (UserBuffer.Mapped ()) count system
 
             // The whole `write`, through its paused call and a step at a time,
             // answers as its admission does, for a count the caller could hold

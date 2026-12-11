@@ -63,14 +63,14 @@ The docstrings use these words in one sense each. Where a docstring names an exc
 
 Four duties fall to every client, and almost every docstring assumes them.
 
-1. **The client moves every byte.** This library never reads or writes the process's memory. An argument the process passes by pointer reaches this library as the bytes the client read there, or as the client's description of the pointer (a `UserBuffer`, or a case such as `PathArgumentBytes.Unreadable`). Where an answer's docstring says the client stores something, such as the bytes of `ReadAnswer.Completed` or the time in `ClockGettimeAnswer.Completed`, the client stores it into the process's memory, in the platform's layout, before the process sees the call return; the library has stored nothing. A value the process's call only returns, such as the count in `GetGroupsAnswer.Counted`, is not stored anywhere. See "Moving bytes".
+1. **The client moves every byte.** This library never reads or writes the process's memory. An argument the process passes by pointer reaches this library as the bytes the client read there, or as the client's description of the pointer (a `UserBuffer`, or a case such as `PathArgumentBytes.Unreadable`). A pointer to storage the client can reach carries the client's own name for that storage, its `'Address` (`UserBuffer.Mapped address`), which the library keeps and gives back but never interprets. Where an answer's docstring says the client stores something, such as the bytes of `ReadAnswer.Completed` or the time in `ClockGettimeAnswer.Completed`, the client stores it into the process's memory, in the platform's layout, before the process sees the call return; the library has stored nothing. A value the process's call only returns, such as the count in `GetGroupsAnswer.Counted`, is not stored anywhere. See "Moving bytes".
 2. **The client resumes a paused call before doing anything else.** A call that stops to copy from the process's memory (`CallProgress.NeedsCopyIn`) holds the whole system as it stood at that point, and resuming it answers a system built from that one. Anything else done to the system in between is lost. See "Calls that copy in from the caller's memory".
 3. **The client wakes sleeping threads and moves the clock.** A call that would block answers `WouldBlock` and leaves its thread asleep in it. Nothing wakes that thread by itself. After each step, the client calls `UnixWait.wake`. It finishes a woken thread's call, with `UnixWait.finish` or the finishing function of the call's family, when it next schedules that thread; it may run other threads first, and a call that finds what woke it gone sleeps again. (One case needs the family's function: a Linux `recvfrom` whose length cell lies inside its receive buffer, which `UnixReadWrite.finishRecvFrom` finishes so that the client reads the cell only after storing the datagram.) Time passes only when the client calls `UnixSystem.advanceClock`, so a timeout expires only then; `UnixWait.deadlines` says when the next one falls due. See "Sleeping and waking".
 4. **The client makes the return to user mode.** Before a thread runs again, the client asks `UnixSignal.owesReturn`, and when it answers true, calls `UnixSignal.onReturnToUser`, which delivers pending signals. Calling it after each of the thread's calls is not enough, because another thread's `kill` or `pthreadKill` can make a signal deliverable between them. Running a signal handler is the client's job. See "The return to user mode".
 
 ### The system
 
-The whole kernel is one value, a `UnixSystem<'Thread, 'Handler>`: the machine, and every process on it.
+The whole kernel is one value, a `UnixSystem<'Thread, 'Handler, 'Address>`: the machine, and every process on it.
 
 * the machine: the filesystem, the open file descriptions (with the state of each epoll instance, kqueue and inotify instance, and how many descriptors and calls in flight reference each), sockets, connections and pipes, the thread IDs live threads hold, the processes on it and the directories they stand in, the clock, the entropy pool, and the platform being simulated;
 * each process: its descriptor table, which says only which open file description each descriptor names, and its credentials, umask, current directory, environment and signal state;
@@ -82,8 +82,9 @@ A client reads a system through `UnixSystem`'s queries, such as `UnixSystem.proc
 `UnixSystem.descriptorTarget` answers what a descriptor's description refers to, an `OpenFileTarget`, of which `OpenFileTarget.Fifo` (a FIFO's inode and an opaque `FifoAttachment`) is reserved: nothing opens a FIFO yet, `UnixSystem.checkInvariants` reports a description naming one as a defect, and the case exists so that a client's matches already handle it when FIFOs arrive.
 `OpenFileTarget.CharacterDevice` carries, besides the device and its node, an opaque `CharacterDeviceState`: the description's own state, which holds nothing in this version, because Linux keeps no position for a device and Darwin's devices, which keep one per description, are refused.
 
-`'Thread` is whatever the client calls a thread, and `'Handler` whatever it calls a signal handler.
-The library never looks inside either; it only compares them.
+`'Thread` is whatever the client calls a thread, `'Handler` whatever it calls a signal handler, and `'Address` whatever it calls a piece of the process's memory it can reach: what `UserBuffer.Mapped` and `CopiedArgument.Readable` carry.
+The library never looks inside any of them; it only compares them.
+A buffer a sleeping call's park holds carries the `'Address` the call was given for it (see "Sleeping and waking"). A client with no use for that passes `unit`.
 
 ### The client's own operations
 
@@ -101,12 +102,13 @@ Besides the syscalls, a client calls these between them (the system argument is 
 | whether one sleeping thread could go on | `UnixWait.satisfied (caller : Caller)` | `Set<WakePrimitive> option` |
 | finishing a woken thread's call | `UnixWait.finish (caller : Caller) (call : Syscall)` | `FinishedCall` |
 | whether a thread owes a return to user mode | `UnixSignal.owesReturn (caller : Caller)` | `bool` |
+| which of a process's threads owe a return to user mode | `UnixSignal.owingReturn (pid : ProcessId)` | `Set<'Thread>` |
 | when sleeping calls time out | `UnixWait.deadlines` | `int64 list` |
 | another process starting | `UnixSystem.launch (launch : ProcessLaunch)` | `ProcessId * UnixSystem` |
 | every way the tables disagree | `UnixSystem.checkInvariants` | `UnixSystemDefect list` |
 
 `SimulatedUnixPlatform.flavour` of a platform is its `SimulatedUnixFlavour`, `SimulatedUnixFlavour.Linux` or `SimulatedUnixFlavour.Darwin`, which decides how a raw number is read.
-In prose, as in the tables, a type's `'Thread` and `'Handler` arguments are left out: `PausedWrite` is `PausedWrite<'Thread, 'Handler>`.
+In prose, as in the tables, a type's `'Thread`, `'Handler` and `'Address` arguments are left out: `PausedWrite` is `PausedWrite<'Thread, 'Handler, 'Address>`, and `UserBuffer` is `UserBuffer<'Address>`.
 
 ## Booting a machine
 
@@ -138,7 +140,7 @@ let launch =
     // Linux's umask(2) stores no bit above 0o777.
     |> ProcessLaunch.withUmask (PermissionBits.parseOrFail "example" 0o1022)
 
-let image : UnixBootImage<int, unit> = UnixSystem.initial SimulatedUnixPlatform.linuxX64
+let image : UnixBootImage<int, unit, unit> = UnixSystem.initial SimulatedUnixPlatform.linuxX64
 
 match UnixBootImage.tryBoot launch image with
 | Ok _ -> printfn "booted"
@@ -164,7 +166,7 @@ let path (text : string) : PathArgumentBytes =
 // A process on a Linux x86-64 machine, before anything has happened to it:
 // a filesystem holding nothing but /dev, and descriptors 0, 1 and 2 as pipes. It has one thread,
 // which this client names 0, on logical processor 0, and runs as root.
-let system : UnixSystem<int, unit> =
+let system : UnixSystem<int, unit, unit> =
     let launch =
         ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> ProcessLaunch.withCredentials (Credentials.ofIds UserId.root (GroupId.parseOrFail "example" 0u) [])
@@ -177,7 +179,7 @@ let atFdCwd : int = AtDirectory.atFdCwd SimulatedUnixFlavour.Linux
 // Thread 0 of the process, its leader, makes each call.
 let leader = Caller.make (Seq.exactlyOne (UnixSystem.processIds system)) 0
 
-let mkdir (system : UnixSystem<int, unit>) : UnixSystem<int, unit> =
+let mkdir (system : UnixSystem<int, unit, unit>) : UnixSystem<int, unit, unit> =
     match UnixSystem.step leader (Syscall.MkDirAt (atFdCwd, path "/tmp", 0o755)) system with
     | SteppedCall.MkDirAt (SyscallAnswer.Completed result, system) ->
         printfn "mkdir returned %d" result
@@ -236,7 +238,7 @@ let seed : Map<DirectoryEntryName, SeedEntry> =
 
 let root : InodeOwner = InodeOwner.ofProcess (Credentials.ofIds UserId.root (GroupId.parseOrFail "seed" 0u) [])
 
-let system : UnixSystem<int, unit> =
+let system : UnixSystem<int, unit, unit> =
     let launch =
         ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -257,7 +259,7 @@ let leader = Caller.make (Seq.exactlyOne (UnixSystem.processIds system)) 0
 
 match UnixNamespace.openPath leader (path "/etc/hostname") 0 0 system with
 | OpenOutcome.Answered (DescriptorAnswer.Returned fd), system ->
-    match UnixReadWrite.read leader fd UserBuffer.Mapped 64UL system with
+    match UnixReadWrite.read leader fd (UserBuffer.Mapped ()) 64UL system with
     | ReadOutcome.Answered (ReadAnswer.Completed bytes), _ ->
         printf "%s" (System.Text.Encoding.ASCII.GetString (bytes.AsSpan ()))
     | outcome, _ -> failwith $"unexpected read: %A{outcome}"
@@ -279,7 +281,7 @@ Every syscall takes the caller as its first argument, and so do the return to us
 A function that resumes a call paused to copy from the caller's memory takes the paused call rather than a caller, since the caller was checked as the call began (see "Calls that copy in from the caller's memory"): `UnixPathResolution.accessWithPath`, `UnixNamespace.renameWithDestination`, `UnixNamespace.linkWithDestination`, `UnixNamespace.symlinkWithPath`, `UnixNamespace.cloneFileWithSource`, `UnixNamespace.cloneFileWithDestination`, `UnixInotify.inotifyAddWatchWithPath`, `UnixSocket.bindWithAddress`, `UnixSocket.setsockoptWithValue`, `UnixSocket.getsockoptWithLength`, `UnixPoll.pollWithEntries`, `UnixConnection.connectWithAddress`, `UnixReadWrite.writeWithBytes`, `UnixReadWrite.sendWithBytes` and `UnixReadWrite.pwriteWithBytes`.
 
 Each of those calls checks its caller before it does anything else.
-The caller's process must be one of the system's, and its thread one of that process's threads, parked in no syscall and owing no return to user mode (see "The return to user mode"); `UnixWait.finish` and the finishing functions `UnixDescriptor.flockAcquire`, `UnixConnection.finishAccept`, `UnixPoll.finishPoll`, `UnixPoll.finishEpollWait`, `UnixKqueue.finishKevent`, `UnixReadWrite.finishRead`, `UnixReadWrite.finishRecvFrom`, `UnixReadWrite.finishWrite` and `UnixSignal.finishSigsuspend` require the thread to be parked instead, in the call they finish, and woken (see "Sleeping and waking").
+The caller's process must be one of the system's, and its thread one of that process's threads, parked in no syscall and owing no return to user mode (see "The return to user mode"); `UnixWait.finish` and the finishing functions `UnixDescriptor.flockAcquire`, `UnixConnection.finishAccept`, `UnixPoll.finishPoll`, `UnixPoll.finishEpollWait`, `UnixKqueue.finishKevent`, `UnixReadWrite.finishRead`, `UnixReadWrite.finishRecvFrom`, `UnixReadWrite.finishWrite`, `UnixReadWrite.finishSendMsg` and `UnixSignal.finishSigsuspend` require the thread to be parked instead, in the call they finish, and woken (see "Sleeping and waking").
 `UnixSignal.onReturnToUser` requires a thread parked in no syscall, whether or not it owes a return, and `UnixScheduling.dispatch` takes any thread of the process, parked or not.
 A call made by any other caller is one no real kernel could receive, so it is a bug in the client, and throws `InvalidOperationException`.
 
@@ -323,7 +325,7 @@ A call that no client following the documentation could make throws the exceptio
 open System.Collections.Immutable
 open WoofWare.PosixKernel
 
-let system : UnixSystem<int, unit> =
+let system : UnixSystem<int, unit, unit> =
     let launch =
         ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -344,8 +346,8 @@ let sockaddr (address : byte[]) : byte[] =
 
 // bind(fd, &sockaddr, 16): the call stops where the kernel copies the sockaddr in, and
 // bindWithAddress takes the bytes copyRange names.
-let bind (address : byte[]) (system : UnixSystem<int, unit>) : BindAnswer * UnixSystem<int, unit> =
-    match UnixSocket.bind caller fd UserBuffer.Mapped 16u system with
+let bind (address : byte[]) (system : UnixSystem<int, unit, unit>) : BindAnswer * UnixSystem<int, unit, unit> =
+    match UnixSocket.bind caller fd (UserBuffer.Mapped ()) 16u system with
     | CallProgress.Answered answered -> answered
     | CallProgress.NeedsCopyIn paused ->
         let range = PausedBind.copyRange paused
@@ -399,7 +401,7 @@ Before 1.0, any version may change anything.
 
 ### The syscalls
 
-In each table, the function's last argument, the system, is left out, and so are the type arguments `'Thread` and `'Handler`: `UnixSystem` is `UnixSystem<'Thread, 'Handler>`, a paused call such as `PausedWrite` is `PausedWrite<'Thread, 'Handler>`, and `ProcessFate<WriteOutcome>` is `ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>`.
+In each table, the function's last argument, the system, is left out, and so are the type arguments `'Thread`, `'Handler` and `'Address`: `UnixSystem` is `UnixSystem<'Thread, 'Handler, 'Address>`, a paused call such as `PausedWrite` is `PausedWrite<'Thread, 'Handler, 'Address>`, `ProcessFate<WriteOutcome>` is `ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>`, and `UserBuffer` is `UserBuffer<'Address>`.
 A path is the argument's bytes (`PathArgumentBytes`), which the kernel copies in where the call's kernel does.
 A buffer is a `UserBuffer` (see "User memory"), which says whether the address the caller passed is mapped; the bytes it holds cross the API separately.
 
@@ -522,6 +524,7 @@ The cases exist so that a client's matches already handle them when pathname soc
 | `sendmsg(2)`, given the name | `UnixReadWrite.sendmsgWithName (copied : ImmutableArray<byte>) (paused : PausedSendMsgName)` | `CallProgress<SendMsgCopy, ProcessFate<WriteOutcome>>` |
 | `sendmsg(2)`, given the iovecs | `UnixReadWrite.sendmsgWithVectors (vectors : ImmutableArray<IoVector>) (paused : PausedSendMsgVectors)` | `CallProgress<SendMsgCopy, ProcessFate<WriteOutcome>>` |
 | `sendmsg(2)`, given the bytes | `UnixReadWrite.sendmsgWithBytes (bytes : ImmutableArray<ImmutableArray<byte>>) (paused : PausedSendMsgBytes)` | `ProcessFate<WriteOutcome>` |
+| `sendmsg(2)`, woken | `UnixReadWrite.finishSendMsg (caller : Caller)` | `CallProgress<PausedSendMsgBytes, ProcessFate<WriteOutcome>>` |
 | `pwrite(2)` | `UnixReadWrite.pwrite (caller : Caller) (fd : int) (buffer : UserBuffer) (count : uint64) (offset : int64)` | `CallProgress<PausedPWrite, WriteAnswer * UnixSystem>` |
 | `pwrite(2)`, given the bytes | `UnixReadWrite.pwriteWithBytes (bytes : ImmutableArray<byte>) (paused : PausedPWrite)` | `WriteAnswer * UnixSystem` |
 | `copy_file_range(2)` | `UnixReadWrite.copyFileRange (caller : Caller) (inFd : int) (outFd : int) (length : uint64) (flags : int)` | `SyscallAnswer * UnixSystem` |
@@ -566,9 +569,9 @@ A connected TCP socket's `read` and `write` move bytes through its connection, w
 
 `shutdown` shuts a connected TCP socket's sides by each flavour's measured rules: shutting the send side sends a FIN behind what is still unsent, and every later write answers `EPIPE`; shutting the receive side makes reads answer end of file once what was queued is read, which Darwin discards, and an arrival at a Darwin socket shut for receiving, or a Linux one shut both ways, resets the connection. Linux answers 0 to every call on a connection neither reset nor done with its FINs, and `ENOTCONN` otherwise; Darwin answers `ENOTCONN` to a side already shut and applies `SHUT_RDWR` side by side. The socket's readiness, its waiters, its sleeping reads and writes, `getpeername`, Darwin's `setsockopt` and the endpoint it holds follow: an end whose FIN was made after the peer's and has arrived frees its endpoint, open or closed (on Linux, an explicitly bound port only once the socket closes), where one made first holds it. While an end holds its endpoint, a `bind` of it is refused as one over a connected socket is, whether the end's socket is open or has closed: on Linux unless both that socket and the new one carry `SO_REUSEADDR` (a closed end keeps the flag its socket carried), and on Darwin unless the new one does. Linux judges an end in `TIME_WAIT` by the flag it had on entering it, so a Linux `setsockopt` changing the flag there is refused. A connection is forgotten once neither socket refers to it, and if both its FINs had arrived, the end whose FIN was made first is then left in `TIME_WAIT`, unless a Darwin close under `SO_LINGER` {1, 0} freed its endpoint. A FIN still queued behind bytes the peer's closed socket never read does not arrive, so a Darwin connection left so holds neither end's port once both sockets have closed. An end in `TIME_WAIT` holds its endpoint and its four-tuple as it did once its socket had closed, with the `SO_REUSEADDR` that socket carried, against `bind`, `listen` and every search for a port, but for one place: Linux's connect search, which shares a port connect's own bind chose with connections to other destinations, also takes the end's four-tuple over, on loopback, once `net.ipv4.tcp_tw_reuse_delay` (1000 ms) has passed since it entered `TIME_WAIT`, unless it entered it in the machine's first second of uptime. A connect towards its peer from a socket bound at its endpoint takes the four-tuple over at once on Linux, and on Darwin answers `EADDRINUSE`, the socket left bound and unconnected; and a connect from its peer's endpoint to its own ends the `TIME_WAIT` on both, accepted or refused. The end entered `TIME_WAIT` once both FINs had arrived, and it holds for as long as it was measured to hold at least, counted from then: 60 seconds on Linux (`TCP_TIMEWAIT_LEN`), and twice `net.inet.tcp.msl` (15000 ms) on Darwin. When it ends after that is unmeasured, so a call whose answer then depends on it throws `UnmodelledException`, as does a Linux connect that would take its four-tuple over off loopback, from a search within 10 ms of the reuse delay, or from a bound socket where the end entered `TIME_WAIT` in the first second of uptime. The machine's `TIME_WAIT` sysctls are each flavour's defaults, which no setter changes yet. No other TCP timer is modelled, so an end that still holds its endpoint once its socket has closed goes on holding it until a reset reaches the connection, its passive FIN arrives, or its peer's socket closes too. Refused: a listener, a Linux socket with no connection (whose `ENOTCONN` still shuts its sides), and Darwin's receive side shut before the peer's unsent bytes, after which only a timer decides; so is Darwin's close behind its own queued FIN once the peer's has arrived, over bytes unread.
 
-A UDP socket holds the datagrams that reach it, connected or not, and `read` and `recv` take them one at a time, each truncated to what fits. A connected UDP socket's `write` and `send` send a datagram to its peer, which the socket bound at the destination takes: one bound to its address before one bound to the wildcard, and one connected to the sender before one unconnected. A datagram finding its receiver full is lost, the send succeeding all the same. A receiver's capacity is each flavour's own accounting, as measured: Linux charges each datagram its buffer's size, and gives the charge of what is taken back in batches; Darwin charges its bytes, its source address and a control record against two budgets. `FIONREAD` reports what each flavour does, and Linux's `poll` and epoll read IN while a datagram waits. A datagram no socket takes is answered with an ICMP port-unreachable error, which leaves `ECONNREFUSED` pending at the socket a reply would reach, if that socket is connected: Linux answers every such datagram, and Darwin none on the four-tuple of the last one it answered within 100 ms of it, the default of `net.inet.udp.port_unreach_rlc_bucket_ms`. A receive, a send or an `SO_ERROR` read takes the error where its flavour does (Linux's zero-length `read`, and its send on an unconnected socket, leave it), and so does a Darwin `connect` that connects; Linux's `poll` and epoll read ERR while it is pending. `sendto` sends to the destination it names, binding the socket first where its flavour does, and `recvfrom` writes the source of the datagram it takes, with Linux's `MSG_TRUNC` returning the datagram's whole length; which of their failures wins, and what each writes on the way, is each flavour's own, as measured. `sendmsg` sends the bytes of its iovecs as one datagram, to its name as `sendto` sends to its destination, or as `send` does without one, once it has read its header, its name and its iovecs, which each flavour checks in its own order: Linux cuts a name longer than 128 bytes to 128, and sends an empty datagram for no iovecs, where Darwin answers `EMSGSIZE`. A blocking `read`, `recv` or `recvfrom` with nothing to take sleeps until a datagram or the error comes (see "Sleeping and waking"): under Linux each datagram, and the error, wakes the one receive asleep on the socket that parked first, whatever it then does, and under Darwin every receive asleep on it wakes, and the first to run takes what there is. Under Darwin a close of a descriptor a receive sleeps through ends every receive on the socket with `EBADF`, and leaves the socket drained, so that a later receive that would sleep answers `EBADF` at once; a Linux close leaves every receive asleep. Refused, for now: a datagram two sockets are equally placed to take (or whose error they are), a Darwin receive into an unmapped buffer, a `sendto` with a destination, a `recvfrom` or a `sendmsg` on any socket but an IPv4 UDP one, a `sendmsg` with control data, and Darwin's `poll` and `kevent` on a UDP socket. `recvmsg` is still reserved.
+A UDP socket holds the datagrams that reach it, connected or not, and `read` and `recv` take them one at a time, each truncated to what fits. A connected UDP socket's `write` and `send` send a datagram to its peer, which the socket bound at the destination takes: one bound to its address before one bound to the wildcard, and one connected to the sender before one unconnected. A datagram finding its receiver full is lost, the send succeeding all the same. A receiver's capacity is each flavour's own accounting, as measured: Linux charges each datagram its buffer's size, and gives the charge of what is taken back in batches; Darwin charges its bytes, its source address and a control record against two budgets. `FIONREAD` reports what each flavour does, and Linux's `poll` and epoll read IN while a datagram waits. A datagram no socket takes is answered with an ICMP port-unreachable error, which leaves `ECONNREFUSED` pending at the socket a reply would reach, if that socket is connected: Linux answers every such datagram, and Darwin none on the four-tuple of the last one it answered within 100 ms of it, the default of `net.inet.udp.port_unreach_rlc_bucket_ms`. A receive, a send or an `SO_ERROR` read takes the error where its flavour does (Linux's zero-length `read`, and its send on an unconnected socket, leave it), and so does a Darwin `connect` that connects; Linux's `poll` and epoll read ERR while it is pending. `sendto` sends to the destination it names, binding the socket first where its flavour does, and `recvfrom` writes the source of the datagram it takes, with Linux's `MSG_TRUNC` returning the datagram's whole length; which of their failures wins, and what each writes on the way, is each flavour's own, as measured. `sendmsg` sends the bytes of its iovecs as one datagram, to its name as `sendto` sends to its destination, or as `send` does without one, once it has read its header, its name and its iovecs, which each flavour checks in its own order: Linux cuts a name longer than 128 bytes to 128, and sends an empty datagram for no iovecs, where Darwin answers `EMSGSIZE`. A blocking `read`, `recv` or `recvfrom` with nothing to take sleeps until a datagram or the error comes (see "Sleeping and waking"): under Linux each datagram, and the error, wakes the one receive asleep on the socket that parked first, whatever it then does, and under Darwin every receive asleep on it wakes, and the first to run takes what there is. Under Darwin a close of a descriptor a receive sleeps through ends every receive on the socket with `EBADF`, and leaves the socket drained, so that a later receive that would sleep answers `EBADF` at once; a Linux close leaves every receive asleep. Refused, for now: a datagram two sockets are equally placed to take (or whose error they are), a Darwin receive into an unmapped buffer, a `sendto` with a destination, a `recvfrom` on any socket but an IPv4 UDP one, a `sendmsg` on any socket but an IPv4 UDP one or an end of an IPv4 connection, a `sendmsg` with control data, and Darwin's `poll` and `kevent` on a UDP socket. `recvmsg` is still reserved.
 
-`recv` and `send` reach a connected TCP socket through the same transfer, sleep and wake as `read` and `write`, and take their flag word raw, in the flavour's numbering (`MessageFlag.number`). `MSG_PEEK` answers bytes without taking them, `MSG_DONTWAIT` makes a `recv`, and a Linux `send`, non-blocking (Darwin's `send` ignores it), and `MSG_NOSIGNAL` keeps an `EPIPE` from raising `SIGPIPE`; any other flag is refused, naming it. Where they part from `read` and `write` is measured: Linux screens their buffer before it looks up the descriptor, a Linux `recv` of nothing waits as a longer one would, and Darwin's `send` marks no description written.
+`recv` and `send` reach a connected TCP socket through the same transfer, sleep and wake as `read` and `write`, and take their flag word raw, in the flavour's numbering (`MessageFlag.number`). `MSG_PEEK` answers bytes without taking them, `MSG_DONTWAIT` makes a `recv`, and a Linux `send`, non-blocking (Darwin's `send` ignores it), and `MSG_NOSIGNAL` keeps an `EPIPE` from raising `SIGPIPE`; any other flag is refused, naming it. Where they part from `read` and `write` is measured: Linux screens their buffer before it looks up the descriptor, a Linux `recv` of nothing waits as a longer one would, and Darwin's `send` marks no description written. `sendmsg` on a connection is `send` of its iovecs' bytes gathered in order, after the checks of its header, its name and its iovecs that it makes on a UDP socket, in each flavour's order; the name it copies names nothing. A partial transfer, `EAGAIN`, a sleep and `EPIPE` are `send`'s, and a woken one copies the rest of its bytes from the iovecs they fall in.
 
 #### Waiting for several things
 
@@ -699,7 +702,7 @@ These calls have no function, and a client should refuse them rather than guess:
 
 A real kernel copies an argument in from the caller's memory at a point in the call, and what happens before that point is observable: a bad descriptor is `EBADF` whatever the buffer holds.
 So a call that copies bytes in stops there.
-`UnixReadWrite.write`, `UnixReadWrite.send`, `UnixReadWrite.sendto`, `UnixReadWrite.recvfrom`, `UnixReadWrite.finishWrite`, `UnixReadWrite.pwrite`, `UnixSocket.bind`, `UnixConnection.connect`, `UnixSocket.setsockopt`, `UnixSocket.getsockopt` and `UnixPoll.poll` answer a `CallProgress`: the call's answer, reached before the copy (`CallProgress.Answered`), or the call stopped at the copy (`CallProgress.NeedsCopyIn`), holding the system and everything the call has decided.
+`UnixReadWrite.write`, `UnixReadWrite.send`, `UnixReadWrite.sendto`, `UnixReadWrite.recvfrom`, `UnixReadWrite.finishWrite`, `UnixReadWrite.finishSendMsg`, `UnixReadWrite.pwrite`, `UnixSocket.bind`, `UnixConnection.connect`, `UnixSocket.setsockopt`, `UnixSocket.getsockopt` and `UnixPoll.poll` answer a `CallProgress`: the call's answer, reached before the copy (`CallProgress.Answered`), or the call stopped at the copy (`CallProgress.NeedsCopyIn`), holding the system and everything the call has decided.
 The paused call's `copyRange` says which bytes of the caller's buffer to copy, and its resume function (`UnixReadWrite.writeWithBytes`, `sendWithBytes`, `pwriteWithBytes`, `UnixSocket.bindWithAddress`, `UnixConnection.connectWithAddress`, `UnixSocket.setsockoptWithValue`) takes exactly those and finishes the call, answering the same type `CallProgress.Answered` carries; `writeWithBytes` answers beside it the bytes the write delivered out of the machine (see "The far end of a launched pipe").
 A `getsockopt` stops where the kernel reads the caller's length cell instead, and `UnixSocket.getsockoptWithLength` takes the `socklen_t` it holds; a `poll` stops where the kernel copies its array of `struct pollfd`, and `UnixPoll.pollWithEntries` takes the entries it holds (`PausedPoll.count` of them, the `PausedPoll.copyRange` bytes read as `struct pollfd`s).
 Nothing else can be done to the system in between, since the paused call holds it.
@@ -715,7 +718,7 @@ A client that holds every argument already, such as a replayer, makes the call t
 `Syscall` has a case for each function in the tables above that a thread calls as a syscall, named for the call (`Syscall.MkDirAt` for `UnixNamespace.mkdirat`, `Syscall.Open` for `UnixNamespace.openPath`) and holding its arguments in the order the call's C prototype takes them.
 `step` makes the call through that function, and answers the `SteppedCall` case of the same name, which holds exactly what the function answers: `SteppedCall.MkDirAt` holds a `SyscallAnswer` and the system, and `SteppedCall.GetEffectiveUserId` a `UserId` alone, since `geteuid` changes nothing.
 `SteppedCall.system madeIn stepped` is the system after the call, whatever its case: the one `stepped` holds, or `madeIn`, the system `step` made the call in, where `stepped` holds none.
-An argument the call copies in from the caller's memory is what that memory held: a pathname is its bytes, and a buffer the call reads, such as `write`'s, is a `CopiedArgument`, which holds the bytes (`CopiedArgument.Readable`) or why there are none, as `UserBuffer`'s cases say.
+An argument the call copies in from the caller's memory is what that memory held: a pathname is its bytes, and a buffer the call reads, such as `write`'s, is a `CopiedArgument`, which holds the client's name for the storage and the bytes it held (`CopiedArgument.Readable`), or why there are none, as `UserBuffer`'s cases say.
 `step` hands the function's resumptions what each copy reads, and so never stops at a copy: `SteppedCall.FAccessAt` holds what `UnixPathResolution.accessWithPath` answers.
 A buffer's copy is the bytes of `CopiedArgument.Readable` that the paused call's `copyRange` names, so the contents hold at least as many bytes as the call copies, and may hold more, which it does not read; `step` throws `InvalidOperationException` for contents that end before the bytes it copies.
 A buffer the call writes to stays a `UserBuffer`, since what the call writes is in its answer.
@@ -734,7 +737,7 @@ open WoofWare.PosixKernel
 let platform = SimulatedUnixPlatform.linuxX64
 let numbering = SimulatedUnixPlatform.signalNumbering platform
 
-let booted : UnixSystem<int, string> =
+let booted : UnixSystem<int, string, unit> =
     let launch =
         ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -747,7 +750,7 @@ let usr1 = Signal.toRawSignoUnder numbering Signal.SIGUSR1
 
 // A thread's return to user mode, as in "The return to user mode": each handler it
 // pushes runs and returns at once. The first return says how an interrupted call ends.
-let rec returnToUser (caller : Caller<int>) (system : UnixSystem<int, string>) : InterruptedCall option * UnixSystem<int, string> =
+let rec returnToUser (caller : Caller<int>) (system : UnixSystem<int, string, unit>) : InterruptedCall option * UnixSystem<int, string, unit> =
     match UnixSignal.onReturnToUser caller system with
     | ProcessFate.Continues (ReturnToUserOutcome.Resumes interrupted, system) -> interrupted, system
     | ProcessFate.Continues (ReturnToUserOutcome.RunHandlers (frames, interrupted), system) ->
@@ -763,7 +766,7 @@ let rec returnToUser (caller : Caller<int>) (system : UnixSystem<int, string>) :
 
 // The client's loop, for the calls this client makes: step the call, and unless its
 // thread sleeps, return to user mode.
-let make (caller : Caller<int>) (call : Syscall<int, string>) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+let make (caller : Caller<int>) (call : Syscall<int, string, unit>) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
     match UnixSystem.step caller call system with
     | SteppedCall.Accept (AcceptOutcome.WouldBlock _, asleep) ->
         printfn "thread %d sleeps in accept" (Caller.thread caller)
@@ -777,7 +780,7 @@ let make (caller : Caller<int>) (call : Syscall<int, string>) (system : UnixSyst
 
 // Once a wake has ended a thread's sleep: finish its call, and return to user mode;
 // on a restart, step the same call again.
-let resume (caller : Caller<int>) (call : Syscall<int, string>) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+let resume (caller : Caller<int>) (call : Syscall<int, string, unit>) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
     match UnixWait.finish caller call system with
     | FinishedCall.Accept (AcceptOutcome.Interrupted, system) ->
         match returnToUser caller system with
@@ -799,7 +802,7 @@ let listener, opened =
 
 // It listens on the socket, which nothing will connect to, and starts thread 1, which
 // accepts on it and sleeps. Thread 0 sends thread 1 SIGUSR1.
-let accept = Syscall.Accept (listener, UserBuffer.Mapped, Some 16u, 0)
+let accept = Syscall.Accept (listener, UserBuffer.Mapped (), Some 16u, 0)
 
 let signalled =
     opened
@@ -844,7 +847,7 @@ A call that moves bytes takes them or returns them, and the client copies them t
 **Writing.** A write stops where the kernel copies from the caller's buffer, as every call that copies in does (see "Calls that copy in from the caller's memory").
 
 1. `UnixReadWrite.write` answers a `CallProgress`, before the kernel reads the caller's buffer: `CallProgress.Answered` is the call's answer, with no bytes read, and `CallProgress.NeedsCopyIn paused` is the call stopped at the copy. `PausedWrite.copyRange paused` says which bytes: the client copies exactly those from the caller's buffer and passes them to `UnixReadWrite.writeWithBytes`, which finishes the call. A blocking write with room for only part of it copies that part, and sleeps for the rest; a blocking write of more than a pipe holds (64 KiB on Linux) does that at once.
-2. A write that sleeps answers `WriteOutcome.WouldBlock`, before or after the copy. Once `UnixWait.wake` wakes it, `UnixReadWrite.finishWrite` answers a `CallProgress` again: the call's answer, or the call stopped at the copy of its next bytes, which start `copyRange.FirstByte` bytes into the caller's buffer, past those already written. That may sleep again, and the client repeats this step. `UnixWait.finish` makes the whole step, copying the bytes from the buffer of the `Syscall` it is given (see "Sleeping and waking").
+2. A write that sleeps answers `WriteOutcome.WouldBlock`, before or after the copy. Once `UnixWait.wake` wakes it, `UnixReadWrite.finishWrite` answers a `CallProgress` again: the call's answer, or the call stopped at the copy of its next bytes, which start `copyRange.FirstByte` bytes into the caller's buffer, past those already written. That may sleep again, and the client repeats this step. For a write to a pipe, `UnixWait.finish` makes the whole step, copying the bytes from the buffer of the `Syscall` it is given; for a write or send to a connection it stops at the copy as `finishWrite` does, and `PausedWrite.buffer` names the buffer the call slept holding (see "Sleeping and waking").
 
 Every answer is a `ProcessFate<WriteOutcome>` (`writeWithBytes` answers a `Delivery option` beside it, as "The far end of a launched pipe" describes): the process ended (`ProcessFate.ProcessEnded (ended, system)`), because the write raised `SIGPIPE` at its default (see "Ending the process"), or it carries on with one of these, and the system:
 
@@ -853,10 +856,10 @@ Every answer is a `ProcessFate<WriteOutcome>` (`writeWithBytes` answers a `Deliv
 * `WriteOutcome.WouldBlock condition`: the call sleeps, as above.
 * `WriteOutcome.Interrupted`: a signal interrupted the sleep before anything was written, and the call fails with `EINTR` or restarts as the thread's return to user mode says. Only `finishWrite` answers this.
 
-`send` is the same with `UnixReadWrite.send` and `UnixReadWrite.sendWithBytes`, and is woken with `finishWrite` as a write is. `sendto` with a NULL destination (`UserBuffer.Unmapped 0UL`) is `send`; with one, it first stops at the copy of the destination, which `UnixReadWrite.sendtoWithAddress` takes the bytes `PausedSendToAddress.copyRange` names of, and then answers or stops at `send`'s copy. `sendmsg` stops first at the copy of its `struct msghdr`, which the client reads and decodes by its platform's layout into a `MessageHeader` for `UnixReadWrite.sendmsgWithHeader`; then at each copy the header leads it to (`SendMsgCopy`), in its flavour's order: the name, for `UnixReadWrite.sendmsgWithName`; the iovec array, decoded into `IoVector`s, for `UnixReadWrite.sendmsgWithVectors`; and last the bytes of each iovec, for `UnixReadWrite.sendmsgWithBytes`. `recvfrom` stops, where what the caller's length cell holds decides its answer, for `UnixReadWrite.recvfromWithLength` of the `socklen_t` there, read once the bytes `PausedRecvFrom.received` names are in the caller's buffer; `pwrite` with `UnixReadWrite.pwrite` and `UnixReadWrite.pwriteWithBytes`, never sleeps or raises a signal, and answers `WriteAnswer * UnixSystem`.
+`send` is the same with `UnixReadWrite.send` and `UnixReadWrite.sendWithBytes`, and is woken with `finishWrite` as a write is. `sendto` with a NULL destination (`UserBuffer.Unmapped 0UL`) is `send`; with one, it first stops at the copy of the destination, which `UnixReadWrite.sendtoWithAddress` takes the bytes `PausedSendToAddress.copyRange` names of, and then answers or stops at `send`'s copy. `sendmsg` stops first at the copy of its `struct msghdr`, which the client reads and decodes by its platform's layout into a `MessageHeader` for `UnixReadWrite.sendmsgWithHeader`; then at each copy the header leads it to (`SendMsgCopy`), in its flavour's order: the name, for `UnixReadWrite.sendmsgWithName`; the iovec array, decoded into `IoVector`s, for `UnixReadWrite.sendmsgWithVectors`; and last the bytes of each iovec, for `UnixReadWrite.sendmsgWithBytes`. `PausedSendMsgBytes.copyRanges` names, for each iovec in order, its base exactly as the call was given it, beside the part of the run of the gathered bytes the call copies now that the iovec holds: every byte of every iovec, but on a connection with room for only part of them, the first that many. A `sendmsg` on a connection that sleeps is woken with `UnixReadWrite.finishSendMsg`, which answers as `finishWrite` does for a `send`, or stops at the copy of the next run, past the bytes the connection has taken, for `sendmsgWithBytes` again; it copies them from the iovecs the call copied when it was made, at the bases they held then, as that storage holds them now (`tcp-sendmsg.c` T9). `recvfrom` stops, where what the caller's length cell holds decides its answer, for `UnixReadWrite.recvfromWithLength` of the `socklen_t` there, read once the bytes `PausedRecvFrom.received` names are in the caller's buffer; `pwrite` with `UnixReadWrite.pwrite` and `UnixReadWrite.pwriteWithBytes`, never sleeps or raises a signal, and answers `WriteAnswer * UnixSystem`.
 
 **Buffers.** Where a real kernel would check a buffer's address, the client describes the address as a `UserBuffer`, and the library decides whether and when the call answers `EFAULT`, against the limit set by `UnixBootImage.withUserAddressLimit`.
-A client with a flat address space uses `UserBuffer.Mapped` for an address whose bytes it can read or write and `UserBuffer.Unmapped address` for one it cannot.
+A client with a flat address space uses `UserBuffer.Mapped address`, with its own name for the storage, for an address whose bytes it can read or write and `UserBuffer.Unmapped address` for one it cannot.
 An `EFAULT` is not always a call that changed nothing: a `write` or `pwrite` of at least one byte to a regular file, through an unmapped address within the limit, strips the file's set-ID bits as a successful write would and grows the file to the write's offset before its copy faults, and moves the file's `mtime` and `ctime` on Linux always and on Darwin when the write reaches past the file's end. Darwin's answer is measured only for an unprivileged writer who owns the file, and any other writer's such write throws `UnmodelledException`.
 The other two cases, `UserBuffer.Opaque` and `UserBuffer.Addressless`, are for a client whose pointers are not always numbers.
 
@@ -864,6 +867,7 @@ The other two cases, `UserBuffer.Opaque` and `UserBuffer.Addressless`, are for a
 
 A call that would block does not block.
 It answers `WouldBlock` with a `WakeCondition`, and the system that comes with it records the calling thread as parked in that call (`UnixThreadState.parkedIn`).
+A buffer the park holds, such as `ParkedConnectionWrite.Buffer`, is one the call was given, exactly as it was given, so a `UserBuffer.Mapped` there carries the client's own `'Address` for the storage. A `sendmsg` on a connection holds every iovec it sends from (`TcpSendCall.SendMsg`), each base as it was given, and its `ParkedConnectionWrite.Buffer` is one of those bases: the first with bytes to send that is not real storage if there is one, and otherwise the first with bytes to send. So a woken write, send or `sendmsg` to a connection names the storage it copies from by the client's own `'Address`, and `UnixWait.finish` ignores the buffer or message of the `Syscall` it is given to finish one (it still checks the `Syscall`'s case, and that a `sendto` standing for a `send` gives a NULL destination). Some parks are opaque, and a woken write to a pipe, or a Linux `recvfrom`'s length cell, is still read from the arguments the client gives `UnixWait.finish`.
 That is the state the kernel sleeps in, which can differ from the one the call arrived with: `flock` gives up the caller's old lock before it waits for the new one.
 
 The library has no scheduler, and does not want one.
@@ -882,7 +886,8 @@ A sweep that wakes nobody answers a new system, equal to the one it was given, w
 What a system remembers is no part of its value, and two systems that differ only in that are equal.
 
 `UnixWait.finish caller call` finishes the call the woken thread `caller` names is parked in, through the finishing function of the call's family.
-`call` is the `Syscall` the thread made (see "One entry point"), as a client that makes calls through `UnixSystem.step` already holds it, with what the caller's memory holds now: a woken write copies the next of its bytes from its buffer as the buffer is when the call is finished, so `finish` hands them to `UnixReadWrite.writeWithBytes` from `call`'s buffer, and never stops partway.
+`call` is the `Syscall` the thread made (see "One entry point"), as a client that makes calls through `UnixSystem.step` already holds it, with what the caller's memory holds now: a woken write to a pipe copies the next of its bytes from its buffer as the buffer is when the call is finished, so `finish` hands them to `UnixReadWrite.writeWithBytes` from `call`'s buffer, and never stops partway.
+A woken write, send or `sendmsg` to a connection ignores `call`'s buffer or message, and `finish` answers the `CallProgress` its family's finishing function does. `CallProgress.Answered` is the call's fate without a copy: its answer, the thread asleep in it again where another took the room that woke it, or the call interrupted by a signal. `CallProgress.NeedsCopyIn` is the call stopped at its copy (`ConnectionWriteCopy`), naming the storage it copies from by the `'Address` it was given; only then does the client read the process's memory, copying those bytes as the storage holds them now, and resume the call with `UnixReadWrite.writeWithBytes` or `UnixReadWrite.sendmsgWithBytes`.
 `finish` reads no other call's arguments, but throws `ArgumentException` for a `call` whose case parks no thread where `caller` is parked: `Syscall.Read` for a thread parked in a write to a pipe, say, or `Syscall.Write` for one parked in a `send` to a connected socket.
 A `sendto` with a NULL destination is a `send`, so `Syscall.SendTo` with `CopiedArgument.Unmapped 0UL` as its destination finishes a `send` too.
 It answers a `FinishedCall`, whose case is named as the thread's `ParkedSyscall` case is and holds exactly what that function answers: the call's answer, the thread parked again, asleep, for a new wake, or the call interrupted by a signal (`Interrupted`), whose end the thread's return to user mode says (see "The return to user mode").
@@ -898,10 +903,11 @@ A client that wants a family's own answer type calls its finishing function inst
 | `ParkedSyscall.PipeRead`, `ParkedSyscall.ConnectionRead`, `ParkedSyscall.InotifyRead` (a `read` or `recv`) | `UnixReadWrite.finishRead (caller : Caller)` |
 | `ParkedSyscall.DatagramReceive` (a `read`, `recv` or `recvfrom` of a UDP socket) | `UnixReadWrite.finishRead (caller : Caller)` for a `read` or `recv`; for a `recvfrom`, `UnixReadWrite.finishRecvFrom (caller : Caller)`, then, if it stops for the length cell (under Linux), `UnixReadWrite.recvfromWithLength (length : uint32) (paused : PausedRecvFrom)` |
 | `ParkedSyscall.PipeWrite`, `ParkedSyscall.ConnectionWrite` (a `write` or `send`) | `UnixReadWrite.finishWrite (caller : Caller)`, then, if it stops at the copy, `UnixReadWrite.writeWithBytes (bytes : ImmutableArray<byte>) (paused : PausedWrite)` |
+| `ParkedSyscall.ConnectionWrite` (a `sendmsg`: `TcpSendCall.SendMsg`) | `UnixReadWrite.finishSendMsg (caller : Caller)`, then, if it stops at the copy, `UnixReadWrite.sendmsgWithBytes (bytes : ImmutableArray<ImmutableArray<byte>>) (paused : PausedSendMsgBytes)` |
 | `ParkedSyscall.SigSuspend` (a `sigsuspend`, `rt_sigsuspend` or `pause`) | `UnixSignal.finishSigsuspend (caller : Caller)` |
 | `ParkedSyscall.Futex` (a `futex` wait) | `UnixFutex.finishFutexWait (caller : Caller)` |
 
-Each answers what the call that parked answered, as in the tables above, and `UnixWait.finish` holds that answer in the `FinishedCall` case of the same name: for a write, what `writeWithBytes` answers where `finishWrite` stops at the copy; for a datagram receive, in `FinishedDatagramReceive.Read` or `FinishedDatagramReceive.RecvFrom`, by which call it is, and for a `recvfrom`, what `recvfromWithLength` answers where `finishRecvFrom` stops for the length cell.
+Each answers what the call that parked answered, as in the tables above, and `UnixWait.finish` holds that answer in the `FinishedCall` case of the same name: for a write to a pipe, what `writeWithBytes` answers where `finishWrite` stops at the copy; for a write, send or `sendmsg` to a connection, the `CallProgress` that `finishWrite` or `finishSendMsg` answers, the call it stops in wrapped in `ConnectionWriteCopy`; for a datagram receive, in `FinishedDatagramReceive.Read` or `FinishedDatagramReceive.RecvFrom`, by which call it is, and for a `recvfrom`, what `recvfromWithLength` answers where `finishRecvFrom` stops for the length cell.
 
 `ParkedSyscall.Sleep` (a `nanosleep` or `clock_nanosleep`, carrying a `ParkedSleep`), `ParkedSyscall.FifoOpen` (a blocking `open` of one end of a FIFO, carrying a `ParkedFifoOpen`), `ParkedSyscall.Select` (a `select` or `pselect`, carrying a `ParkedSelect`, whose representation is internal), `ParkedSyscall.SignalWait` (a `sigwait`, `sigwaitinfo` or `sigtimedwait`, carrying a `ParkedSignalWait`), `ParkedSyscall.DatagramSend` (a blocking Linux Unix-domain datagram send, carrying a `ParkedDatagramSend`) and `ParkedSyscall.Connect` (a blocking Linux `connect` to a full listener, carrying a `ParkedConnect`) are reserved: nothing parks a thread in any of them yet, and none has a finishing function, so `UnixWait.finish` throws `UnmodelledException` for a thread parked in one, and `UnixSystem.checkInvariants` reports a thread parked in one as a defect.
 The payloads of the datagram send park and the connect park have internal representations too, as does a datagram receive's (`ParkedDatagramReceive`), and so do `FinishedSleep`, `FinishedFifoOpen`, `FinishedSelect`, `FinishedSignalWait`, `FinishedDatagramSend` and `FinishedConnect`, which `FinishedCall.Sleep`, `FinishedCall.FifoOpen` and the other cases named for the reserved parks hold.
@@ -923,7 +929,7 @@ open WoofWare.PosixKernel
 
 let platform = SimulatedUnixPlatform.linuxX64
 
-let booted : UnixSystem<int, unit> =
+let booted : UnixSystem<int, unit, unit> =
     let launch =
         ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -931,7 +937,7 @@ let booted : UnixSystem<int, unit> =
 
 // Every call ends with the calling thread's return to user mode, where it takes
 // its signals. This client installs no handler, so it expects none to run.
-let resume (caller : Caller<int>) (system : UnixSystem<int, unit>) : UnixSystem<int, unit> =
+let resume (caller : Caller<int>) (system : UnixSystem<int, unit, unit>) : UnixSystem<int, unit, unit> =
     match UnixSignal.onReturnToUser caller system with
     | ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system) -> system
     | other -> failwith $"unexpected at the return to user mode: %A{other}"
@@ -942,10 +948,10 @@ let pid = Seq.exactlyOne (UnixSystem.processIds booted)
 let first = Caller.make pid 0
 let second = Caller.make pid 1
 
-// pipe2(fds, 0) by thread 0. UserBuffer.Mapped: the array for the two
+// pipe2(fds, 0) by thread 0. UserBuffer.Mapped (): the array for the two
 // descriptors is writable.
 let readFd, writeFd, piped =
-    match UnixPipe.pipe2 first 0 UserBuffer.Mapped booted with
+    match UnixPipe.pipe2 first 0 (UserBuffer.Mapped ()) booted with
     | Pipe2Answer.Created (readFd, writeFd), system -> readFd, writeFd, resume first system
     | answer, _ -> failwith $"unexpected from pipe2: %A{answer}"
 
@@ -957,7 +963,7 @@ let spawned =
 
 // Thread 1 reads the empty pipe, and sleeps.
 let parked =
-    match UnixReadWrite.read second readFd UserBuffer.Mapped 64UL spawned with
+    match UnixReadWrite.read second readFd (UserBuffer.Mapped ()) 64UL spawned with
     | ReadOutcome.WouldBlock _, system -> system
     | outcome, _ -> failwith $"expected the read to sleep: %A{outcome}"
 
@@ -966,7 +972,7 @@ let parked =
 let written =
     let payload = "hello"B
 
-    match UnixReadWrite.write first writeFd UserBuffer.Mapped (uint64 payload.Length) parked with
+    match UnixReadWrite.write first writeFd (UserBuffer.Mapped ()) (uint64 payload.Length) parked with
     | CallProgress.NeedsCopyIn paused ->
         let range = PausedWrite.copyRange paused
 
@@ -982,7 +988,7 @@ let written =
 let woken =
     match UnixWait.wake written with
     | [ woken, _ ], written when woken = second ->
-        match UnixWait.finish second (Syscall.Read (readFd, UserBuffer.Mapped, 64UL)) written with
+        match UnixWait.finish second (Syscall.Read (readFd, UserBuffer.Mapped (), 64UL)) written with
         | FinishedCall.PipeRead (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) ->
             printfn "thread 1 read %s" (System.Text.Encoding.ASCII.GetString (bytes.AsSpan ()))
             resume second system
@@ -1051,6 +1057,7 @@ Until the thread has returned, any other call it makes throws `InvalidOperationE
 So the client's loop is: make the call, or finish it with `UnixWait.finish` once it is woken; return to user mode, running the handlers that return pushes; and on `InterruptedCall.Restarts` make the call again.
 A call by one thread can leave another owing its return, so before a thread runs more of its own code, the client asks `UnixSignal.owesReturn caller`, and returns the thread to user mode where it answers `true`.
 It answers `true` exactly when any call the thread made now would throw for the return it owes, and changes nothing; it answers `false` for a thread asleep in a call, which owes nothing until the call has answered, and for a name that is no thread of the process.
+A client that checks every thread of a process before each instruction asks `UnixSignal.owingReturn pid` instead, which names the threads of which `owesReturn` answers `true`, and asks the process once rather than once for each thread.
 `onReturnToUser` may be asked at any other time the thread is in no syscall, as at a preemption point, and answers `Resumes None` for a thread that takes nothing.
 
 A signal whose default terminates the process ends it where the library applies the default: at generation, when some thread can take it (from `kill`, `pthreadKill`, or a write that raises `SIGPIPE`), and otherwise when a thread that blocked it can take it, as the thread returns to user mode (from `onReturnToUser`): after a mask call or a `sigreturn` that unblocks it, or from a `sigsuspend` whose temporary mask lets it through.
@@ -1069,7 +1076,7 @@ open WoofWare.PosixKernel
 let platform = SimulatedUnixPlatform.linuxX64
 let numbering = SimulatedUnixPlatform.signalNumbering platform
 
-let booted : UnixSystem<int, unit> =
+let booted : UnixSystem<int, unit, unit> =
     let launch =
         ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -1078,10 +1085,10 @@ let booted : UnixSystem<int, unit> =
 // Thread 0 of the process, its leader, makes each call.
 let leader = Caller.make (Seq.exactlyOne (UnixSystem.processIds booted)) 0
 
-let returnToUser (system : UnixSystem<int, unit>) : ProcessFate<ReturnToUserOutcome<int, unit>, int, unit> =
+let returnToUser (system : UnixSystem<int, unit, unit>) : ProcessFate<ReturnToUserOutcome<int, unit, unit>, int, unit, unit> =
     UnixSignal.onReturnToUser leader system
 
-let resumed (fate : ProcessFate<ReturnToUserOutcome<int, unit>, int, unit>) : UnixSystem<int, unit> =
+let resumed (fate : ProcessFate<ReturnToUserOutcome<int, unit, unit>, int, unit, unit>) : UnixSystem<int, unit, unit> =
     match fate with
     | ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system) -> system
     | other -> failwith $"unexpected at the return to user mode: %A{other}"
@@ -1090,7 +1097,7 @@ let resumed (fate : ProcessFate<ReturnToUserOutcome<int, unit>, int, unit>) : Un
 // SIG_BLOCK is 0 and SIG_UNBLOCK 1. Its errno is SignalMaskAnswer.Failed.
 let sigterm = SignalMask.ofSignals numbering (Set.singleton Signal.SIGTERM)
 
-let mask (how : int) (system : UnixSystem<int, unit>) : UnixSystem<int, unit> =
+let mask (how : int) (system : UnixSystem<int, unit, unit>) : UnixSystem<int, unit, unit> =
     match UnixSignal.pthreadSigmask leader how (Some sigterm) system with
     | SignalMaskAnswer.Completed _previous, system -> system
     | SignalMaskAnswer.Failed errno, _ -> failwith $"pthread_sigmask failed: %O{errno}"
@@ -1130,7 +1137,7 @@ open WoofWare.PosixKernel
 let platform = SimulatedUnixPlatform.linuxX64
 let numbering = SimulatedUnixPlatform.signalNumbering platform
 
-let booted : UnixSystem<int, string> =
+let booted : UnixSystem<int, string, unit> =
     let launch =
         ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -1144,7 +1151,7 @@ let usr1 = Signal.toRawSignoUnder numbering Signal.SIGUSR1
 // A thread's return to user mode: each handler it pushes, innermost first, runs and
 // returns at once, and its sigreturn is a return to user mode of its own. The first
 // return says how an interrupted call ends.
-let rec returnToUser (caller : Caller<int>) (system : UnixSystem<int, string>) : InterruptedCall option * UnixSystem<int, string> =
+let rec returnToUser (caller : Caller<int>) (system : UnixSystem<int, string, unit>) : InterruptedCall option * UnixSystem<int, string, unit> =
     match UnixSignal.onReturnToUser caller system with
     | ProcessFate.Continues (ReturnToUserOutcome.Resumes interrupted, system) -> interrupted, system
     | ProcessFate.Continues (ReturnToUserOutcome.RunHandlers (frames, interrupted), system) ->
@@ -1168,7 +1175,7 @@ let handled =
     | SigactionAnswer.Failed errno, _ -> failwith $"sigaction failed: %O{errno}"
 
 let readFd, piped =
-    match UnixPipe.pipe2 first 0 UserBuffer.Mapped handled with
+    match UnixPipe.pipe2 first 0 (UserBuffer.Mapped ()) handled with
     | Pipe2Answer.Created (readFd, _), system -> readFd, snd (returnToUser first system)
     | answer, _ -> failwith $"unexpected from pipe2: %A{answer}"
 
@@ -1178,7 +1185,7 @@ let spawned =
     | answer, _ -> failwith $"unexpected from spawn: %A{answer}"
 
 // Thread 1 reads the empty pipe, and sleeps; thread 0 sends it SIGUSR1.
-let read (system : UnixSystem<int, string>) = UnixReadWrite.read second readFd UserBuffer.Mapped 64UL system
+let read (system : UnixSystem<int, string, unit>) = UnixReadWrite.read second readFd (UserBuffer.Mapped ()) 64UL system
 
 let signalled =
     match read spawned with
@@ -1193,7 +1200,7 @@ let signalled =
 let restarted =
     match UnixWait.wake signalled with
     | [ woken, _ ], woken' when woken = second ->
-        match UnixWait.finish second (Syscall.Read (readFd, UserBuffer.Mapped, 64UL)) woken' with
+        match UnixWait.finish second (Syscall.Read (readFd, UserBuffer.Mapped (), 64UL)) woken' with
         | FinishedCall.PipeRead (ReadOutcome.Interrupted, system) ->
             printfn "the read was interrupted"
 
@@ -1260,7 +1267,7 @@ let platform = SimulatedUnixPlatform.linuxX64
 let launch : ProcessLaunch<int> =
     ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-let booted : UnixSystem<int, unit> =
+let booted : UnixSystem<int, unit, unit> =
     UnixSystem.initial platform |> UnixBootImage.boot launch
 
 let first = Seq.exactlyOne (UnixSystem.processIds booted)
@@ -1269,7 +1276,7 @@ let first = Seq.exactlyOne (UnixSystem.processIds booted)
 let second, both = UnixSystem.launch launch booted
 
 // dup(1), made by thread 0 of the process `pid`.
-let dup (pid : ProcessId) (system : UnixSystem<int, unit>) : int * UnixSystem<int, unit> =
+let dup (pid : ProcessId) (system : UnixSystem<int, unit, unit>) : int * UnixSystem<int, unit, unit> =
     match UnixSystem.step (Caller.make pid 0) (Syscall.Dup 1) system with
     | SteppedCall.Dup (DescriptorAnswer.Returned fd, system) -> fd, system
     | _ -> failwith "unexpected from dup"

@@ -20,13 +20,15 @@ open WoofWare.PosixKernel
 [<Parallelizable(ParallelScope.All)>]
 module TestNameEquivalence =
 
-    let private boot (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private boot (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         UnixSystem.initial platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private darwin : UnixSystem<int, string> = boot SimulatedUnixPlatform.macOsArm64
+    let private darwin : UnixSystem<int, string, unit> =
+        boot SimulatedUnixPlatform.macOsArm64
 
-    let private linux : UnixSystem<int, string> = boot SimulatedUnixPlatform.linuxArm64
+    let private linux : UnixSystem<int, string, unit> =
+        boot SimulatedUnixPlatform.linuxArm64
 
     let private byteString (bytes : byte list) : UnixByteString =
         match UnixByteString.ofBytes (ImmutableArray.CreateRange bytes) with
@@ -98,7 +100,7 @@ module TestNameEquivalence =
 
     [<Test>]
     let ``Linux creates the NFD spelling of a name bound in NFC as a second name`` () : unit =
-        let created (system : UnixSystem<int, string>) (name : byte list) : UnixSystem<int, string> =
+        let created (system : UnixSystem<int, string, unit>) (name : byte list) : UnixSystem<int, string, unit> =
             match OpenFlagWords.openPath (arg name) (openFlags true true) 0o644 system with
             | Ok (DescriptorAnswer.Returned _, system) -> system
             | other -> failwith $"creating %s{hexOf name}: expected a descriptor, got %A{other}"
@@ -127,7 +129,7 @@ module TestNameEquivalence =
     let private seeded
         (platform : SimulatedUnixPlatform)
         (seed : Map<DirectoryEntryName, SeedEntry>)
-        : Result<UnixBootImage<int, string>, FileSystemSeedFault>
+        : Result<UnixBootImage<int, string, unit>, FileSystemSeedFault>
         =
         UnixSystem.initial platform
         |> UnixBootImage.tryWithFileSystem (UnixTimestamp.ofMillisecondsSinceEpoch 0L) Owners.linuxDefault seed
@@ -187,7 +189,7 @@ module TestNameEquivalence =
                 (Callers.leader system)
                 SymlinkPolicy.Follow
                 (arg ([ byte '/' ] @ nfd))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
         with
         | Error (StatRefusal.Path (PathRefusal.UndecidedNameEquivalence _)) -> ()
@@ -213,7 +215,7 @@ module TestNameEquivalence =
                         (Callers.leader system)
                         SymlinkPolicy.NoFollowFinal
                         (arg ([ byte '/' ] @ name))
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         system
                 with
                 | Ok (FileStatusAnswer.Reported status) -> status.Inode
@@ -283,44 +285,53 @@ module TestNameEquivalence =
         | DescriptorAnswer.Returned _ -> "OK"
         | DescriptorAnswer.Failed error -> string<UnixError> error
 
-    let private completed (answer : SyscallAnswer * UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private completed (answer : SyscallAnswer * UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match answer with
         | SyscallAnswer.Completed _, system -> system
         | other -> failwith $"expected a success, got %A{other}"
 
     /// A fresh system of `platform`'s whose current directory is an empty
     /// directory, as each of the probe's rows starts in one.
-    let private rowSystem (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private rowSystem (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         system
         |> (fun system -> Answered.mkdir (Callers.leader system) (arg (ascii "r")) 0o755 system)
         |> completed
         |> (fun system -> Answered.chdir (Callers.leader system) (arg (ascii "r")) system)
         |> completed
 
-    let private create (name : byte list) (system : UnixSystem<int, string>) : string * UnixSystem<int, string> =
+    let private create
+        (name : byte list)
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
+        =
         let answer, system =
             OpenFlagWords.openPath (arg name) (openFlags true true) 0o644 system
             |> answered OpenRefusal.describe
 
         descriptorErrnoOf answer, system
 
-    let private statOf (policy : SymlinkPolicy) (path : byte list) (system : UnixSystem<int, string>) =
-        UnixPathResolution.tryStat (Callers.leader system) policy (arg path) UserBuffer.Mapped system
+    let private statOf (policy : SymlinkPolicy) (path : byte list) (system : UnixSystem<int, string, unit>) =
+        UnixPathResolution.tryStat (Callers.leader system) policy (arg path) (UserBuffer.Mapped ()) system
         |> answered StatRefusal.describe
 
     /// `stat(path)`, as the probe prints it: `same` if it reaches `expected`.
-    let private statAnswer (path : byte list) (expected : InodeNumber) (system : UnixSystem<int, string>) : string =
+    let private statAnswer
+        (path : byte list)
+        (expected : InodeNumber)
+        (system : UnixSystem<int, string, unit>)
+        : string
+        =
         match statOf SymlinkPolicy.Follow path system with
         | FileStatusAnswer.Reported status -> if status.Inode = expected then "same" else "other"
         | FileStatusAnswer.Failed error -> string<UnixError> error
 
-    let private inodeOf (path : byte list) (system : UnixSystem<int, string>) : InodeNumber =
+    let private inodeOf (path : byte list) (system : UnixSystem<int, string, unit>) : InodeNumber =
         match statOf SymlinkPolicy.NoFollowFinal path system with
         | FileStatusAnswer.Reported status -> status.Inode
         | FileStatusAnswer.Failed error -> failwith $"lstat(%s{hexOf path}): %O{error}"
 
     /// The current directory's names, without "." and "..".
-    let private namesHere (system : UnixSystem<int, string>) : byte list list =
+    let private namesHere (system : UnixSystem<int, string, unit>) : byte list list =
         match DirectoryReading.openDirectory (UnixPath.parseOrFail "test" ".") system with
         | Ok fd, system ->
             fst (DirectoryReading.drain fd system)
@@ -333,7 +344,12 @@ module TestNameEquivalence =
         | [] -> "(empty)"
         | names -> String.concat "," names
 
-    let private lookupRow (what : string) (first : byte list) (second : byte list) (system : UnixSystem<int, string>) =
+    let private lookupRow
+        (what : string)
+        (first : byte list)
+        (second : byte list)
+        (system : UnixSystem<int, string, unit>)
+        =
         let prefix = $"L\t%s{what}\t%s{hexOf first}\t%s{hexOf second}"
 
         match create first system with
@@ -348,7 +364,7 @@ module TestNameEquivalence =
         (what : string)
         (first : byte list)
         (second : byte list)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         =
         let system =
             UnixNamespace.tryMkdir (Callers.leader system) (arg first) 0o755 system
@@ -368,7 +384,7 @@ module TestNameEquivalence =
         (first : byte list)
         (second : byte list)
         (operation : string)
-        (system : UnixSystem<int, string>)
+        (system : UnixSystem<int, string, unit>)
         =
         let firstIsDirectory =
             match operation with
@@ -473,7 +489,7 @@ module TestNameEquivalence =
                 | DescriptorAnswer.Returned fd as answer, system ->
                     let opened =
                         match
-                            UnixPathResolution.tryFstat (Callers.leader system) fd UserBuffer.Mapped system
+                            UnixPathResolution.tryFstat (Callers.leader system) fd (UserBuffer.Mapped ()) system
                             |> answered FStatRefusal.describe
                         with
                         | FileStatusAnswer.Reported status -> which status.Inode
@@ -499,7 +515,7 @@ module TestNameEquivalence =
 
     /// The line this library prints for the probe's row `measured`, made on a
     /// fresh directory of `system`'s, or the refusal it gives instead.
-    let private replayRow (system : UnixSystem<int, string>) (measured : string) : Result<string, string> =
+    let private replayRow (system : UnixSystem<int, string, unit>) (measured : string) : Result<string, string> =
         let system = rowSystem system
 
         try
@@ -542,7 +558,7 @@ module TestNameEquivalence =
 
     /// Every row prints as measured, except exactly those in `refused`, which
     /// this library refuses.
-    let private replay (system : UnixSystem<int, string>) (resource : string) (refused : Set<string>) : unit =
+    let private replay (system : UnixSystem<int, string, unit>) (resource : string) (refused : Set<string>) : unit =
         let rows = measuredRows resource
         let keys = rows |> List.map keyOf |> Set.ofList
 
@@ -1346,8 +1362,8 @@ module TestNameEquivalence =
         (files : Map<InodeNumber, int>)
         (nextFile : int)
         (step : Step)
-        (system : UnixSystem<int, string>)
-        : (string * Map<InodeNumber, int> * UnixSystem<int, string>) option
+        (system : UnixSystem<int, string, unit>)
+        : (string * Map<InodeNumber, int> * UnixSystem<int, string, unit>) option
         =
         try
             match step with
@@ -1381,7 +1397,7 @@ module TestNameEquivalence =
             (steps : Step list)
             (reference : Reference)
             (files : Map<InodeNumber, int>)
-            (system : UnixSystem<int, string>)
+            (system : UnixSystem<int, string, unit>)
             : unit
             =
             match steps with

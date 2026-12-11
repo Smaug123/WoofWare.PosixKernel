@@ -514,7 +514,7 @@ module internal EpollCtlRefusal =
 /// resumes the call before it does anything else to the system: anything done
 /// in between is lost (see "What every client does" in the README).
 [<NoEquality ; NoComparison>]
-type PausedPoll<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality> =
+type PausedPoll<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
     private
         {
             Thread : 'Thread
@@ -522,10 +522,10 @@ type PausedPoll<'Thread, 'Handler when 'Thread : comparison and 'Handler : equal
             Milliseconds : int
             /// The view of the caller's process the call was made in:
             /// everything a `poll` does before the copy is a question.
-            System : ProcessView<'Thread, 'Handler>
+            System : ProcessView<'Thread, 'Handler, 'Address>
             /// The kernel `System` is a view of, handed back whole by a
             /// resumption that changes nothing.
-            Origin : UnixSystem<'Thread, 'Handler>
+            Origin : UnixSystem<'Thread, 'Handler, 'Address>
         }
 
 [<RequireQualifiedAccess>]
@@ -539,16 +539,16 @@ module PausedPoll =
     /// call's `nfds`, and so how many `UnixPoll.pollWithEntries` takes. Never
     /// zero: a `poll` of no entries reads nothing and answers without
     /// stopping.
-    let count<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (paused : PausedPoll<'Thread, 'Handler>)
+    let count<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedPoll<'Thread, 'Handler, 'Address>)
         : int
         =
         paused.Count
 
     /// Which bytes of the process's array the kernel copies: every byte of
     /// its `count` entries, from the start, eight bytes to an entry.
-    let copyRange<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (paused : PausedPoll<'Thread, 'Handler>)
+    let copyRange<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedPoll<'Thread, 'Handler, 'Address>)
         : CopyRange
         =
         CopyRange.fromStart (paused.Count * EntrySize)
@@ -565,11 +565,12 @@ module UnixPoll =
     ///
     /// Changes nothing: everything a wait does before it reaches the instance
     /// is a question.
-    let private admitEpollWait<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private admitEpollWait<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (maxEvents : int)
-        (buffer : UserBuffer)
-        (system : ProcessView<'Thread, 'Handler>)
+        (buffer : UserBuffer<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<Result<OpenFileDescriptionId, UnixError>, BufferRefusal>
         =
         // Measured on 6.18.5, each adjacent pair separated by an input that
@@ -634,13 +635,14 @@ module UnixPoll =
         | OpenFileTarget.Epoll _ -> Ok (Ok epoll)
 
     /// `tryEpollCtl` once `Entry` has admitted its caller.
-    let private tryEpollCtlIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryEpollCtlIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (epfd : int)
         (op : int)
         (fd : int)
         (event : EpollEventArgument)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<EpollCtlAnswer * ProcessView<'Thread, 'Handler>, EpollCtlRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<EpollCtlAnswer * ProcessView<'Thread, 'Handler, 'Address>, EpollCtlRefusal>
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
         | SimulatedUnixFlavour.Darwin -> Error (EpollCtlRefusal.UnmodelledFlavour SimulatedUnixFlavour.Darwin)
@@ -781,7 +783,7 @@ module UnixPoll =
         // That is how a MOD re-arms a disarmed one-shot registration
         // (`docs/probes/epoll-modes` sections F and I): no wake queued it while
         // it was disarmed, so it is not pending.
-        let pendIfReady (system : ProcessView<'Thread, 'Handler>) : ProcessView<'Thread, 'Handler> =
+        let pendIfReady (system : ProcessView<'Thread, 'Handler, 'Address>) : ProcessView<'Thread, 'Handler, 'Address> =
             let alreadyPending = List.contains key epollState.Ready
 
             // The ADD's or MOD's poll of the target (`LinuxReadiness.polled`).
@@ -906,14 +908,15 @@ module UnixPoll =
             failed EpollCtlError.UnrecognisedOperation
 
     /// `epollCtl`, with a refusal answered as the `Error` rather than raised.
-    let internal tryEpollCtl<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryEpollCtl<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (epfd : int)
         (op : int)
         (fd : int)
         (event : EpollEventArgument)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<EpollCtlAnswer * UnixSystem<'Thread, 'Handler>, EpollCtlRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<EpollCtlAnswer * UnixSystem<'Thread, 'Handler, 'Address>, EpollCtlRefusal>
         =
         Entry.call
             "UnixPoll.epollCtl"
@@ -950,14 +953,14 @@ module UnixPoll =
     /// `PlatformNotSupportedException`: Darwin has no epoll.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This kernel is not Linux-flavoured, and only Linux has epoll.</exception>
-    let epollCtl<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let epollCtl<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (epfd : int)
         (op : int)
         (fd : int)
         (event : EpollEventArgument)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : EpollCtlAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : EpollCtlAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryEpollCtl caller epfd op fd event system
         |> Refusal.orRaise "UnixPoll.epollCtl" EpollCtlRefusal.kind EpollCtlRefusal.describe
@@ -988,8 +991,9 @@ module UnixPoll =
 
     /// What `entry` reports right now under the Linux flavour, as `do_pollfd`
     /// computes it: by looking its descriptor up afresh.
-    let private reportOne<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : ProcessView<'Thread, 'Handler>)
+    let private reportOne<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         (entry : PollEntry)
         : Result<int16, PollRefusal>
         =
@@ -1046,8 +1050,9 @@ module UnixPoll =
     /// Every entry's report, in list order, stopping at the first entry that
     /// cannot be answered: a real `poll` inspects its entries in order, so that
     /// is the entry a refusal names.
-    let private scan<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (system : ProcessView<'Thread, 'Handler>)
+    let private scan<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         (entries : PollEntry list)
         : Result<int16 list * int, PollRefusal>
         =
@@ -1069,10 +1074,11 @@ module UnixPoll =
 
     /// What a Linux `poll` of `entries` does besides reporting: each open
     /// descriptor's target is polled (`LinuxReadiness.polled`).
-    let private polledEntries<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private polledEntries<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (entries : PollEntry list)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         (system, entries)
         ||> List.fold (fun system entry ->
@@ -1116,12 +1122,13 @@ module UnixPoll =
                 Ok (Some (now + timeout))
 
     /// A Linux-flavoured `poll(2)`, after the parked-thread check: see `poll`.
-    let private linuxPoll<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private linuxPoll<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (entries : PollEntry list)
         (milliseconds : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<PollOutcome * ProcessView<'Thread, 'Handler>, PollRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<PollOutcome * ProcessView<'Thread, 'Handler, 'Address>, PollRefusal>
         =
         match scan system entries with
         | Error refusal -> Error refusal
@@ -1155,7 +1162,7 @@ module UnixPoll =
         | Error () -> Error (PollRefusal.DeadlineBeyondClock (now, milliseconds))
         | Ok deadline ->
 
-        let parked =
+        let parked : ParkedSyscall<'Address> =
             ParkedSyscall.Poll
                 {
                     Entries = parkedEntries
@@ -1165,11 +1172,12 @@ module UnixPoll =
         Ok (PollOutcome.WouldBlock (WakeCondition.ofPark parked), Parking.parkWaiting thread parked system)
 
     /// Finish the Linux-flavoured `poll` `thread` is parked in: see `finishPoll`.
-    let private finishLinuxPoll<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private finishLinuxPoll<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (parked : ParkedPoll)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<PollOutcome * ProcessView<'Thread, 'Handler>, PollRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<PollOutcome * ProcessView<'Thread, 'Handler, 'Address>, PollRefusal>
         =
         let entries =
             parked.Entries
@@ -1226,7 +1234,7 @@ module UnixPoll =
         if timedOut then
             Ok (PollOutcome.Answered (reported, triggered), finished)
         else
-            let parkedAgain = ParkedSyscall.Poll parked
+            let parkedAgain : ParkedSyscall<'Address> = ParkedSyscall.Poll parked
 
             Ok (
                 PollOutcome.WouldBlock (WakeCondition.ofPark parkedAgain),
@@ -1261,10 +1269,11 @@ module UnixPoll =
 
     /// What registering `group` (a read or write filter, or `None` for
     /// `EVFILT_VNODE`) through the descriptor `fd` does.
-    let private darwinRegistration<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private darwinRegistration<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (group : KqueueFilter option)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<DarwinRegistration, PollRefusal>
         =
         // Measured on Darwin 27.0.0 (`poll-darwin.c` section S), each row of
@@ -1308,9 +1317,10 @@ module UnixPoll =
     /// each entry's `revents` so far (`POLLNVAL` for an entry whose
     /// registration failed, 0 otherwise), the registrations, and the
     /// descriptors an `EVFILT_VNODE` registered on.
-    let private darwinRegister<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private darwinRegister<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (entries : PollEntry list)
-        (system : ProcessView<'Thread, 'Handler>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<int16 list * Map<int * KqueueFilter, PollRegistration> * int list, PollRefusal>
         =
         let rec registerGroups
@@ -1388,12 +1398,13 @@ module UnixPoll =
         revents |> List.filter (fun revents -> revents <> 0s) |> List.length
 
     /// A Darwin-flavoured `poll(2)`, after the parked-thread check: see `poll`.
-    let private darwinPoll<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private darwinPoll<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (entries : PollEntry list)
         (milliseconds : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<PollOutcome * ProcessView<'Thread, 'Handler>, PollRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<PollOutcome * ProcessView<'Thread, 'Handler, 'Address>, PollRefusal>
         =
         let count = List.length entries
 
@@ -1455,7 +1466,7 @@ module UnixPoll =
                 }
                 system.Machine
 
-        let parked =
+        let parked : ParkedSyscall<'Address> =
             ParkedSyscall.KqueuePoll
                 {
                     Entries = entries
@@ -1471,11 +1482,12 @@ module UnixPoll =
         Ok (PollOutcome.WouldBlock (WakeCondition.ofPark parked), Parking.parkWaiting thread parked system)
 
     /// Finish the Darwin-flavoured `poll` `thread` is parked in: see `finishPoll`.
-    let private finishDarwinPoll<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private finishDarwinPoll<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (parked : ParkedKqueuePoll)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<PollOutcome * ProcessView<'Thread, 'Handler>, PollRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<PollOutcome * ProcessView<'Thread, 'Handler, 'Address>, PollRefusal>
         =
         let zero = parked.Entries |> List.map (fun _ -> 0s)
         let queue = UnixMachineState.pollQueue parked.Queue system.Machine
@@ -1548,7 +1560,7 @@ module UnixPoll =
             // reported without adding anything, and dropped what is no longer
             // ready, as a woken real poll's does, and it sleeps on, keeping its
             // kqueue.
-            let parkedAgain = ParkedSyscall.KqueuePoll parked
+            let parkedAgain : ParkedSyscall<'Address> = ParkedSyscall.KqueuePoll parked
 
             let system =
                 { system with
@@ -1568,26 +1580,34 @@ module UnixPoll =
             )
 
     /// A `poll` of `entries`, once the kernel holds them: see `poll`.
-    let private polled<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private polled<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (entries : PollEntry list)
         (milliseconds : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<PollOutcome * ProcessView<'Thread, 'Handler>, PollRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<PollOutcome * ProcessView<'Thread, 'Handler, 'Address>, PollRefusal>
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
         | SimulatedUnixFlavour.Linux -> linuxPoll thread entries milliseconds system
         | SimulatedUnixFlavour.Darwin -> darwinPoll thread entries milliseconds system
 
     /// `tryPoll` once `Entry` has admitted its caller.
-    let private tryPollIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryPollIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (origin : UnixSystem<'Thread, 'Handler>)
-        (fds : UserBuffer)
+        (origin : UnixSystem<'Thread, 'Handler, 'Address>)
+        (fds : UserBuffer<'Address>)
         (nfds : uint32)
         (milliseconds : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<CallProgress<PausedPoll<'Thread, 'Handler>, PollOutcome * ProcessView<'Thread, 'Handler>>, PollRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedPoll<'Thread, 'Handler, 'Address>,
+                  PollOutcome * ProcessView<'Thread, 'Handler, 'Address>
+               >,
+              PollRefusal
+           >
         =
         // Measured on both flavours (`docs/probes/poll-entry-count`, section
         // A; `docs/probes/poll-unreadable-entries`, section O; and Darwin's
@@ -1618,7 +1638,7 @@ module UnixPoll =
             let writeBackFaults =
                 match SimulatedUnixPlatform.zeroEntryPollAddressCheck platform, fds with
                 | ZeroEntryPollAddressCheck.Unchecked, _ -> Ok false
-                | _, UserBuffer.Mapped
+                | _, UserBuffer.Mapped _
                 | _, UserBuffer.Opaque -> Ok false
                 | _, UserBuffer.Addressless -> Error PollRefusal.AddresslessZeroEntryArray
                 | _, UserBuffer.Unmapped address when not (pastTheLimit address) -> Ok false
@@ -1652,7 +1672,7 @@ module UnixPoll =
         | UserBuffer.Unmapped _ -> Ok (CallProgress.Answered (PollOutcome.Failed UnixError.EFAULT, system))
         | UserBuffer.Opaque -> Error (PollRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
         | UserBuffer.Addressless -> Error (PollRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-        | UserBuffer.Mapped ->
+        | UserBuffer.Mapped _ ->
             // The screen passed, so `nfds` is at most the descriptor bound.
             ({
                 Thread = thread
@@ -1661,18 +1681,25 @@ module UnixPoll =
                 System = system
                 Origin = origin
             }
-            : PausedPoll<'Thread, 'Handler>)
+            : PausedPoll<'Thread, 'Handler, 'Address>)
             |> CallProgress.NeedsCopyIn
             |> Ok
 
     /// `poll`, with a refusal answered as the `Error` rather than raised.
-    let internal tryPoll<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryPoll<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (fds : UserBuffer)
+        (fds : UserBuffer<'Address>)
         (nfds : uint32)
         (milliseconds : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<CallProgress<PausedPoll<'Thread, 'Handler>, PollOutcome * UnixSystem<'Thread, 'Handler>>, PollRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedPoll<'Thread, 'Handler, 'Address>,
+                  PollOutcome * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
+              PollRefusal
+           >
         =
         Entry.call
             "UnixPoll.poll"
@@ -1774,23 +1801,24 @@ module UnixPoll =
     ///
     /// The caller must not already be asleep in a call: a thread blocks in one
     /// call at a time.
-    let poll<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let poll<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (fds : UserBuffer)
+        (fds : UserBuffer<'Address>)
         (nfds : uint32)
         (milliseconds : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : CallProgress<PausedPoll<'Thread, 'Handler>, PollOutcome * UnixSystem<'Thread, 'Handler>>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<PausedPoll<'Thread, 'Handler, 'Address>, PollOutcome * UnixSystem<'Thread, 'Handler, 'Address>>
         =
         tryPoll caller fds nfds milliseconds system
         |> Refusal.orRaise "UnixPoll.poll" PollRefusal.kind PollRefusal.describe
 
     /// `tryPollWithEntries` before `Entry.resume` hands back the system it
     /// answers in.
-    let private tryPollWithEntriesIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryPollWithEntriesIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (entries : PollEntry list)
-        (paused : PausedPoll<'Thread, 'Handler>)
-        : Result<PollOutcome * ProcessView<'Thread, 'Handler>, PollRefusal>
+        (paused : PausedPoll<'Thread, 'Handler, 'Address>)
+        : Result<PollOutcome * ProcessView<'Thread, 'Handler, 'Address>, PollRefusal>
         =
         CallProgress.requirePaused "UnixPoll.pollWithEntries" "UnixPoll.poll" paused
 
@@ -1804,10 +1832,11 @@ module UnixPoll =
 
     /// `pollWithEntries`, with a refusal answered as the `Error` rather than
     /// raised.
-    let internal tryPollWithEntries<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryPollWithEntries<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (entries : PollEntry list)
-        (paused : PausedPoll<'Thread, 'Handler>)
-        : Result<PollOutcome * UnixSystem<'Thread, 'Handler>, PollRefusal>
+        (paused : PausedPoll<'Thread, 'Handler, 'Address>)
+        : Result<PollOutcome * UnixSystem<'Thread, 'Handler, 'Address>, PollRefusal>
         =
         // Before either field is read.
         CallProgress.requirePaused "UnixPoll.pollWithEntries" "UnixPoll.poll" paused
@@ -1827,19 +1856,21 @@ module UnixPoll =
     ///
     /// Fails with `InvalidOperationException` if `entries` does not hold
     /// exactly `PausedPoll.count` entries.
-    let pollWithEntries<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let pollWithEntries<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (entries : PollEntry list)
-        (paused : PausedPoll<'Thread, 'Handler>)
-        : PollOutcome * UnixSystem<'Thread, 'Handler>
+        (paused : PausedPoll<'Thread, 'Handler, 'Address>)
+        : PollOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryPollWithEntries entries paused
         |> Refusal.orRaise "UnixPoll.pollWithEntries" PollRefusal.kind PollRefusal.describe
 
     /// `tryFinishPoll` once `Entry` has admitted its caller.
-    let internal tryFinishPollIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinishPollIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<PollOutcome * ProcessView<'Thread, 'Handler>, PollRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<PollOutcome * ProcessView<'Thread, 'Handler, 'Address>, PollRefusal>
         =
         UnixThreadTable.expectParked
             "UnixPoll.finishPoll"
@@ -1868,10 +1899,11 @@ module UnixPoll =
             system.Threads
 
     /// `finishPoll`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFinishPoll<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinishPoll<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<PollOutcome * UnixSystem<'Thread, 'Handler>, PollRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<PollOutcome * UnixSystem<'Thread, 'Handler, 'Address>, PollRefusal>
         =
         Entry.call
             "UnixPoll.finishPoll"
@@ -1912,19 +1944,20 @@ module UnixPoll =
     /// whatever woke it has gone again. An answer clears the park.
     ///
     /// `caller` must be parked in a `poll`, and woken (`UnixWait.wake`).
-    let finishPoll<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let finishPoll<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : PollOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : PollOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryFinishPoll caller system
         |> Refusal.orRaise "UnixPoll.finishPoll" PollRefusal.kind PollRefusal.describe
 
     /// `tryEpollCreate1` once `Entry` has admitted its caller.
-    let private tryEpollCreate1In<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryEpollCreate1In<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (flags : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler>, EpollCreateRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<DescriptorAnswer * ProcessView<'Thread, 'Handler, 'Address>, EpollCreateRefusal>
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
         | SimulatedUnixFlavour.Darwin -> Error (EpollCreateRefusal.UnmodelledFlavour SimulatedUnixFlavour.Darwin)
@@ -1965,11 +1998,12 @@ module UnixPoll =
         Ok (DescriptorAnswer.Returned fd, UnixSystemState.withFileDescriptors registry system)
 
     /// `epollCreate1`, with a refusal answered as the `Error` rather than raised.
-    let internal tryEpollCreate1<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryEpollCreate1<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<DescriptorAnswer * UnixSystem<'Thread, 'Handler>, EpollCreateRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<DescriptorAnswer * UnixSystem<'Thread, 'Handler, 'Address>, EpollCreateRefusal>
         =
         Entry.call
             "UnixPoll.epollCreate1"
@@ -1991,11 +2025,12 @@ module UnixPoll =
     /// `PlatformNotSupportedException`: Darwin has no epoll.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This kernel is not Linux-flavoured, and only Linux has epoll.</exception>
-    let epollCreate1<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let epollCreate1<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : DescriptorAnswer * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : DescriptorAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryEpollCreate1 caller flags system
         |> Refusal.orRaise "UnixPoll.epollCreate1" EpollCreateRefusal.kind EpollCreateRefusal.describe
@@ -2004,7 +2039,7 @@ module UnixPoll =
     /// that delivers nothing copies nothing, and so never looks at the buffer.
     let private copyOut
         (epoll : OpenFileDescriptionId)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (delivered : (uint64 * uint32) list)
         : Result<unit, EpollWaitRefusal>
         =
@@ -2012,21 +2047,22 @@ module UnixPoll =
             Ok ()
         else
             match buffer with
-            | UserBuffer.Mapped -> Ok ()
+            | UserBuffer.Mapped _ -> Ok ()
             | UserBuffer.Unmapped _ -> Error (EpollWaitRefusal.UnmeasuredCopyOutFault epoll)
             | UserBuffer.Opaque -> Error (EpollWaitRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
             | UserBuffer.Addressless -> Error (EpollWaitRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
 
     /// Park `thread` in a wait on the epoll instance `epoll` for up to
     /// `maxEvents` events, until `deadline`.
-    let private parkEpollWait<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private parkEpollWait<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (epoll : OpenFileDescriptionId)
         (maxEvents : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (deadline : int64 option)
-        (system : ProcessView<'Thread, 'Handler>)
-        : EpollWaitOutcome * ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : EpollWaitOutcome * ProcessView<'Thread, 'Handler, 'Address>
         =
         let parked =
             ParkedSyscall.EpollWait
@@ -2040,14 +2076,15 @@ module UnixPoll =
         EpollWaitOutcome.WouldBlock (WakeCondition.ofPark parked), Parking.parkWaiting thread parked system
 
     /// `tryEpollWait` once `Entry` has admitted its caller.
-    let private tryEpollWaitIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private tryEpollWaitIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (epfd : int)
         (maxEvents : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (milliseconds : int)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<EpollWaitOutcome * ProcessView<'Thread, 'Handler>, EpollWaitRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<EpollWaitOutcome * ProcessView<'Thread, 'Handler, 'Address>, EpollWaitRefusal>
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
         | SimulatedUnixFlavour.Darwin -> Error (EpollWaitRefusal.UnmodelledFlavour SimulatedUnixFlavour.Darwin)
@@ -2075,14 +2112,15 @@ module UnixPoll =
         | Ok deadline -> Ok (parkEpollWait thread epoll maxEvents buffer deadline system)
 
     /// `epollWait`, with a refusal answered as the `Error` rather than raised.
-    let internal tryEpollWait<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryEpollWait<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (epfd : int)
         (maxEvents : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (milliseconds : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<EpollWaitOutcome * UnixSystem<'Thread, 'Handler>, EpollWaitRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<EpollWaitOutcome * UnixSystem<'Thread, 'Handler, 'Address>, EpollWaitRefusal>
         =
         Entry.call
             "UnixPoll.epollWait"
@@ -2140,22 +2178,23 @@ module UnixPoll =
     /// epoll.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This kernel is not Linux-flavoured, and only Linux has epoll.</exception>
-    let epollWait<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let epollWait<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (epfd : int)
         (maxEvents : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<'Address>)
         (milliseconds : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : EpollWaitOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : EpollWaitOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryEpollWait caller epfd maxEvents buffer milliseconds system
         |> Refusal.orRaise "UnixPoll.epollWait" EpollWaitRefusal.kind EpollWaitRefusal.describe
 
-    let private finishEpollWaitHolding<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private finishEpollWaitHolding<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<EpollWaitOutcome * ProcessView<'Thread, 'Handler>, EpollWaitRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<EpollWaitOutcome * ProcessView<'Thread, 'Handler, 'Address>, EpollWaitRefusal>
         =
         let parked =
             UnixThreadTable.expectParked
@@ -2195,10 +2234,11 @@ module UnixPoll =
         | Ok None -> Ok (parkEpollWait thread parked.Epoll parked.MaxEvents parked.Buffer parked.Deadline system)
 
     /// `tryFinishEpollWait` once `Entry` has admitted its caller.
-    let internal tryFinishEpollWaitIn<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinishEpollWaitIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<EpollWaitOutcome * ProcessView<'Thread, 'Handler>, EpollWaitRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<EpollWaitOutcome * ProcessView<'Thread, 'Handler, 'Address>, EpollWaitRefusal>
         =
         let held =
             match UnixThreadTable.parkedFor thread system.Threads with
@@ -2214,10 +2254,11 @@ module UnixPoll =
         )
 
     /// `finishEpollWait`, with a refusal answered as the `Error` rather than raised.
-    let internal tryFinishEpollWait<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let internal tryFinishEpollWait<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<EpollWaitOutcome * UnixSystem<'Thread, 'Handler>, EpollWaitRefusal>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<EpollWaitOutcome * UnixSystem<'Thread, 'Handler, 'Address>, EpollWaitRefusal>
         =
         Entry.call
             "UnixPoll.finishEpollWait"
@@ -2256,10 +2297,11 @@ module UnixPoll =
     /// `caller` must be parked in an `epoll_wait`, and woken (`UnixWait.wake`).
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This kernel is not Linux-flavoured, and only Linux has epoll.</exception>
-    let finishEpollWait<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let finishEpollWait<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : EpollWaitOutcome * UnixSystem<'Thread, 'Handler>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : EpollWaitOutcome * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryFinishEpollWait caller system
         |> Refusal.orRaise "UnixPoll.finishEpollWait" EpollWaitRefusal.kind EpollWaitRefusal.describe

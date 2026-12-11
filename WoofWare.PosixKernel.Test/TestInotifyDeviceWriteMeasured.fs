@@ -37,10 +37,11 @@ module TestInotifyDeviceWriteMeasured =
         openFlags FileAccessMode.WriteOnly false false false
 
     /// `(void*)-1`, which Linux's screen ahead of the driver refuses.
-    let private kernelAddress : UserBuffer = UserBuffer.Unmapped System.UInt64.MaxValue
+    let private kernelAddress : UserBuffer<unit> =
+        UserBuffer.Unmapped System.UInt64.MaxValue
 
     /// A user address with nothing mapped at it, which passes that screen.
-    let private unmappedUserAddress : UserBuffer = UserBuffer.Unmapped 0x1000UL
+    let private unmappedUserAddress : UserBuffer<unit> = UserBuffer.Unmapped 0x1000UL
 
     /// The rows of `section` but `skipped`, each without the inode numbers
     /// the probe printed (see `identity`).
@@ -56,11 +57,11 @@ module TestInotifyDeviceWriteMeasured =
     /// What a write of `text` from `buffer` through `fd` returned, as the
     /// probe prints it.
     let private writeFrom
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (fd : int)
         (text : string)
-        (system : UnixSystem<int, string>)
-        : string * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
         =
         let bytes = ImmutableArray.CreateRange (Encoding.ASCII.GetBytes text)
 
@@ -70,16 +71,16 @@ module TestInotifyDeviceWriteMeasured =
             $"errno%d{UnixError.toRawErrnoUnder RawErrnoNumbering.Linux error}", system
         | other -> failwith $"write(%d{fd}): %A{other}"
 
-    let private writeText (fd : int) (text : string) (system : UnixSystem<int, string>) =
-        writeFrom UserBuffer.Mapped fd text system
+    let private writeText (fd : int) (text : string) (system : UnixSystem<int, string, unit>) =
+        writeFrom (UserBuffer.Mapped ()) fd text system
 
     /// What a `pwrite` of `text` at `offset` through `fd` returned.
     let private pwriteText
         (fd : int)
         (text : string)
         (offset : int64)
-        (system : UnixSystem<int, string>)
-        : string * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
         =
         let bytes = ImmutableArray.CreateRange (Encoding.ASCII.GetBytes text)
 
@@ -90,13 +91,13 @@ module TestInotifyDeviceWriteMeasured =
     /// The probe's `identity` without its inode number, which this kernel
     /// chooses its own way: the device number and link count `path` names,
     /// `st_rdev` in glibc's `major` and `minor`.
-    let private identity (path : string) (system : UnixSystem<int, string>) : string =
+    let private identity (path : string) (system : UnixSystem<int, string, unit>) : string =
         match
             UnixPathResolution.tryStat
                 (Callers.leader system)
                 SymlinkPolicy.Follow
                 (PathArg.ofText path)
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
         with
         | Ok (FileStatusAnswer.Reported status) ->
@@ -110,8 +111,8 @@ module TestInotifyDeviceWriteMeasured =
     let private deviceRows
         (name : string)
         (produced : ResizeArray<string * string>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let path = $"/dev/%s{name}"
         let fd, system = init1 nonblock system
@@ -120,7 +121,7 @@ module TestInotifyDeviceWriteMeasured =
         let n, system = openFd writeOnly path 0 system
         let opened, system = drain fd system
 
-        let row (case : string) (text : string) (system : UnixSystem<int, string>) =
+        let row (case : string) (text : string) (system : UnixSystem<int, string, unit>) =
             let drained, system = drain fd system
             produced.Add ($"%s{name}-%s{case}", $"%s{text}%s{drained}")
             system
@@ -182,8 +183,8 @@ module TestInotifyDeviceWriteMeasured =
         (unlinked : bool)
         (plain : int)
         (excl : int)
-        (system : UnixSystem<int, string>)
-        : string * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
         =
         let dentry : Dentry =
             {

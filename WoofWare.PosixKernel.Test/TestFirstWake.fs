@@ -122,38 +122,43 @@ module TestFirstWake =
     // Each call, made asleep as the probe made it
     // ------------------------------------------------------------------
 
-    let private leader (system : UnixSystem<int, string>) : Caller<int> = Callers.leader system
+    let private leader (system : UnixSystem<int, string, unit>) : Caller<int> = Callers.leader system
 
-    let private signo (signal : Signal) (system : UnixSystem<int, string>) : int32 =
+    let private signo (signal : Signal) (system : UnixSystem<int, string, unit>) : int32 =
         Signal.toRawSignoUnder (SimulatedUnixPlatform.signalNumbering (UnixSystem.platform system)) signal
 
     let private installed
         (signal : Signal)
         (disposition : SignalDisposition<string>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         match UnixSignal.sigaction (leader system) (signo signal system) (Some disposition) system with
         | SigactionAnswer.Completed _, system -> system
         | SigactionAnswer.Failed error, _ -> failwith $"sigaction failed with %O{error}"
 
-    let private pipe (system : UnixSystem<int, string>) : int * int * UnixSystem<int, string> =
-        match UnixPipe.tryPipe2 (leader system) 0 UserBuffer.Mapped system with
+    let private pipe (system : UnixSystem<int, string, unit>) : int * int * UnixSystem<int, string, unit> =
+        match UnixPipe.tryPipe2 (leader system) 0 (UserBuffer.Mapped ()) system with
         | Ok (Pipe2Answer.Created (r, w), system) -> r, w, system
         | other -> failwith $"pipe2: %A{other}"
 
-    let private nonBlocking (fd : int) (value : bool) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private nonBlocking
+        (fd : int)
+        (value : bool)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         UnixDescriptor.setNonBlocking (leader system) fd value system |> snd
 
     /// The leader's non-blocking writes of 64 KiB through `fd` until `EAGAIN`,
     /// then of one byte until `EAGAIN`, `fd` left blocking.
-    let private fill (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-        let rec go (chunk : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private fill (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+        let rec go (chunk : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             match
                 WriteOutcomes.admitThenWrite
                     0
                     fd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (ImmutableArray.Create<byte> (Array.zeroCreate<byte> chunk))
                     system
             with
@@ -165,9 +170,9 @@ module TestFirstWake =
 
     /// The leader's non-blocking reads through `fd` until `EAGAIN`, `fd` left
     /// non-blocking.
-    let private drain (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-        let rec go (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-            match UnixReadWrite.tryRead (leader system) fd UserBuffer.Mapped 65536UL system with
+    let private drain (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+        let rec go (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+            match UnixReadWrite.tryRead (leader system) fd (UserBuffer.Mapped ()) 65536UL system with
             | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length > 0 -> go system
             | Ok (ReadOutcome.Answered (ReadAnswer.Failed UnixError.EAGAIN), system) -> system
             | other -> failwith $"draining fd %d{fd}: %A{other}"
@@ -176,7 +181,7 @@ module TestFirstWake =
 
     /// A connected loopback pair, both ends blocking: the connecting socket's
     /// descriptor, then the accepted one's.
-    let private tcpPair (system : UnixSystem<int, string>) : int * int * UnixSystem<int, string> =
+    let private tcpPair (system : UnixSystem<int, string, unit>) : int * int * UnixSystem<int, string, unit> =
         let listener, system = KeventWorld.listenerAt port system
         let client, system = KeventWorld.stream false system
 
@@ -189,16 +194,18 @@ module TestFirstWake =
         let system = KeventWorld.close listener system
         client, server, nonBlocking server false system
 
-    let private writeOne (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-        match WriteOutcomes.admitThenWrite 0 fd UserBuffer.Mapped (ImmutableArray.Create<byte> [| 7uy |]) system with
+    let private writeOne (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+        match
+            WriteOutcomes.admitThenWrite 0 fd (UserBuffer.Mapped ()) (ImmutableArray.Create<byte> [| 7uy |]) system
+        with
         | Ok (WriteStep.Returns (WriteAnswer.Completed 1L, system)) -> system
         | other -> failwith $"writing a byte through fd %d{fd}: %A{other}"
 
     let private sleeps<'Answer, 'Refusal>
         (what : string)
         (isPark : 'Answer -> bool)
-        (outcome : Result<'Answer * UnixSystem<int, string>, 'Refusal>)
-        : UnixSystem<int, string>
+        (outcome : Result<'Answer * UnixSystem<int, string, unit>, 'Refusal>)
+        : UnixSystem<int, string, unit>
         =
         match outcome with
         | Ok (answer, system) when isPark answer -> system
@@ -212,22 +219,22 @@ module TestFirstWake =
     /// How a woken call finished, as the probe prints it: the answer, or
     /// `asleep` for a call asleep again, or `refused` with why.
     type private Finished =
-        | Answered of answer : string * system : UnixSystem<int, string>
-        | Asleep of system : UnixSystem<int, string>
+        | Answered of answer : string * system : UnixSystem<int, string, unit>
+        | Asleep of system : UnixSystem<int, string, unit>
         | Refused of why : string
 
     /// A machine with its sleepers asleep in one call, and what the events
     /// and the finishing do to it.
     type private World =
         {
-            System : UnixSystem<int, string>
-            Own : UnixSystem<int, string> -> UnixSystem<int, string>
-            Close : UnixSystem<int, string> -> UnixSystem<int, string>
-            Drain : UnixSystem<int, string> -> UnixSystem<int, string>
-            Finish : int -> UnixSystem<int, string> -> Finished
+            System : UnixSystem<int, string, unit>
+            Own : UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>
+            Close : UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>
+            Drain : UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>
+            Finish : int -> UnixSystem<int, string, unit> -> Finished
         }
 
-    let private interrupted (thread : int) (system : UnixSystem<int, string>) : Finished =
+    let private interrupted (thread : int) (system : UnixSystem<int, string, unit>) : Finished =
         match Interruptions.settle (Callers.thread thread system) system with
         | Settled.Ends (InterruptedCall.FailsWithEintr, _, system) -> Answered ("EINTR", system)
         | other -> failwith $"thread %d{thread}'s return after its interrupted call: %A{other}"
@@ -250,25 +257,31 @@ module TestFirstWake =
         let milliseconds = if timed then 100 else -1
 
         let system =
-            UnixSystem.initial<int, string> (HostPlatform.platformOf flavour)
+            UnixSystem.initial<int, string, unit> (HostPlatform.platformOf flavour)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.spawn 1
             |> Threads.spawn 2
             |> installed Signal.SIGUSR1 (SignalDisposition.Catch (SignalCatch.ofHandler "h1"))
             |> installed Signal.SIGPIPE SignalDisposition.Ignore
 
-        let parkAll (park : int -> UnixSystem<int, string> -> UnixSystem<int, string>) system =
+        let parkAll (park : int -> UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>) system =
             List.fold (fun system thread -> park thread system) system [ 1..sleepers ]
 
-        let none (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let none (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             failwith $"the %s{call} has no such event"
 
         match call with
         | "accept" ->
             let listener, system = KeventWorld.listenerAt port system
 
-            let park (thread : int) (system : UnixSystem<int, string>) =
-                UnixConnection.tryAccept (Callers.thread thread system) listener UserBuffer.Mapped (Some 16u) 0 system
+            let park (thread : int) (system : UnixSystem<int, string, unit>) =
+                UnixConnection.tryAccept
+                    (Callers.thread thread system)
+                    listener
+                    (UserBuffer.Mapped ())
+                    (Some 16u)
+                    0
+                    system
                 |> sleeps
                     "accept"
                     (fun outcome ->
@@ -295,7 +308,7 @@ module TestFirstWake =
             let flags =
                 OpenFlagWords.bitOf (UnixSystem.platform system) OpenFlagBit.Create ||| 2
 
-            let opened (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+            let opened (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
                 match OpenOutcomes.openPath (PathArg.ofText "/lock") flags 0o644 system with
                 | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
                 | other -> failwith $"open: %A{other}"
@@ -308,7 +321,7 @@ module TestFirstWake =
                 | Ok (SyscallOutcome.Answered (SyscallAnswer.Completed 0L), system) -> system
                 | other -> failwith $"the holder's flock: %A{other}"
 
-            let park (thread : int) (system : UnixSystem<int, string>) =
+            let park (thread : int) (system : UnixSystem<int, string, unit>) =
                 UnixDescriptor.tryFlock (Callers.thread thread system) waiter 2 system
                 |> sleeps
                     "flock"
@@ -341,8 +354,8 @@ module TestFirstWake =
         | "tcp-read" ->
             let fd, far, system = if call = "read" then pipe system else tcpPair system
 
-            let park (thread : int) (system : UnixSystem<int, string>) =
-                UnixReadWrite.tryRead (Callers.thread thread system) fd UserBuffer.Mapped 1UL system
+            let park (thread : int) (system : UnixSystem<int, string, unit>) =
+                UnixReadWrite.tryRead (Callers.thread thread system) fd (UserBuffer.Mapped ()) 1UL system
                 |> sleeps call readParks
 
             {
@@ -381,12 +394,12 @@ module TestFirstWake =
             let system = fill fd system
             let count = if call = "write" then 1 else 1000
 
-            let park (thread : int) (system : UnixSystem<int, string>) =
+            let park (thread : int) (system : UnixSystem<int, string, unit>) =
                 match
                     WriteOutcomes.admitThenWrite
                         thread
                         fd
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         (ImmutableArray.Create<byte> (Array.zeroCreate<byte> count))
                         system
                 with
@@ -420,7 +433,7 @@ module TestFirstWake =
         | "poll" ->
             let r, w, system = pipe system
 
-            let park (thread : int) (system : UnixSystem<int, string>) =
+            let park (thread : int) (system : UnixSystem<int, string, unit>) =
                 PollCall.tryPoll
                     (Callers.thread thread system)
                     [
@@ -478,8 +491,14 @@ module TestFirstWake =
                     | Ok (EpollCtlAnswer.Changed, system) -> system
                     | other -> failwith $"epoll_ctl: %A{other}"
 
-                let park (thread : int) (system : UnixSystem<int, string>) =
-                    UnixPoll.tryEpollWait (Callers.thread thread system) epoll 1 UserBuffer.Mapped milliseconds system
+                let park (thread : int) (system : UnixSystem<int, string, unit>) =
+                    UnixPoll.tryEpollWait
+                        (Callers.thread thread system)
+                        epoll
+                        1
+                        (UserBuffer.Mapped ())
+                        milliseconds
+                        system
                     |> sleeps
                         "epoll_wait"
                         (fun outcome ->
@@ -523,8 +542,8 @@ module TestFirstWake =
                     else
                         TimespecArgument.Null
 
-                let park (thread : int) (system : UnixSystem<int, string>) =
-                    UnixKqueue.tryKevent (Callers.thread thread system) kq 0 [] 1 UserBuffer.Mapped timeout system
+                let park (thread : int) (system : UnixSystem<int, string, unit>) =
+                    UnixKqueue.tryKevent (Callers.thread thread system) kq 0 [] 1 (UserBuffer.Mapped ()) timeout system
                     |> sleeps
                         "kevent"
                         (fun outcome ->
@@ -550,14 +569,15 @@ module TestFirstWake =
                 }
         | _ -> notOn flavour call
 
-    let private isWoken (thread : int) (system : UnixSystem<int, string>) : bool =
+    let private isWoken (thread : int) (system : UnixSystem<int, string, unit>) : bool =
         match Lone.parkOf thread system with
         | Some {
                    State = ParkState.Woken _
                } -> true
         | _ -> false
 
-    let private wake (system : UnixSystem<int, string>) : UnixSystem<int, string> = UnixWait.wake system |> snd
+    let private wake (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+        UnixWait.wake system |> snd
 
     /// What this library answers for `row`, printed as the probe prints it.
     let private replay (row : Row) : string =
@@ -577,7 +597,7 @@ module TestFirstWake =
             | [] -> None
             | deadlines -> Some (List.min deadlines)
 
-        let apply (event : Event) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let apply (event : Event) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             match event with
             | Event.Own -> w.Own system
             | Event.Close -> w.Close system
@@ -612,7 +632,7 @@ module TestFirstWake =
         | Some other, Some otherWoken, (Answered (_, system) | Asleep system) ->
             // The other sleeper, finished once the first has: woken by now, or
             // asleep, it may be woken by what the first left.
-            let rec settle (attempts : int) (system : UnixSystem<int, string>) : string =
+            let rec settle (attempts : int) (system : UnixSystem<int, string, unit>) : string =
                 let system = wake system
 
                 if attempts = 0 || not (isWoken other system) then
@@ -679,7 +699,7 @@ module TestFirstWake =
     [<Test>]
     let ``an interrupted Darwin flock takes no lock`` () : unit =
         let system =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.macOsArm64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.spawn 1
             |> installed Signal.SIGUSR1 (SignalDisposition.Catch (SignalCatch.ofHandler "h1"))
@@ -687,7 +707,7 @@ module TestFirstWake =
         let flags =
             OpenFlagWords.bitOf (UnixSystem.platform system) OpenFlagBit.Create ||| 2
 
-        let opened (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+        let opened (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
             match OpenOutcomes.openPath (PathArg.ofText "/lock") flags 0o644 system with
             | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
             | other -> failwith $"open: %A{other}"
@@ -695,7 +715,7 @@ module TestFirstWake =
         let holder, system = opened system
         let waiter, system = opened system
 
-        let lockedBy (caller : Caller<int>) (fd : int) (operation : int) (system : UnixSystem<int, string>) =
+        let lockedBy (caller : Caller<int>) (fd : int) (operation : int) (system : UnixSystem<int, string, unit>) =
             match UnixDescriptor.tryFlock caller fd operation system with
             | Ok (SyscallOutcome.Answered (SyscallAnswer.Completed 0L), system) -> system
             | other -> failwith $"flock %d{operation} through fd %d{fd}: %A{other}"
@@ -722,4 +742,5 @@ module TestFirstWake =
             | other -> failwith $"expected the flock to be interrupted, got %A{other}"
 
         // LOCK_EX | LOCK_NB: granted only if the waiter took nothing.
-        lockedBy (leader system) holder 6 system |> ignore<UnixSystem<int, string>>
+        lockedBy (leader system) holder 6 system
+        |> ignore<UnixSystem<int, string, unit>>

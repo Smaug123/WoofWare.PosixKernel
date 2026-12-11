@@ -217,10 +217,11 @@ module internal DatagramDelivery =
     /// Reads the parked threads of every process with one, since the socket
     /// may be another process's than the sender's: it takes time in the
     /// number of parked threads, as a sweep does.
-    let private chooseSleeper<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let private chooseSleeper<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socket : SocketId)
-        (system : ProcessView<'Thread, 'Handler>)
-        : ProcessView<'Thread, 'Handler>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
         | SimulatedUnixFlavour.Darwin -> system
@@ -228,7 +229,7 @@ module internal DatagramDelivery =
 
         let openFiles = system.Machine.OpenFiles
 
-        let unchosen (park : ThreadPark) : ParkedDatagramReceive option =
+        let unchosen (park : ThreadPark<'Address>) : ParkedDatagramReceive<'Address> option =
             match park with
             | {
                   Syscall = ParkedSyscall.DatagramReceive ({
@@ -247,8 +248,8 @@ module internal DatagramDelivery =
 
         // The earliest unchosen receive asleep on the socket among `threads`.
         let earliestIn
-            (threads : ThreadTable<'Thread>)
-            : (ParkOrdinal * 'Thread * ThreadPark * ParkedDatagramReceive) option
+            (threads : ThreadTable<'Thread, 'Address>)
+            : (ParkOrdinal * 'Thread * ThreadPark<'Address> * ParkedDatagramReceive<'Address>) option
             =
             (None, UnixThreadTable.parked threads)
             ||> Set.fold (fun earliest thread ->
@@ -261,7 +262,7 @@ module internal DatagramDelivery =
                     | Some receive, _ -> Some (park.Ordinal, thread, park, receive)
             )
 
-        let chosen (park : ThreadPark) (receive : ParkedDatagramReceive) : ThreadPark =
+        let chosen (park : ThreadPark<'Address>) (receive : ParkedDatagramReceive<'Address>) : ThreadPark<'Address> =
             { park with
                 Syscall =
                     ParkedSyscall.DatagramReceive
@@ -283,7 +284,12 @@ module internal DatagramDelivery =
                 | Some found, _ -> Some (key, found)
             )
 
-        let inOther (key : int32) (thread : 'Thread) (park : ThreadPark) (receive : ParkedDatagramReceive) =
+        let inOther
+            (key : int32)
+            (thread : 'Thread)
+            (park : ThreadPark<'Address>)
+            (receive : ParkedDatagramReceive<'Address>)
+            =
             let slot = ProcessTable.find "DatagramDelivery.deliver" key system.Others
 
             { system with
@@ -321,12 +327,12 @@ module internal DatagramDelivery =
     /// delivered as a datagram back from `destination` would be, leaving
     /// `ECONNREFUSED` pending at the socket it reaches if that socket is
     /// connected.
-    let deliver<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+    let deliver<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (sender : SocketId)
         (destination : Ipv4Endpoint)
         (payload : ImmutableArray<byte>)
-        (system : ProcessView<'Thread, 'Handler>)
-        : Result<DatagramDelivered * ProcessView<'Thread, 'Handler>, DeliveryRefusal>
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<DatagramDelivered * ProcessView<'Thread, 'Handler, 'Address>, DeliveryRefusal>
         =
         let machine = system.Machine
 

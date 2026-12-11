@@ -52,7 +52,7 @@ module TestV6OnlyAfterRefusalMeasured =
         | SyscallAnswer.Failed error -> errorName error
 
     /// A machine with an IPv4 listener at 127.0.0.1:`listenerPort`.
-    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         let system =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
@@ -61,7 +61,7 @@ module TestV6OnlyAfterRefusalMeasured =
             NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
         let system =
-            match CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet platform (loopback listenerPort)) system with
+            match CopyIn.bind fd (UserBuffer.Mapped ()) 16u (CopyIn.inet platform (loopback listenerPort)) system with
             | Ok (BindAnswer.Bound _, system) -> system
             | other -> failwith $"binding the listener: %A{other}"
 
@@ -73,20 +73,20 @@ module TestV6OnlyAfterRefusalMeasured =
     let private setV6Only
         (fd : int)
         (value : int)
-        (system : UnixSystem<int, string>)
-        : Result<SetSockOptAnswer * UnixSystem<int, string>, SocketOptionRefusal>
+        (system : UnixSystem<int, string, unit>)
+        : Result<SetSockOptAnswer * UnixSystem<int, string, unit>, SocketOptionRefusal>
         =
         let platform = UnixSystem.platform system
         let level = SimulatedUnixPlatform.ipv6OptionLevel platform
         let optionName = SimulatedUnixPlatform.ipv6OnlyOption platform
 
-        match Lone.UnixSocket.tryAdmitSetSockOpt fd level optionName UserBuffer.Mapped 4u system with
+        match Lone.UnixSocket.tryAdmitSetSockOpt fd level optionName (UserBuffer.Mapped ()) 4u system with
         | Ok (SetSockOptAdmission.Transfer _) ->
             Lone.UnixSocket.trySetsockoptBytes
                 fd
                 level
                 optionName
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 4u
                 (Some (OptionValue.ofInt value))
                 system
@@ -94,7 +94,7 @@ module TestV6OnlyAfterRefusalMeasured =
         | Ok SetSockOptAdmission.NoCopy -> failwith "IPV6_V6ONLY is always copied"
         | Error refusal -> Error refusal
 
-    let private getV6Only (fd : int) (system : UnixSystem<int, string>) : int =
+    let private getV6Only (fd : int) (system : UnixSystem<int, string, unit>) : int =
         let platform = UnixSystem.platform system
 
         match
@@ -102,15 +102,15 @@ module TestV6OnlyAfterRefusalMeasured =
                 fd
                 (SimulatedUnixPlatform.ipv6OptionLevel platform)
                 (SimulatedUnixPlatform.ipv6OnlyOption platform)
-                UserBuffer.Mapped
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
+                (UserBuffer.Mapped ())
                 (Some 4u)
                 system
         with
         | Ok (answer, _) -> OptionValue.readInt answer
         | Error refusal -> failwith $"IPV6_V6ONLY read refused: %s{SocketOptionRefusal.describe refusal}"
 
-    let private takeError (fd : int) (system : UnixSystem<int, string>) : string * UnixSystem<int, string> =
+    let private takeError (fd : int) (system : UnixSystem<int, string, unit>) : string * UnixSystem<int, string, unit> =
         let platform = UnixSystem.platform system
 
         match
@@ -118,8 +118,8 @@ module TestV6OnlyAfterRefusalMeasured =
                 fd
                 (SimulatedUnixPlatform.socketOptionLevel platform)
                 (SimulatedUnixPlatform.socketErrorOption platform)
-                UserBuffer.Mapped
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
+                (UserBuffer.Mapped ())
                 (Some 4u)
                 system
         with
@@ -137,8 +137,8 @@ module TestV6OnlyAfterRefusalMeasured =
     let private mapped (platform : SimulatedUnixPlatform) (endpoint : Ipv4Endpoint) : byte[] =
         CopyIn.inet6Mapped platform endpoint
 
-    let private connect (fd : int) (destination : Ipv4Endpoint) (system : UnixSystem<int, string>) =
-        match CopyIn.connect fd UserBuffer.Mapped 28u (mapped (UnixSystem.platform system) destination) system with
+    let private connect (fd : int) (destination : Ipv4Endpoint) (system : UnixSystem<int, string, unit>) =
+        match CopyIn.connect fd (UserBuffer.Mapped ()) 28u (mapped (UnixSystem.platform system) destination) system with
         | Ok result -> result
         | Error refusal -> failwith $"connect: refused %s{ConnectRefusal.describe refusal}"
 
@@ -179,7 +179,7 @@ module TestV6OnlyAfterRefusalMeasured =
                     match bound with
                     | None -> system
                     | Some port ->
-                        match CopyIn.bind fd UserBuffer.Mapped 28u (mapped platform (loopback port)) system with
+                        match CopyIn.bind fd (UserBuffer.Mapped ()) 28u (mapped platform (loopback port)) system with
                         | Ok (BindAnswer.Bound _, system) -> system
                         | other -> fail $"bind answered %A{other}"
 

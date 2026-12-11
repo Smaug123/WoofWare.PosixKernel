@@ -651,7 +651,7 @@ module TestFileSystemIndex =
 
         Check.One (propertyConfig, Prop.forAll walkSeed property)
 
-    let private resume (caller : Caller<int>) (system : UnixSystem<int, unit>) : UnixSystem<int, unit> =
+    let private resume (caller : Caller<int>) (system : UnixSystem<int, unit, unit>) : UnixSystem<int, unit, unit> =
         match UnixSignal.onReturnToUser caller system with
         | ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system) -> system
         | other -> failwith $"expected no signal at the return to user mode: %A{other}"
@@ -666,13 +666,13 @@ module TestFileSystemIndex =
     let private systemStep
         (rng : System.Random)
         (caller : Caller<int>)
-        (kept : int list, system : UnixSystem<int, unit>)
-        : int list * UnixSystem<int, unit>
+        (kept : int list, system : UnixSystem<int, unit, unit>)
+        : int list * UnixSystem<int, unit, unit>
         =
         let flavour = SimulatedUnixPlatform.flavour (UnixSystem.platform system)
         let path () = PathArg.ofText (pick rng paths)
 
-        let answered (call : unit -> SyscallAnswer * UnixSystem<int, unit>) : UnixSystem<int, unit> =
+        let answered (call : unit -> SyscallAnswer * UnixSystem<int, unit, unit>) : UnixSystem<int, unit, unit> =
             try
                 call () |> snd |> resume caller
             with :? UnmodelledException ->
@@ -757,6 +757,6 @@ module TestFileSystemIndex =
                 VirtualFileSystem.checkInvariants pinned graph |> shouldEqual []
                 kept, system
             )
-            |> ignore<int list * UnixSystem<int, unit>>
+            |> ignore<int list * UnixSystem<int, unit, unit>>
 
         Check.One (propertyConfig, Prop.forAll walkSeed property)

@@ -37,20 +37,29 @@ module TestBlockingAccept =
     let private loopback (port : uint16) : Ipv4Endpoint =
         Ipv4Endpoint.ofParts Ipv4Address.loopback port
 
-    let private idOf (fd : int) (system : UnixSystem<int, string>) : OpenFileDescriptionId =
+    let private idOf (fd : int) (system : UnixSystem<int, string, unit>) : OpenFileDescriptionId =
         match FileDescriptorRegistry.tryFindWithId fd (Lone.fileDescriptors system) with
         | Some (id, _) -> id
         | None -> failwith $"fd %d{fd} names no description"
 
     /// A new blocking stream socket bound to loopback at `port` and listening,
     /// and its descriptor.
-    let private listenerAt (port : uint16) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private listenerAt
+        (port : uint16)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         let fd, system =
             NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
         let system =
             match
-                CopyIn.bind fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) (loopback port)) system
+                CopyIn.bind
+                    fd
+                    (UserBuffer.Mapped ())
+                    16u
+                    (CopyIn.inet (UnixSystem.platform system) (loopback port))
+                    system
             with
             | Ok (BindAnswer.Bound _, system) -> system
             | other -> failwith $"binding the listener at port %d{port}: %A{other}"
@@ -61,9 +70,9 @@ module TestBlockingAccept =
 
     /// A system on `platform` with threads 1 to 6, and a blocking listener at
     /// port 5000: its descriptor.
-    let private world (platform : SimulatedUnixPlatform) : int * UnixSystem<int, string> =
+    let private world (platform : SimulatedUnixPlatform) : int * UnixSystem<int, string, unit> =
         let system =
-            (UnixSystem.initial<int, string> platform
+            (UnixSystem.initial<int, string, unit> platform
              |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)),
              [ 1..6 ])
             ||> List.fold (fun system name -> Threads.ensure name system)
@@ -71,17 +80,22 @@ module TestBlockingAccept =
         listenerAt 5000us system
 
     /// A new client socket, connected to loopback at `port`.
-    let private connectTo (port : uint16) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private connectTo (port : uint16) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let fd, system =
             NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
         match
-            CopyIn.connect fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) (loopback port)) system
+            CopyIn.connect
+                fd
+                (UserBuffer.Mapped ())
+                16u
+                (CopyIn.inet (UnixSystem.platform system) (loopback port))
+                system
         with
         | Ok (SyscallAnswer.Completed 0L, system) -> system
         | other -> failwith $"connecting to port %d{port}: %A{other}"
 
-    let private queueOf (fd : int) (system : UnixSystem<int, string>) : ConnectionId list =
+    let private queueOf (fd : int) (system : UnixSystem<int, string, unit>) : ConnectionId list =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) ->
             match (UnixMachineState.socket socketId (Kernel.machine system)).Phase with
@@ -89,23 +103,37 @@ module TestBlockingAccept =
             | phase -> failwith $"fd %d{fd} is %A{phase}, not listening"
         | other -> failwith $"fd %d{fd} names %A{other}, not a socket"
 
-    let private dupOf (fd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private dupOf (fd : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match Answered.dup (Callers.leader system) fd system with
         | DescriptorAnswer.Returned newFd, system -> newFd, system
         | other, _ -> failwith $"dup of %d{fd} answered %A{other}"
 
-    let private setNonBlocking (fd : int) (value : bool) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private setNonBlocking
+        (fd : int)
+        (value : bool)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         UnixDescriptor.setNonBlocking (Callers.leader system) fd value system |> snd
 
     /// `thread` parks in an accept through `fd`, whose queue must be empty.
-    let private parkIn (thread : int) (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-        match UnixConnection.tryAccept (Callers.thread thread system) fd UserBuffer.Mapped (Some 16u) 0 system with
+    let private parkIn
+        (thread : int)
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
+        match UnixConnection.tryAccept (Callers.thread thread system) fd (UserBuffer.Mapped ()) (Some 16u) 0 system with
         | Ok (AcceptOutcome.WouldBlock _, system) -> system
         | other -> failwith $"expected thread %d{thread} to park, got %A{other}"
 
     /// `thread`, woken (`Woken.thread`), finishes its accept, which must hand a
     /// connection over.
-    let private finishWithConnection (thread : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private finishWithConnection
+        (thread : int)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
         let system = Woken.thread thread system
 
         match UnixConnection.tryFinishAccept (Callers.thread thread system) system with
@@ -113,15 +141,15 @@ module TestBlockingAccept =
         | other -> failwith $"expected thread %d{thread}'s accept to finish with a connection, got %A{other}"
 
     /// The threads `UnixWait.wake` wakes in `system`.
-    let private awake (system : UnixSystem<int, string>) : int list = Lone.wakes system |> List.map fst
+    let private awake (system : UnixSystem<int, string, unit>) : int list = Lone.wakes system |> List.map fst
 
-    let private waking (expected : int list) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private waking (expected : int list) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         Lone.waking expected system
 
-    let private userBuffers : Gen<UserBuffer> =
+    let private userBuffers : Gen<UserBuffer<unit>> =
         Gen.oneof
             [
-                Gen.constant UserBuffer.Mapped
+                Gen.constant (UserBuffer.Mapped ())
                 Gen.constant UserBuffer.Opaque
                 Gen.constant UserBuffer.Addressless
                 Gen.constant (UserBuffer.Unmapped 0UL)
@@ -130,7 +158,7 @@ module TestBlockingAccept =
 
     /// A destination, and the length its call declares: none for NULL, whose
     /// length cell no kernel reads.
-    let private destinations : Gen<UserBuffer * uint32 option> =
+    let private destinations : Gen<UserBuffer<unit> * uint32 option> =
         gen {
             let! destination = userBuffers
             let! declaredLength = Gen.choose (0, 64) |> Gen.map uint32
@@ -164,7 +192,7 @@ module TestBlockingAccept =
         let property
             (
                 platform : SimulatedUnixPlatform,
-                destination : UserBuffer,
+                destination : UserBuffer<unit>,
                 declaredLength : uint32 option,
                 throughDup : bool,
                 thread : int
@@ -254,7 +282,7 @@ module TestBlockingAccept =
         let parked = parkIn 1 fd system
 
         Assert.Throws<System.InvalidOperationException> (fun () ->
-            UnixConnection.tryAccept (Callers.thread 1 parked) fd UserBuffer.Mapped (Some 16u) 0 parked
+            UnixConnection.tryAccept (Callers.thread 1 parked) fd (UserBuffer.Mapped ()) (Some 16u) 0 parked
             |> ignore<_>
         )
         |> ignore<System.InvalidOperationException>
@@ -311,7 +339,7 @@ module TestBlockingAccept =
         let property
             (
                 platform : SimulatedUnixPlatform,
-                destination : UserBuffer,
+                destination : UserBuffer<unit>,
                 declaredLength : uint32 option,
                 actions : MidWait list
             )
@@ -341,7 +369,7 @@ module TestBlockingAccept =
                                 UnixConnection.tryAccept
                                     (Callers.thread 2 system)
                                     fd
-                                    UserBuffer.Mapped
+                                    (UserBuffer.Mapped ())
                                     (Some 16u)
                                     0
                                     system
@@ -449,7 +477,7 @@ module TestBlockingAccept =
         let system = connectTo 5000us system |> waking [ 1 ]
         let _, system = finishWithConnection 1 system
 
-        connectTo 5000us system |> waking [ 2 ] |> ignore<UnixSystem<int, string>>
+        connectTo 5000us system |> waking [ 2 ] |> ignore<UnixSystem<int, string, unit>>
 
     /// Measured (`blocking-accept.c`, section B2): of two threads that each
     /// accept again as soon as they return, the returns alternate, so an
@@ -482,7 +510,7 @@ module TestBlockingAccept =
         let system = setNonBlocking fd true system
 
         let system =
-            match UnixConnection.tryAccept (Callers.thread 3 system) fd UserBuffer.Mapped (Some 16u) 0 system with
+            match UnixConnection.tryAccept (Callers.thread 3 system) fd (UserBuffer.Mapped ()) (Some 16u) 0 system with
             | Ok (AcceptOutcome.Accepted _, system) -> system
             | other -> failwith $"expected thread 3 to take the connection, got %A{other}"
 
@@ -602,7 +630,7 @@ module TestBlockingAccept =
                         (ParkedSyscall.Accept
                             {
                                 Listener = SleepTarget.Waiting listeners.[park.Listener]
-                                Destination = UserBuffer.Mapped
+                                Destination = UserBuffer.Mapped ()
                                 DeclaredLength = (Some 16u)
                                 NewSocketNonBlocking = false
                                 NewSocketCloseOnExec = false
@@ -681,12 +709,17 @@ module TestBlockingAccept =
     // ------------------------------------------------------------------
 
     /// A new client socket's connect to loopback at `port`: what it answered.
-    let private connectAnswer (port : uint16) (system : UnixSystem<int, string>) : SyscallAnswer =
+    let private connectAnswer (port : uint16) (system : UnixSystem<int, string, unit>) : SyscallAnswer =
         let fd, system =
             NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
         match
-            CopyIn.connect fd UserBuffer.Mapped 16u (CopyIn.inet (UnixSystem.platform system) (loopback port)) system
+            CopyIn.connect
+                fd
+                (UserBuffer.Mapped ())
+                16u
+                (CopyIn.inet (UnixSystem.platform system) (loopback port))
+                system
         with
         | Ok (outcome, _) -> outcome
         | Error refusal -> failwith $"connecting to port %d{port}: %A{refusal}"
@@ -823,7 +856,7 @@ module TestBlockingAccept =
             finishWithConnection 1 system |> ignore<_>
 
     /// `system` with a caught `SIGUSR1` pending for `thread`.
-    let private signalled (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private signalled (thread : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         system
         |> Lone.mapProc (fun proc ->
             { proc with
@@ -842,22 +875,22 @@ module TestBlockingAccept =
             }
         )
 
-    let private closed (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private closed (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Ok (SyscallAnswer.Completed 0L, system) -> system
         | other -> failwith $"expected the close of fd %d{fd} to succeed, got %A{other}"
 
     /// `thread`, woken (`Woken.thread`), finishes its accept, which must answer
     /// `ECONNABORTED`.
-    let private finishAborted (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private finishAborted (thread : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let system = Woken.thread thread system
 
         match UnixConnection.tryFinishAccept (Callers.thread thread system) system with
         | Ok (AcceptOutcome.Failed UnixError.ECONNABORTED, system) -> system
         | other -> failwith $"expected thread %d{thread}'s accept to answer ECONNABORTED, got %A{other}"
 
-    let private acceptAnswer (fd : int) (system : UnixSystem<int, string>) =
-        UnixConnection.tryAccept (Callers.thread 6 system) fd UserBuffer.Mapped (Some 16u) 0 system
+    let private acceptAnswer (fd : int) (system : UnixSystem<int, string, unit>) =
+        UnixConnection.tryAccept (Callers.thread 6 system) fd (UserBuffer.Mapped ()) (Some 16u) 0 system
 
     /// Measured (`close-ends-call.c`, sections A1-A4, and `blocking-accept.c`
     /// section C): on Darwin, closing the descriptor an accept was made
@@ -1182,7 +1215,7 @@ module TestBlockingAccept =
             r
 
     /// What the kernel says has become of the client at `fd`.
-    let private clientFate (fd : int) (system : UnixSystem<int, string>) : ClientFate =
+    let private clientFate (fd : int) (system : UnixSystem<int, string, unit>) : ClientFate =
         let socket =
             match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
             | Some (OpenFileTarget.Socket socket) -> UnixMachineState.socket socket (Kernel.machine system)
@@ -1204,7 +1237,7 @@ module TestBlockingAccept =
         | Some (_, ConnectionEnd.Server) -> failwith $"client fd %d{fd} is a connection's server end"
 
     /// The clients of the connections `queue` holds, in its order.
-    let private queuedClients (queue : QueuedConnection list) (system : UnixSystem<int, string>) : int list =
+    let private queuedClients (queue : QueuedConnection list) (system : UnixSystem<int, string, unit>) : int list =
         let clientOf (connection : ConnectionId) : int =
             match UnixMachineState.socketHoldingEnd connection ConnectionEnd.Client (Kernel.machine system) with
             | None -> failwith $"queued connection %O{connection} has no client"
@@ -1221,7 +1254,11 @@ module TestBlockingAccept =
 
     let private acceptThreads : int list = [ 1 ; 2 ; 3 ; 4 ]
 
-    let rec private returnToUser (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let rec private returnToUser
+        (thread : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         match UnixSignal.tryOnReturnToUser (Callers.thread thread system) system with
         | Ok (ProcessFate.Continues (ReturnToUserOutcome.Resumes None, system)) -> system
         | Ok (ProcessFate.Continues (ReturnToUserOutcome.RunHandlers (frames, None), system)) ->
@@ -1335,8 +1372,8 @@ module TestBlockingAccept =
             let setOption
                 (fd : int)
                 (change : OptionChange)
-                (system : UnixSystem<int, string>)
-                : Result<SetSockOptAnswer * UnixSystem<int, string>, SocketOptionRefusal>
+                (system : UnixSystem<int, string, unit>)
+                : Result<SetSockOptAnswer * UnixSystem<int, string, unit>, SocketOptionRefusal>
                 =
                 let level, name, value =
                     match change with
@@ -1355,19 +1392,37 @@ module TestBlockingAccept =
 
                 let supplied =
                     match
-                        Lone.UnixSocket.tryAdmitSetSockOpt fd level name UserBuffer.Mapped (uint32 value.Length) system
+                        Lone.UnixSocket.tryAdmitSetSockOpt
+                            fd
+                            level
+                            name
+                            (UserBuffer.Mapped ())
+                            (uint32 value.Length)
+                            system
                     with
                     | Ok (SetSockOptAdmission.Transfer count) ->
                         Some (System.Collections.Immutable.ImmutableArray.Create (value, 0, count))
                     | other -> failwith $"setsockopt of %A{change} through fd %d{fd} was admitted as %A{other}"
 
-                Lone.UnixSocket.trySetsockoptBytes fd level name UserBuffer.Mapped (uint32 value.Length) supplied system
+                Lone.UnixSocket.trySetsockoptBytes
+                    fd
+                    level
+                    name
+                    (UserBuffer.Mapped ())
+                    (uint32 value.Length)
+                    supplied
+                    system
 
             // The accepted socket must hold what its client's connection
             // completed with, and is then closed at once, its linger turned off
             // first so that the close is a FIN: the reference follows the
             // listener's descriptors and the clients', and nothing else.
-            let dropAccepted (where : unit -> string) (client : int) (fd : int) (system : UnixSystem<int, string>) =
+            let dropAccepted
+                (where : unit -> string)
+                (client : int)
+                (fd : int)
+                (system : UnixSystem<int, string, unit>)
+                =
                 let socket =
                     match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
                     | Some (OpenFileTarget.Socket socket) -> UnixMachineState.socket socket (Kernel.machine system)
@@ -1453,7 +1508,13 @@ module TestBlockingAccept =
                 match op with
                 | AcceptOp.Accept (thread, fd) ->
                     let answer =
-                        UnixConnection.tryAccept (Callers.thread thread system) fd UserBuffer.Mapped (Some 16u) 0 system
+                        UnixConnection.tryAccept
+                            (Callers.thread thread system)
+                            fd
+                            (UserBuffer.Mapped ())
+                            (Some 16u)
+                            0
+                            system
 
                     match Map.tryFind fd reference.Fds, answer with
                     | None, Ok (AcceptOutcome.Failed UnixError.EBADF, _) -> cover $"%s{flavourName} accept: EBADF"
@@ -1495,7 +1556,7 @@ module TestBlockingAccept =
                     match
                         CopyIn.connect
                             client
-                            UserBuffer.Mapped
+                            (UserBuffer.Mapped ())
                             16u
                             (CopyIn.inet (UnixSystem.platform created) (loopback 5000us))
                             created
@@ -1674,7 +1735,7 @@ module TestBlockingAccept =
                     FinishOracle.agree (Callers.thread thread system) system |> ignore<string>
                     let answer = UnixConnection.tryFinishAccept (Callers.thread thread system) system
 
-                    let settle (r : AcceptReference) (after : UnixSystem<int, string>) =
+                    let settle (r : AcceptReference) (after : UnixSystem<int, string, unit>) =
                         let r = answered thread r
 
                         if r.Alive && not (listenerHeld r) && not r.Queue.IsEmpty then
@@ -1903,13 +1964,13 @@ module TestBlockingAccept =
         let idle, system =
             NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system
 
-        let parkedOn (listener : OpenFileDescriptionId) (fd : int) : UnixSystem<int, string> =
+        let parkedOn (listener : OpenFileDescriptionId) (fd : int) : UnixSystem<int, string, unit> =
             Lone.Parking.park
                 1
                 (ParkedSyscall.Accept
                     {
                         Listener = SleepTarget.Waiting (listener, fd)
-                        Destination = UserBuffer.Mapped
+                        Destination = UserBuffer.Mapped ()
                         DeclaredLength = (Some 16u)
                         NewSocketNonBlocking = false
                         NewSocketCloseOnExec = false
@@ -1933,7 +1994,7 @@ module TestBlockingAccept =
             (ParkedSyscall.Accept
                 {
                     Listener = SleepTarget.Waiting (absent, 1_000)
-                    Destination = UserBuffer.Mapped
+                    Destination = UserBuffer.Mapped ()
                     DeclaredLength = (Some 16u)
                     NewSocketNonBlocking = false
                     NewSocketCloseOnExec = false
@@ -1944,9 +2005,9 @@ module TestBlockingAccept =
     /// `system` with the park of `thread` passed through `rewrite`.
     let private reparked
         (thread : int)
-        (rewrite : ParkedAccept -> ParkedAccept)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (rewrite : ParkedAccept<unit> -> ParkedAccept<unit>)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let state = Lone.thread thread system
 
@@ -1964,7 +2025,11 @@ module TestBlockingAccept =
 
     /// `system` with the listener `fd` names marked drained, as only a Darwin
     /// close marks one.
-    let private drainedByHand (fd : int) (system : UnixSystem<int, string>) : SocketId * UnixSystem<int, string> =
+    let private drainedByHand
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : SocketId * UnixSystem<int, string, unit>
+        =
         match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Socket socketId) ->
             let socket = UnixMachineState.socket socketId (Kernel.machine system)
@@ -2076,5 +2141,5 @@ module TestBlockingAccept =
                 | Some (OpenFileTarget.Socket socketId) -> socketId
                 | other -> failwith $"expected a socket, got %A{other}"
 
-            Lone.UnixSocket.tryAdmitSetSockOpt fd level option UserBuffer.Mapped 16u system
+            Lone.UnixSocket.tryAdmitSetSockOpt fd level option (UserBuffer.Mapped ()) 16u system
             |> shouldEqual (Error (SocketOptionRefusal.UnmodelledOption (socketId, level, option)))

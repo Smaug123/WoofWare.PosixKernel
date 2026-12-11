@@ -100,8 +100,8 @@ module TestInotifyMeasured =
     /// A machine like the one measured: Linux 6.18.5 aarch64, the measuring
     /// VM's `fs.inotify` sysctls, `seed` at the root, and a process of
     /// `credentials` with threads 0 to 2.
-    let private boot (credentials : Credentials) (seed : (string * SeedEntry) list) : UnixSystem<int, string> =
-        UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxArm64
+    let private boot (credentials : Credentials) (seed : (string * SeedEntry) list) : UnixSystem<int, string, unit> =
+        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxArm64
         |> UnixBootImage.tryWithInotifyLimits
             {
                 MaxUserInstances = 128
@@ -143,15 +143,15 @@ module TestInotifyMeasured =
         | DescriptorAnswer.Returned fd -> $"%d{fd}"
         | DescriptorAnswer.Failed error -> $"-1 %O{error}"
 
-    let private init1 (flags : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private init1 (flags : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match UnixInotify.tryInotifyInit1 (Callers.leader system) flags system with
         | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
         | other -> failwith $"inotify_init1(0x%x{flags}): %A{other}"
 
     let private initAnswer
         (flags : int)
-        (system : UnixSystem<int, string>)
-        : DescriptorAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : DescriptorAnswer * UnixSystem<int, string, unit>
         =
         match UnixInotify.tryInotifyInit1 (Callers.leader system) flags system with
         | Ok answered -> answered
@@ -161,8 +161,8 @@ module TestInotifyMeasured =
         (fd : int)
         (path : string)
         (mask : uint32)
-        (system : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         match Eager.tryInotifyAddWatch fd (PathArg.ofText path) mask system with
         | Ok answered -> answered
@@ -173,26 +173,35 @@ module TestInotifyMeasured =
     let private rmWatch
         (fd : int)
         (wd : int)
-        (system : UnixSystem<int, string>)
-        : SyscallAnswer * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
         =
         match UnixInotify.tryInotifyRmWatch (Callers.leader system) fd wd system with
         | Ok answered -> answered
         | Error refusal -> failwith $"inotify_rm_watch(%d{fd}, %d{wd}) refused: %s{InotifyRefusal.describe refusal}"
 
-    let private close (fd : int) (system : UnixSystem<int, string>) : SyscallAnswer * UnixSystem<int, string> =
+    let private close
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : SyscallAnswer * UnixSystem<int, string, unit>
+        =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Ok answered -> answered
         | Error refusal -> failwith $"close(%d{fd}): %A{refusal}"
 
-    let private idOf (fd : int) (system : UnixSystem<int, string>) : OpenFileDescriptionId =
+    let private idOf (fd : int) (system : UnixSystem<int, string, unit>) : OpenFileDescriptionId =
         match FileDescriptorRegistry.tryFindId fd (Lone.fileDescriptors system) with
         | Some id -> id
         | None -> failwith $"fd %d{fd} names no description"
 
     /// The record the probe's filesystem change queued on the instance `fd`
     /// names, queued directly.
-    let private queue (fd : int) (record : InotifyRecord) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private queue
+        (fd : int)
+        (record : InotifyRecord)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         Lone.mapOpenFiles
             (OpenFileTable.enqueueInotify (Kernel.machine system).InotifyLimits.MaxQueuedEvents (idOf fd system) record)
             system
@@ -281,10 +290,10 @@ module TestInotifyMeasured =
     let private read
         (thread : int)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : ReadOutcome * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : ReadOutcome * UnixSystem<int, string, unit>
         =
         match UnixReadWrite.tryRead (Callers.thread thread system) fd buffer (uint64 count) system with
         | Ok outcome -> outcome
@@ -293,10 +302,10 @@ module TestInotifyMeasured =
     /// A read that returns, as the probe's `rc` prints it, and its records.
     let private readNow
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (count : int)
-        (system : UnixSystem<int, string>)
-        : string * string list * UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : string * string list * UnixSystem<int, string, unit>
         =
         match read 0 fd buffer count system with
         | ReadOutcome.Answered (ReadAnswer.Completed bytes), system -> $"%d{bytes.Length}", render bytes, system
@@ -304,9 +313,9 @@ module TestInotifyMeasured =
         | other, _ -> failwith $"read(%d{fd}, %d{count}): %A{other}"
 
     /// The probe's `drain`.
-    let private drain (fd : int) (system : UnixSystem<int, string>) : string * UnixSystem<int, string> =
-        let rec go (acc : string list) (system : UnixSystem<int, string>) =
-            match readNow fd UserBuffer.Mapped 65536 system with
+    let private drain (fd : int) (system : UnixSystem<int, string, unit>) : string * UnixSystem<int, string, unit> =
+        let rec go (acc : string list) (system : UnixSystem<int, string, unit>) =
+            match readNow fd (UserBuffer.Mapped ()) 65536 system with
             | "-1 EAGAIN", _, system -> acc, system
             | _, records, system -> go (acc @ records) system
 
@@ -314,12 +323,12 @@ module TestInotifyMeasured =
         | [], system -> "(none)", system
         | records, system -> String.concat " | " records, system
 
-    let private fionread (fd : int) (system : UnixSystem<int, string>) : string =
-        match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd UserBuffer.Mapped system with
+    let private fionread (fd : int) (system : UnixSystem<int, string, unit>) : string =
+        match UnixDescriptor.tryBytesAvailable (Callers.leader system) fd (UserBuffer.Mapped ()) system with
         | Ok (BytesAvailableAnswer.Reported count, _) -> $"%d{count}"
         | other -> failwith $"FIONREAD on %d{fd}: %A{other}"
 
-    let private pollIn (fd : int) (events : int16) (system : UnixSystem<int, string>) : string =
+    let private pollIn (fd : int) (events : int16) (system : UnixSystem<int, string, unit>) : string =
         match
             PollCall.tryPoll
                 (Callers.thread 0 system)
@@ -356,7 +365,7 @@ module TestInotifyMeasured =
         // what the row measures of identity is the flock object, the same for
         // both instances and the epoll instance (the flock rows below).
         for fd in [ a ; b ; ep ] do
-            UnixPathResolution.tryFstat (Callers.leader system) fd UserBuffer.Mapped system
+            UnixPathResolution.tryFstat (Callers.leader system) fd (UserBuffer.Mapped ()) system
             |> shouldEqual (Error FStatRefusal.EventQueue)
 
         let objectOf (fd : int) =
@@ -428,13 +437,13 @@ module TestInotifyMeasured =
 
         actual.Add ("empty", $"poll(IN|OUT|PRI|RDHUP, 0)=%s{polled}; FIONREAD=0 avail=%s{fionread a system}")
 
-        let answer, _, s = readNow b UserBuffer.Mapped 64 system
+        let answer, _, s = readNow b (UserBuffer.Mapped ()) 64 system
         system <- s
         actual.Add ("read-nonblocking-empty", $"read(64)=%s{answer}")
 
         let written =
             match
-                WriteOutcomes.admitThenWrite 0 a UserBuffer.Mapped (ImmutableArray.CreateRange "x"B) system
+                WriteOutcomes.admitThenWrite 0 a (UserBuffer.Mapped ()) (ImmutableArray.CreateRange "x"B) system
                 |> WriteOutcomes.returned
             with
             | Ok (WriteAnswer.Failed error, _) -> $"-1 %O{error}"
@@ -622,27 +631,27 @@ module TestInotifyMeasured =
         let _, s = addWatch fd "r" create system
         system <- queue fd (event 1 create "abc") s
 
-        let readCount (buffer : UserBuffer) (count : int) =
+        let readCount (buffer : UserBuffer<unit>) (count : int) =
             let answer, _, s = readNow fd buffer count system
             system <- s
             answer
 
         let actual = ResizeArray<string * string> ()
-        actual.Add ("count-0-with-event-queued", $"read(0)=%s{readCount UserBuffer.Mapped 0}")
-        actual.Add ("count-15", $"read(15)=%s{readCount UserBuffer.Mapped 15}")
-        actual.Add ("count-16", $"read(16)=%s{readCount UserBuffer.Mapped 16}")
-        actual.Add ("count-31", $"read(31)=%s{readCount UserBuffer.Mapped 31}")
+        actual.Add ("count-0-with-event-queued", $"read(0)=%s{readCount (UserBuffer.Mapped ()) 0}")
+        actual.Add ("count-15", $"read(15)=%s{readCount (UserBuffer.Mapped ()) 15}")
+        actual.Add ("count-16", $"read(16)=%s{readCount (UserBuffer.Mapped ()) 16}")
+        actual.Add ("count-31", $"read(31)=%s{readCount (UserBuffer.Mapped ()) 31}")
         actual.Add ("fionread-one-event", fionread fd system)
-        actual.Add ("count-32", $"read(32)=%s{readCount UserBuffer.Mapped 32}")
+        actual.Add ("count-32", $"read(32)=%s{readCount (UserBuffer.Mapped ()) 32}")
         system <- system |> queue fd (event 1 create "def") |> queue fd (event 1 create "ghi")
         actual.Add ("fionread-two-events", fionread fd system)
-        actual.Add ("count-48-of-64", $"read(48)=%s{readCount UserBuffer.Mapped 48}")
-        actual.Add ("count-1024-rest", $"read(1024)=%s{readCount UserBuffer.Mapped 1024}")
-        actual.Add ("count-0-empty", $"read(0)=%s{readCount UserBuffer.Mapped 0}")
-        actual.Add ("count-1024-empty", $"read(1024)=%s{readCount UserBuffer.Mapped 1024}")
+        actual.Add ("count-48-of-64", $"read(48)=%s{readCount (UserBuffer.Mapped ()) 48}")
+        actual.Add ("count-1024-rest", $"read(1024)=%s{readCount (UserBuffer.Mapped ()) 1024}")
+        actual.Add ("count-0-empty", $"read(0)=%s{readCount (UserBuffer.Mapped ()) 0}")
+        actual.Add ("count-1024-empty", $"read(1024)=%s{readCount (UserBuffer.Mapped ()) 1024}")
         system <- queue fd (event 1 create "jkl") system
         actual.Add ("null-buffer", $"read(NULL, 1024)=%s{readCount (UserBuffer.Unmapped 0UL) 1024}")
-        actual.Add ("then-valid", $"read(1024)=%s{readCount UserBuffer.Mapped 1024}")
+        actual.Add ("then-valid", $"read(1024)=%s{readCount (UserBuffer.Mapped ()) 1024}")
 
         List.ofSeq actual |> shouldEqual (rows probe "R" [])
 
@@ -689,7 +698,7 @@ module TestInotifyMeasured =
         actual.Add ("epoll-ctl-add", added)
 
         let wait () =
-            match UnixPoll.tryEpollWait (Callers.thread 0 system) ep 4 UserBuffer.Mapped 0 system with
+            match UnixPoll.tryEpollWait (Callers.thread 0 system) ep 4 (UserBuffer.Mapped ()) 0 system with
             | Ok (EpollWaitOutcome.Answered events, s) ->
                 system <- s
                 events
@@ -756,7 +765,7 @@ module TestInotifyMeasured =
         List.ofSeq actual |> shouldEqual (rows probe "A" [])
 
     /// SIGUSR1 caught by a handler, restarting or not.
-    let private catching (restart : bool) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private catching (restart : bool) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         system
         |> Lone.mapProc (fun proc ->
             { proc with
@@ -772,7 +781,7 @@ module TestInotifyMeasured =
             }
         )
 
-    let private signalThread (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private signalThread (thread : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         system
         |> Lone.mapProc (fun proc ->
             { proc with
@@ -787,13 +796,17 @@ module TestInotifyMeasured =
             }
         )
 
-    let private returned (thread : int) (system : UnixSystem<int, string>) : bool =
+    let private returned (thread : int) (system : UnixSystem<int, string, unit>) : bool =
         match UnixWait.satisfied (Callers.thread thread system) system with
         | Some woken -> not (Set.isEmpty woken)
         | None -> failwith $"thread %d{thread} is not asleep"
 
     /// What the woken read of `thread` answers, as the probe prints it.
-    let private finish (thread : int) (system : UnixSystem<int, string>) : string * UnixSystem<int, string> =
+    let private finish
+        (thread : int)
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
+        =
         let system = Woken.thread thread system
 
         match UnixReadWrite.tryFinishRead (Callers.thread thread system) system with
@@ -809,8 +822,13 @@ module TestInotifyMeasured =
             | Error refusal -> failwith $"the return refused %A{refusal}"
         | other -> failwith $"%A{other}"
 
-    let private sleeps (thread : int) (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-        match read thread fd UserBuffer.Mapped 4096 system with
+    let private sleeps
+        (thread : int)
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
+        match read thread fd (UserBuffer.Mapped ()) 4096 system with
         | ReadOutcome.WouldBlock _, system -> system
         | other, _ -> failwith $"expected the read to sleep, got %A{other}"
 
@@ -910,7 +928,7 @@ module TestInotifyMeasured =
                 | other -> failwith $"bit %d{bit}: %A{other}"
             )
 
-        let fcntlOf (fd : int) (system : UnixSystem<int, string>) (command : int) =
+        let fcntlOf (fd : int) (system : UnixSystem<int, string, unit>) (command : int) =
             match FcntlWorld.fcntl fd command 0 system with
             | SyscallAnswer.Completed value, _ -> value
             | other -> failwith $"%A{other}"
@@ -1030,7 +1048,7 @@ module TestInotifyMeasured =
     /// A machine holding an instance, a regular file and an epoll instance,
     /// each a descriptor `inotify_add_watch` may be handed, and a directory
     /// `g` to watch.
-    let private screenMachine () : UnixSystem<int, string> * int * int * int =
+    let private screenMachine () : UnixSystem<int, string, unit> * int * int * int =
         let system = boot root [ "g", directory 0o777 [ "f", file 0o644 ] ]
         let fd, system = init1 nonblock system
 
@@ -1047,7 +1065,7 @@ module TestInotifyMeasured =
         system, fd, regular, epoll
 
     /// The screen phase alone, for a call that must be over before the path.
-    let private screened (on : int) (mask : uint32) (system : UnixSystem<int, string>) : string =
+    let private screened (on : int) (mask : uint32) (system : UnixSystem<int, string, unit>) : string =
         match UnixInotify.tryInotifyAddWatch (Callers.leader system) on mask system with
         | Ok (CallProgress.Answered (answer, _)) -> rc answer
         | Ok (CallProgress.NeedsCopyIn _) ->
@@ -1283,9 +1301,13 @@ module TestInotifyMeasured =
 
     /// How many records reading `fd` to the end takes, how many are
     /// `IN_Q_OVERFLOW`, and the index of the first.
-    let private countRecords (fd : int) (system : UnixSystem<int, string>) : int * int * int * UnixSystem<int, string> =
-        let rec go (records : int) (overflows : int) (first : int) (system : UnixSystem<int, string>) =
-            match read 0 fd UserBuffer.Mapped (1 <<< 20) system with
+    let private countRecords
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : int * int * int * UnixSystem<int, string, unit>
+        =
+        let rec go (records : int) (overflows : int) (first : int) (system : UnixSystem<int, string, unit>) =
+            match read 0 fd (UserBuffer.Mapped ()) (1 <<< 20) system with
             | ReadOutcome.Answered (ReadAnswer.Completed bytes), system ->
                 let rendered = render bytes
 
@@ -1337,7 +1359,7 @@ module TestInotifyMeasured =
         )
 
         fill (max + 10)
-        let answer, _, s = readNow fd UserBuffer.Mapped 64 system
+        let answer, _, s = readNow fd (UserBuffer.Mapped ()) 64 system
         system <- s
         actual.Add ("partial-read", $"read(64)=%s{answer}")
         system <- system |> queue fd (attribOf "h") |> queue fd (attribOf "f")
@@ -1350,7 +1372,7 @@ module TestInotifyMeasured =
         )
 
         fill (max + 10)
-        let answer, _, s = readNow fd UserBuffer.Mapped 32 system
+        let answer, _, s = readNow fd (UserBuffer.Mapped ()) 32 system
         system <- s
         actual.Add ("read-one", $"read(32)=%s{answer}")
         system <- queue fd (attribOf "h") system
@@ -1413,7 +1435,7 @@ module TestInotifyMeasured =
         system <- s
 
         let wait () =
-            match UnixPoll.tryEpollWait (Callers.thread 0 system) ep 4 UserBuffer.Mapped 0 system with
+            match UnixPoll.tryEpollWait (Callers.thread 0 system) ep 4 (UserBuffer.Mapped ()) 0 system with
             | Ok (EpollWaitOutcome.Answered events, s) ->
                 system <- s
                 List.length events
@@ -1474,7 +1496,7 @@ module TestInotifyMeasured =
             | TerminalAttributesAnswer.Attributes _ -> "isatty=1"
 
         let pread () =
-            match UnixReadWrite.tryPread (Callers.thread 0 system) fd UserBuffer.Mapped 256UL 0L system with
+            match UnixReadWrite.tryPread (Callers.thread 0 system) fd (UserBuffer.Mapped ()) 256UL 0L system with
             | Ok (ReadAnswer.Failed error, _) -> $"-1 %O{error}"
             | other -> failwith $"%A{other}"
 
@@ -1484,7 +1506,7 @@ module TestInotifyMeasured =
         let afterPread = $"FIONREAD=%s{fionread fd system}"
 
         let pwrite =
-            match Lone.UnixReadWrite.tryAdmitPWrite fd UserBuffer.Mapped 1UL 0L system with
+            match Lone.UnixReadWrite.tryAdmitPWrite fd (UserBuffer.Mapped ()) 1UL 0L system with
             | Ok (PWriteAdmission.Answered (WriteAnswer.Failed error)) -> $"-1 %O{error}"
             | other -> failwith $"%A{other}"
 
@@ -1522,7 +1544,7 @@ module TestInotifyMeasured =
             | other -> failwith $"%A{other}"
 
         let recv =
-            match UnixReadWrite.tryRecv (Callers.thread 0 system) fd UserBuffer.Mapped 256UL 0 system with
+            match UnixReadWrite.tryRecv (Callers.thread 0 system) fd (UserBuffer.Mapped ()) 256UL 0 system with
             | Ok (ReadOutcome.Answered (ReadAnswer.Failed error), _) -> $"-1 %O{error}"
             | other -> failwith $"%A{other}"
 
@@ -1554,7 +1576,7 @@ module TestInotifyMeasured =
             | SyscallAnswer.Completed value, _ -> $"0%s{Convert.ToString (value, 8)}"
             | other -> failwith $"%A{other}"
 
-        let answer, _, _ = readNow fd UserBuffer.Mapped 256 system
+        let answer, _, _ = readNow fd (UserBuffer.Mapped ()) 256 system
 
         [ "setfl-nonblock", rc set ; "getfl", getfl ; "read-empty", answer ]
         |> shouldEqual (rows descriptorProbe "N" [])
@@ -1569,7 +1591,7 @@ module TestInotifyMeasured =
         let _, s = addWatch fd "s" create s
 
         system <-
-            match read 1 fd UserBuffer.Mapped 10 s with
+            match read 1 fd (UserBuffer.Mapped ()) 10 s with
             | ReadOutcome.WouldBlock _, s -> s
             | other, _ -> failwith $"%A{other}"
 
@@ -1587,7 +1609,7 @@ module TestInotifyMeasured =
 
         actual.Add ("small-count-woken", $"returned=%d{(if woken then 1 else 0)} result=%s{result}")
         actual.Add ("small-count-after", $"FIONREAD=%s{fionread fd system}")
-        let _, _, s = readNow fd UserBuffer.Mapped 1024 system
+        let _, _, s = readNow fd (UserBuffer.Mapped ()) 1024 system
         system <- s
 
         for reader in [ 1 ; 2 ] do
@@ -1657,7 +1679,7 @@ module TestInotifyMeasured =
             | other -> failwith $"%A{other}"
 
         let waited =
-            match UnixPoll.tryEpollWait (Callers.thread 0 s) ep 2 UserBuffer.Mapped 0 s with
+            match UnixPoll.tryEpollWait (Callers.thread 0 s) ep 2 (UserBuffer.Mapped ()) 0 s with
             | Ok (EpollWaitOutcome.Answered events, _) ->
                 match events with
                 | (_, mask) :: _ -> $"n=%d{events.Length} events=0x%x{mask}"

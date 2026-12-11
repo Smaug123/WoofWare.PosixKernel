@@ -121,7 +121,7 @@ module TestShape =
     /// The view of a booted system's process, which `Shape.map` puts back as a
     /// system whose clock has moved on, so that putting one back twice, or not
     /// at all, shows.
-    let private system () : ProcessView<int, string> =
+    let private system () : ProcessView<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> Lone.view
@@ -134,14 +134,14 @@ module TestShape =
     /// by two, beside each system either was given, which half it was given
     /// to, and what that made of it, in the order they were given them.
     let private mapSystems<'InView, 'InKernel>
-        (shape : Shape<ProcessView<int, string>, UnixSystem<int, string>, 'InView, 'InKernel>)
+        (shape : Shape<ProcessView<int, string, unit>, UnixSystem<int, string, unit>, 'InView, 'InKernel>)
         (answer : 'InView)
-        : 'InKernel * (string * ProcessView<int, string> * UnixSystem<int, string>) list
+        : 'InKernel * (string * ProcessView<int, string, unit> * UnixSystem<int, string, unit>) list
         =
         let given =
-            ResizeArray<string * ProcessView<int, string> * UnixSystem<int, string>> ()
+            ResizeArray<string * ProcessView<int, string, unit> * UnixSystem<int, string, unit>> ()
 
-        let unfocus : Unfocus<ProcessView<int, string>, UnixSystem<int, string>> =
+        let unfocus : Unfocus<ProcessView<int, string, unit>, UnixSystem<int, string, unit>> =
             {
                 Back =
                     fun view ->
@@ -162,9 +162,9 @@ module TestShape =
     /// `kernel` is what it made of it.
     let private givenOnce
         (half : string)
-        (view : ProcessView<int, string>)
-        (kernel : UnixSystem<int, string>)
-        (given : (string * ProcessView<int, string> * UnixSystem<int, string>) list)
+        (view : ProcessView<int, string, unit>)
+        (kernel : UnixSystem<int, string, unit>)
+        (given : (string * ProcessView<int, string, unit> * UnixSystem<int, string, unit>) list)
         : bool
         =
         match given with
@@ -174,9 +174,9 @@ module TestShape =
     /// Whether `unfocus.Back` alone was given anything, and exactly `view`,
     /// once, and `kernel` is what it made of it.
     let private putOnce
-        (view : ProcessView<int, string>)
-        (kernel : UnixSystem<int, string>)
-        (given : (string * ProcessView<int, string> * UnixSystem<int, string>) list)
+        (view : ProcessView<int, string, unit>)
+        (kernel : UnixSystem<int, string, unit>)
+        (given : (string * ProcessView<int, string, unit> * UnixSystem<int, string, unit>) list)
         : bool
         =
         givenOnce "back" view kernel given

@@ -29,18 +29,22 @@ module TestStepOracle =
 
     /// The `UserBuffer` a client passes a call's own function for a buffer
     /// whose contents it holds as `argument`.
-    let private bufferOf<'T> (argument : CopiedArgument<'T>) : UserBuffer =
+    let private bufferOf<'T, 'Address> (argument : CopiedArgument<'Address, 'T>) : UserBuffer<'Address> =
         match argument with
-        | CopiedArgument.Readable _ -> UserBuffer.Mapped
+        | CopiedArgument.Readable (address, _) -> UserBuffer.Mapped address
         | CopiedArgument.Unmapped address -> UserBuffer.Unmapped address
         | CopiedArgument.Opaque -> UserBuffer.Opaque
         | CopiedArgument.Addressless -> UserBuffer.Addressless
 
     /// What a client holding `argument` copies for a paused call: the bytes
     /// `range` names.
-    let private copied (argument : CopiedArgument<ImmutableArray<byte>>) (range : CopyRange) : ImmutableArray<byte> =
+    let private copied
+        (argument : CopiedArgument<unit, ImmutableArray<byte>>)
+        (range : CopyRange)
+        : ImmutableArray<byte>
+        =
         match argument with
-        | CopiedArgument.Readable contents ->
+        | CopiedArgument.Readable (_, contents) ->
             if range.FirstByte + range.ByteCount > contents.Length then
                 raise (
                     ShortContentsException $"the call copies %A{range}, but the buffer holds %d{contents.Length} bytes"
@@ -54,18 +58,18 @@ module TestStepOracle =
 
     /// What a client holding the cell `argument` hands a paused call that reads
     /// it.
-    let private cell<'T> (argument : CopiedArgument<'T>) : 'T =
+    let private cell<'T, 'Address> (argument : CopiedArgument<'Address, 'T>) : 'T =
         match argument with
-        | CopiedArgument.Readable value -> value
+        | CopiedArgument.Readable (_, value) -> value
         | other -> failwith $"the call stopped to read %A{other}, which no call should read"
 
     /// Each call the way a client makes it through the call's own function,
     /// and its resumptions, as the `SteppedCall` case `step` answers.
     let private reference
         (caller : Caller<int>)
-        (call : Syscall<int, string>)
-        (system : UnixSystem<int, string>)
-        : Result<SteppedCall<int, string>, SyscallRefusal<int>>
+        (call : Syscall<int, string, unit>)
+        (system : UnixSystem<int, string, unit>)
+        : Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>
         =
         match call with
         | Syscall.Dup fd ->
@@ -320,17 +324,17 @@ module TestStepOracle =
             |> Result.map SteppedCall.SendTo
             |> Result.mapError SyscallRefusal.SendTo
         | Syscall.SendMsg (fd, message, flags) ->
-            let vectorsOf (sent : SentMessage) : ImmutableArray<SentVector> =
+            let vectorsOf (sent : SentMessage<unit>) : ImmutableArray<SentVector<unit>> =
                 match sent.SentVectors with
-                | CopiedArgument.Readable vectors -> vectors
+                | CopiedArgument.Readable (_, vectors) -> vectors
                 | other -> failwith $"the call stopped to copy iovecs from %A{other}, which no call should copy from"
 
             // Each copy after the header, as a client holding `sent` makes it.
             let rec copies
-                (sent : SentMessage)
+                (sent : SentMessage<unit>)
                 (progress :
                     Result<
-                        CallProgress<SendMsgCopy<int, string>, ProcessFate<WriteOutcome<int>, int, string>>,
+                        CallProgress<SendMsgCopy<int, string, unit>, ProcessFate<WriteOutcome<int>, int, string, unit>>,
                         SendRefusal
                      >)
                 =
@@ -367,7 +371,12 @@ module TestStepOracle =
                     | SendMsgCopy.Bytes paused ->
                         let bytes =
                             Seq.map2
-                                (fun (range : CopyRange) (vector : SentVector) ->
+                                (fun (buffer : UserBuffer<unit>, range : CopyRange) (vector : SentVector<unit>) ->
+                                    // Each range names its iovec's own base.
+                                    if buffer <> bufferOf vector.SentBase then
+                                        failwith
+                                            $"sendmsg named %A{buffer} to copy %A{range} from, where the iovec's base is %A{vector.SentBase}"
+
                                     if range.ByteCount = 0 then
                                         ImmutableArray.Empty
                                     else
@@ -603,8 +612,8 @@ module TestStepOracle =
     /// What a call answered, as values to compare: the `SteppedCall`'s case
     /// and fields, or the refusal, or the type and message of what it threw.
     let private observe
-        (f : unit -> Result<SteppedCall<int, string>, SyscallRefusal<int>>)
-        : Result<Result<string * obj list, SyscallRefusal<int>>, string * string>
+        (f : unit -> Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>)
+        : Result<Result<string * obj list, SyscallRefusal<int, unit>>, string * string>
         =
         try
             Ok (f () |> Result.map Stepped.view)
@@ -617,8 +626,8 @@ module TestStepOracle =
     /// or is refused.
     let rec private returned
         (caller : Caller<int>)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string> option
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit> option
         =
         match UnixSignal.tryOnReturnToUser caller system with
         | Ok (ProcessFate.Continues (ReturnToUserOutcome.Resumes _, system)) -> Some system
@@ -637,7 +646,7 @@ module TestStepOracle =
     /// (`returned`), as a client returns a thread before its next call where
     /// another thread's call made a signal deliverable to it. `None` where a
     /// return ends or stops the process, or is refused.
-    let private owingReturned (system : UnixSystem<int, string>) : UnixSystem<int, string> option =
+    let private owingReturned (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> option =
         (Some system, Lone.threadMap system |> Map.keys |> List.ofSeq)
         ||> List.fold (fun system thread ->
             system
@@ -710,7 +719,7 @@ module TestStepOracle =
 
     /// `system` once its leader has returned to user mode, as a client returns
     /// it after a call of the setting up.
-    let private leaderReturned (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private leaderReturned (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match returned (Callers.leader system) system with
         | Some system -> system
         | None -> failwith "setting up: the leader's return to user mode did not resume it"
@@ -721,23 +730,23 @@ module TestStepOracle =
     /// queue.
     let private withSockets
         (platform : SimulatedUnixPlatform)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
-        let stream (expected : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let stream (expected : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             match NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp system with
             | fd, system when fd = expected -> system
             | fd, _ -> failwith $"setting up, socket: %d{fd}, not %d{expected}"
 
-        let connect (client : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-            match CopyIn.connect client UserBuffer.Mapped 16u (CopyIn.inet platform listening) system with
+        let connect (client : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+            match CopyIn.connect client (UserBuffer.Mapped ()) 16u (CopyIn.inet platform listening) system with
             | Ok (SyscallAnswer.Completed 0L, system) -> system
             | other -> failwith $"setting up, connect(%d{client}): %A{other}"
 
         let system = system |> stream 8 |> stream 9
 
         let system =
-            match CopyIn.bind 9 UserBuffer.Mapped 16u (CopyIn.inet platform listening) system with
+            match CopyIn.bind 9 (UserBuffer.Mapped ()) 16u (CopyIn.inet platform listening) system with
             | Ok (BindAnswer.Bound _, system) -> system
             | other -> failwith $"setting up, bind: %A{other}"
 
@@ -749,7 +758,7 @@ module TestStepOracle =
         let system = system |> stream 10 |> connect 10
 
         let system =
-            match UnixConnection.tryAccept (Callers.leader system) 9 UserBuffer.Mapped (Some 16u) 0 system with
+            match UnixConnection.tryAccept (Callers.leader system) 9 (UserBuffer.Mapped ()) (Some 16u) 0 system with
             | Ok (AcceptOutcome.Accepted (11, _), system) -> system
             | other -> failwith $"setting up, accept: %A{other}"
 
@@ -764,10 +773,10 @@ module TestStepOracle =
     /// three bytes.
     let private withDatagramSockets
         (platform : SimulatedUnixPlatform)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
-        let datagram (expected : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let datagram (expected : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             match NewSocket.create SocketDomain.Inet SocketKind.Datagram SocketProtocol.Udp system with
             | fd, system when fd = expected -> system
             | fd, _ -> failwith $"setting up, socket: %d{fd}, not %d{expected}"
@@ -775,16 +784,16 @@ module TestStepOracle =
         let system = system |> datagram 14 |> datagram 15
 
         let system =
-            match CopyIn.bind 14 UserBuffer.Mapped 16u (CopyIn.inet platform datagramAt) system with
+            match CopyIn.bind 14 (UserBuffer.Mapped ()) 16u (CopyIn.inet platform datagramAt) system with
             | Ok (BindAnswer.Bound _, system) -> system
             | other -> failwith $"setting up, bind: %A{other}"
 
         let system =
-            match CopyIn.connect 15 UserBuffer.Mapped 16u (CopyIn.inet platform datagramAt) system with
+            match CopyIn.connect 15 (UserBuffer.Mapped ()) 16u (CopyIn.inet platform datagramAt) system with
             | Ok (SyscallAnswer.Completed 0L, system) -> system
             | other -> failwith $"setting up, connect: %A{other}"
 
-        match WriteOutcomes.admitThenSend 0 15 UserBuffer.Mapped (ImmutableArray.Create<byte> "abc"B) 0 system with
+        match WriteOutcomes.admitThenSend 0 15 (UserBuffer.Mapped ()) (ImmutableArray.Create<byte> "abc"B) 0 system with
         | Ok (WriteStep.Returns (WriteAnswer.Completed 3L, system)) -> system
         | other -> failwith $"setting up, send: %A{other}"
 
@@ -794,14 +803,19 @@ module TestStepOracle =
     /// kqueue.
     let private withEventQueue
         (flavour : SimulatedUnixFlavour)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let leader = Callers.leader system
 
         match flavour with
         | SimulatedUnixFlavour.Linux ->
-            let watch (fd : int) (events : uint32) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+            let watch
+                (fd : int)
+                (events : uint32)
+                (system : UnixSystem<int, string, unit>)
+                : UnixSystem<int, string, unit>
+                =
                 match UnixPoll.epollCtl leader 13 1 fd (EpollEventArgument.Readable (events, uint64 fd)) system with
                 | EpollCtlAnswer.Changed, system -> system
                 | other -> failwith $"setting up, epoll_ctl(%d{fd}): %A{other}"
@@ -832,7 +846,7 @@ module TestStepOracle =
                         2
                         changes
                         0
-                        UserBuffer.Mapped
+                        (UserBuffer.Mapped ())
                         (TimespecArgument.Readable
                             {
                                 Seconds = 0L
@@ -849,8 +863,8 @@ module TestStepOracle =
         (flavour : SimulatedUnixFlavour)
         (signal : Signal)
         (handler : string)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let action = SignalDisposition.Catch (SignalCatch.ofHandler handler)
         let signo = Signal.toRawSignoUnder (HostPlatform.signalNumberingOf flavour) signal
@@ -863,8 +877,8 @@ module TestStepOracle =
     /// process.
     let private withPendingSignal
         (flavour : SimulatedUnixFlavour)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let numbering = HostPlatform.signalNumberingOf flavour
         let system = catching flavour Signal.SIGUSR1 "usr1" system
@@ -883,8 +897,8 @@ module TestStepOracle =
     /// `HandlerFrameId 0L`.
     let private inHandler
         (flavour : SimulatedUnixFlavour)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let system = catching flavour Signal.SIGUSR2 "usr2" system
         let leader = Callers.leader system
@@ -918,7 +932,7 @@ module TestStepOracle =
         (platform : SimulatedUnixPlatform)
         (privileged : bool)
         (threadCount : int)
-        : UnixSystem<int, string>
+        : UnixSystem<int, string, unit>
         =
         let flavour = SimulatedUnixPlatform.flavour platform
         let ordinary = UnixSystem.defaultCredentials flavour
@@ -929,13 +943,18 @@ module TestStepOracle =
             else
                 ordinary
 
-        let opened (path : string) (flags : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let opened
+            (path : string)
+            (flags : int)
+            (system : UnixSystem<int, string, unit>)
+            : UnixSystem<int, string, unit>
+            =
             match UnixNamespace.openPath (Callers.leader system) (PathArg.ofText path) flags 0 system with
             | OpenOutcome.Answered (DescriptorAnswer.Returned _), system -> system
             | other -> failwith $"setting up, open(%s{path}): %A{other}"
 
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.fileSystem (UnixTimestamp.ofMillisecondsSinceEpoch 0L) (InodeOwner.ofProcess ordinary) seed
             |> Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> opened "/f" 2
@@ -982,7 +1001,7 @@ module TestStepOracle =
         | [] -> system
         | defects -> failwith $"setting up: %A{defects}"
 
-    let private worlds : Lazy<Map<SimulatedUnixFlavour * bool * int, UnixSystem<int, string>>> =
+    let private worlds : Lazy<Map<SimulatedUnixFlavour * bool * int, UnixSystem<int, string, unit>>> =
         lazy
             Map.ofList
                 [
@@ -1129,10 +1148,10 @@ module TestStepOracle =
         |> List.find (fun platform -> SimulatedUnixPlatform.flavour platform = flavour)
 
     /// A buffer a call writes to.
-    let private userBufferGen : Gen<UserBuffer> =
+    let private userBufferGen : Gen<UserBuffer<unit>> =
         Gen.frequency
             [
-                8, Gen.constant UserBuffer.Mapped
+                8, Gen.constant (UserBuffer.Mapped ())
                 2,
                 Gen.elements [ 0UL ; 0x1000UL ; UInt64.MaxValue - 7UL ]
                 |> Gen.map UserBuffer.Unmapped
@@ -1142,10 +1161,10 @@ module TestStepOracle =
 
     /// What a call reads from the caller's memory: what `contents` makes, or
     /// one of the reasons there is nothing to read.
-    let private copiedGen<'T> (contents : Gen<'T>) : Gen<CopiedArgument<'T>> =
+    let private copiedGen<'T> (contents : Gen<'T>) : Gen<CopiedArgument<unit, 'T>> =
         Gen.frequency
             [
-                8, contents |> Gen.map CopiedArgument.Readable
+                8, contents |> Gen.map (fun contents -> CopiedArgument.Readable ((), contents))
                 2,
                 Gen.elements [ 0UL ; 0x1000UL ; UInt64.MaxValue - 7UL ]
                 |> Gen.map CopiedArgument.Unmapped
@@ -1163,13 +1182,13 @@ module TestStepOracle =
     /// A buffer a call reads, and the count it is asked to read of it: mostly
     /// within what a readable buffer holds, sometimes past it, and sometimes
     /// more than a call moves.
-    let private bufferAndCountGen : Gen<CopiedArgument<ImmutableArray<byte>> * uint64> =
+    let private bufferAndCountGen : Gen<CopiedArgument<unit, ImmutableArray<byte>> * uint64> =
         gen {
             let! buffer = copiedGen bytesGen
 
             let held =
                 match buffer with
-                | CopiedArgument.Readable contents -> contents.Length
+                | CopiedArgument.Readable (_, contents) -> contents.Length
                 | CopiedArgument.Unmapped _
                 | CopiedArgument.Opaque
                 | CopiedArgument.Addressless -> 8
@@ -1349,10 +1368,10 @@ module TestStepOracle =
 
     /// Three buffers, all different from each other, so that two swapped
     /// would make a different call; and sometimes all real storage.
-    let private bufferTripleGen : Gen<UserBuffer * UserBuffer * UserBuffer> =
+    let private bufferTripleGen : Gen<UserBuffer<unit> * UserBuffer<unit> * UserBuffer<unit>> =
         let buffers =
             [
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 UserBuffer.Unmapped 0x10UL
                 UserBuffer.Unmapped 0x20UL
                 UserBuffer.Opaque
@@ -1362,7 +1381,7 @@ module TestStepOracle =
         Gen.frequency
             [
                 4, distinct3 (Gen.elements buffers) (Gen.elements buffers) (Gen.elements buffers)
-                1, Gen.constant (UserBuffer.Mapped, UserBuffer.Mapped, UserBuffer.Mapped)
+                1, Gen.constant (UserBuffer.Mapped (), UserBuffer.Mapped (), UserBuffer.Mapped ())
             ]
 
     /// What a caller's `socklen_t` cell holds.
@@ -1461,7 +1480,7 @@ module TestStepOracle =
         }
 
     /// A generator of calls of each case `step` makes, by the case's name.
-    let private callGens (flavour : SimulatedUnixFlavour) : (string * Gen<Syscall<int, string>>) list =
+    let private callGens (flavour : SimulatedUnixFlavour) : (string * Gen<Syscall<int, string, unit>>) list =
         let fd = fdGen flavour
         let socketFd = socketFdGen flavour
         let connectedFd = connectedFdGen flavour
@@ -1875,6 +1894,7 @@ module TestStepOracle =
                             6,
                             Gen.constant (
                                 CopiedArgument.Readable (
+                                    (),
                                     entries
                                     @ List.replicate
                                         extra
@@ -2136,8 +2156,8 @@ module TestStepOracle =
     /// at its copy.
     let private stopsAtCopy
         (caller : Caller<int>)
-        (call : Syscall<int, string>)
-        (system : UnixSystem<int, string>)
+        (call : Syscall<int, string, unit>)
+        (system : UnixSystem<int, string, unit>)
         : bool
         =
         let stopped (progress : Result<CallProgress<'Paused, 'Answer>, 'Refusal>) : bool =
@@ -2249,7 +2269,7 @@ module TestStepOracle =
                 platform : SimulatedUnixPlatform,
                 privileged : bool,
                 threadCount : int,
-                prefix : Syscall<int, string> list,
+                prefix : Syscall<int, string, unit> list,
                 caller : int,
                 call
             )
@@ -2403,8 +2423,8 @@ module TestStepOracle =
     /// `contents` and the call copying `count` bytes of it.
     let private copyingCalls
         (platform : SimulatedUnixPlatform)
-        (contents : int -> CopiedArgument<ImmutableArray<byte>>)
-        : Syscall<int, string> list
+        (contents : int -> CopiedArgument<unit, ImmutableArray<byte>>)
+        : Syscall<int, string, unit> list
         =
         let level = SimulatedUnixPlatform.socketOptionLevel platform
         let reuse = SimulatedUnixPlatform.reuseAddressOption platform
@@ -2437,24 +2457,24 @@ module TestStepOracle =
 
             let calls =
                 [
-                    Syscall.Write (3, CopiedArgument.Readable (longer (byte 'a') 3), 3UL)
-                    Syscall.Send (10, CopiedArgument.Readable (longer (byte 'a') 4), 4UL, 0)
-                    Syscall.PWrite (3, CopiedArgument.Readable (longer (byte 'X') 2), 2UL, 1L)
-                    Syscall.Bind (8, CopiedArgument.Readable (sockaddr 16), 16u)
-                    Syscall.Connect (8, CopiedArgument.Readable (sockaddr 16), 16u)
+                    Syscall.Write (3, CopiedArgument.Readable ((), longer (byte 'a') 3), 3UL)
+                    Syscall.Send (10, CopiedArgument.Readable ((), longer (byte 'a') 4), 4UL, 0)
+                    Syscall.PWrite (3, CopiedArgument.Readable ((), longer (byte 'X') 2), 2UL, 1L)
+                    Syscall.Bind (8, CopiedArgument.Readable ((), sockaddr 16), 16u)
+                    Syscall.Connect (8, CopiedArgument.Readable ((), sockaddr 16), 16u)
                     Syscall.SetSockOpt (
                         8,
                         SimulatedUnixPlatform.socketOptionLevel platform,
                         SimulatedUnixPlatform.reuseAddressOption platform,
-                        CopiedArgument.Readable reuse,
+                        CopiedArgument.Readable ((), reuse),
                         4u
                     )
                     Syscall.GetSockOpt (
                         8,
                         SimulatedUnixPlatform.socketOptionLevel platform,
                         SimulatedUnixPlatform.reuseAddressOption platform,
-                        UserBuffer.Mapped,
-                        CopiedArgument.Readable 4u
+                        UserBuffer.Mapped (),
+                        CopiedArgument.Readable ((), 4u)
                     )
                 ]
 
@@ -2478,7 +2498,7 @@ module TestStepOracle =
                 | SteppedCall.PWrite (WriteAnswer.Completed 2L, system) -> system
                 | other -> failwith $"pwrite: %A{Stepped.view other}"
 
-            match UnixSystem.step leader (Syscall.PRead (6, UserBuffer.Mapped, 16UL, 0L)) afterPWrite with
+            match UnixSystem.step leader (Syscall.PRead (6, UserBuffer.Mapped (), 16UL, 0L)) afterPWrite with
             | SteppedCall.PRead (ReadAnswer.Completed read, _) ->
                 List.ofSeq read |> shouldEqual (List.ofSeq (bytes "aXYlo"))
             | other -> failwith $"pread: %A{Stepped.view other}"
@@ -2489,7 +2509,7 @@ module TestStepOracle =
                     system
                 | other -> failwith $"send: %A{Stepped.view other}"
 
-            match UnixSystem.step leader (Syscall.Recv (11, UserBuffer.Mapped, 16UL, 0)) afterSend with
+            match UnixSystem.step leader (Syscall.Recv (11, UserBuffer.Mapped (), 16UL, 0)) afterSend with
             | SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Completed read), _) ->
                 List.ofSeq read |> shouldEqual (List.ofSeq (bytes "abcd"))
             | other -> failwith $"recv: %A{Stepped.view other}"
@@ -2500,8 +2520,8 @@ module TestStepOracle =
             let system = Map.find (SimulatedUnixPlatform.flavour platform, true, 2) worlds.Value
             let leader = Callers.leader system
 
-            let short (count : int) : CopiedArgument<ImmutableArray<byte>> =
-                CopiedArgument.Readable (ImmutableArray.CreateRange (List.replicate (count - 1) 1uy))
+            let short (count : int) : CopiedArgument<unit, ImmutableArray<byte>> =
+                CopiedArgument.Readable ((), ImmutableArray.CreateRange (List.replicate (count - 1) 1uy))
 
             for call in copyingCalls platform short do
                 stopsAtCopy leader call system |> shouldEqual true
@@ -2514,7 +2534,7 @@ module TestStepOracle =
 
             // The default ImmutableArray is no buffer at all, however short.
             for call in
-                copyingCalls platform (fun _ -> CopiedArgument.Readable Unchecked.defaultof<ImmutableArray<byte>>) do
+                copyingCalls platform (fun _ -> CopiedArgument.Readable ((), Unchecked.defaultof<ImmutableArray<byte>>)) do
                 let thrown =
                     Assert.Throws<InvalidOperationException> (fun () -> UnixSystem.step leader call system |> ignore)
 
@@ -2549,10 +2569,11 @@ module TestStepOracle =
             let reuse = SimulatedUnixPlatform.reuseAddressOption platform
 
             for address in [ 0UL ; 0x1000UL ] do
-                let unmapped = UserBuffer.Unmapped address
+                let unmapped : UserBuffer<unit> = UserBuffer.Unmapped address
 
                 let calls
-                    : (Syscall<int, string> * (unit -> Result<SteppedCall<int, string>, SyscallRefusal<int>>)) list =
+                    : (Syscall<int, string, unit> *
+                      (unit -> Result<SteppedCall<int, string, unit>, SyscallRefusal<int, unit>>)) list =
                     let answered
                         (progress : Result<CallProgress<'Paused, 'Answer>, 'Refusal>)
                         : Result<'Answer, 'Refusal>
@@ -2599,9 +2620,9 @@ module TestStepOracle =
                             |> answered
                             |> Result.map SteppedCall.SetSockOpt
                             |> Result.mapError SyscallRefusal.SetSockOpt
-                        Syscall.GetSockOpt (8, level, reuse, UserBuffer.Mapped, CopiedArgument.Unmapped address),
+                        Syscall.GetSockOpt (8, level, reuse, UserBuffer.Mapped (), CopiedArgument.Unmapped address),
                         fun () ->
-                            UnixSocket.tryGetsockopt leader 8 level reuse UserBuffer.Mapped unmapped system
+                            UnixSocket.tryGetsockopt leader 8 level reuse (UserBuffer.Mapped ()) unmapped system
                             |> answered
                             |> Result.map SteppedCall.GetSockOpt
                             |> Result.mapError SyscallRefusal.GetSockOpt

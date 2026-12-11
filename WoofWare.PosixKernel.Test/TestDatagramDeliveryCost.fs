@@ -22,7 +22,7 @@ module TestDatagramDeliveryCost =
 
     /// A UDP socket bound to the loopback address at a port bind(2) chooses,
     /// and that port.
-    let private bound (system : UnixSystem<int, string>) : int * uint16 * UnixSystem<int, string> =
+    let private bound (system : UnixSystem<int, string, unit>) : int * uint16 * UnixSystem<int, string, unit> =
         let fd, system =
             NewSocket.create SocketDomain.Inet SocketKind.Datagram SocketProtocol.Udp system
 
@@ -32,7 +32,7 @@ module TestDatagramDeliveryCost =
             match
                 CopyIn.bind
                     fd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     16u
                     (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback 0us))
                     system
@@ -50,13 +50,18 @@ module TestDatagramDeliveryCost =
 
         fd, port, system
 
-    let private connectTo (fd : int) (port : uint16) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private connectTo
+        (fd : int)
+        (port : uint16)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
         let platform = UnixSystem.platform system
 
         match
             CopyIn.connect
                 fd
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 16u
                 (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback port))
                 system
@@ -67,9 +72,9 @@ module TestDatagramDeliveryCost =
     /// A system of `platform` with `others` UDP sockets bound at ports of
     /// their own, and a pair connected to each other; and the descriptor of
     /// one of the pair.
-    let private crowded (platform : SimulatedUnixPlatform) (others : int) : int * UnixSystem<int, string> =
+    let private crowded (platform : SimulatedUnixPlatform) (others : int) : int * UnixSystem<int, string, unit> =
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let system =
@@ -86,7 +91,7 @@ module TestDatagramDeliveryCost =
 
     /// The fewest bytes of several that finding the receiver of a datagram
     /// from `sender` to its peer allocates.
-    let private receiverBytes (sender : int) (system : UnixSystem<int, string>) : int64 =
+    let private receiverBytes (sender : int) (system : UnixSystem<int, string, unit>) : int64 =
         let machine = Kernel.machine system
 
         let socket =

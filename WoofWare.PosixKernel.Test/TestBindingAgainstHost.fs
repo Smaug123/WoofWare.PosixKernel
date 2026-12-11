@@ -127,7 +127,7 @@ module TestBindingAgainstHost =
             deleteTree root
 
     /// The model of this host, as the caller this test process is, holding the probe tree.
-    let private model (platform : SimulatedUnixPlatform) : UnixSystem<int, string> =
+    let private model (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         let credentials =
             Credentials.ofIds
                 (UserId.parseOrFail "TestBindingAgainstHost" (HostCalls.getEUid ()))

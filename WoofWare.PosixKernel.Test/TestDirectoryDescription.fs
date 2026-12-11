@@ -71,8 +71,8 @@ module TestDirectoryDescription =
 
     let private completed
         (what : string)
-        (answer : SyscallAnswer, system : UnixSystem<int, string>)
-        : int64 * UnixSystem<int, string>
+        (answer : SyscallAnswer, system : UnixSystem<int, string, unit>)
+        : int64 * UnixSystem<int, string, unit>
         =
         match answer with
         | SyscallAnswer.Completed value -> value, system
@@ -80,47 +80,47 @@ module TestDirectoryDescription =
 
     let private returned
         (what : string)
-        (answer : DescriptorAnswer, system : UnixSystem<int, string>)
-        : int * UnixSystem<int, string>
+        (answer : DescriptorAnswer, system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
         =
         match answer with
         | DescriptorAnswer.Returned fd -> fd, system
         | DescriptorAnswer.Failed error -> failwith $"%s{what} failed with %O{error}"
 
-    let private closeFd (fd : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private closeFd (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match UnixDescriptor.tryClose (Callers.leader system) fd system with
         | Ok (SyscallAnswer.Completed _, system) -> system
         | other -> failwith $"close %d{fd}: %A{other}"
 
-    let private createFile (path : string) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private createFile (path : string) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         let fd, system =
             Answered.openPath (rooted path) creating 0o644 system
             |> returned $"creat %s{path}"
 
         closeFd fd system
 
-    let private makeDirectory (path : string) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private makeDirectory (path : string) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         Answered.mkdir (Callers.leader system) (PathArg.ofPath (rooted path)) 0o755 system
         |> completed $"mkdir %s{path}"
         |> snd
 
-    let private unlink (path : string) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private unlink (path : string) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         Answered.unlink (Callers.leader system) (rooted path) system
         |> completed $"unlink %s{path}"
         |> snd
 
-    let private openAt (flags : OpenFlags) (path : string) (system : UnixSystem<int, string>) =
+    let private openAt (flags : OpenFlags) (path : string) (system : UnixSystem<int, string, unit>) =
         Answered.openPath (rooted path) flags 0 system |> returned $"open %s{path}"
 
-    let private dup (fd : int) (system : UnixSystem<int, string>) : int * UnixSystem<int, string> =
+    let private dup (fd : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         Answered.dup (Callers.leader system) fd system |> returned $"dup %d{fd}"
 
-    let private read (fd : int) (system : UnixSystem<int, string>) =
+    let private read (fd : int) (system : UnixSystem<int, string, unit>) =
         match UnixNamespace.tryReadDirectoryEntry (Callers.leader system) fd system with
         | Ok result -> result
         | Error refusal -> failwith $"read of fd %d{fd} was refused: %s{ReadDirectoryRefusal.describe refusal}"
 
-    let private seek (fd : int) (offset : int64) (whence : int) (system : UnixSystem<int, string>) =
+    let private seek (fd : int) (offset : int64) (whence : int) (system : UnixSystem<int, string, unit>) =
         match UnixDescriptor.tryLseek (Callers.leader system) fd offset whence system with
         | Ok result -> result
         | Error refusal ->
@@ -130,8 +130,12 @@ module TestDirectoryDescription =
 
     /// Every entry `fd` yields until end-of-directory, capped so that a
     /// position that failed to advance fails the test rather than hanging it.
-    let private drain (fd : int) (system : UnixSystem<int, string>) : DirectoryRecord list * UnixSystem<int, string> =
-        let rec go (fuel : int) (acc : DirectoryRecord list) (system : UnixSystem<int, string>) =
+    let private drain
+        (fd : int)
+        (system : UnixSystem<int, string, unit>)
+        : DirectoryRecord list * UnixSystem<int, string, unit>
+        =
+        let rec go (fuel : int) (acc : DirectoryRecord list) (system : UnixSystem<int, string, unit>) =
             if fuel <= 0 then
                 failwith $"fd %d{fd} did not reach end-of-directory: %A{List.rev acc |> List.truncate 8}"
 
@@ -144,8 +148,12 @@ module TestDirectoryDescription =
 
     /// A system on `platform` holding `/d` with `names` bound in it as regular
     /// files, and a descriptor open on `/d`.
-    let private withDirectory (platform : SimulatedUnixPlatform) (names : string list) : int * UnixSystem<int, string> =
-        let system : UnixSystem<int, string> =
+    let private withDirectory
+        (platform : SimulatedUnixPlatform)
+        (names : string list)
+        : int * UnixSystem<int, string, unit>
+        =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> makeDirectory "d"
@@ -155,13 +163,13 @@ module TestDirectoryDescription =
 
         openAt directoryReading "d" system
 
-    let private inodeOf (path : string) (system : UnixSystem<int, string>) : InodeNumber =
+    let private inodeOf (path : string) (system : UnixSystem<int, string, unit>) : InodeNumber =
         match
             UnixPathResolution.tryStat
                 (Callers.leader system)
                 SymlinkPolicy.NoFollowFinal
                 (PathArg.ofPath (rooted path))
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 system
         with
         | Ok (FileStatusAnswer.Reported status) -> status.Inode
@@ -360,7 +368,7 @@ module TestDirectoryDescription =
                 (fd : int)
                 (names : Set<string>)
                 (position : OraclePosition)
-                (system : UnixSystem<int, string>)
+                (system : UnixSystem<int, string, unit>)
                 =
                 let answer, system = read fd system
 
@@ -371,7 +379,7 @@ module TestDirectoryDescription =
                 | expected, actual ->
                     failwith $"fd %d{fd} at %A{position} over %A{names}: expected %A{expected}, got %A{actual}"
 
-            let rewind (fd : int) (system : UnixSystem<int, string>) =
+            let rewind (fd : int) (system : UnixSystem<int, string, unit>) =
                 match seek fd 0L 0 system with
                 | SyscallAnswer.Completed 0L, system -> system
                 | other -> failwith $"lseek(%d{fd}, 0, SEEK_SET): %A{other}"
@@ -610,7 +618,7 @@ module TestDirectoryDescription =
         for platform in platforms do
             let flavour = SimulatedUnixPlatform.flavour platform
 
-            let system : UnixSystem<int, string> =
+            let system : UnixSystem<int, string, unit> =
                 UnixSystem.initial platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
                 |> createFile "f"
@@ -660,7 +668,7 @@ module TestDirectoryDescription =
         for platform in platforms do
             let fd, system = withDirectory platform [ "a" ]
 
-            match ReadOutcomes.read fd UserBuffer.Mapped 5UL system with
+            match ReadOutcomes.read fd (UserBuffer.Mapped ()) 5UL system with
             | Ok (ReadAnswer.Failed UnixError.EISDIR, _) -> ()
             | other -> failwith $"%O{platform}: %A{other}"
 
@@ -754,8 +762,8 @@ module TestDirectoryDescription =
     let private forgeTarget
         (fd : int)
         (target : OpenFileTarget)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         let id =
             match FileDescriptorRegistry.tryFindWithId fd (Lone.fileDescriptors system) with
@@ -775,7 +783,7 @@ module TestDirectoryDescription =
 
     [<Test>]
     let ``a description's kind must match the inode it names`` () : unit =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> makeDirectory "d"
@@ -814,7 +822,7 @@ module TestDirectoryDescription =
 
     [<Test>]
     let ``a FIFO description must name a FIFO inode`` () : unit =
-        let system : UnixSystem<int, string> =
+        let system : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> createFile "f"
@@ -825,7 +833,7 @@ module TestDirectoryDescription =
         let asFifo =
             forgeTarget fd (OpenFileTarget.Fifo (inode, FifoAttachment.Unattached)) system
 
-        let mismatched (system : UnixSystem<int, string>) : bool =
+        let mismatched (system : UnixSystem<int, string, unit>) : bool =
             UnixSystem.checkInvariants system
             |> List.exists (fun defect ->
                 match defect with

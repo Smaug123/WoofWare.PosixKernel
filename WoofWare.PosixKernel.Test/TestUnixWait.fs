@@ -18,24 +18,24 @@ module TestUnixWait =
 
     let private withRegistry
         (registry : FileDescriptorRegistry)
-        (system : UnixSystem<int, string>)
-        : UnixSystem<int, string>
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
         =
         Lone.withFileDescriptors registry system
 
-    let private idOf (fd : int) (system : UnixSystem<int, string>) : OpenFileDescriptionId =
+    let private idOf (fd : int) (system : UnixSystem<int, string, unit>) : OpenFileDescriptionId =
         match FileDescriptorRegistry.tryFindWithId fd (Lone.fileDescriptors system) with
         | Some (id, _) -> id
         | None -> failwith $"fd %d{fd} names no description"
 
-    let private withThread (name : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private withThread (name : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         Threads.ensure name system
 
     /// Two epoll instances, which contend under `flock` because they share one
     /// anonymous inode, with an exclusive lock held through `locker`; and threads 1 to 4.
-    let private world : UnixSystem<int, string> * int * OpenFileDescriptionId * OpenFileDescriptionId =
+    let private world : UnixSystem<int, string, unit> * int * OpenFileDescriptionId * OpenFileDescriptionId =
         let system =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let lockerFd, registry =
@@ -60,7 +60,7 @@ module TestUnixWait =
 
         system, lockerFd, idOf lockerFd system, idOf blockedFd system
 
-    let private system : UnixSystem<int, string> =
+    let private system : UnixSystem<int, string, unit> =
         let system, _, _, _ = world
         system
 
@@ -78,13 +78,13 @@ module TestUnixWait =
 
     /// The park each thread makes: 1 and 2 wait on an epoll instance, 3 and 4 for a
     /// lock, so that both kinds of park are in the table at once.
-    let private parkOfThread (thread : int) : ParkedSyscall =
+    let private parkOfThread (thread : int) : ParkedSyscall<unit> =
         if thread <= 2 then
             ParkedSyscall.EpollWait
                 {
                     Epoll = blocked
                     MaxEvents = 1
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Deadline = None
                 }
         else
@@ -94,7 +94,7 @@ module TestUnixWait =
                     Mode = FlockMode.Exclusive
                 }
 
-    let private releaseLock (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private releaseLock (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match FileDescriptorRegistry.flock lockerFd FlockRequest.Release (Lone.fileDescriptors system) with
         | registry, None -> withRegistry registry system
         | _, Some error -> failwith $"expected the release to succeed, got %O{error}"
@@ -119,7 +119,7 @@ module TestUnixWait =
                 1, Gen.choose (5, 1000) |> Gen.map Op.Register
             ]
 
-    let private apply (op : Op) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+    let private apply (op : Op) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match op with
         | Op.Park thread ->
             // A re-park is a woken thread's.
@@ -289,27 +289,27 @@ module TestUnixWait =
     [<Test>]
     let ``a woken waiter holds its exclusive queue until it finishes, whatever the client remembers`` () : unit =
         let system =
-            UnixSystem.initial<int, string> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.ensure 1
             |> Threads.ensure 2
 
         let readFd, writeFd, system =
-            match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+            match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
             | Ok (Pipe2Answer.Created (readFd, writeFd), system) -> readFd, writeFd, system
             | other -> failwith $"pipe2 did not make a pipe: %A{other}"
 
-        let reads (thread : int) (system : UnixSystem<int, string>) : UnixSystem<int, string> =
-            match UnixReadWrite.tryRead (Callers.thread thread system) readFd UserBuffer.Mapped 1UL system with
+        let reads (thread : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+            match UnixReadWrite.tryRead (Callers.thread thread system) readFd (UserBuffer.Mapped ()) 1UL system with
             | Ok (ReadOutcome.WouldBlock _, system) -> system
             | other -> failwith $"expected thread %d{thread}'s read to sleep, got %A{other}"
 
-        let writesOne (system : UnixSystem<int, string>) : UnixSystem<int, string> =
+        let writesOne (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             match
                 WriteOutcomes.admitThenWrite
                     0
                     writeFd
-                    UserBuffer.Mapped
+                    (UserBuffer.Mapped ())
                     (System.Collections.Immutable.ImmutableArray.Create 7uy)
                     system
             with
@@ -333,16 +333,16 @@ module TestUnixWait =
             | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length = 1 -> system
             | other -> failwith $"expected thread 1's read to take a byte, got %A{other}"
 
-        Lone.waking [ 2 ] system |> ignore<UnixSystem<int, string>>
+        Lone.waking [ 2 ] system |> ignore<UnixSystem<int, string, unit>>
 
     [<Test>]
     let ``deadlines are those of the sleeping threads, not of the woken`` () : unit =
-        let waitUntil (deadline : int64) : ParkedSyscall =
+        let waitUntil (deadline : int64) : ParkedSyscall<unit> =
             ParkedSyscall.EpollWait
                 {
                     Epoll = blocked
                     MaxEvents = 1
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Deadline = Some deadline
                 }
 
@@ -496,7 +496,7 @@ module TestUnixWait =
     let private statedQueues
         (linux : bool)
         (pipeOf : OpenFileDescriptionId -> PipeId option)
-        (parked : ParkedSyscall)
+        (parked : ParkedSyscall<unit>)
         : ExclusiveWaitQueue list
         =
         match parked with
@@ -537,14 +537,14 @@ module TestUnixWait =
     /// A park of every kind, waiting on `description` wherever a park waits on
     /// one, with and without a deadline where it may have one, and each call a
     /// close can end both waiting and ended.
-    let private parksOn (description : OpenFileDescriptionId) : ParkedSyscall list =
+    let private parksOn (description : OpenFileDescriptionId) : ParkedSyscall<unit> list =
         [
             for deadline in [ None ; Some 5L ] do
                 ParkedSyscall.EpollWait
                     {
                         Epoll = description
                         MaxEvents = 1
-                        Buffer = UserBuffer.Mapped
+                        Buffer = UserBuffer.Mapped ()
                         Deadline = deadline
                     }
 
@@ -553,7 +553,7 @@ module TestUnixWait =
                         Kqueue = description
                         Fd = 3
                         MaxEvents = 1
-                        Buffer = UserBuffer.Mapped
+                        Buffer = UserBuffer.Mapped ()
                         Deadline = deadline
                     }
 
@@ -637,7 +637,7 @@ module TestUnixWait =
                 ParkedSyscall.Accept
                     {
                         Listener = target (SocketId 0L)
-                        Destination = UserBuffer.Mapped
+                        Destination = UserBuffer.Mapped ()
                         DeclaredLength = (Some 16u)
                         NewSocketNonBlocking = false
                         NewSocketCloseOnExec = false
@@ -646,14 +646,14 @@ module TestUnixWait =
                 ParkedSyscall.PipeRead
                     {
                         Reader = target (PipeId 0L)
-                        Buffer = UserBuffer.Mapped
+                        Buffer = UserBuffer.Mapped ()
                         Count = 1
                     }
 
                 ParkedSyscall.PipeWrite
                     {
                         Writer = target (PipeId 0L)
-                        Buffer = UserBuffer.Mapped
+                        Buffer = UserBuffer.Mapped ()
                         Count = 2
                         Written = 1
                         ReadsSeen = 0L
@@ -662,7 +662,7 @@ module TestUnixWait =
                 ParkedSyscall.ConnectionRead
                     {
                         Socket = target (SocketId 0L)
-                        Buffer = UserBuffer.Mapped
+                        Buffer = UserBuffer.Mapped ()
                         Count = 1
                         Call = TcpReceiveCall.Read
                     }
@@ -670,7 +670,7 @@ module TestUnixWait =
                 ParkedSyscall.ConnectionWrite
                     {
                         Socket = target (SocketId 0L)
-                        Buffer = UserBuffer.Mapped
+                        Buffer = UserBuffer.Mapped ()
                         Count = 2
                         Written = 1
                         Call = TcpSendCall.Write
@@ -694,14 +694,14 @@ module TestUnixWait =
             ParkedSyscall.InotifyRead
                 {
                     Instance = description
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Count = 16
                 }
 
             ParkedSyscall.DatagramReceive
                 {
                     ParkedDatagramReceive.Socket = SleepTarget.Waiting (description, 0)
-                    Buffer = UserBuffer.Mapped
+                    Buffer = UserBuffer.Mapped ()
                     Count = 16
                     Call = ParkedDatagramReceiveCall.Receive false
                     Chosen = false
@@ -725,8 +725,8 @@ module TestUnixWait =
     /// hold, under both flavours.
     [<Test>]
     let ``a park waits on the exclusive queues its wake condition names, and on no other`` () : unit =
-        let parkKind (parked : ParkedSyscall) : string =
-            (FSharpValue.GetUnionFields (parked, typeof<ParkedSyscall>) |> fst).Name
+        let parkKind (parked : ParkedSyscall<unit>) : string =
+            (FSharpValue.GetUnionFields (parked, typeof<ParkedSyscall<unit>>) |> fst).Name
 
         let queueKind (queue : ExclusiveWaitQueue) : string =
             match queue with
@@ -736,17 +736,17 @@ module TestUnixWait =
             | ExclusiveWaitQueue.PipeWriters _ -> "PipeWriters"
 
         let kinds =
-            FSharpType.GetUnionCases typeof<ParkedSyscall>
+            FSharpType.GetUnionCases typeof<ParkedSyscall<unit>>
             |> Array.map (fun case -> case.Name)
             |> Set.ofArray
 
         for platform in [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ] do
             let system =
-                UnixSystem.initial<int, string> platform
+                UnixSystem.initial<int, string, unit> platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
             let readFd, writeFd, system =
-                match UnixPipe.tryPipe2 (Callers.leader system) 0 UserBuffer.Mapped system with
+                match UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system with
                 | Ok (Pipe2Answer.Created (readFd, writeFd), system) -> readFd, writeFd, system
                 | other -> failwith $"pipe2 did not make a pipe: %A{other}"
 

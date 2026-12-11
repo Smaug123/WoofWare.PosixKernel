@@ -13,8 +13,8 @@ module internal WriteOutcomes =
 
     /// The answer and system of `outcome`, failing if the write raised a signal.
     let returned<'Answer, 'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (outcome : Result<WriteStep<'Answer, UnixSystem<'Thread, 'Handler>, 'Thread>, WriteRefusal>)
-        : Result<'Answer * UnixSystem<'Thread, 'Handler>, WriteRefusal>
+        (outcome : Result<WriteStep<'Answer, UnixSystem<'Thread, 'Handler, unit>, 'Thread>, WriteRefusal>)
+        : Result<'Answer * UnixSystem<'Thread, 'Handler, unit>, WriteRefusal>
         =
         outcome
         |> Result.map (fun outcome ->
@@ -36,8 +36,8 @@ module internal WriteOutcomes =
         (fd : int)
         (into : WriteInto)
         (bytes : ImmutableArray<byte>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread>, WriteRefusal>
         =
         Lone.UnixReadWrite.tryApplyWriteThrough fd into bytes system
         |> Result.map (fun (step, delivery) ->
@@ -54,10 +54,10 @@ module internal WriteOutcomes =
         (thread : 'Thread)
         (fd : int)
         (total : int)
-        (into : WriteIntoThenSleep)
+        (into : WriteIntoThenSleep<unit>)
         (bytes : ImmutableArray<byte>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler>, 'Thread>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread>
         =
         Lone.UnixReadWrite.applyWriteThenSleepThrough thread fd total into bytes system
 
@@ -72,10 +72,10 @@ module internal WriteOutcomes =
     let private stepsThenWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (bytes : ImmutableArray<byte>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler>, 'Thread> * Delivery option, WriteRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread> * Delivery option, WriteRefusal>
         =
         let thread = Caller.thread caller
 
@@ -129,11 +129,11 @@ module internal WriteOutcomes =
     let private stepsThenSend<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (bytes : ImmutableArray<byte>)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler>, 'Thread>, SendRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread>, SendRefusal>
         =
         let thread = Caller.thread caller
 
@@ -180,8 +180,8 @@ module internal WriteOutcomes =
     /// A paused write's or send's answer, in the shape of the internal steps
     /// the tests match on.
     let private stepOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler>)
-        : WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler>, 'Thread>
+        (fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>)
+        : WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread>
         =
         match fate with
         | ProcessFate.ProcessEnded (ended, system) -> WriteStep.ProcessEnded (ended, system)
@@ -220,10 +220,10 @@ module internal WriteOutcomes =
     let admitThenWriteDeliveringAs<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (bytes : ImmutableArray<byte>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler>, 'Thread> * Delivery option, WriteRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread> * Delivery option, WriteRefusal>
         =
         let actual =
             UnixReadWrite.tryWrite caller fd buffer (uint64 bytes.Length) system
@@ -239,10 +239,10 @@ module internal WriteOutcomes =
     let admitThenWriteAs<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (bytes : ImmutableArray<byte>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread>, WriteRefusal>
         =
         admitThenWriteDeliveringAs caller fd buffer bytes system |> Result.map fst
 
@@ -251,10 +251,10 @@ module internal WriteOutcomes =
     let admitThenWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (thread : 'Thread)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (bytes : ImmutableArray<byte>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread>, WriteRefusal>
         =
         admitThenWriteAs (Callers.thread thread system) fd buffer bytes system
 
@@ -264,11 +264,11 @@ module internal WriteOutcomes =
     let admitThenSendAs<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (bytes : ImmutableArray<byte>)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler>, 'Thread>, SendRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread>, SendRefusal>
         =
         let actual =
             UnixReadWrite.trySend caller fd buffer (uint64 bytes.Length) flags system
@@ -284,11 +284,11 @@ module internal WriteOutcomes =
     let admitThenSend<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (thread : 'Thread)
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (bytes : ImmutableArray<byte>)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler>, 'Thread>, SendRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread>, SendRefusal>
         =
         admitThenSendAs (Callers.thread thread system) fd buffer bytes flags system
 
@@ -299,8 +299,8 @@ module internal WriteOutcomes =
     let private stepsThenFinishWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
         (bytesAt : int -> int -> ImmutableArray<byte>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread>, WriteRefusal>
         =
         let thread = Caller.thread caller
 
@@ -329,8 +329,8 @@ module internal WriteOutcomes =
     let finishWriteAs<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (caller : Caller<'Thread>)
         (bytesAt : int -> int -> ImmutableArray<byte>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread>, WriteRefusal>
         =
         let actual =
             UnixReadWrite.tryFinishWrite caller system
@@ -355,10 +355,128 @@ module internal WriteOutcomes =
     let finishWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (thread : 'Thread)
         (bytesAt : int -> int -> ImmutableArray<byte>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread>, WriteRefusal>
         =
         finishWriteAs (Callers.thread thread system) bytesAt system
+
+    /// A whole `sendmsg(2)` by `caller` through `fd` with the raw flag word
+    /// `flags`, of iovecs of `lengths` bytes holding `bytes` gathered
+    /// (`ParkedCall.sentMessage`), made through `UnixSystem.tryStep` as a
+    /// client makes it; held to `stepsThenSend` of `bytes`, the same call as
+    /// `send(2)` of the iovecs' bytes gathered, which must answer the same,
+    /// and leave the same system unless the call sleeps, which leaves the
+    /// thread parked in the call it made.
+    let sendMsgAs<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (lengths : int list)
+        (bytes : ImmutableArray<byte>)
+        (flags : int)
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread>, SendRefusal>
+        =
+        let call =
+            Syscall.SendMsg (fd, CopiedArgument.Readable ((), ParkedCall.sentMessage lengths bytes), flags)
+
+        let actual =
+            match UnixSystem.tryStep caller call system with
+            | Ok (SteppedCall.SendMsg fate) -> Ok (stepOf fate)
+            | Ok other -> failwith $"sendmsg stepped as %A{other}"
+            | Error (SyscallRefusal.SendMsg refusal) -> Error refusal
+            | Error other -> failwith $"sendmsg refused as %A{other}"
+
+        let expected = stepsThenSend caller fd (UserBuffer.Mapped ()) bytes flags system
+
+        match expected, actual with
+        | Ok (WriteStep.WouldBlock (condition, _)), Ok (WriteStep.WouldBlock (condition', _)) when
+            condition = condition'
+            ->
+            ()
+        | _ when expected = actual -> ()
+        | _ -> failwith $"sendmsg of %A{lengths} answered %A{actual}, and send of its bytes gathered %A{expected}"
+
+        actual
+
+    /// The woken `sendmsg` of `caller`, whose iovecs are of `lengths` bytes
+    /// holding `payload` gathered, finished through `UnixWait.tryFinish` as a
+    /// client finishes it, given no message, and, if it stops at the copy,
+    /// resumed with `sendmsgWithBytes` of the bytes each of
+    /// `PausedSendMsgBytes.copyRanges` names of its iovec; held to the
+    /// family's own protocol (`UnixReadWrite.finishSendMsg`, then the same),
+    /// which must answer the same, and to `stepsThenFinishWrite`, the woken
+    /// `send` of the gathered bytes, which must too. A refusal of a woken
+    /// write is answered as the `WriteRefusal`.
+    let finishSendMsgAs<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (caller : Caller<'Thread>)
+        (lengths : int list)
+        (payload : ImmutableArray<byte>)
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread>, WriteRefusal>
+        =
+        let starts = List.scan (+) 0 lengths
+
+        // The bytes each range names of its iovec. Every iovec's base is the
+        // same `unit` token, so an iovec is known by its place.
+        let resumed (paused : PausedSendMsgBytes<'Thread, 'Handler, unit>) =
+            let ranges =
+                PausedSendMsgBytes.copyRanges paused
+                |> Seq.map snd
+                |> ImmutableArray.CreateRange
+
+            if ranges.Length <> lengths.Length then
+                failwith $"finishSendMsg named %d{ranges.Length} ranges of %d{lengths.Length} iovecs"
+
+            let bytes =
+                Seq.zip3 starts lengths ranges
+                |> Seq.map (fun (start, length, range) ->
+                    if
+                        range.FirstByte < 0
+                        || range.ByteCount < 0
+                        || range.FirstByte + range.ByteCount > length
+                    then
+                        failwith $"finishSendMsg named %A{range} of an iovec of %d{length} bytes"
+
+                    ImmutableArray.Create (payload, start + range.FirstByte, range.ByteCount)
+                )
+                |> ImmutableArray.CreateRange
+
+            UnixReadWrite.trySendMsgWithBytes bytes paused
+
+        let actual =
+            match UnixWait.tryFinish caller (Syscall.SendMsg (0, CopiedArgument.Opaque, 0)) system with
+            | Ok (FinishedCall.ConnectionWrite (CallProgress.Answered fate)) -> Ok (stepOf fate)
+            | Ok (FinishedCall.ConnectionWrite (CallProgress.NeedsCopyIn (ConnectionWriteCopy.SendMsg paused))) ->
+                resumed paused |> Result.map stepOf
+            | Ok other -> failwith $"a woken sendmsg finished as %A{other}"
+            | Error (FinishRefusal.SendMsg refusal) -> Error refusal
+            | Error other -> failwith $"a woken sendmsg was refused as %A{other}"
+
+        let throughFinish =
+            UnixReadWrite.tryFinishSendMsg caller system
+            |> CallProgress.resumeWith resumed
+            |> Result.map stepOf
+
+        if throughFinish <> actual then
+            failwith
+                $"a woken sendmsg finished through UnixWait as %A{actual}, and through finishSendMsg as %A{throughFinish}"
+
+        let gathered =
+            stepsThenFinishWrite caller (fun offset count -> ImmutableArray.Create (payload, offset, count)) system
+
+        let actual =
+            actual
+            |> Result.mapError (fun refusal ->
+                match refusal with
+                | SendRefusal.Resumed refusal -> refusal
+                | other -> failwith $"a woken sendmsg was refused as %A{other}, which no woken write is"
+            )
+
+        if gathered <> actual then
+            failwith
+                $"a woken sendmsg of %A{lengths} answered %A{actual}, and a woken send of its bytes gathered %A{gathered}"
+
+        actual
 
     /// A whole `write(2)` by `caller` of `bytes`, `admitThenWriteAs` from a
     /// mapped buffer: every answer the call gives, or the bytes the call takes
@@ -367,18 +485,18 @@ module internal WriteOutcomes =
         (caller : Caller<'Thread>)
         (fd : int)
         (bytes : ImmutableArray<byte>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread>, WriteRefusal>
         =
-        admitThenWriteAs caller fd UserBuffer.Mapped bytes system
+        admitThenWriteAs caller fd (UserBuffer.Mapped ()) bytes system
 
     /// `writeBytesAs` the thread `thread` of the only process on the machine.
     let writeBytes<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (thread : 'Thread)
         (fd : int)
         (bytes : ImmutableArray<byte>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler>, 'Thread>, WriteRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread>, WriteRefusal>
         =
         writeBytesAs (Callers.thread thread system) fd bytes system
 
@@ -389,18 +507,18 @@ module internal WriteOutcomes =
         (fd : int)
         (bytes : ImmutableArray<byte>)
         (flags : int)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler>, 'Thread>, SendRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteStep<WriteAnswer, UnixSystem<'Thread, 'Handler, unit>, 'Thread>, SendRefusal>
         =
-        admitThenSend thread fd UserBuffer.Mapped bytes flags system
+        admitThenSend thread fd (UserBuffer.Mapped ()) bytes flags system
 
     /// `UnixReadWrite.tryAdmitWrite` by the leader, through `returned`.
     let admitWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (count : uint64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<WriteAdmission * UnixSystem<'Thread, 'Handler>, WriteRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteAdmission<unit> * UnixSystem<'Thread, 'Handler, unit>, WriteRefusal>
         =
         Lone.UnixReadWrite.tryAdmitWrite (Lone.leader system) fd buffer count system
         |> returned
@@ -411,11 +529,16 @@ module internal WriteOutcomes =
     let writeDelivering<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (fd : int)
         (bytes : ImmutableArray<byte>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<(WriteAnswer * UnixSystem<'Thread, 'Handler>) * Delivery option, WriteRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<(WriteAnswer * UnixSystem<'Thread, 'Handler, unit>) * Delivery option, WriteRefusal>
         =
         match
-            admitThenWriteDeliveringAs (Callers.thread (Lone.leader system) system) fd UserBuffer.Mapped bytes system
+            admitThenWriteDeliveringAs
+                (Callers.thread (Lone.leader system) system)
+                fd
+                (UserBuffer.Mapped ())
+                bytes
+                system
         with
         | Error refusal -> Error refusal
         | Ok (step, delivery) -> returned (Ok step) |> Result.map (fun returned -> returned, delivery)
@@ -425,10 +548,10 @@ module internal WriteOutcomes =
     let write<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (fd : int)
         (bytes : ImmutableArray<byte>)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<WriteAnswer * UnixSystem<'Thread, 'Handler>, WriteRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteAnswer * UnixSystem<'Thread, 'Handler, unit>, WriteRefusal>
         =
-        admitThenWrite (Lone.leader system) fd UserBuffer.Mapped bytes system
+        admitThenWrite (Lone.leader system) fd (UserBuffer.Mapped ()) bytes system
         |> returned
 
     /// A whole `pwrite(2)` by the thread `thread` of the only process on the
@@ -442,11 +565,11 @@ module internal WriteOutcomes =
         (fd : int)
         (bytes : ImmutableArray<byte>)
         (offset : int64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<WriteAnswer * UnixSystem<'Thread, 'Handler>, PWriteRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteAnswer * UnixSystem<'Thread, 'Handler, unit>, PWriteRefusal>
         =
         let steps =
-            match Lone.UnixReadWrite.tryAdmitPWrite fd UserBuffer.Mapped (uint64 bytes.Length) offset system with
+            match Lone.UnixReadWrite.tryAdmitPWrite fd (UserBuffer.Mapped ()) (uint64 bytes.Length) offset system with
             | Error refusal -> Error refusal
             | Ok (PWriteAdmission.Answered answer) -> Ok (answer, system)
             | Ok (PWriteAdmission.DeviceAnswered (answer, inode, through)) ->
@@ -462,7 +585,7 @@ module internal WriteOutcomes =
             UnixReadWrite.tryPwrite
                 (Callers.thread thread system)
                 fd
-                UserBuffer.Mapped
+                (UserBuffer.Mapped ())
                 (uint64 bytes.Length)
                 offset
                 system
@@ -481,10 +604,10 @@ module internal WriteAdmissions =
     /// The admission, having checked that the system came back as it arrived.
     let unchanged<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (fd : int)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (count : uint64)
-        (system : UnixSystem<'Thread, 'Handler>)
-        : Result<WriteAdmission, WriteRefusal>
+        (system : UnixSystem<'Thread, 'Handler, unit>)
+        : Result<WriteAdmission<unit>, WriteRefusal>
         =
         WriteOutcomes.admitWrite fd buffer count system
         |> Result.map (fun (admission, after) ->

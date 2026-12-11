@@ -54,7 +54,7 @@ module TestUnionCaseName =
 
     [<Test>]
     let ``every Syscall's name is the first word %A prints`` () : unit =
-        agreesWithFormatting<Syscall<int, string>> ()
+        agreesWithFormatting<Syscall<int, string, unit>> ()
 
     [<Test>]
     let ``a type that is no union is refused`` () : unit =

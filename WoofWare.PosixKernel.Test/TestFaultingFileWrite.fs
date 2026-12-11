@@ -153,9 +153,9 @@ module TestFaultingFileWrite =
             }
 
     /// The address each of the probe's buffers names.
-    let private bufferOf (name : string) : UserBuffer =
+    let private bufferOf (name : string) : UserBuffer<unit> =
         match name with
-        | "mapped" -> UserBuffer.Mapped
+        | "mapped" -> UserBuffer.Mapped ()
         | "null" -> UserBuffer.Unmapped 0UL
         // Any address below the user limit that no mapping backs.
         | "protnone" -> UserBuffer.Unmapped 0x0000_7000_0000_0000UL
@@ -238,7 +238,7 @@ module TestFaultingFileWrite =
         (before : int)
         (call : string)
         (offset : int64)
-        (buffer : UserBuffer)
+        (buffer : UserBuffer<unit>)
         (count : int)
         : Ended
         =
@@ -254,7 +254,7 @@ module TestFaultingFileWrite =
                 ]
 
         let system =
-            UnixSystem.initial<int, string> platform
+            UnixSystem.initial<int, string, unit> platform
             |> Launched.fileSystem
                 (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
                 {
@@ -290,8 +290,8 @@ module TestFaultingFileWrite =
 
         let system = UnixSystem.advanceClock 1_000_000_000L system
 
-        let stat (system : UnixSystem<int, string>) : FileStatus =
-            match UnixPathResolution.fstat caller fd UserBuffer.Mapped system with
+        let stat (system : UnixSystem<int, string, unit>) : FileStatus =
+            match UnixPathResolution.fstat caller fd (UserBuffer.Mapped ()) system with
             | FileStatusAnswer.Reported status -> status
             | other -> failwith $"fstat: %A{other}"
 
@@ -300,7 +300,7 @@ module TestFaultingFileWrite =
         let bytes =
             ImmutableArray.CreateRange (Array.init count (fun i -> byte "WORLD".[i % 5]))
 
-        let answered : Result<WriteAnswer * UnixSystem<int, string>, string> =
+        let answered : Result<WriteAnswer * UnixSystem<int, string, unit>, string> =
             if call = "write" then
                 UnixReadWrite.tryWrite caller fd buffer (uint64 count) system
                 |> Result.map (CallProgress.mapAnswered (fun fate -> fate, None))
@@ -341,7 +341,7 @@ module TestFaultingFileWrite =
                 Some (records |> List.map (fun record -> record.Mask)), system
 
         let contents =
-            match UnixReadWrite.pread caller fd UserBuffer.Mapped (uint64 statAfter.Size) 0L system with
+            match UnixReadWrite.pread caller fd (UserBuffer.Mapped ()) (uint64 statAfter.Size) 0L system with
             | ReadAnswer.Completed read, _ -> read.AsSpan().ToArray ()
             | other -> failwith $"pread: %A{other}"
 
@@ -488,10 +488,10 @@ module TestFaultingFileWrite =
 
             let owner, credentials = standingOf standing
 
-            let go (buffer : UserBuffer) =
+            let go (buffer : UserBuffer<unit>) =
                 run platform owner credentials size mode call offset buffer count
 
-            let succeeded = go UserBuffer.Mapped
+            let succeeded = go (UserBuffer.Mapped ())
             let faulted = go (UserBuffer.Unmapped address)
 
             match succeeded, faulted with
