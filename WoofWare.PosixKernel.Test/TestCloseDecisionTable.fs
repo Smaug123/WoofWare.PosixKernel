@@ -388,12 +388,18 @@ module TestCloseDecisionTable =
                 [ Call.Accept, Via.Closed ; Call.Accept, Via.Dup ]
                 (served [ Seen.Failed UnixError.ECONNABORTED ; Seen.Failed UnixError.ECONNABORTED ] (Held.HeldBy 0))
             row
-                "Darwin UDP socket, receives through the original and a dup: the close drains, ending both"
+                "Darwin UDP socket, receives through the original, a dup and the original: the close drains, ending all three"
                 "udp-sleepers.darwin-27.0.txt V11"
                 darwin
                 Object.Datagram
-                [ Call.Recv, Via.Closed ; Call.Recv, Via.Dup ]
-                (served [ Seen.Failed UnixError.EBADF ; Seen.Failed UnixError.EBADF ] (Held.HeldBy 0))
+                [ Call.Recv, Via.Closed ; Call.Recv, Via.Dup ; Call.Recv, Via.Closed ]
+                (served
+                    [
+                        Seen.Failed UnixError.EBADF
+                        Seen.Failed UnixError.EBADF
+                        Seen.Failed UnixError.EBADF
+                    ]
+                    (Held.HeldBy 0))
             (row
                 "Darwin UDP socket, the original's receive woken by a datagram and awaiting its finish: refused"
                 "unmeasured: which of the close's EBADF (udp-sleepers.darwin-27.0.txt V11) and the datagram a woken receive answers"
@@ -510,12 +516,12 @@ module TestCloseDecisionTable =
                 [ Call.Accept, Via.Closed ; Call.Accept, Via.Dup ]
                 (served [ Seen.Asleep ; Seen.Asleep ] (Held.HeldBy 2))
             row
-                "Linux UDP socket, receives through the original and a dup: nothing ends"
+                "Linux UDP socket, receives through the original, a dup and the original: nothing ends"
                 "udp-sleepers.linux-6.18.5-aarch64.txt V11"
                 linux
                 Object.Datagram
-                [ Call.Recv, Via.Closed ; Call.Recv, Via.Dup ]
-                (served [ Seen.Asleep ; Seen.Asleep ] (Held.HeldBy 2))
+                [ Call.Recv, Via.Closed ; Call.Recv, Via.Dup ; Call.Recv, Via.Closed ]
+                (served [ Seen.Asleep ; Seen.Asleep ; Seen.Asleep ] (Held.HeldBy 3))
             (row
                 "Linux poll watching the number closed: refused, even with a dup keeping the description"
                 "poll-timeout.c section E3 (Linux: POLLNVAL at the timeout, the number looked up again)"
@@ -628,12 +634,12 @@ module TestCloseDecisionTable =
         system |> nonBlocking fd true |> fill 65536 |> nonBlocking fd false
 
     /// The leader's reads of `fd` through a non-blocking description, until
-    /// `EAGAIN` or end of file.
+    /// `EAGAIN`: every row that empties a buffer keeps a writer's hold on it,
+    /// so end of file fails the row.
     let private emptied (fd : int) (system : World) : World =
         let rec empty (system : World) =
             match UnixReadWrite.tryRead (Callers.leader system) fd (UserBuffer.Mapped ()) 65536UL system with
             | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length > 0 -> empty system
-            | Ok (ReadOutcome.Answered (ReadAnswer.Completed _), system)
             | Ok (ReadOutcome.Answered (ReadAnswer.Failed UnixError.EAGAIN), system) -> system
             | other -> failwith $"emptying fd %d{fd}: %A{other}"
 
