@@ -263,9 +263,9 @@ module internal DatagramDelivery =
             )
 
         let earliest =
-            (earliestIn None system.Threads, ProcessTable.withParks system.Others)
+            (earliestIn None system.Threads, OtherProcesses.withParks system.Others)
             ||> Set.fold (fun earliest key ->
-                earliestIn earliest (ProcessTable.find "DatagramDelivery.deliver" key system.Others).Threads
+                earliestIn earliest (OtherProcesses.find "DatagramDelivery.deliver" key system.Others).Threads
             )
 
         match earliest with

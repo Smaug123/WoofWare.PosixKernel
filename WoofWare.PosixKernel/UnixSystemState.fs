@@ -225,6 +225,50 @@ type UnixSystem<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handl
             Sweep : WakeMemo<'Thread, 'Handler, 'Address>
         }
 
+/// Every process on the machine but the one a `ProcessView` is of: what a
+/// call's body may read of the other processes, which it may not change.
+///
+/// Its representation is private to this file, so that the queries of
+/// `OtherProcesses`, which only read, are all a call's body can do with it,
+/// and `ProcessView.unfocus` puts every other process back as it was.
+[<Struct>]
+type internal OtherProcesses<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
+    private
+        {
+            Table : ProcessTable<'Thread, 'Handler, 'Address>
+        }
+
+/// Reading the other processes of a `ProcessView`.
+[<RequireQualifiedAccess>]
+module internal OtherProcesses =
+
+    /// Every other process's slot, by its key (`ProcessTable.slots`).
+    let slots<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (others : OtherProcesses<'Thread, 'Handler, 'Address>)
+        : Map<int32, ProcessSlot<'Thread, 'Handler, 'Address>>
+        =
+        ProcessTable.slots others.Table
+
+    /// The keys of the other processes some thread of whose is parked in a
+    /// syscall, asleep or woken, in increasing order
+    /// (`ProcessTable.withParks`).
+    let withParks<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (others : OtherProcesses<'Thread, 'Handler, 'Address>)
+        : Set<int32>
+        =
+        ProcessTable.withParks others.Table
+
+    /// The slot under `key`, failing loudly if there is none
+    /// (`ProcessTable.find`): `operation` names the function that read it.
+    let find<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (operation : string)
+        (key : int32)
+        (others : OtherProcesses<'Thread, 'Handler, 'Address>)
+        : ProcessSlot<'Thread, 'Handler, 'Address>
+        =
+        ProcessTable.find operation key others.Table
+
 /// One process's view of a `UnixSystem`, which a call's body works on: the
 /// machine, which thread each processor runs, the process with its threads,
 /// and every other process, held apart from it.
@@ -249,8 +293,9 @@ type internal ProcessView<'Thread, 'Handler, 'Address
         Threads : ThreadTable<'Thread, 'Address>
         /// The process's leader: see `ProcessSlot.Leader`.
         Leader : 'Thread
-        /// Every process on the machine but this one.
-        Others : ProcessTable<'Thread, 'Handler, 'Address>
+        /// Every process on the machine but this one, which a call's body
+        /// reads and does not change.
+        Others : OtherProcesses<'Thread, 'Handler, 'Address>
         /// The kernel's wake memo (`UnixSystem.Sweep`), which no call's body
         /// reads: held so that putting the view back puts it back too.
         Sweep : WakeMemo<'Thread, 'Handler, 'Address>
@@ -275,7 +320,10 @@ module internal ProcessView =
             Process = slot.Process
             Threads = slot.Threads
             Leader = slot.Leader
-            Others = ProcessTable.remove (ProcessId.toInt32 pid) system.Processes
+            Others =
+                {
+                    Table = ProcessTable.remove (ProcessId.toInt32 pid) system.Processes
+                }
             Sweep = system.Sweep
         }
 
@@ -296,7 +344,7 @@ module internal ProcessView =
                         Threads = view.Threads
                         Leader = view.Leader
                     }
-                    view.Others
+                    view.Others.Table
             Sweep = view.Sweep
         }
 
@@ -318,7 +366,7 @@ module internal ProcessView =
         {
             Machine = view.Machine
             Scheduling = view.Scheduling
-            Processes = view.Others
+            Processes = view.Others.Table
             Sweep = view.Sweep
         }
 
@@ -336,7 +384,7 @@ module internal ProcessView =
         && ProcessId.toInt32 view.ProcessId = ProcessId.toInt32 focused.ProcessId
         && obj.ReferenceEquals (view.Process, focused.Process)
         && obj.ReferenceEquals (view.Threads, focused.Threads)
-        && obj.ReferenceEquals (view.Others, focused.Others)
+        && obj.ReferenceEquals (view.Others.Table, focused.Others.Table)
         && System.Collections.Generic.EqualityComparer<'Thread>.Default.Equals (view.Leader, focused.Leader)
 
     /// `unfocus`, for a view derived from `focused`, the view of `origin` a

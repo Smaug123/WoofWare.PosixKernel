@@ -2832,9 +2832,9 @@ module UnixConnection =
             |> Set.exists (fun name -> except <> ValueSome name && asleepOnListener (UnixThreadTable.get name threads))
 
         anyAsleep (ValueSome thread) system.Threads
-        || (ProcessTable.withParks system.Others
+        || (OtherProcesses.withParks system.Others
             |> Set.exists (fun key ->
-                anyAsleep ValueNone (ProcessTable.find "UnixConnection.accept" key system.Others).Threads
+                anyAsleep ValueNone (OtherProcesses.find "UnixConnection.accept" key system.Others).Threads
             ))
 
     let private finishAcceptHolding<'Thread, 'Handler, 'Address
