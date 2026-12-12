@@ -12,8 +12,8 @@ open NUnit.Framework
 module TestCoverageSample =
 
     /// Cases whose shape depends on the size and the seed they are drawn from.
-    let private sized : Arbitrary<int list> =
-        Arb.fromGen (Gen.sized (fun size -> Gen.listOfLength size (Gen.choose (0, 1000))))
+    let private sized : Gen<int list> =
+        Gen.sized (fun size -> Gen.listOfLength size (Gen.choose (0, 1000)))
 
     /// Each index `replayRange count first stop` calls back with, and the case
     /// it gives with it, in order.

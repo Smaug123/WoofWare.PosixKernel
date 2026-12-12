@@ -3468,7 +3468,7 @@ module TestMultiProcessFuzz =
             propertyCases
             first
             stop
-            (Arb.fromGen caseGen)
+            caseGen
             (fun index case ->
                 let answer = answerOf case
 
@@ -3571,12 +3571,7 @@ module TestMultiProcessFuzz =
     let ``Update multi-process oracle`` () : unit =
         let answers = ResizeArray<FixedAnswer> ()
 
-        CoverageSample.replayRange
-            propertyCases
-            0
-            propertyCases
-            (Arb.fromGen caseGen)
-            (fun _ case -> answers.Add (answerOf case))
+        CoverageSample.replayRange propertyCases 0 propertyCases caseGen (fun _ case -> answers.Add (answerOf case))
 
         match System.Environment.GetEnvironmentVariable "POSIXKERNEL_ORACLE_DUMP" with
         | null

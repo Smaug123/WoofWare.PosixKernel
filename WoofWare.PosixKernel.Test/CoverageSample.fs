@@ -89,12 +89,14 @@ module CoverageSample =
         coverage
 
     /// Calls `record` with the index and the case of each case of the fixed
-    /// sample `arbitrary` generates for a `config` of `count` tests whose index
+    /// sample `generator` generates for a `config` of `count` tests whose index
     /// is at least `first` and less than `stop`, in the order they are drawn.
     /// The fixed sample is the cases `check` counts coverage over for
-    /// `Config.QuickThrowOnFailure.WithMaxTest count`, indexed from 0 in the
-    /// order drawn; this draws every one of them, and does nothing with those
-    /// outside the range.
+    /// `Config.QuickThrowOnFailure.WithMaxTest count` and `Arb.fromGen
+    /// generator`, indexed from 0 in the order drawn; this draws every one of
+    /// them, and does nothing with those outside the range. It takes a
+    /// generator rather than an `Arbitrary` because it shrinks nothing: a
+    /// shrink candidate is not a case of the fixed sample.
     ///
     /// An exception from `record` fails the check with a message that names
     /// the case's index, and FsCheck's account of the size and seed it drew
@@ -103,7 +105,7 @@ module CoverageSample =
         (count : int)
         (first : int)
         (stop : int)
-        (arbitrary : Arbitrary<'a>)
+        (generator : Gen<'a>)
         (record : int -> 'a -> unit)
         : unit
         =
@@ -133,7 +135,7 @@ module CoverageSample =
                 with e ->
                     raise (exn ($"case %d{index} of the fixed sample of %d{count} failed: %s{e.Message}", e))
 
-        Check.One (config, Prop.forAll arbitrary property)
+        Check.One (config, Prop.forAll (Arb.fromGen generator) property)
 
         if drawn.Value <> count then
             failwith $"CoverageSample.replayRange: drew %d{drawn.Value} cases, not %d{count}"
