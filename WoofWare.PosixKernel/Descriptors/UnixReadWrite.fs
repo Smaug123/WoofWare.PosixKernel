@@ -3505,18 +3505,10 @@ module UnixReadWrite =
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<ReadOutcome * ProcessView<'Thread, 'Handler, 'Address>, ReadRefusal>
         =
-        let held =
-            match UnixThreadTable.parkedFor thread system.Threads with
-            | Some parked -> ParkedSyscall.descriptions parked
-            | None -> []
-
         // The call's reference to the read end goes as it returns, and with it
         // the read end, if no descriptor names it any more
         // (`open-file-references.c` section B1).
-        finishReadHolding thread system
-        |> Result.map (fun (outcome, after) ->
-            outcome, ObjectLifetime.releaseUnreferencedUnrefusable "UnixReadWrite.finishRead" held after
-        )
+        ObjectLifetime.finishReleasingPark "UnixReadWrite.finishRead" thread (finishReadHolding thread) system
 
     /// `finishRead`, with a refusal answered as the `Error` rather than raised.
     let internal tryFinishRead<'Thread, 'Handler, 'Address
@@ -4697,21 +4689,15 @@ module UnixReadWrite =
             |> intoConnection connectionId connectionEnd bytes transfer
             |> tookPart thread call writer fd buffer total bytes.Length connectionId connectionEnd
 
-    /// `outcome`, with the open file descriptions `held`, which the write held
-    /// while it slept, released if nothing references them now: the call's
-    /// reference goes as it returns, and with it the write end, if no
-    /// descriptor names it any more (`open-file-references.c` section C1). A
-    /// write that still sleeps, or is to be given more bytes, holds them yet.
-    let private releasedAfterWrite<'Answer, 'Thread, 'Handler, 'Address
+    /// `outcome` with `release` applied to each system the write carries on
+    /// in, for `ObjectLifetime.finishReleasingParkWith`: every one but what a
+    /// process's end left.
+    let private returnedInWrite<'Answer, 'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
-        (caller : string)
-        (held : OpenFileDescriptionId list)
+        (release : ProcessView<'Thread, 'Handler, 'Address> -> ProcessView<'Thread, 'Handler, 'Address>)
         (outcome : WriteStep<'Answer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>)
         : WriteStep<'Answer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>
         =
-        let release (system : ProcessView<'Thread, 'Handler, 'Address>) =
-            ObjectLifetime.releaseUnreferencedUnrefusable caller held system
-
         match outcome with
         | WriteStep.Returns (answer, system) -> WriteStep.Returns (answer, release system)
         | WriteStep.ReturnsRaising (answer, signal, system) -> WriteStep.ReturnsRaising (answer, signal, release system)
@@ -5208,11 +5194,6 @@ module UnixReadWrite =
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<WriteStep<WriteResumption<'Address>, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, WriteRefusal>
         =
-        let held =
-            match UnixThreadTable.parkedFor thread system.Threads with
-            | Some parked -> ParkedSyscall.descriptions parked
-            | None -> []
-
         // An admission that answers is the call returning.
         let moved (written : int) (resumption : WriteResumption<'Address>) : bool =
             match resumption with
@@ -5221,13 +5202,25 @@ module UnixReadWrite =
 
         let marking = waitingWriter thread system
 
-        admitFinishWriteHolding thread system
-        |> Result.map (fun outcome ->
-            match marking with
-            | Some (description, written) -> markedAfterWrite description (moved written) outcome
-            | None -> outcome
-        )
-        |> Result.map (releasedAfterWrite "UnixReadWrite.finishWrite" held)
+        let admit
+            (system : ProcessView<'Thread, 'Handler, 'Address>)
+            : Result<
+                  WriteStep<WriteResumption<'Address>, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>,
+                  WriteRefusal
+               >
+            =
+            admitFinishWriteHolding thread system
+            |> Result.map (fun outcome ->
+                match marking with
+                | Some (description, written) -> markedAfterWrite description (moved written) outcome
+                | None -> outcome
+            )
+
+        // The call's reference to the write end goes as it returns, and with it
+        // the write end, if no descriptor names it any more
+        // (`open-file-references.c` section C1). One to be given more bytes
+        // still sleeps, and holds it yet.
+        ObjectLifetime.finishReleasingParkWith "UnixReadWrite.finishWrite" thread returnedInWrite admit system
 
     /// `tryApplyResumedWrite` of `parked`, a write asleep on the pipe `pipeId`,
     /// made through `writer` and `fd`.
@@ -5286,35 +5279,39 @@ module UnixReadWrite =
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, WriteRefusal>
         =
-        // What the call holds while it sleeps, which it lets go of as it
-        // returns, and the description a `write` marks written if it returns
-        // having moved bytes, as `waitingWriter` finds it: a `send` marks none.
-        let parked, marking =
+        // The description a `write` marks written if it returns having moved
+        // bytes, as `waitingWriter` finds it: a `send` marks none.
+        let marking =
             match into with
-            | WriteResumed.Pipe (_, writer, _, parked) -> ParkedSyscall.PipeWrite parked, Some (writer, parked.Written)
+            | WriteResumed.Pipe (_, writer, _, parked) -> Some (writer, parked.Written)
             | WriteResumed.Connection (_, _, _, writer, _, parked) ->
-                let marking =
-                    match parked.Call with
-                    | TcpSendCall.Write -> Some (writer, parked.Written)
-                    | TcpSendCall.Send _
-                    | TcpSendCall.SendMsg _ -> None
+                match parked.Call with
+                | TcpSendCall.Write -> Some (writer, parked.Written)
+                | TcpSendCall.Send _
+                | TcpSendCall.SendMsg _ -> None
 
-                ParkedSyscall.ConnectionWrite parked, marking
+        let apply
+            (system : ProcessView<'Thread, 'Handler, 'Address>)
+            : Result<WriteStep<WriteAnswer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, WriteRefusal>
+            =
+            let outcome =
+                match into with
+                | WriteResumed.Pipe (pipeId, writer, fd, parked) ->
+                    applyResumedPipeWrite thread pipeId writer fd parked bytes system
+                | WriteResumed.Connection (socketId, connectionId, connectionEnd, writer, fd, parked) ->
+                    applyResumedConnectionWrite thread socketId connectionId connectionEnd writer fd parked bytes system
 
-        let outcome =
-            match into with
-            | WriteResumed.Pipe (pipeId, writer, fd, parked) ->
-                applyResumedPipeWrite thread pipeId writer fd parked bytes system
-            | WriteResumed.Connection (socketId, connectionId, connectionEnd, writer, fd, parked) ->
-                applyResumedConnectionWrite thread socketId connectionId connectionEnd writer fd parked bytes system
+            outcome
+            |> Result.map (fun outcome ->
+                match marking with
+                | Some (description, written) -> markedAfterWrite description (returnsHavingMoved written) outcome
+                | None -> outcome
+            )
 
-        outcome
-        |> Result.map (fun outcome ->
-            match marking with
-            | Some (description, written) -> markedAfterWrite description (returnsHavingMoved written) outcome
-            | None -> outcome
-        )
-        |> Result.map (releasedAfterWrite "UnixReadWrite.writeWithBytes" (ParkedSyscall.descriptions parked))
+        // The call's reference to the write end goes as it returns, as the
+        // admission's does: `system`, the one the admission answered with,
+        // still has the thread parked on it.
+        ObjectLifetime.finishReleasingParkWith "UnixReadWrite.writeWithBytes" thread returnedInWrite apply system
 
     /// A `WriteRefusal` from the connected-socket path `send` shares with
     /// `write`, as `send`'s own.
@@ -8164,23 +8161,30 @@ module UnixReadWrite =
               ReceiveRefusal
            >
         =
-        let held =
-            match UnixThreadTable.parkedFor thread system.Threads with
-            | Some parked -> ParkedSyscall.descriptions parked
-            | None -> []
+        // A call stopped for its length cell is still parked.
+        let returnedIn
+            (release : ProcessView<'Thread, 'Handler, 'Address> -> ProcessView<'Thread, 'Handler, 'Address>)
+            (progress :
+                CallProgress<
+                    PausedRecvFrom<'Thread, 'Handler, 'Address>,
+                    RecvFromOutcome * ProcessView<'Thread, 'Handler, 'Address>
+                 >)
+            : CallProgress<
+                  PausedRecvFrom<'Thread, 'Handler, 'Address>,
+                  RecvFromOutcome * ProcessView<'Thread, 'Handler, 'Address>
+               >
+            =
+            progress
+            |> CallProgress.mapAnswered (fun (outcome, after) -> outcome, release after)
 
         // The call's reference to the socket goes as it returns, and with it
         // the socket, if no descriptor names it any more, as a read's does.
-        finishRecvFromHolding thread read system
-        |> Result.map (fun progress ->
-            match progress with
-            | CallProgress.NeedsCopyIn _ -> progress
-            | CallProgress.Answered (outcome, after) ->
-                CallProgress.Answered (
-                    outcome,
-                    ObjectLifetime.releaseUnreferencedUnrefusable "UnixReadWrite.finishRecvFrom" held after
-                )
-        )
+        ObjectLifetime.finishReleasingParkWith
+            "UnixReadWrite.finishRecvFrom"
+            thread
+            returnedIn
+            (finishRecvFromHolding thread read)
+            system
 
     /// `tryFinishRecvFrom` once `Entry` has admitted its caller.
     let internal tryFinishRecvFromIn<'Thread, 'Handler, 'Address

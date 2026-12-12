@@ -643,3 +643,58 @@ module ObjectLifetime =
         | Error refusal ->
             failwith
                 $"%s{caller}: releasing the open file descriptions %A{descriptions} as the call returned was refused, but this call holds none that can be the last reference to a socket whose release can be refused (this is a bug in this library): %s{DescriptionReleaseRefusal.describe refusal}"
+
+    /// What `finish` answers for the call `thread` is parked in, with each open
+    /// file description that park holds released if nothing references it any
+    /// more (`releaseUnreferencedUnrefusable`, naming `caller`), in each system
+    /// `returnedIn` hands to its function: as a real kernel's call drops its
+    /// reference to each file it found as it returns, so that a description
+    /// whose last descriptor closed while the call slept goes then.
+    ///
+    /// Releases in the system the call answers, not the one it was given, so a
+    /// call that sleeps again, whose park still holds the descriptions,
+    /// releases none of them. `returnedIn` applies its function to each system
+    /// the outcome carries on in, and leaves alone what is not one: a call
+    /// paused for a copy from the process's memory, whose system still has the
+    /// thread parked, and what a process's end left, which its teardown has
+    /// already released. A refusal releases nothing.
+    let internal finishReleasingParkWith<'Outcome, 'Refusal, 'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : string)
+        (thread : 'Thread)
+        (returnedIn :
+            (ProcessView<'Thread, 'Handler, 'Address> -> ProcessView<'Thread, 'Handler, 'Address>)
+                -> 'Outcome
+                -> 'Outcome)
+        (finish : ProcessView<'Thread, 'Handler, 'Address> -> Result<'Outcome, 'Refusal>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<'Outcome, 'Refusal>
+        =
+        let held =
+            match UnixThreadTable.parkedFor thread system.Threads with
+            | Some parked -> ParkedSyscall.descriptions parked
+            | None -> []
+
+        finish system
+        |> Result.map (returnedIn (releaseUnreferencedUnrefusable caller held))
+
+    /// `finishReleasingParkWith`, for a call whose outcome is its answer and
+    /// the system it carries on in.
+    let internal finishReleasingPark<'Answer, 'Refusal, 'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : string)
+        (thread : 'Thread)
+        (finish :
+            ProcessView<'Thread, 'Handler, 'Address>
+                -> Result<'Answer * ProcessView<'Thread, 'Handler, 'Address>, 'Refusal>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<'Answer * ProcessView<'Thread, 'Handler, 'Address>, 'Refusal>
+        =
+        let returnedIn
+            (release : ProcessView<'Thread, 'Handler, 'Address> -> ProcessView<'Thread, 'Handler, 'Address>)
+            (answer : 'Answer, after : ProcessView<'Thread, 'Handler, 'Address>)
+            : 'Answer * ProcessView<'Thread, 'Handler, 'Address>
+            =
+            answer, release after
+
+        finishReleasingParkWith caller thread returnedIn finish system

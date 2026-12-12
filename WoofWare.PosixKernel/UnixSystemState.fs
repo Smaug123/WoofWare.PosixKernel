@@ -736,9 +736,10 @@ module internal UnixParkState =
     /// a return to user mode if a signal is deliverable to it
     /// (`OwedReturns.markIfDue`), since it takes its signals once it has left
     /// the park. Destroys no description: a description only the park held
-    /// stays in the table until `ObjectLifetime.releaseUnreferenced` is asked
-    /// about it. A Darwin poll's kqueue, which nothing but its park reaches,
-    /// goes with the park, as does an arrival's choice of a datagram receive.
+    /// stays in the table until the call's finishing function releases it
+    /// (`ObjectLifetime.finishReleasingParkWith`). A Darwin poll's kqueue,
+    /// which nothing but its park reaches, goes with the park, as does an
+    /// arrival's choice of a datagram receive.
     let unpark<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (system : ProcessView<'Thread, 'Handler, 'Address>)

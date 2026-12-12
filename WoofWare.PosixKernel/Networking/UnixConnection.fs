@@ -2954,18 +2954,10 @@ module UnixConnection =
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<AcceptOutcome * ProcessView<'Thread, 'Handler, 'Address>, AcceptRefusal>
         =
-        let held =
-            match UnixThreadTable.parkedFor thread system.Threads with
-            | Some parked -> ParkedSyscall.descriptions parked
-            | None -> []
-
         // The call's reference to the listener goes as it returns, and with it
         // the listener, if no descriptor names it any more
         // (`open-file-references.c` section A1).
-        match finishAcceptHolding thread system with
-        | Error refusal -> Error refusal
-        | Ok (outcome, after) ->
-            Ok (outcome, ObjectLifetime.releaseUnreferencedUnrefusable "UnixConnection.finishAccept" held after)
+        ObjectLifetime.finishReleasingPark "UnixConnection.finishAccept" thread (finishAcceptHolding thread) system
 
     /// `finishAccept`, with a refusal answered as the `Error` rather than raised.
     let internal tryFinishAccept<'Thread, 'Handler, 'Address

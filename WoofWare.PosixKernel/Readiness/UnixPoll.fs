@@ -1865,8 +1865,7 @@ module UnixPoll =
         tryPollWithEntries entries paused
         |> Refusal.orRaise "UnixPoll.pollWithEntries" PollRefusal.kind PollRefusal.describe
 
-    /// `tryFinishPoll` once `Entry` has admitted its caller.
-    let internal tryFinishPollIn<'Thread, 'Handler, 'Address
+    let private finishPollHolding<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
@@ -1874,29 +1873,28 @@ module UnixPoll =
         =
         UnixThreadTable.expectParked
             "UnixPoll.finishPoll"
-            (fun held ->
-                match held with
-                | ParkedSyscall.Poll parked ->
-                    // `close` refuses to close a descriptor a parked Linux poll
-                    // watches, so each description the call held is still named by its
-                    // descriptor; released all the same, as every finishing call
-                    // releases what its park held.
-                    finishLinuxPoll thread parked system
-                    |> Result.map (fun (outcome, after) ->
-                        outcome,
-                        ObjectLifetime.releaseUnreferencedUnrefusable
-                            "UnixPoll.finishPoll"
-                            (ParkedSyscall.descriptions held)
-                            after
-                    )
-                    |> Some
-                // A Darwin poll holds no description (see `ParkedSyscall.descriptions`),
-                // so its return releases nothing.
+            (fun parked ->
+                match parked with
+                | ParkedSyscall.Poll parked -> Some (finishLinuxPoll thread parked system)
                 | ParkedSyscall.KqueuePoll parked -> Some (finishDarwinPoll thread parked system)
                 | _ -> None
             )
             thread
             system.Threads
+
+    /// `tryFinishPoll` once `Entry` has admitted its caller.
+    let internal tryFinishPollIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<PollOutcome * ProcessView<'Thread, 'Handler, 'Address>, PollRefusal>
+        =
+        // `close` refuses to close a descriptor a parked Linux poll watches, so
+        // each description the call held is still named by its descriptor;
+        // released all the same, as every finishing call releases what its
+        // park held. A Darwin poll holds no description (see
+        // `ParkedSyscall.descriptions`), so its return releases nothing.
+        ObjectLifetime.finishReleasingPark "UnixPoll.finishPoll" thread (finishPollHolding thread) system
 
     /// `finishPoll`, with a refusal answered as the `Error` rather than raised.
     let internal tryFinishPoll<'Thread, 'Handler, 'Address
@@ -2240,18 +2238,10 @@ module UnixPoll =
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<EpollWaitOutcome * ProcessView<'Thread, 'Handler, 'Address>, EpollWaitRefusal>
         =
-        let held =
-            match UnixThreadTable.parkedFor thread system.Threads with
-            | Some parked -> ParkedSyscall.descriptions parked
-            | None -> []
-
         // The call's reference to the epoll instance goes as it returns, and with it the
         // epoll instance, if no descriptor names it any more (`open-file-references.c`
         // section E).
-        finishEpollWaitHolding thread system
-        |> Result.map (fun (outcome, after) ->
-            outcome, ObjectLifetime.releaseUnreferencedUnrefusable "UnixPoll.finishEpollWait" held after
-        )
+        ObjectLifetime.finishReleasingPark "UnixPoll.finishEpollWait" thread (finishEpollWaitHolding thread) system
 
     /// `finishEpollWait`, with a refusal answered as the `Error` rather than raised.
     let internal tryFinishEpollWait<'Thread, 'Handler, 'Address
