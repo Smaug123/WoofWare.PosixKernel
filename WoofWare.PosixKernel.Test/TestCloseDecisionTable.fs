@@ -148,7 +148,8 @@ module TestCloseDecisionTable =
             Sleepers : Seen list
             /// Right after the close, before any call is finished.
             Description : Held
-            /// The signals pending for the process right after the close.
+            /// The signals pending for the process as a whole (none for one
+            /// thread) right after the close.
             Pending : Signal list
             /// Later events, and every sleeper after each, `Later` ones added
             /// in order after the row's own.
@@ -873,13 +874,26 @@ module TestCloseDecisionTable =
         | Call.Flock -> UnixDescriptor.tryFlockAcquire caller system |> ofFlock
 
     /// Every woken sleeper's call finished, in thread order, until none is
-    /// woken.
+    /// woken: those woken already, and those `UnixWait.wake` wakes.
     let rec private settle (calls : Call list) (seen : Seen list) (system : World) : Seen list * World =
-        match Lone.wake system with
-        | [], _ -> seen, system
-        | woken, system ->
+        let wokenAlready =
+            [ 1 .. calls.Length ]
+            |> List.filter (fun thread ->
+                match Lone.parkOf thread system with
+                | Some {
+                           State = ParkState.Woken _
+                       } -> true
+                | Some _
+                | None -> false
+            )
+
+        let wokenNow, system = Lone.wake system
+
+        match List.distinct (wokenAlready @ List.map fst wokenNow) with
+        | [] -> seen, system
+        | woken ->
             let seen, system =
-                ((seen, system), woken |> List.map fst |> List.sort)
+                ((seen, system), List.sort woken)
                 ||> List.fold (fun (seen, system) thread ->
                     let state, system = finish calls.[thread - 1] thread system
                     List.updateAt (thread - 1) state seen, system
@@ -992,7 +1006,9 @@ module TestCloseDecisionTable =
             ((calls, seen, system), r.Before)
             ||> List.fold (fun (calls, seen, system) event -> apply event calls seen system)
 
-        check "the threads woken before the close" r.WokenBefore (Lone.wakes system |> List.map fst)
+        // Those `Before` woke are woken, awaiting their finish, at the close.
+        let woken, system = Lone.wake system
+        check "the threads woken before the close" r.WokenBefore (List.map fst woken)
 
         match r.Outcome, UnixDescriptor.tryClose (Callers.leader system) closed system with
         | Outcome.Refused (refused, thread), Error refusal ->
@@ -1003,6 +1019,19 @@ module TestCloseDecisionTable =
         | Outcome.Served expected, Ok (answer, system) ->
             check "the close" (SyscallAnswer.Completed 0L) answer
             check "invariants after the close" [] (UnixSystem.checkInvariants system)
+
+            check
+                "the closed descriptor's description"
+                None
+                (FileDescriptorRegistry.tryFindId closed (Lone.fileDescriptors system))
+
+            match dup with
+            | Some dup ->
+                check
+                    "the dup's description"
+                    (Some description)
+                    (FileDescriptorRegistry.tryFindId dup (Lone.fileDescriptors system))
+            | None -> ()
 
             let held =
                 match OpenFileTable.tryFind description (UnixSystem.openFiles system) with
@@ -1016,9 +1045,9 @@ module TestCloseDecisionTable =
 
             let pending =
                 SignalState.pending (Lone.proc system).Signals
-                |> List.map (fun pending -> pending.Signal)
+                |> List.map (fun pending -> pending.Signal, pending.Target)
 
-            check "the signals pending" expected.Pending pending
+            check "the signals pending" (expected.Pending |> List.map (fun signal -> signal, ValueNone)) pending
 
             let seen, system = settle calls seen system
             check "the sleepers" expected.Sleepers seen
