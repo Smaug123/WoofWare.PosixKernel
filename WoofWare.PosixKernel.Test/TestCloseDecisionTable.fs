@@ -1069,8 +1069,10 @@ module TestCloseDecisionTable =
             ((calls, seen, system), r.Before)
             ||> List.fold (fun (calls, seen, system) event -> apply event calls seen system)
 
-        // Those `Before` woke are woken, awaiting their finish, at the close,
-        // which is made 50 ms after the sleepers' calls, as the probes made it.
+        // Those `Before` woke are woken, awaiting their finish, at the close.
+        // The table closes 50 ms after the sleepers' calls (the probes' delays
+        // vary; poll-timeout.c's section E is 50 ms), so a poll's deadline
+        // kept is told from one restarted.
         let woken, system = Lone.wake system
         check "the threads woken before the close" r.WokenBefore (List.map fst woken)
         let system = UnixSystem.advanceClock 50_000_000L system
