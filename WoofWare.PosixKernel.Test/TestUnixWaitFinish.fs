@@ -993,3 +993,211 @@ module TestUnixWaitFinish =
                 match thrown with
                 | Some (:? UnmodelledException as e) -> e.Message.StartsWith "UnixWait.finish: " |> shouldEqual true
                 | other -> failwith $"%O{flavour}, %A{parked}: expected UnmodelledException, got %A{other}"
+
+    /// The sleeper of every world `asleep` builds, each kind of call under each
+    /// flavour that sleeps in it, and a Linux `futex` wait, which the property
+    /// above does not make: a thread parked by a call made through the
+    /// library's functions, in each case a call parks a thread in. SIGUSR1 has
+    /// a handler in each.
+    let private liveParks () : UnixSystem<int, string, unit> list =
+        let worlds =
+            [
+                for flavour in [ SimulatedUnixFlavour.Linux ; SimulatedUnixFlavour.Darwin ] do
+                    for sleep in sleepsOn flavour do
+                        let world =
+                            asleep
+                                {
+                                    Flavour = flavour
+                                    Sleep = sleep
+                                    Restart = false
+                                    Timed = false
+                                    Events = []
+                                }
+
+                        yield world.System
+            ]
+
+        let futexWait =
+            let system =
+                UnixSystem.initial<int, string, unit> (HostPlatform.platformOf SimulatedUnixFlavour.Linux)
+                |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+                |> Threads.spawn sleeper
+                |> install Signal.SIGUSR1 (handler false)
+
+            let wait =
+                Syscall.Futex (
+                    0x1000UL,
+                    UnixFutex.FutexWaitPrivate,
+                    0,
+                    CopiedArgument.Readable ((), 0u),
+                    TimespecArgument.Null,
+                    0u
+                )
+
+            match UnixSystem.step (Callers.thread sleeper system) wait system with
+            | SteppedCall.Futex (SyscallOutcome.WouldBlock _, system) -> system
+            | other -> failwith $"expected the futex wait to sleep, got %A{Stepped.view other}"
+
+        worlds @ [ futexWait ]
+
+    /// `system` with the sleeper, asleep in a call, woken by SIGUSR1, which
+    /// has a handler: a wake of every call a thread parks in.
+    let private wokenBySignal (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+        let system =
+            match UnixSignal.pthreadKill (Callers.leader system) sleeper (usr1 system) system with
+            | ProcessFate.Continues (KillAnswer.Completed _, system) -> returned system
+            | other -> failwith $"pthread_kill: %A{other}"
+
+        let _, system = UnixWait.wake system
+
+        match Lone.parkOf sleeper system with
+        | Some {
+                   State = ParkState.Woken _
+               } -> system
+        | other -> failwith $"SIGUSR1 did not wake the sleeper: %A{other}"
+
+    /// The names of the cases of `union` that the code spans of `text` name,
+    /// such as `Sleep` for `ParkedSyscall.Sleep`.
+    let private casesNamed (union : string) (text : string) : Set<string> =
+        Readme.codeSpans text
+        |> List.choose (fun span ->
+            if span.StartsWith (union + ".") then
+                Some (span.Substring (union.Length + 1))
+            else
+                None
+        )
+        |> Set.ofList
+
+    /// The one line of the README's prose that `isIt` accepts.
+    let private readmeLine (what : string) (isIt : string -> bool) : string =
+        match (Readme.prose Readme.text.Value).Split '\n' |> Array.filter isIt |> List.ofArray with
+        | [ line ] -> line
+        | lines -> failwith $"expected one line of the README to be %s{what}, found %d{lines.Length}"
+
+    /// Every case of `ParkedSyscall` is reserved or live, and not both: reserved
+    /// if `reservedParks` forges a park of it, live if a call parks a thread in
+    /// it (`liveParks`). Everything that says which cases are reserved agrees:
+    /// `UnixWait.finish` refuses as reserved (`FinishRefusal.Reserved`), and
+    /// `UnixSystem.checkInvariants` reports as reserved
+    /// (`UnixSystemDefect.ReservedPark`), a park of every reserved case and of
+    /// no live one; and the README names the reserved cases of `ParkedSyscall`
+    /// and of `FinishedCall` among the cases nothing produces yet, and those of
+    /// `ParkedSyscall` where it says which parks are reserved, and names the
+    /// live cases in its table of finishing functions. So a call that comes to
+    /// park a thread in a reserved case fails here until the case moves to the
+    /// live parks, with a call that makes it, everywhere at once.
+    [<Test>]
+    let ``every park is reserved or made by a call, and finish, checkInvariants and the README agree which`` () : unit =
+        let cases =
+            Microsoft.FSharp.Reflection.FSharpType.GetUnionCases typeof<ParkedSyscall<unit>>
+            |> Array.map (fun case -> case.Name)
+            |> Set.ofArray
+
+        // `FinishedCall` has a case named for each park, so its reserved cases
+        // are those named as the reserved parks are.
+        Microsoft.FSharp.Reflection.FSharpType.GetUnionCases typeof<FinishedCall<int, string, unit>>
+        |> Array.map (fun case -> case.Name)
+        |> Set.ofArray
+        |> shouldEqual cases
+
+        let parkOf (system : UnixSystem<int, string, unit>) : ParkedSyscall<unit> =
+            match Lone.parkOf sleeper system with
+            | Some park -> park.Syscall
+            | None -> failwith "the sleeper is not parked"
+
+        // Each park, and the system with its thread woken: a live park by a
+        // signal, and a reserved one by a forged wake, since nothing wakes a
+        // thread in a park that nothing makes.
+        let live =
+            liveParks ()
+            |> List.map (fun system ->
+                SimulatedUnixPlatform.flavour (UnixSystem.platform system), system, wokenBySignal system
+            )
+
+        let reserved =
+            [
+                for flavour in [ SimulatedUnixFlavour.Linux ; SimulatedUnixFlavour.Darwin ] do
+                    let awake =
+                        UnixSystem.initial<int, string, unit> (HostPlatform.platformOf flavour)
+                        |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+                        |> Threads.spawn sleeper
+
+                    for parked in reservedParks awake do
+                        let system = Lone.Parking.park sleeper parked awake
+                        yield flavour, system, ForgedPark.woken sleeper system
+            ]
+
+        let namesOf
+            (parks : (SimulatedUnixFlavour * UnixSystem<int, string, unit> * UnixSystem<int, string, unit>) list)
+            : Set<string>
+            =
+            parks
+            |> List.map (fun (_, system, _) -> UnionCaseName.ofValue (parkOf system))
+            |> Set.ofList
+
+        let reservedCases = namesOf reserved
+        let liveCases = namesOf live
+
+        Set.intersect reservedCases liveCases |> shouldEqual Set.empty
+        Set.union reservedCases liveCases |> shouldEqual cases
+
+        let disagreements =
+            [
+                for flavour, system, woken in reserved @ live do
+                    let parked = parkOf system
+                    let case = UnionCaseName.ofValue parked
+                    let isReserved = Set.contains case reservedCases
+                    let caller = Callers.thread sleeper woken
+
+                    let refused =
+                        match UnixWait.tryFinish caller (ParkedCall.ofPark parked) woken with
+                        | Error (FinishRefusal.Reserved _) -> true
+                        | Error _
+                        | Ok _ -> false
+
+                    if refused <> isReserved then
+                        yield
+                            $"%O{flavour}, %s{case}: finish refuses it as reserved: %b{refused}; reserved: %b{isReserved}"
+
+                    let reported =
+                        UnixSystem.checkInvariants system
+                        |> List.exists (fun defect ->
+                            match defect with
+                            | UnixSystemDefect.ReservedPark _ -> true
+                            | _ -> false
+                        )
+
+                    if reported <> isReserved then
+                        yield
+                            $"%O{flavour}, %s{case}: checkInvariants reports it as reserved: %b{reported}; reserved: %b{isReserved}"
+            ]
+
+        disagreements |> shouldEqual []
+
+        let unproduced =
+            readmeLine
+                "the list of cases nothing produces yet"
+                (fun line -> line.StartsWith "Cases that are certain to appear are already present")
+
+        let reservedParagraph =
+            readmeLine
+                "the list of reserved parks"
+                (fun line -> line.Contains "are reserved: nothing parks a thread in any of them yet")
+
+        let finishingTable =
+            (Readme.prose Readme.text.Value).Split '\n'
+            |> Array.filter (fun line -> line.StartsWith "| `ParkedSyscall.")
+            |> Array.map (fun row -> row.Split('|').[1])
+            |> String.concat "\n"
+
+        (casesNamed "ParkedSyscall" unproduced, "ParkedSyscall cases nothing produces yet")
+        |> shouldEqual (reservedCases, "ParkedSyscall cases nothing produces yet")
+
+        (casesNamed "FinishedCall" unproduced, "FinishedCall cases nothing produces yet")
+        |> shouldEqual (reservedCases, "FinishedCall cases nothing produces yet")
+
+        (casesNamed "ParkedSyscall" reservedParagraph, "reserved parks")
+        |> shouldEqual (reservedCases, "reserved parks")
+
+        (casesNamed "ParkedSyscall" finishingTable, "parks the finishing table names")
+        |> shouldEqual (liveCases, "parks the finishing table names")
