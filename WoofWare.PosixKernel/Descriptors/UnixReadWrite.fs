@@ -204,10 +204,7 @@ type RecvFromOutcome =
     /// call. Nothing wakes it by itself: the client calls `UnixWait.wake`, and
     /// once that has woken the thread, the client finishes the call with
     /// `UnixReadWrite.finishRecvFrom` or `UnixWait.finish` (see "What every
-    /// client does" in the README). A Linux call whose length cell lies inside
-    /// its receive buffer needs `finishRecvFrom`, so that the client stores
-    /// `PausedRecvFrom.received` before it reads the cell (see
-    /// `Syscall.RecvFrom`).
+    /// client does" in the README).
     | WouldBlock of WakeCondition
     /// The call was asleep, and a signal interrupted it. The thread is no
     /// longer parked, and owes a return to user mode
@@ -1071,11 +1068,13 @@ type internal PausedRecvFromCall<'Address> =
     | Finish
 
 /// A `recvfrom(2)`, or a woken one, stopped where the kernel reads the
-/// process's length cell. `UnixReadWrite.recvfrom` and
-/// `UnixReadWrite.finishRecvFrom` answer it. `PausedRecvFrom.received` gives
-/// the bytes that the call has put in the process's buffer by then, which the
-/// client stores first. The client then reads the cell and hands its
-/// `socklen_t` to `UnixReadWrite.recvfromWithLength`, which finishes the call.
+/// process's length cell. `UnixReadWrite.recvfrom`,
+/// `UnixReadWrite.finishRecvFrom` and `UnixWait.finish` answer it.
+/// `PausedRecvFrom.received` gives the bytes that the call has put in the
+/// process's buffer by then, which the client stores first, at the start of
+/// `PausedRecvFrom.buffer`. The client then reads the cell
+/// `PausedRecvFrom.lengthCell` names, and hands its `socklen_t` to
+/// `UnixReadWrite.recvfromWithLength`, which finishes the call.
 [<NoEquality ; NoComparison>]
 type PausedRecvFrom<'Thread, 'Handler, 'Address
     when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
@@ -1084,6 +1083,8 @@ type PausedRecvFrom<'Thread, 'Handler, 'Address
             Thread : 'Thread
             Call : PausedRecvFromCall<'Address>
             Received : ImmutableArray<byte>
+            Buffer : UserBuffer<'Address>
+            LengthCell : UserBuffer<'Address>
             /// The system the call, or its finishing call, was made in:
             /// everything either does before it reads the cell is a question,
             /// which it asks again with the cell's value.
@@ -1095,15 +1096,36 @@ module PausedRecvFrom =
     /// The bytes that the call puts at the start of the process's buffer before
     /// it reads the length cell. On Linux, these are the datagram's bytes,
     /// which the call copies first; on Darwin, which reads the cell before it
-    /// receives, there are none. The client stores them before it reads the
-    /// cell, so that a cell lying inside the buffer holds what a real kernel
-    /// would find there. The answer of `UnixReadWrite.recvfromWithLength`
-    /// carries them again.
+    /// receives, there are none. The client stores them at the start of
+    /// `buffer` before it reads the cell, so that a cell lying inside the
+    /// buffer holds what a real kernel would find there. The bytes of the
+    /// answer of `UnixReadWrite.recvfromWithLength` begin with these, and the
+    /// client stores only the bytes past them, so that it stores each byte
+    /// once, in the order the call does.
     let received<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (paused : PausedRecvFrom<'Thread, 'Handler, 'Address>)
         : ImmutableArray<byte>
         =
         paused.Received
+
+    /// The receive buffer the call was made with, exactly as it was given,
+    /// at whose start the client stores `received`: for a woken call, the
+    /// buffer it slept holding.
+    let buffer<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedRecvFrom<'Thread, 'Handler, 'Address>)
+        : UserBuffer<'Address>
+        =
+        paused.Buffer
+
+    /// The length cell the call was made with, exactly as it was given, whose
+    /// `socklen_t` `UnixReadWrite.recvfromWithLength` takes: for a woken call,
+    /// the cell it slept holding. The call stops for it only where it is real
+    /// storage, `UserBuffer.Mapped`.
+    let lengthCell<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedRecvFrom<'Thread, 'Handler, 'Address>)
+        : UserBuffer<'Address>
+        =
+        paused.LengthCell
 
 /// A `pwrite(2)` stopped where the kernel copies from the caller's buffer:
 /// `UnixReadWrite.pwrite` answers it, `PausedPWrite.copyRange` says which bytes
@@ -7942,6 +7964,8 @@ module UnixReadWrite =
                 Thread = thread
                 Call = PausedRecvFromCall.Call (fd, buffer, count, flags, source, sourceLength)
                 Received = received
+                Buffer = buffer
+                LengthCell = sourceLength
                 System = made
             }
             : PausedRecvFrom<'Thread, 'Handler, 'Address>)
@@ -8137,6 +8161,8 @@ module UnixReadWrite =
                     Thread = thread
                     Call = PausedRecvFromCall.Finish
                     Received = received
+                    Buffer = parked.Buffer
+                    LengthCell = sourceLength
                     System = made
                 }
                 : PausedRecvFrom<'Thread, 'Handler, 'Address>)
@@ -8230,9 +8256,11 @@ module UnixReadWrite =
     /// </summary>
     /// <remarks>
     /// A Linux call reads its length cell only now, once it has taken the
-    /// datagram, so it may stop for it, as `recvfrom` does, and
-    /// `recvfromWithLength` takes what it holds. A Darwin one read the cell
-    /// before it slept, and never stops here.
+    /// datagram, so it may stop for it, as `recvfrom` does, naming the buffer
+    /// and the cell it slept holding (`PausedRecvFrom.buffer`,
+    /// `PausedRecvFrom.lengthCell`), and `recvfromWithLength` takes what the
+    /// cell holds. A Darwin one read the cell before it slept, and never stops
+    /// here.
     ///
     /// A datagram or the pending error beats a signal pending for the thread
     /// under Linux, and a signal with a handler beats them under Darwin,
@@ -8393,8 +8421,11 @@ module UnixReadWrite =
     /// </summary>
     /// <remarks>
     /// The client first stores `PausedRecvFrom.received` at the start of the
-    /// process's buffer, and only then reads the cell, so that a cell lying
-    /// inside the buffer holds what the call has put there.
+    /// process's buffer (`PausedRecvFrom.buffer`), and only then reads the cell
+    /// (`PausedRecvFrom.lengthCell`), so that a cell lying inside the buffer
+    /// holds what the call has put there. The bytes of the answer begin with
+    /// `received`, and the client stores only those past it, then the source
+    /// and the cell.
     /// </remarks>
     let recvfromWithLength<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>

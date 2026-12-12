@@ -44,11 +44,11 @@ module internal ParkedCall =
 
     /// A `Syscall` of a case that parks a thread in `parked`, or, for a reserved
     /// park, of the reserved case naming the same call. Only its case is
-    /// meant: its arguments are placeholders, except that a write to a pipe's
-    /// buffer holds `buffer` of the write's whole count. A write, send or
-    /// `sendmsg` to a connection holds its buffer or message as
-    /// `CopiedArgument.Opaque`: `UnixWait.finish` reads none of it, but stops
-    /// the woken call to copy from the storage it slept naming (`resume`).
+    /// meant: its arguments are placeholders. A write, send or `sendmsg`
+    /// holds its buffer or message as `CopiedArgument.Opaque`, and a
+    /// `recvfrom` its length cell: `UnixWait.finish` reads none of them, but
+    /// stops the woken call to copy from the storage it slept naming
+    /// (`resume`, `resumeRecvFrom`).
     let ofPark<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (parked : ParkedSyscall<unit>)
         : Syscall<'Thread, 'Handler, unit>
@@ -67,8 +67,7 @@ module internal ParkedCall =
             | TcpReceiveCall.Read -> Syscall.Read (0, UserBuffer.Mapped (), 0UL)
             | TcpReceiveCall.Receive
             | TcpReceiveCall.Peek -> Syscall.Recv (0, UserBuffer.Mapped (), 0UL, 0)
-        | ParkedSyscall.PipeWrite write ->
-            Syscall.Write (0, CopiedArgument.Readable ((), buffer write.Count), uint64 write.Count)
+        | ParkedSyscall.PipeWrite write -> Syscall.Write (0, CopiedArgument.Opaque, uint64 write.Count)
         | ParkedSyscall.ConnectionWrite write ->
             match write.Call with
             | TcpSendCall.Write -> Syscall.Write (0, CopiedArgument.Opaque, uint64 write.Count)
@@ -85,17 +84,8 @@ module internal ParkedCall =
             match receive.Call with
             | ParkedDatagramReceiveCall.Read -> Syscall.Read (0, UserBuffer.Mapped (), 0UL)
             | ParkedDatagramReceiveCall.Receive _ -> Syscall.Recv (0, UserBuffer.Mapped (), 0UL, 0)
-            // A length cell of real storage holds 16, which a Linux call
-            // reads once its datagram has come.
-            | ParkedDatagramReceiveCall.ReceiveFrom (_, _, source, sourceLength, _) ->
-                let cell =
-                    match sourceLength with
-                    | UserBuffer.Mapped _ -> CopiedArgument.Readable ((), 16u)
-                    | UserBuffer.Unmapped address -> CopiedArgument.Unmapped address
-                    | UserBuffer.Opaque -> CopiedArgument.Opaque
-                    | UserBuffer.Addressless -> CopiedArgument.Addressless
-
-                Syscall.RecvFrom (0, UserBuffer.Mapped (), 0UL, 0, source, cell)
+            | ParkedDatagramReceiveCall.ReceiveFrom (_, _, source, _, _) ->
+                Syscall.RecvFrom (0, UserBuffer.Mapped (), 0UL, 0, source, CopiedArgument.Opaque)
         | ParkedSyscall.DatagramSend _ ->
             Syscall.SendTo (0, CopiedArgument.Readable ((), buffer 0), 0UL, 0, CopiedArgument.Unmapped 0UL, 0u)
         | ParkedSyscall.Connect _ -> Syscall.Connect (0, CopiedArgument.Addressless, 0u)
@@ -132,6 +122,20 @@ module internal ParkedCall =
     let bytesOf (range : CopyRange) : ImmutableArray<byte> =
         ImmutableArray.Create<byte> (Array.init range.ByteCount (fun i -> byte (range.FirstByte + i)))
 
+    /// The woken write to a pipe or a connection `paused` stopped, resumed
+    /// with the bytes it names of the buffer it names, which holds its offsets
+    /// (`bytesOf`): the call's fate, or the resumption's refusal, described.
+    /// Fails the test if the resumption delivers bytes out of the machine,
+    /// which no woken write does.
+    let resumeWrite<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (paused : PausedWrite<'Thread, 'Handler, unit>)
+        : Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>, string>
+        =
+        match UnixReadWrite.tryWriteWithBytes (bytesOf (PausedWrite.copyRange paused)) paused with
+        | Ok (fate, None) -> Ok fate
+        | Ok (_, Some delivery) -> failwith $"ParkedCall.resumeWrite: a woken write delivered %A{delivery}"
+        | Error refusal -> Error $"%A{refusal}"
+
     /// The woken write, send or `sendmsg` to a connection `copy` stopped,
     /// resumed with the bytes it names of each buffer it names, each of which
     /// holds its offsets (`bytesOf`): the call's fate, or the resumption's
@@ -142,11 +146,7 @@ module internal ParkedCall =
         : Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>, string>
         =
         match copy with
-        | ConnectionWriteCopy.Write paused ->
-            match UnixReadWrite.tryWriteWithBytes (bytesOf (PausedWrite.copyRange paused)) paused with
-            | Ok (fate, None) -> Ok fate
-            | Ok (_, Some delivery) -> failwith $"ParkedCall.resume: a woken connection write delivered %A{delivery}"
-            | Error refusal -> Error $"%A{refusal}"
+        | ConnectionWriteCopy.Write paused -> resumeWrite paused
         | ConnectionWriteCopy.SendMsg paused ->
             let bytes =
                 PausedSendMsgBytes.copyRanges paused
@@ -155,3 +155,13 @@ module internal ParkedCall =
 
             UnixReadWrite.trySendMsgWithBytes bytes paused
             |> Result.mapError (fun refusal -> $"%A{refusal}")
+
+    /// The woken `recvfrom` `paused` stopped for its length cell, resumed with
+    /// a cell holding 16: the call's outcome, or the resumption's refusal,
+    /// described.
+    let resumeRecvFrom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (paused : PausedRecvFrom<'Thread, 'Handler, unit>)
+        : Result<RecvFromOutcome * UnixSystem<'Thread, 'Handler, unit>, string>
+        =
+        UnixReadWrite.tryRecvFromWithLength 16u paused
+        |> Result.mapError (fun refusal -> $"%A{refusal}")

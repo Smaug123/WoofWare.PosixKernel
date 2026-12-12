@@ -19,11 +19,8 @@ type CopiedArgument<'Address, 'T> =
     /// may touch memory that the process's call never reads; a client that
     /// cannot read that far uses the call's own function, whose paused call
     /// names exactly the bytes it copies (`copyRange`). This library ignores
-    /// any bytes past those it copies. A later copy of the same call,
-    /// such as the rest of a write that slept, takes its bytes from further
-    /// into `contents` (see `CopyRange.FirstByte`). Contents that end before
-    /// the bytes the call copies make `UnixSystem.step` and `UnixWait.finish`
-    /// throw `InvalidOperationException`.
+    /// any bytes past those it copies. Contents that end before the bytes the
+    /// call copies make `UnixSystem.step` throw `InvalidOperationException`.
     | Readable of address : 'Address * contents : 'T
     /// As `UserBuffer.Unmapped`: an address naming no storage. A NULL pointer
     /// is `Unmapped 0UL`.
@@ -313,12 +310,10 @@ module internal SentMessage =
 /// README).
 ///
 /// A call that sleeps is finished later by `UnixWait.finish`, which takes the
-/// same case again. The client gives that case what the process's memory holds
-/// when the call is finished, because a woken write to a pipe copies the rest
-/// of its bytes, and a woken Linux `recvfrom` reads its length cell, only
-/// then. A woken write, send or `sendmsg` to a connection reads none of it:
-/// it names the storage it copies from by the address it was given
-/// (`ConnectionWriteCopy`).
+/// same case again but reads none of its arguments. A woken call that copies
+/// from the process's memory names the storage it copies from by the address
+/// it was given, and `finish` stops it there (`PausedWrite`,
+/// `ConnectionWriteCopy`, `PausedRecvFrom`).
 ///
 /// `Nanosleep`, `ClockNanosleep`, `Select`, `PSelect`, `SigWait`,
 /// `SigWaitInfo`, `SigTimedWait` and `RecvMsg` are reserved: this kernel does not model those calls yet, their
@@ -487,15 +482,13 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
     /// The client reads `sourceLength` before it makes the case, but a Linux
     /// call reads the cell only after it has put the datagram's bytes in
     /// `buffer`. So a Linux call whose length cell lies inside `buffer` cannot
-    /// be made correctly through this case, either by `UnixSystem.step` or,
-    /// once the call has slept, by `UnixWait.finish`. The client makes it
-    /// through `UnixReadWrite.recvfrom` instead. Whenever that call, or the
-    /// `UnixReadWrite.finishRecvFrom` that finishes it after a sleep and a
-    /// wake, answers `CallProgress.NeedsCopyIn`, the client stores
-    /// `PausedRecvFrom.received`, then reads the cell, and passes its value
-    /// to `UnixReadWrite.recvfromWithLength`. A call that finds a datagram
-    /// already queued stops at the cell without sleeping, and is not finished
-    /// with `finishRecvFrom`.
+    /// be made correctly through this case by `UnixSystem.step`. The client
+    /// makes it through `UnixReadWrite.recvfrom` instead. Whenever that call
+    /// answers `CallProgress.NeedsCopyIn`, as `UnixWait.finish` may once it
+    /// has slept, the client stores `PausedRecvFrom.received`, then reads the
+    /// cell, and passes its value to `UnixReadWrite.recvfromWithLength`.
+    /// `UnixWait.finish` never reads `sourceLength`, so a call that slept is
+    /// finished correctly however it was made.
     | RecvFrom of
         fd : int *
         buffer : UserBuffer<'Address> *

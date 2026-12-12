@@ -634,8 +634,12 @@ module TestUnixWaitFinish =
 
         match UnixWait.tryFinish caller (ParkedCall.ofThread caller system) system with
         | Error _ -> Some system
-        | Ok (FinishedCall.PipeWrite fate)
+        | Ok (FinishedCall.PipeWrite (CallProgress.Answered fate))
         | Ok (FinishedCall.ConnectionWrite (CallProgress.Answered fate)) -> write fate
+        | Ok (FinishedCall.PipeWrite (CallProgress.NeedsCopyIn paused)) ->
+            match ParkedCall.resumeWrite paused with
+            | Ok fate -> write fate
+            | Error _ -> Some system
         | Ok (FinishedCall.ConnectionWrite (CallProgress.NeedsCopyIn copy)) ->
             match ParkedCall.resume copy with
             | Ok fate -> write fate
@@ -654,8 +658,12 @@ module TestUnixWaitFinish =
         | Ok (FinishedCall.Futex (outcome, after)) -> answered (UnionCaseName.ofValue outcome = "WouldBlock") after
         | Ok (FinishedCall.DatagramReceive (FinishedDatagramReceive.Read (outcome, after))) ->
             answered (UnionCaseName.ofValue outcome = "WouldBlock") after
-        | Ok (FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom (outcome, after))) ->
+        | Ok (FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom (CallProgress.Answered (outcome, after)))) ->
             answered (UnionCaseName.ofValue outcome = "WouldBlock") after
+        | Ok (FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom (CallProgress.NeedsCopyIn paused))) ->
+            match ParkedCall.resumeRecvFrom paused with
+            | Ok (outcome, after) -> answered (UnionCaseName.ofValue outcome = "WouldBlock") after
+            | Error _ -> Some system
         | Ok (FinishedCall.Sleep _)
         | Ok (FinishedCall.FifoOpen _)
         | Ok (FinishedCall.Select _)
@@ -893,23 +901,23 @@ module TestUnixWaitFinish =
         labelled "NeedsCopyIn" |> shouldBeGreaterThan 45
         labelled "refused" |> shouldBeGreaterThan 27
 
-        // Every kind of call, given a Syscall of another kind; a write, given a
-        // buffer it cannot copy from, and a recvfrom, given a length cell it
-        // cannot read, both where it copies or reads and where it does not.
+        // Every kind of call, given a Syscall of another kind; and a write, to
+        // a pipe or a connection, and a recvfrom, each given arguments other
+        // than those it was made with, of which it reads none.
         for kind, _, _ in floors do
             labelled $"misuse: %s{kind} given another call" |> shouldBeGreaterThan 0
 
-        labelled "misuse: a write that copies given" |> shouldBeGreaterThan 0
-        labelled "misuse: a write that copies nothing given" |> shouldBeGreaterThan 0
+        labelled "misuse: a write to a pipe given a buffer it never reads"
+        |> shouldBeGreaterThan 0
 
         labelled "misuse: a write to a connection given a buffer it never reads"
         |> shouldBeGreaterThan 0
 
-        labelled "misuse: a recvfrom that reads its length cell given"
+        labelled "misuse: a recvfrom given a length cell it never reads"
         |> shouldBeGreaterThan 0
 
-        labelled "misuse: a recvfrom that reads no length cell given"
-        |> shouldBeGreaterThan 0
+        labelled "PipeWrite NeedsCopyIn" |> shouldBeGreaterThan 0
+        labelled "DatagramReceive NeedsCopyIn" |> shouldBeGreaterThan 0
 
     /// A thread parked in each of the reserved calls, which nothing parks a
     /// thread in yet, as the tests of each reserved park forge one, the
