@@ -2745,66 +2745,24 @@ module TestMultiProcessFuzz =
     let private run (cover : FuzzLabel -> unit) (case : Case) : unit =
         runObserving smallBuffers (fun _ _ -> ()) cover ignore case
 
+    /// How many cases the first property is checked over: the fixed sample is
+    /// the first this many cases replayed from `CoverageSample`'s seed, and
+    /// as many fresh cases follow.
+    // 1500 cases, because the cases biased towards transfers leave fewer
+    // steps for the rest, and 1000 reached the rarest of the paths whose
+    // coverage floors the fixed sample is held to too seldom for its bound to
+    // be safe.
+    let private propertyCases : int = 1500
+
+    /// The first property over fresh cases. The batches of `each case of the
+    /// fixed sample keeps every invariant, and answers and reaches what the
+    /// recorded references say` check it over the fixed sample.
     [<Test>]
     let ``random interleavings of several processes' calls, wakes and ends keep every invariant and touch no other process``
         ()
         : unit
         =
-        // 1500 cases, because the cases biased towards transfers leave fewer
-        // steps for the rest, and 1000 reached the rarest of the paths below
-        // too seldom for its bound to be safe.
-        let coverage =
-            CoverageSample.check (Config.QuickThrowOnFailure.WithMaxTest 1500) (Arb.fromGen caseGen) run
-
-        // The paths the property exists for, each reached by the fixed sample
-        // often enough that a generator regression shows here rather than as a
-        // silently weaker test. Each floor is about a third of the median over
-        // 60 seeded runs, so a change that reshuffles the sample keeps meeting
-        // it.
-        coverage.Count FuzzLabel.CrossConnect |> shouldBeGreaterThan 840
-        coverage.Count FuzzLabel.CrossAddressInUse |> shouldBeGreaterThan 173
-        coverage.Count FuzzLabel.Accept |> shouldBeGreaterThan 476
-        coverage.Count FuzzLabel.CrossRmDirOfStanding |> shouldBeGreaterThan 113
-        coverage.Count FuzzLabel.EpollAdd |> shouldBeGreaterThan 152
-        coverage.Count FuzzLabel.KeventAdd |> shouldBeGreaterThan 222
-        coverage.Count FuzzLabel.Park |> shouldBeGreaterThan 1942
-        coverage.Count FuzzLabel.DarwinPollPark |> shouldBeGreaterThan 170
-        coverage.Count FuzzLabel.KeventPark |> shouldBeGreaterThan 196
-        coverage.Count FuzzLabel.Finish |> shouldBeGreaterThan 569
-        coverage.Count FuzzLabel.Exit |> shouldBeGreaterThan 74
-        coverage.Count FuzzLabel.SignalDeath |> shouldBeGreaterThan 118
-        coverage.Count FuzzLabel.CrossWake |> shouldBeGreaterThan 610
-        coverage.Count FuzzLabel.CrossRead |> shouldBeGreaterThan 418
-        coverage.Count FuzzLabel.ShortWrite |> shouldBeGreaterThan 113
-        coverage.Count FuzzLabel.Reset |> shouldBeGreaterThan 140
-        coverage.Count FuzzLabel.EndOfFile |> shouldBeGreaterThan 277
-        coverage.Count FuzzLabel.ConnectionReadPark |> shouldBeGreaterThan 180
-        coverage.Count FuzzLabel.ConnectionWritePark |> shouldBeGreaterThan 112
-        coverage.Count FuzzLabel.ConnectionFinish |> shouldBeGreaterThan 68
-        // A third of what the fixed sample reached when these were added.
-        coverage.Count FuzzLabel.QueuedClientReset |> shouldBeGreaterThan 145
-        coverage.Count FuzzLabel.CrossQueuedClientReset |> shouldBeGreaterThan 136
-        coverage.Count FuzzLabel.QueuedClientResetWakesRead |> shouldBeGreaterThan 80
-        coverage.Count FuzzLabel.InotifyRecordRead |> shouldBeGreaterThan 80
-        coverage.Count FuzzLabel.InotifyReadPark |> shouldBeGreaterThan 90
-        coverage.Count FuzzLabel.InotifyReadFinish |> shouldBeGreaterThan 63
-
-        let crossWakes (kind : string) : int =
-            coverage.Count (FuzzLabel.CrossWakeKind kind)
-
-        crossWakes "AcceptQueueNonEmpty" |> shouldBeGreaterThan 206
-        crossWakes "EpollEventDeliverable" |> shouldBeGreaterThan 73
-        crossWakes "KqueueEventDeliverable" |> shouldBeGreaterThan 89
-        crossWakes "KqueuePollReportable" |> shouldBeGreaterThan 70
-        crossWakes "FlockGrantable" |> shouldBeGreaterThan 80
-        crossWakes "DescriptorReady" |> shouldBeGreaterThan 56
-        crossWakes "ConnectionReadable" |> shouldBeGreaterThan 52
-        crossWakes "ConnectionWritable" |> shouldBeGreaterThan 73
-        crossWakes "InotifyRecordQueued" |> shouldBeGreaterThan 64
-        // Refusals are steps that tested nothing; they must stay rare in the
-        // fixed sample.
-        coverage.Count FuzzLabel.Refusal * 10
-        |> shouldBeSmallerThan (coverage.Count FuzzLabel.Call)
+        Check.One (Config.QuickThrowOnFailure.WithMaxTest propertyCases, Prop.forAll (Arb.fromGen caseGen) (run ignore))
 
     [<Test>]
     let ``random interleavings with UDP receives asleep keep every invariant and touch no other process`` () : unit =
@@ -3369,134 +3327,32 @@ module TestMultiProcessFuzz =
         coverage.Count "refused DarwinWokenTransfer" |> shouldBeGreaterThan 47
         coverage.Count "refused DarwinEndedWriteSignal" |> shouldBeGreaterThan 19
 
-    /// How many cases of `caseGen`'s fixed sample the oracle replays: every one
-    /// the first property counts its coverage over.
-    let private oracleCases : int = 1500
-
-    /// The embedded reference the oracle holds the library to.
-    let private oracleResource : string =
-        "WoofWare.PosixKernel.Test.multiProcessOracle.answers.txt"
-
-    /// What `case` answered, step by step: each step, what each call and finish
-    /// in it answered, which threads each wake pass woke, how each ended
-    /// process ended or that its end was refused, and after the step, each
+    /// Appends to `builder` what `world`, the world a step left, shows: each
     /// live process's descriptors with the kind of thing each names, and the
     /// kind of call each of its threads is parked in. Systems are left out, so
     /// the transcript says nothing about how the library holds its state.
-    let private transcriptOf (case : Case) : string =
-        let builder = System.Text.StringBuilder ()
-
-        builder.AppendLine $"%A{case.Platform} %d{case.ProcessCount} %b{case.Prepared}"
-        |> ignore
-
+    let private appendStepState (builder : System.Text.StringBuilder) (world : World) : unit =
         // Case names rather than `%A`, which would make the oracle take
         // minutes: each call's answer is written in full already.
-        let observe (_ : Step) (world : World) : unit =
-            for pid in world.Live do
-                let view = Machines.focus pid world.System |> Option.get
-                builder.Append("  ").Append(ProcessId.toInt32 pid).Append (':') |> ignore
+        for pid in world.Live do
+            let view = Machines.focus pid world.System |> Option.get
+            builder.Append("  ").Append(ProcessId.toInt32 pid).Append (':') |> ignore
 
-                for KeyValue (fd, target) in fdsOf pid view do
-                    builder.Append(' ').Append(fd).Append('=').Append (UnionCaseName.ofValue target)
-                    |> ignore
+            for KeyValue (fd, target) in fdsOf pid view do
+                builder.Append(' ').Append(fd).Append('=').Append (UnionCaseName.ofValue target)
+                |> ignore
 
-                builder.Append (';') |> ignore
+            builder.Append (';') |> ignore
 
-                for KeyValue (thread, state) in Proc.threadMap pid view do
-                    let parked =
-                        match UnixThreadState.parkedIn state with
-                        | None -> "running"
-                        | Some parked -> UnionCaseName.ofValue parked
+            for KeyValue (thread, state) in Proc.threadMap pid view do
+                let parked =
+                    match UnixThreadState.parkedIn state with
+                    | None -> "running"
+                    | Some parked -> UnionCaseName.ofValue parked
 
-                    builder.Append(' ').Append(thread).Append('=').Append (parked) |> ignore
+                builder.Append(' ').Append(thread).Append('=').Append (parked) |> ignore
 
-                builder.AppendLine () |> ignore
-
-        runObserving smallBuffers observe ignore (fun line -> builder.AppendLine (line ()) |> ignore) case
-        builder.ToString ()
-
-    /// The transcript of each case of the fixed sample the oracle replays, in
-    /// the order they are drawn.
-    let private oracleTranscripts () : string list =
-        let transcripts = ResizeArray<string> ()
-        CoverageSample.replay oracleCases (Arb.fromGen caseGen) (fun case -> transcripts.Add (transcriptOf case))
-        List.ofSeq transcripts
-
-    let private sha256 (text : string) : string =
-        System.Security.Cryptography.SHA256.HashData (System.Text.Encoding.UTF8.GetBytes text)
-        |> System.Convert.ToHexString
-
-    /// Each case's index and the hash of its transcript, as the reference
-    /// records them.
-    let private recordedOracle () : Map<int, string> =
-        let assembly = System.Reflection.Assembly.GetExecutingAssembly ()
-
-        use stream =
-            match assembly.GetManifestResourceStream oracleResource with
-            | null -> failwith $"embedded resource %s{oracleResource} not found"
-            | stream -> stream
-
-        use reader = new System.IO.StreamReader (stream)
-
-        reader.ReadToEnd().Split '\n'
-        |> Array.filter (fun line -> line <> "" && not (line.StartsWith '#'))
-        |> Array.map (fun line ->
-            match line.Split '\t' with
-            | [| index ; hash |] -> int index, hash
-            | _ -> failwith $"not a line of the oracle's reference: %s{line}"
-        )
-        |> Map.ofArray
-
-    /// The oracle for how the library holds several processes: the fixed
-    /// sample's interleavings, each run as the first property runs it, answer
-    /// exactly what the reference records. A difference names the cases whose
-    /// transcripts moved; set `POSIXKERNEL_ORACLE_DUMP` to a directory and run
-    /// `Update multi-process oracle` on the commit that recorded the reference
-    /// and on this one to compare them line by line.
-    [<Test>]
-    let ``the fixed sample's interleavings answer what the recorded reference says`` () : unit =
-        let recorded = recordedOracle ()
-        recorded.Count |> shouldEqual oracleCases
-
-        let moved =
-            oracleTranscripts ()
-            |> List.mapi (fun index transcript -> index, sha256 transcript)
-            |> List.filter (fun (index, hash) -> Map.tryFind index recorded <> Some hash)
-            |> List.map fst
-
-        moved |> shouldEqual []
-
-    /// Rewrites the oracle's reference from the library as built, and, if
-    /// `POSIXKERNEL_ORACLE_DUMP` names a directory, writes each case's
-    /// transcript there as `<index>.txt`.
-    [<Test ; Explicit>]
-    let ``Update multi-process oracle`` () : unit =
-        let transcripts = oracleTranscripts ()
-
-        match System.Environment.GetEnvironmentVariable "POSIXKERNEL_ORACLE_DUMP" with
-        | null
-        | "" -> ()
-        | directory ->
-            System.IO.Directory.CreateDirectory directory |> ignore
-
-            transcripts
-            |> List.iteri (fun index transcript ->
-                System.IO.File.WriteAllText (System.IO.Path.Combine (directory, $"%d{index}.txt"), transcript)
-            )
-
-        let lines =
-            [
-                "# TestMultiProcessFuzz's oracle: the SHA-256 of the transcript (transcriptOf) of each case of"
-                "# caseGen's fixed sample (CoverageSample's seed, the first 1500 cases), as the library answered"
-                "# them when this file was written. index<TAB>hash"
-            ]
-            @ (transcripts
-               |> List.mapi (fun index transcript -> $"%d{index}\t%s{sha256 transcript}"))
-
-        System.IO.File.WriteAllText (
-            System.IO.Path.Combine (__SOURCE_DIRECTORY__, "multiProcessOracle", "answers.txt"),
-            String.concat "\n" lines + "\n"
-        )
+            builder.AppendLine () |> ignore
 
     // ------------------------------------------------- the process-end oracle
 
@@ -3792,23 +3648,15 @@ module TestMultiProcessFuzz =
 
         log $"    delivered %d{delivered.Length}, checksum %d{sum}"
 
-    /// How many cases of the fixed sample the process-end oracle replays.
-    let private endingCases : int = 1500
-
-    /// The embedded reference the process-end oracle holds the library to.
-    let private endingResource : string =
-        "WoofWare.PosixKernel.Test.multiProcessOracle.endings.txt"
-
-    /// What each `Ending` came to in each process still on the machine at the
-    /// end of `case`, and what the system it left shows (`observed`).
-    let private endingsTranscriptOf (case : Case) : string =
+    /// What each `Ending` came to in each process still on the machine in
+    /// `last`, the world `case`'s last step left (`None` if it has no steps),
+    /// and what the system it left shows (`observed`).
+    let private endingsTranscriptOf (case : Case) (last : World option) : string =
         let builder = System.Text.StringBuilder ()
         let log (line : string) : unit = builder.AppendLine line |> ignore
         log $"%A{case.Platform} %d{case.ProcessCount} %b{case.Prepared}"
-        let last = ref None
-        runObserving smallBuffers (fun _ world -> last.Value <- Some world) ignore ignore case
 
-        match last.Value with
+        match last with
         | None -> log "  no steps"
         | Some (world : World) ->
             for pid in world.Live do
@@ -3840,67 +3688,267 @@ module TestMultiProcessFuzz =
 
         builder.ToString ()
 
-    /// The process-end oracle's transcript of each case it replays, in the
-    /// order they are drawn.
-    let private endingsTranscripts () : string list =
-        let transcripts = ResizeArray<string> ()
+    // ------------------------------------------------ the fixed sample, run once
 
-        CoverageSample.replay endingCases (Arb.fromGen caseGen) (fun case -> transcripts.Add (endingsTranscriptOf case))
+    /// What one case of the fixed sample answered.
+    type private FixedAnswer =
+        {
+            /// What the case answered, step by step: each step, what each call
+            /// and finish in it answered, which threads each wake pass woke, how
+            /// each ended process ended or that its end was refused, and after
+            /// the step, what `appendStepState` writes of the world it left.
+            Steps : string
+            /// What each way a process ends came to in the world the case's last
+            /// step left (`endingsTranscriptOf`).
+            Endings : string
+            /// Each label the case reached, once for every time it did.
+            Reached : FuzzLabel list
+        }
 
-        List.ofSeq transcripts
+    /// `case` run once, as the first property runs it, keeping no world but the
+    /// one its last step left, from which every `Ending` branches.
+    let private answerOf (case : Case) : FixedAnswer =
+        let steps = System.Text.StringBuilder ()
 
-    /// Each case's index and the hash of its transcript, as the process-end
-    /// oracle's reference records them.
-    let private recordedEndings () : Map<int, string> =
+        steps.AppendLine $"%A{case.Platform} %d{case.ProcessCount} %b{case.Prepared}"
+        |> ignore
+
+        let reached = ResizeArray<FuzzLabel> ()
+        let last = ref None
+
+        let observe (_ : Step) (world : World) : unit =
+            appendStepState steps world
+            last.Value <- Some world
+
+        runObserving smallBuffers observe reached.Add (fun line -> steps.AppendLine (line ()) |> ignore) case
+
+        {
+            Steps = steps.ToString ()
+            Endings = endingsTranscriptOf case last.Value
+            Reached = List.ofSeq reached
+        }
+
+    /// The embedded reference of the hash of each case's `Steps`.
+    let private stepsResource : string =
+        "WoofWare.PosixKernel.Test.multiProcessOracle.answers.txt"
+
+    /// The embedded reference of the hash of each case's `Endings`.
+    let private endingsResource : string =
+        "WoofWare.PosixKernel.Test.multiProcessOracle.endings.txt"
+
+    /// The embedded reference of how many times each batch's cases reached
+    /// each label.
+    let private coverageResource : string =
+        "WoofWare.PosixKernel.Test.multiProcessOracle.coverage.txt"
+
+    let private sha256 (text : string) : string =
+        System.Security.Cryptography.SHA256.HashData (System.Text.Encoding.UTF8.GetBytes text)
+        |> System.Convert.ToHexString
+
+    /// Each line of the embedded `resource` but its comments and blank lines,
+    /// split at its tabs.
+    let private referenceRows (resource : string) : string[][] =
         let assembly = System.Reflection.Assembly.GetExecutingAssembly ()
 
         use stream =
-            match assembly.GetManifestResourceStream endingResource with
-            | null -> failwith $"embedded resource %s{endingResource} not found"
+            match assembly.GetManifestResourceStream resource with
+            | null -> failwith $"embedded resource %s{resource} not found"
             | stream -> stream
 
         use reader = new System.IO.StreamReader (stream)
 
         reader.ReadToEnd().Split '\n'
         |> Array.filter (fun line -> line <> "" && not (line.StartsWith '#'))
-        |> Array.map (fun line ->
-            match line.Split '\t' with
+        |> Array.map (fun line -> line.Split '\t')
+
+    /// Each case's index and the hash `resource` records for it.
+    let private recordedHashes (resource : string) : Map<int, string> =
+        referenceRows resource
+        |> Array.map (fun row ->
+            match row with
             | [| index ; hash |] -> int index, hash
-            | _ -> failwith $"not a line of the process-end oracle's reference: %s{line}"
+            | _ -> failwith $"not a line of %s{resource}: %A{row}"
         )
         |> Map.ofArray
 
-    /// The oracle for how a process ends: in the world each case of the fixed
-    /// sample leaves, each process still on the machine ends by every `Ending`,
-    /// and what each came to, and what the system it left shows, is exactly
-    /// what the reference records. Besides, each ending that changes nothing
-    /// outside the process before it ends it, every one but the broken pipe's,
-    /// leaves the very system `exit_group` leaves. A difference names the cases whose
-    /// transcripts moved; set `POSIXKERNEL_ORACLE_DUMP` to a directory and run
-    /// `Update process-end oracle` on the commit that recorded the reference
-    /// and on this one to compare them line by line.
+    /// `label`, as the coverage reference writes it.
+    let private labelText (label : FuzzLabel) : string =
+        match label with
+        | FuzzLabel.CrossWakeKind kind -> "CrossWakeKind " + kind
+        | label -> UnionCaseName.ofValue label
+
+    /// How many times `reached` holds each label it holds, by `labelText`.
+    let private coverageOf (reached : FuzzLabel seq) : Map<string, int> =
+        reached |> Seq.countBy labelText |> Map.ofSeq
+
+    /// The last of the batches the fixed sample is checked in, each a test of
+    /// its own, so that they run in parallel.
+    [<Literal>]
+    let private LastBatch : int = 5
+
+    /// The indices in the fixed sample of `batch`'s cases: at least the first,
+    /// and less than the second.
+    let private batchCases (batch : int) : int * int =
+        batch * propertyCases / (LastBatch + 1), (batch + 1) * propertyCases / (LastBatch + 1)
+
+    /// How many times the cases of each batch, named by `batchCases`, reached
+    /// each label they reached, by `labelText`, as the coverage reference
+    /// records them.
+    let private recordedCoverage () : Map<int * int, Map<string, int>> =
+        referenceRows coverageResource
+        |> Array.map (fun row ->
+            match row with
+            | [| cases ; label ; count |] ->
+                match cases.Split '-' with
+                | [| first ; last |] -> (int first, int last + 1), (label, int count)
+                | _ -> failwith $"not a range of cases in %s{coverageResource}: %s{cases}"
+            | _ -> failwith $"not a line of %s{coverageResource}: %A{row}"
+        )
+        |> Array.groupBy fst
+        |> Array.map (fun (cases, rows) -> cases, rows |> Array.map snd |> Map.ofArray)
+        |> Map.ofArray
+
+    /// The first property, and the oracles for how the library holds several
+    /// processes and for how a process ends, over `batch`'s cases of the
+    /// fixed sample, each run once.
+    ///
+    /// Each case keeps every invariant the first property checks. Its `Steps`
+    /// and its `Endings`, in which each process still on the machine at its end
+    /// ends by every `Ending`, are exactly what the references record. Besides,
+    /// each ending that changes nothing outside the process before it ends it,
+    /// every one but the broken pipe's, leaves the very system `exit_group`
+    /// leaves. And the labels the batch's cases reached are what the coverage
+    /// reference records for it, so that `the fixed sample reaches each path the
+    /// first property exists for often enough` holds of the library's sample.
+    ///
+    /// A failure names the case, and the size and seed FsCheck drew it from.
+    /// A difference names the cases whose transcripts moved; set
+    /// `POSIXKERNEL_ORACLE_DUMP` to a directory and run `Update multi-process
+    /// oracle` on the commit that recorded the references and on this one to
+    /// compare them line by line.
     [<Test>]
-    let ``every way a process ends, from the fixed sample's worlds, answers what the recorded reference says``
-        ()
+    let ``each case of the fixed sample keeps every invariant, and answers and reaches what the recorded references say``
+        ([<Range(0, LastBatch)>] batch : int)
         : unit
         =
-        let recorded = recordedEndings ()
-        recorded.Count |> shouldEqual endingCases
+        let first, stop = batchCases batch
+        let steps = recordedHashes stepsResource
+        let endings = recordedHashes endingsResource
+        steps.Count |> shouldEqual propertyCases
+        endings.Count |> shouldEqual propertyCases
 
-        let moved =
-            endingsTranscripts ()
-            |> List.mapi (fun index transcript -> index, sha256 transcript)
-            |> List.filter (fun (index, hash) -> Map.tryFind index recorded <> Some hash)
-            |> List.map fst
+        let movedSteps = ResizeArray<int> ()
+        let movedEndings = ResizeArray<int> ()
+        let reached = ResizeArray<FuzzLabel> ()
 
-        moved |> shouldEqual []
+        CoverageSample.replayRange
+            propertyCases
+            first
+            stop
+            caseGen
+            (fun index case ->
+                let answer = answerOf case
 
-    /// Rewrites the process-end oracle's reference from the library as built,
-    /// and, if `POSIXKERNEL_ORACLE_DUMP` names a directory, writes each case's
-    /// transcript there as `ending-<index>.txt`.
+                if Map.tryFind index steps <> Some (sha256 answer.Steps) then
+                    movedSteps.Add index
+
+                if Map.tryFind index endings <> Some (sha256 answer.Endings) then
+                    movedEndings.Add index
+
+                reached.AddRange answer.Reached
+            )
+
+        List.ofSeq movedSteps
+        |> Expect.empty (fun () -> "the cases whose Steps moved from answers.txt")
+
+        List.ofSeq movedEndings
+        |> Expect.empty (fun () -> "the cases whose Endings moved from endings.txt")
+
+        Some (coverageOf reached)
+        |> Expect.equal
+            (fun () -> $"the labels cases %d{first} to %d{stop - 1} reached, against coverage.txt")
+            (Map.tryFind (first, stop) (recordedCoverage ()))
+
+    /// The paths the first property exists for, each reached by the fixed
+    /// sample often enough that a generator regression shows here rather than
+    /// as a silently weaker test: counted over the coverage reference, which
+    /// the batches of `each case of the fixed sample keeps every invariant, and
+    /// answers and reaches what the recorded references say` hold the library
+    /// to.
+    [<Test>]
+    let ``the fixed sample reaches each path the first property exists for often enough`` () : unit =
+        let recorded = recordedCoverage ()
+
+        // The reference records each batch, and nothing else, so that the
+        // counts below are the whole fixed sample's.
+        recorded
+        |> Map.keys
+        |> List.ofSeq
+        |> shouldEqual [ for batch in 0..LastBatch -> batchCases batch ]
+
+        let count (label : FuzzLabel) : int =
+            recorded
+            |> Map.values
+            |> Seq.sumBy (fun counts -> Map.tryFind (labelText label) counts |> Option.defaultValue 0)
+
+        // The paths the property exists for, each reached by the fixed sample
+        // often enough that a generator regression shows here rather than as a
+        // silently weaker test. Each floor is about a third of the median over
+        // 60 seeded runs, so a change that reshuffles the sample keeps meeting
+        // it.
+        count FuzzLabel.CrossConnect |> shouldBeGreaterThan 840
+        count FuzzLabel.CrossAddressInUse |> shouldBeGreaterThan 173
+        count FuzzLabel.Accept |> shouldBeGreaterThan 476
+        count FuzzLabel.CrossRmDirOfStanding |> shouldBeGreaterThan 113
+        count FuzzLabel.EpollAdd |> shouldBeGreaterThan 152
+        count FuzzLabel.KeventAdd |> shouldBeGreaterThan 222
+        count FuzzLabel.Park |> shouldBeGreaterThan 1942
+        count FuzzLabel.DarwinPollPark |> shouldBeGreaterThan 170
+        count FuzzLabel.KeventPark |> shouldBeGreaterThan 196
+        count FuzzLabel.Finish |> shouldBeGreaterThan 569
+        count FuzzLabel.Exit |> shouldBeGreaterThan 74
+        count FuzzLabel.SignalDeath |> shouldBeGreaterThan 118
+        count FuzzLabel.CrossWake |> shouldBeGreaterThan 610
+        count FuzzLabel.CrossRead |> shouldBeGreaterThan 418
+        count FuzzLabel.ShortWrite |> shouldBeGreaterThan 113
+        count FuzzLabel.Reset |> shouldBeGreaterThan 140
+        count FuzzLabel.EndOfFile |> shouldBeGreaterThan 277
+        count FuzzLabel.ConnectionReadPark |> shouldBeGreaterThan 180
+        count FuzzLabel.ConnectionWritePark |> shouldBeGreaterThan 112
+        count FuzzLabel.ConnectionFinish |> shouldBeGreaterThan 68
+        // A third of what the fixed sample reached when these were added.
+        count FuzzLabel.QueuedClientReset |> shouldBeGreaterThan 145
+        count FuzzLabel.CrossQueuedClientReset |> shouldBeGreaterThan 136
+        count FuzzLabel.QueuedClientResetWakesRead |> shouldBeGreaterThan 80
+        count FuzzLabel.InotifyRecordRead |> shouldBeGreaterThan 80
+        count FuzzLabel.InotifyReadPark |> shouldBeGreaterThan 90
+        count FuzzLabel.InotifyReadFinish |> shouldBeGreaterThan 63
+
+        let crossWakes (kind : string) : int = count (FuzzLabel.CrossWakeKind kind)
+
+        crossWakes "AcceptQueueNonEmpty" |> shouldBeGreaterThan 206
+        crossWakes "EpollEventDeliverable" |> shouldBeGreaterThan 73
+        crossWakes "KqueueEventDeliverable" |> shouldBeGreaterThan 89
+        crossWakes "KqueuePollReportable" |> shouldBeGreaterThan 70
+        crossWakes "FlockGrantable" |> shouldBeGreaterThan 80
+        crossWakes "DescriptorReady" |> shouldBeGreaterThan 56
+        crossWakes "ConnectionReadable" |> shouldBeGreaterThan 52
+        crossWakes "ConnectionWritable" |> shouldBeGreaterThan 73
+        crossWakes "InotifyRecordQueued" |> shouldBeGreaterThan 64
+        // Refusals are steps that tested nothing; they must stay rare in the
+        // fixed sample.
+        count FuzzLabel.Refusal * 10 |> shouldBeSmallerThan (count FuzzLabel.Call)
+
+    /// Rewrites the references `each case of the fixed sample keeps every
+    /// invariant, and answers and reaches what the recorded references say`
+    /// holds the library to, from the library as built, and, if
+    /// `POSIXKERNEL_ORACLE_DUMP` names a directory, writes each case's `Steps`
+    /// there as `<index>.txt` and its `Endings` as `ending-<index>.txt`.
     [<Test ; Explicit>]
-    let ``Update process-end oracle`` () : unit =
-        let transcripts = endingsTranscripts ()
+    let ``Update multi-process oracle`` () : unit =
+        let answers = ResizeArray<FixedAnswer> ()
+
+        CoverageSample.replayRange propertyCases 0 propertyCases caseGen (fun _ case -> answers.Add (answerOf case))
 
         match System.Environment.GetEnvironmentVariable "POSIXKERNEL_ORACLE_DUMP" with
         | null
@@ -3908,21 +3956,63 @@ module TestMultiProcessFuzz =
         | directory ->
             System.IO.Directory.CreateDirectory directory |> ignore
 
-            transcripts
-            |> List.iteri (fun index transcript ->
-                System.IO.File.WriteAllText (System.IO.Path.Combine (directory, $"ending-%d{index}.txt"), transcript)
+            answers
+            |> Seq.iteri (fun index answer ->
+                System.IO.File.WriteAllText (System.IO.Path.Combine (directory, $"%d{index}.txt"), answer.Steps)
+
+                System.IO.File.WriteAllText (
+                    System.IO.Path.Combine (directory, $"ending-%d{index}.txt"),
+                    answer.Endings
+                )
             )
 
-        let lines =
-            [
-                "# TestMultiProcessFuzz's process-end oracle: the SHA-256 of the transcript (endingsTranscriptOf) of"
-                "# each case of caseGen's fixed sample (CoverageSample's seed, the first 1500 cases), as the library"
-                "# answered them when this file was written. index<TAB>hash"
-            ]
-            @ (transcripts
-               |> List.mapi (fun index transcript -> $"%d{index}\t%s{sha256 transcript}"))
+        let write (file : string) (header : string list) (rows : string list) : unit =
+            System.IO.File.WriteAllText (
+                System.IO.Path.Combine (__SOURCE_DIRECTORY__, "multiProcessOracle", file),
+                String.concat "\n" (header @ rows) + "\n"
+            )
 
-        System.IO.File.WriteAllText (
-            System.IO.Path.Combine (__SOURCE_DIRECTORY__, "multiProcessOracle", "endings.txt"),
-            String.concat "\n" lines + "\n"
-        )
+        let hashes (transcript : FixedAnswer -> string) : string list =
+            answers
+            |> Seq.mapi (fun index answer -> $"%d{index}\t%s{sha256 (transcript answer)}")
+            |> List.ofSeq
+
+        write
+            "answers.txt"
+            [
+                "# TestMultiProcessFuzz's oracle: the SHA-256 of the transcript (FixedAnswer.Steps) of each case of"
+                "# caseGen's fixed sample (CoverageSample's seed, the first 1500 cases), as the library answered"
+                "# them when this file was written. index<TAB>hash"
+            ]
+            (hashes (fun answer -> answer.Steps))
+
+        write
+            "endings.txt"
+            [
+                "# TestMultiProcessFuzz's process-end oracle: the SHA-256 of the transcript (FixedAnswer.Endings)"
+                "# of each case of caseGen's fixed sample (CoverageSample's seed, the first 1500 cases), as the"
+                "# library answered them when this file was written. index<TAB>hash"
+            ]
+            (hashes (fun answer -> answer.Endings))
+
+        write
+            "coverage.txt"
+            [
+                "# TestMultiProcessFuzz's coverage reference: how many times the cases of each batch of caseGen's"
+                "# fixed sample (CoverageSample's seed, the first 1500 cases) reached each label (labelText), as"
+                "# the library ran them when this file was written. first-last<TAB>label<TAB>count, the range"
+                "# inclusive."
+            ]
+            [
+                for batch in 0..LastBatch do
+                    let first, stop = batchCases batch
+
+                    let reached =
+                        answers
+                        |> Seq.skip first
+                        |> Seq.take (stop - first)
+                        |> Seq.collect (fun answer -> answer.Reached)
+
+                    for KeyValue (label, count) in coverageOf reached do
+                        $"%d{first}-%d{stop - 1}\t%s{label}\t%d{count}"
+            ]

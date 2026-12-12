@@ -1,6 +1,6 @@
-# TestMultiProcessFuzz's process-end oracle: the SHA-256 of the transcript (endingsTranscriptOf) of
-# each case of caseGen's fixed sample (CoverageSample's seed, the first 1500 cases), as the library
-# answered them when this file was written. index<TAB>hash
+# TestMultiProcessFuzz's process-end oracle: the SHA-256 of the transcript (FixedAnswer.Endings)
+# of each case of caseGen's fixed sample (CoverageSample's seed, the first 1500 cases), as the
+# library answered them when this file was written. index<TAB>hash
 0	6DB85EDB7170837992672F6A88EB1BB25C4CB4497B78B23F48620C12C8E0AF5B
 1	1A1D6D556A6A2674FFA27DDF9467CFE6941F12AECB36A9E0088A0D3487557EAF
 2	3CBDBC4277F487C30548B0B0538BB6EBDEA783F213BC100EB2DC2A803320074D
