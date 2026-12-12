@@ -382,6 +382,7 @@
     <Compile Include="TestParkedAddress.fs" />
     <Compile Include="TestTcpSendMsgProbe.fs" />
     <Compile Include="TestCloseDrainMeasured.fs" />
+    <Compile Include="TestCloseDecisionTable.fs" />
     <Compile Include="TestNonBlockingAsleepMeasured.fs" />
     <Compile Include="TestAccept4FlagsMeasured.fs" />
     <Compile Include="TestConnectionWriteResetMeasured.fs" />
