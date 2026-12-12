@@ -1038,7 +1038,25 @@ module TestCloseDecisionTable =
             | Event.Replace ->
                 let replacement, system = KeventWorld.listenerAt replacementPort system
                 check "the number the replacement takes" closed replacement
-                calls, seen, KeventWorld.client replacementPort system |> snd
+                let _, system = KeventWorld.client replacementPort system
+
+                // The connection reached the replacement.
+                match
+                    PollCall.tryPoll
+                        (Callers.leader system)
+                        [
+                            {
+                                Fd = replacement
+                                Events = pollIn
+                            }
+                        ]
+                        0
+                        system
+                with
+                | Ok (PollOutcome.Answered (revents, 1), _) -> check "the replacement's readiness" [ pollIn ] revents
+                | outcome -> failwith (where $"the leader's poll of the replacement: %A{outcome}")
+
+                calls, seen, system
 
         let seen = List.replicate r.Sleepers.Length Seen.Asleep
 
@@ -1046,9 +1064,12 @@ module TestCloseDecisionTable =
             ((calls, seen, system), r.Before)
             ||> List.fold (fun (calls, seen, system) event -> apply event calls seen system)
 
-        // Those `Before` woke are woken, awaiting their finish, at the close.
+        // Those `Before` woke are woken, awaiting their finish, at the close,
+        // which is made 50 ms after the sleepers' calls, as the probes made it.
         let woken, system = Lone.wake system
         check "the threads woken before the close" r.WokenBefore (List.map fst woken)
+        let system = UnixSystem.advanceClock 50_000_000L system
+        check "the threads woken 50 ms on" [] (Lone.wakes system |> List.map fst)
 
         match r.Outcome, UnixDescriptor.tryClose (Callers.leader system) closed system with
         | Outcome.Refused (refused, thread), Error refusal ->
