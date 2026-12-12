@@ -280,15 +280,21 @@ module internal DatagramReceiverReference =
             let queued, m = arrive id length connected m
             DatagramReceiverSeen.Arrived queued, m
         | DatagramReceiverOp.Flood (length, count) ->
-            let queued, m =
-                List.fold
-                    (fun (queued, m) _ ->
-                        let arrived, m = arrive id length false m
-                        (if arrived then queued + 1 else queued), m
-                    )
-                    (0, m)
-                    [ 1..count ]
+            // Every arrival of a flood is the same arrival, so once one is
+            // rejected, leaving the model as it was, each after it is too.
+            let rec flood (queued : int) (m : Model) : int * Model =
+                if queued = count then
+                    queued, m
+                else
+                    match arrive id length false m with
+                    | true, m -> flood (queued + 1) m
+                    | false, after ->
+                        if after <> m then
+                            failwith "reference: a rejected arrival changed the model"
 
+                        queued, m
+
+            let queued, m = flood 0 m
             DatagramReceiverSeen.Flooded queued, m
         | DatagramReceiverOp.Receive (call, count) -> receive call count m
         | DatagramReceiverOp.Query ->
@@ -1123,10 +1129,15 @@ module TestDatagramReceiver =
             | DatagramArrival.Queued, after -> DatagramReceiverSeen.Arrived true, after
             | DatagramArrival.Dropped, after -> DatagramReceiverSeen.Arrived false, after
         | DatagramReceiverOp.Flood (length, count) ->
+            let from = source id
+            let bytes = payload length
+
+            // Every arrival is given to the library, though the reference
+            // stops at the first it rejects.
             let queued, after =
                 List.fold
                     (fun (queued, receiver) _ ->
-                        match DatagramReceiver.arrive false (source id) (payload length) receiver with
+                        match DatagramReceiver.arrive false from bytes receiver with
                         | DatagramArrival.Queued, after -> queued + 1, after
                         | DatagramArrival.Dropped, after -> queued, after
                     )
@@ -1139,7 +1150,10 @@ module TestDatagramReceiver =
             | DatagramReceiveAnswer.Datagram (bytes, returned, from), after ->
                 // Every byte given is the datagram's own, from its start.
                 let held = payload bytes.Length |> Seq.toArray
-                Seq.toArray bytes |> shouldEqual held
+
+                Seq.toArray bytes
+                |> Expect.equal (fun () -> $"the bytes given of datagram %d{from.Port}") held
+
                 DatagramReceiverSeen.Datagram (from.Port, bytes.Length, returned), after
             | DatagramReceiveAnswer.Zero, after -> DatagramReceiverSeen.Zero, after
             | DatagramReceiveAnswer.Empty, after -> DatagramReceiverSeen.Empty, after
@@ -1207,15 +1221,19 @@ module TestDatagramReceiver =
                 let libSeen, libAfter = applyLibrary id op library
 
                 let refSeen, refAfter = DatagramReceiverReference.apply id op reference
-                (index, op, libSeen) |> shouldEqual (index, op, refSeen)
-                DatagramReceiver.violations libAfter |> shouldEqual []
+
+                let ofStep (what : string) () : string =
+                    $"%s{what}, after call %d{index}, %A{op}"
+
+                libSeen |> Expect.equal (ofStep "the answer") refSeen
+                DatagramReceiver.violations libAfter |> Expect.empty (ofStep "the violations")
 
                 DatagramReceiver.held libAfter
                 |> List.map (fun d -> d.Source.Port)
-                |> shouldEqual (refAfter.Held |> List.map (fun e -> e.Id))
+                |> Expect.equal (ofStep "the datagrams held") (refAfter.Held |> List.map (fun e -> e.Id))
 
                 DatagramReceiver.charged libAfter
-                |> shouldEqual (DatagramReceiverReference.charged refAfter)
+                |> Expect.equal (ofStep "the charge") (DatagramReceiverReference.charged refAfter)
 
                 match op, libSeen with
                 | _, DatagramReceiverSeen.Arrived false -> drops <- drops + 1

@@ -1197,20 +1197,31 @@ module TestTcpTransfer =
                     let seen, wakes, after = apply op start transfer
                     let expectedSeen, expectedWakes, expected = applyReference op start model
 
-                    (op, seen) |> shouldEqual (op, expectedSeen)
-                    (op, List.sort wakes) |> shouldEqual (op, List.sort expectedWakes)
-                    (op, comparable (view after)) |> shouldEqual (op, comparable expected)
-                    TcpTransfer.violations after |> shouldEqual []
+                    let ofStep (what : string) () : string = $"%s{what}, after %A{op}"
+
+                    seen |> Expect.equal (ofStep "the answer") expectedSeen
+                    List.sort wakes |> Expect.equal (ofStep "the wakes") (List.sort expectedWakes)
+
+                    comparable (view after)
+                    |> Expect.equal (ofStep "the transfer") (comparable expected)
+
+                    TcpTransfer.violations after |> Expect.empty (ofStep "the violations")
 
                     for e in ends do
+                        let ofEnd (what : string) () : string =
+                            $"the %A{e} end's %s{what}, after %A{op}"
+
                         if not expected.Ends.[e].Closed then
-                            TcpTransfer.readable e after |> shouldEqual expected.Flows.[e].Arrived.Length
+                            TcpTransfer.readable e after
+                            |> Expect.equal (ofEnd "readable bytes") expected.Flows.[e].Arrived.Length
 
                             TcpTransfer.receiveShut e after
-                            |> shouldEqual (not expected.Ends.[e].GotReset && TcpTransferReference.readShut expected e)
+                            |> Expect.equal
+                                (ofEnd "receive side shut")
+                                (not expected.Ends.[e].GotReset && TcpTransferReference.readShut expected e)
 
                         TcpTransfer.sendShut e after
-                        |> shouldEqual (TcpTransferReference.writeShut expected e)
+                        |> Expect.equal (ofEnd "send side shut") (TcpTransferReference.writeShut expected e)
 
                         if not expected.Ends.[e].Closed then
                             // A read asleep has an answer exactly when a read
@@ -1218,12 +1229,13 @@ module TestTcpTransfer =
                             let readNow, _, _ = TcpTransferReference.read e TcpReceiveCall.Receive 1 expected
 
                             TcpTransfer.readAnswers e after
-                            |> shouldEqual (readNow <> TcpTransferSeen.WouldBlock)
+                            |> Expect.equal (ofEnd "asleep read answering") (readNow <> TcpTransferSeen.WouldBlock)
 
                             // A write asleep is ended by a reset, or by its own
                             // end's send side being shut.
                             if expected.Ends.[e].GotReset || TcpTransferReference.writeShut expected e then
-                                TcpTransfer.writeResumes e 1 after |> shouldEqual true
+                                TcpTransfer.writeResumes e 1 after
+                                |> Expect.equal (ofEnd "asleep write resuming") true
 
                     for label in reached flavour op seen model expected do
                         cover label
