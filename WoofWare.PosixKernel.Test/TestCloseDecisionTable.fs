@@ -53,8 +53,8 @@ module TestCloseDecisionTable =
         | Datagram
         /// A kqueue.
         | Kqueue
-        /// A file that another open file description holds `LOCK_EX` on,
-        /// closed at a second description of it.
+        /// A file that another open file description, the leader's, holds
+        /// `LOCK_EX` on, closed at a second description of it.
         | LockedFile
 
     /// A sleeper's call, made blocking.
@@ -100,6 +100,8 @@ module TestCloseDecisionTable =
         /// A new listener, which takes the number the close freed, connected
         /// to.
         | Replace
+        /// The holder's `flock(LOCK_UN)` of the file.
+        | Release
 
     /// A sleeper's call, as seen once every woken call has been finished.
     [<RequireQualifiedAccess>]
@@ -450,6 +452,15 @@ module TestCloseDecisionTable =
             |> keepingDup
 
             // ---- Linux -------------------------------------------------------
+            (row
+                "Linux flock asleep on the description closed, a dup kept: served, the flock granted at the holder's release"
+                "open-file-references.c section D2 (Linux: the close returned 0 at once, the flock 0 at the release)"
+                linux
+                Object.LockedFile
+                [ Call.Flock, Via.Closed ]
+                (served [ Seen.Asleep ] (Held.HeldBy 1)
+                 |> thenAlso [ Event.Release, [ Seen.Granted ] ]))
+            |> keepingDup
             row
                 "Linux socket, reads through the original and a dup: nothing ends, and both hold the description"
                 "tcp-close-drain.linux-6.18.5-aarch64.txt T3"
@@ -762,7 +773,7 @@ module TestCloseDecisionTable =
             {
                 System = system
                 Closed = requester
-                Other = None
+                Other = Some holder
             }
 
     // ------------------------------------------------------------------
@@ -959,6 +970,10 @@ module TestCloseDecisionTable =
                 calls, seen, system
             | Event.Room -> calls, seen, emptied (other ()) system
             | Event.CloseOther -> calls, seen, KeventWorld.close (other ()) system
+            | Event.Release ->
+                match UnixDescriptor.tryFlock (Callers.leader system) (other ()) 8 system with
+                | Ok (SyscallOutcome.Answered (SyscallAnswer.Completed 0L), system) -> calls, seen, system
+                | outcome -> failwith (where $"the holder's release: %A{outcome}")
             | Event.Later call ->
                 let thread = calls.Length + 1
                 let state, system = launch call thread (through Via.Dup) system
