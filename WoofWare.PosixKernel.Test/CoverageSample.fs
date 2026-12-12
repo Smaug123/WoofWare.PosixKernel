@@ -88,11 +88,28 @@ module CoverageSample =
         Check.One (config, property ignore)
         coverage
 
-    /// Calls `record` with each case of the fixed sample `arbitrary` generates
-    /// for a `config` of `count` tests, in the order they are drawn: the cases
-    /// `check` counts coverage over for `Config.QuickThrowOnFailure.WithMaxTest
-    /// count`, and nothing besides.
-    let replay<'a> (count : int) (arbitrary : Arbitrary<'a>) (record : 'a -> unit) : unit =
+    /// Calls `record` with the index and the case of each case of the fixed
+    /// sample `arbitrary` generates for a `config` of `count` tests whose index
+    /// is at least `first` and less than `stop`, in the order they are drawn.
+    /// The fixed sample is the cases `check` counts coverage over for
+    /// `Config.QuickThrowOnFailure.WithMaxTest count`, indexed from 0 in the
+    /// order drawn; this draws every one of them, and does nothing with those
+    /// outside the range.
+    ///
+    /// An exception from `record` fails the check with a message that names
+    /// the case's index, and FsCheck's account of the size and seed it drew
+    /// the case from.
+    let replayRange<'a>
+        (count : int)
+        (first : int)
+        (stop : int)
+        (arbitrary : Arbitrary<'a>)
+        (record : int -> 'a -> unit)
+        : unit
+        =
+        if first < 0 || stop < first || count < stop then
+            failwith $"CoverageSample.replayRange: [%d{first}, %d{stop}) is not a range of %d{count} cases"
+
         let config =
             Config.QuickThrowOnFailure
                 .WithMaxTest(count)
@@ -104,7 +121,22 @@ module CoverageSample =
                         }
                 )
 
-        Check.One (config, Prop.forAll arbitrary record)
+        let drawn = ref 0
+
+        let property (case : 'a) : unit =
+            let index = drawn.Value
+            drawn.Value <- index + 1
+
+            if first <= index && index < stop then
+                try
+                    record index case
+                with e ->
+                    raise (exn ($"case %d{index} of the fixed sample of %d{count} failed: %s{e.Message}", e))
+
+        Check.One (config, Prop.forAll arbitrary property)
+
+        if drawn.Value <> count then
+            failwith $"CoverageSample.replayRange: drew %d{drawn.Value} cases, not %d{count}"
 
     /// `checkProperty` over the cases `arbitrary` generates.
     let check<'a, 'label, 'testable when 'label : equality>

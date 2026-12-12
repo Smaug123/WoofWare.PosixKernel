@@ -58,11 +58,5 @@
     "test": "Update multi-process oracle",
     "message": "",
     "why": "[<Explicit>]: it rewrites a committed oracle, and is run by hand."
-  },
-  {
-    "fixture": "WoofWare.PosixKernel.Test.TestMultiProcessFuzz",
-    "test": "Update process-end oracle",
-    "message": "",
-    "why": "[<Explicit>]: it rewrites a committed oracle, and is run by hand."
   }
 ]
