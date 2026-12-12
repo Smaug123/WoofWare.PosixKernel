@@ -121,7 +121,7 @@ module TestFutex =
         =
         let caller = Caller.make pid thread
 
-        match UnixWait.finish caller (ParkedCall.ofThread caller system) system with
+        match UnixWait.finish caller system with
         | FinishedCall.Futex (outcome, system) -> outcome, system
         | other -> failwith $"finish answered %s{UnionCaseName.ofValue other}"
 
@@ -776,8 +776,7 @@ module TestFutex =
         (fun () ->
             let caller = Caller.make pid 1
 
-            UnixWait.finish caller (ParkedCall.ofThread caller system) system
-            |> ignore<FinishedCall<int, string, unit>>
+            UnixWait.finish caller system |> ignore<FinishedCall<int, string, unit>>
         )
         |> shouldFail<UnmodelledException>
 

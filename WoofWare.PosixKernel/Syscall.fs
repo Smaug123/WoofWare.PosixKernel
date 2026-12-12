@@ -309,11 +309,11 @@ module internal SentMessage =
 /// answer, and the client stores it (see "What every client does" in the
 /// README).
 ///
-/// A call that sleeps is finished later by `UnixWait.finish`, which takes the
-/// same case again but reads none of its arguments. A woken call that copies
-/// from the process's memory names the storage it copies from by the address
-/// it was given, and `finish` stops it there (`PausedWrite`,
-/// `ConnectionWriteCopy`, `PausedRecvFrom`).
+/// A call that sleeps is finished later by `UnixWait.finish`, from what its
+/// park holds, without the `Syscall` again. A woken call that copies from the
+/// process's memory names the storage it copies from by the address it was
+/// given, and `finish` stops it there (`PausedWrite`, `ConnectionWriteCopy`,
+/// `PausedRecvFrom`).
 ///
 /// `Nanosleep`, `ClockNanosleep`, `Select`, `PSelect`, `SigWait`,
 /// `SigWaitInfo`, `SigTimedWait` and `RecvMsg` are reserved: this kernel does not model those calls yet, their
@@ -487,8 +487,8 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
     /// answers `CallProgress.NeedsCopyIn`, as `UnixWait.finish` may once it
     /// has slept, the client stores `PausedRecvFrom.received`, then reads the
     /// cell, and passes its value to `UnixReadWrite.recvfromWithLength`.
-    /// `UnixWait.finish` never reads `sourceLength`, so a call that slept is
-    /// finished correctly however it was made.
+    /// `UnixWait.finish` takes no `Syscall`, so a call that slept is finished
+    /// correctly however it was made.
     | RecvFrom of
         fd : int *
         buffer : UserBuffer<'Address> *

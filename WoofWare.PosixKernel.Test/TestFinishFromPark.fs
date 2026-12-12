@@ -10,10 +10,10 @@ open NUnit.Framework
 open WoofWare.PosixKernel
 
 /// `UnixWait.finish` finishes a woken write to a pipe, and a woken
-/// `recvfrom`, from what its park holds, never from the `Syscall` it is
-/// given: where the call copies from the process's memory, `finish` stops it,
-/// naming the storage by the address the call was made with, and the client
-/// reads that storage as it holds then, and only then.
+/// `recvfrom`, from what its park holds: where the call copies from the
+/// process's memory, `finish` stops it, naming the storage by the address the
+/// call was made with, and the client reads that storage as it holds then, and
+/// only then.
 [<TestFixture>]
 [<Parallelizable(ParallelScope.All)>]
 module TestFinishFromPark =
@@ -118,16 +118,15 @@ module TestFinishFromPark =
         | Ok (SteppedCall.Write (ProcessFate.Continues (WriteOutcome.WouldBlock _, system), None)) -> system
         | other -> failwith $"the write did not sleep: %A{other}"
 
-    /// The client finishing the sleeper's woken write to a pipe: `finish`,
-    /// given `call`, and where it stops at the copy, the bytes `readMemory`
-    /// reads of the storage and range it names, handed to `writeWithBytes`.
+    /// The client finishing the sleeper's woken write to a pipe: `finish`, and
+    /// where it stops at the copy, the bytes `readMemory` reads of the storage
+    /// and range it names, handed to `writeWithBytes`.
     let private finishPipeWrite<'Address when 'Address : equality>
         (readMemory : UserBuffer<'Address> -> CopyRange -> ImmutableArray<byte>)
-        (call : Syscall<int, string, 'Address>)
         (system : UnixSystem<int, string, 'Address>)
         : ProcessFate<WriteOutcome<int>, int, string, 'Address>
         =
-        match UnixWait.finish (Callers.thread sleeper system) call system with
+        match UnixWait.finish (Callers.thread sleeper system) system with
         | FinishedCall.PipeWrite (CallProgress.Answered fate) -> fate
         | FinishedCall.PipeWrite (CallProgress.NeedsCopyIn paused) ->
             let bytes = readMemory (PausedWrite.buffer paused) (PausedWrite.copyRange paused)
@@ -147,12 +146,11 @@ module TestFinishFromPark =
 
     /// A large write to a pipe, which sleeps, is woken again and again as the
     /// leader drains the pipe by each of `drains` in turn, and is finished
-    /// through `UnixWait.finish` given a `Syscall` that names another buffer,
-    /// holding what the write's held when the call was made. Between wakes the
-    /// process rewrites the write's buffer. Each copy must name the buffer by the token the call was made
-    /// with, at the offset past every byte the pipe has taken of it, and the
-    /// bytes the reader gets must be, for each copy, those of the buffer as it
-    /// stood at that copy.
+    /// through `UnixWait.finish`. Between wakes the process rewrites the
+    /// write's buffer. Each copy must name the buffer by the token the call was
+    /// made with, at the offset past every byte the pipe has taken of it, and
+    /// the bytes the reader gets must be, for each copy, those of the buffer as
+    /// it stood at that copy.
     [<Test>]
     let ``a woken pipe write copies from the storage it slept naming, past the bytes taken, as that storage holds them now``
         ()
@@ -164,11 +162,6 @@ module TestFinishFromPark =
             =
             let r, w, system = pipeIn (booted flavour)
             let system = sleepingWrite w token count system
-            let stale = ImmutableArray.Create<byte> (memoryAt 0 count)
-
-            let finishedWith =
-                Syscall.Write (w, CopiedArgument.Readable (token + " elsewhere", stale), uint64 count)
-
             let drains = Array.ofList drains
 
             let rec run
@@ -213,7 +206,7 @@ module TestFinishFromPark =
 
                         ImmutableArray.Create (memory, range.FirstByte, range.ByteCount)
 
-                    match finishPipeWrite readMemory finishedWith system with
+                    match finishPipeWrite readMemory system with
                     | ProcessFate.Continues (WriteOutcome.WouldBlock _, system) ->
                         run (round + 1) version read (Option.toList copied @ copies) false system
                     | ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Completed n), system) ->
@@ -487,9 +480,7 @@ module TestFinishFromPark =
         r, t, port, system
 
     /// `case`'s `recvfrom` made by the sleeper before the datagram comes, so
-    /// that it sleeps, then finished through `UnixWait.finish`, given a
-    /// `Syscall` that names another buffer, source and length cell, the cell
-    /// holding what the call's held when it was made.
+    /// that it sleeps, then finished through `UnixWait.finish`.
     let private receivedWoken (case : RecvFromCase) : Received =
         let r, t, port, system = receiverAndSender case.Flavour
         let memory = Memory case.Initial
@@ -514,20 +505,7 @@ module TestFinishFromPark =
 
         let system = sendTo t port case.Payload system |> sleeperWoken
 
-        let stale =
-            BinaryPrimitives.ReadUInt32LittleEndian (ReadOnlySpan<byte> (case.Initial, case.CellAt, 4))
-
-        let call =
-            Syscall.RecvFrom (
-                r,
-                UserBuffer.Mapped (bufferAt + 512),
-                uint64 case.Count,
-                0,
-                UserBuffer.Mapped (sourceAt + 512),
-                CopiedArgument.Readable (case.CellAt + 128, stale)
-            )
-
-        match UnixWait.finish (Callers.thread sleeper system) call system with
+        match UnixWait.finish (Callers.thread sleeper system) system with
         | FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom progress) ->
             match driven memory progress with
             | stoppedWoken, RecvFromOutcome.Answered answer, _ ->
@@ -616,8 +594,7 @@ module TestFinishFromPark =
     /// A `recvfrom` that slept is finished from its park: under Linux, which
     /// reads the length cell once the datagram has come, `finish` stops for
     /// the cell, naming the receive buffer and the cell the call was made
-    /// with, whatever the `Syscall` it is given names or says the cell holds; the
-    /// client stores the datagram's bytes once, then reads the cell, which,
+    /// with; the client stores the datagram's bytes once, then reads the cell, which,
     /// lying inside the buffer, holds what the datagram put there; and the
     /// answer's bytes begin with those, which the client does not store again.
     /// Under Darwin, which read the cell before it slept, `finish` does not
@@ -712,8 +689,7 @@ module TestFinishFromPark =
     /// A woken write to a pipe that answers without copying never asks the
     /// client for bytes: its reader gone (`EPIPE`, or its count), a Darwin
     /// close of its descriptor (`EPIPE`), or a signal (its count, the write
-    /// having put some in). `finish` is given a `Syscall` whose buffer the
-    /// client never read.
+    /// having put some in).
     [<Test>]
     let ``a woken pipe write that answers before its copy never asks for bytes`` () : unit =
         let cases =
@@ -749,12 +725,7 @@ module TestFinishFromPark =
 
             let system = sleeperWoken system
 
-            match
-                finishPipeWrite
-                    (fun buffer _ -> neverRead $"%O{flavour}, %A{early}" buffer)
-                    (Syscall.Write (w, CopiedArgument.Opaque, 100000UL))
-                    system
-            with
+            match finishPipeWrite (fun buffer _ -> neverRead $"%O{flavour}, %A{early}" buffer) system with
             | ProcessFate.Continues ((WriteOutcome.Returns _ | WriteOutcome.ReturnsRaising _), _)
             | ProcessFate.ProcessEnded _ -> ()
             | other -> failwith $"%O{flavour}, %A{early}: the woken write came to %A{other}"
@@ -800,19 +771,13 @@ module TestFinishFromPark =
             let system =
                 leaderRead r 65536 system |> snd |> leaderRead r 65536 |> snd |> sleeperWoken
 
-            match
-                finishPipeWrite
-                    (fun buffer _ -> neverRead $"%O{flavour}" buffer)
-                    (Syscall.Write (w, CopiedArgument.Opaque, 10UL))
-                    system
-            with
+            match finishPipeWrite (fun buffer _ -> neverRead $"%O{flavour}" buffer) system with
             | ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Failed UnixError.EFAULT), _) -> ()
             | other -> failwith $"%O{flavour}: the woken write came to %A{other}"
 
     /// A woken `recvfrom` that answers before its datagram never asks the
     /// client for its length cell: a Darwin close of its descriptor
-    /// (`EBADF`), or a signal (`Interrupted`). `finish` is given a `Syscall`
-    /// whose cell the client never read.
+    /// (`EBADF`), or a signal (`Interrupted`).
     [<Test>]
     let ``a woken recvfrom that answers before its datagram never asks for its length cell`` () : unit =
         let cases =
@@ -854,17 +819,7 @@ module TestFinishFromPark =
                 | Early.ReaderGone -> signalled system
                 |> sleeperWoken
 
-            let call =
-                Syscall.RecvFrom (
-                    r,
-                    UserBuffer.Mapped bufferAt,
-                    16UL,
-                    0,
-                    UserBuffer.Mapped sourceAt,
-                    CopiedArgument.Opaque
-                )
-
-            match UnixWait.finish (Callers.thread sleeper system) call system with
+            match UnixWait.finish (Callers.thread sleeper system) system with
             | FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom (CallProgress.Answered (outcome, _))) ->
                 match early, outcome with
                 | Early.Close, RecvFromOutcome.Answered (RecvFromAnswer.Failed UnixError.EBADF)

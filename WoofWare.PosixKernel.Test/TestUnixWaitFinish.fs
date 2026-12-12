@@ -632,7 +632,7 @@ module TestUnixWaitFinish =
             =
             if sleepsAgain then Some after else returnOfSleeper after
 
-        match UnixWait.tryFinish caller (ParkedCall.ofThread caller system) system with
+        match UnixWait.tryFinish caller system with
         | Error _ -> Some system
         | Ok (FinishedCall.PipeWrite (CallProgress.Answered fate))
         | Ok (FinishedCall.ConnectionWrite (CallProgress.Answered fate)) -> write fate
@@ -811,7 +811,7 @@ module TestUnixWaitFinish =
                    } ->
                 let caller = Callers.thread thread woken
                 cover (FinishOracle.agree caller woken)
-                FinishOracle.refusesMisuse caller woken |> List.iter cover
+                FinishOracle.refusesOtherFamily caller woken |> List.iter cover
             | Some {
                        State = ParkState.Asleep
                    }
@@ -901,21 +901,6 @@ module TestUnixWaitFinish =
         labelled "NeedsCopyIn" |> shouldBeGreaterThan 45
         labelled "refused" |> shouldBeGreaterThan 27
 
-        // Every kind of call, given a Syscall of another kind; and a write, to
-        // a pipe or a connection, and a recvfrom, each given arguments other
-        // than those it was made with, of which it reads none.
-        for kind, _, _ in floors do
-            labelled $"misuse: %s{kind} given another call" |> shouldBeGreaterThan 0
-
-        labelled "misuse: a write to a pipe given a buffer it never reads"
-        |> shouldBeGreaterThan 0
-
-        labelled "misuse: a write to a connection given a buffer it never reads"
-        |> shouldBeGreaterThan 0
-
-        labelled "misuse: a recvfrom given a length cell it never reads"
-        |> shouldBeGreaterThan 0
-
         labelled "PipeWrite NeedsCopyIn" |> shouldBeGreaterThan 0
         labelled "DatagramReceive NeedsCopyIn" |> shouldBeGreaterThan 0
 
@@ -983,9 +968,8 @@ module TestUnixWaitFinish =
             for parked in parks do
                 let woken = awake |> Lone.Parking.park sleeper parked |> ForgedPark.woken sleeper
                 let caller = Callers.thread sleeper woken
-                let call = ParkedCall.ofPark parked
 
-                match UnixWait.tryFinish caller call woken with
+                match UnixWait.tryFinish caller woken with
                 | Error (FinishRefusal.Reserved refused) -> refused |> shouldEqual parked
                 | Error refusal -> failwith $"%O{flavour}, %A{parked}: refused with %A{refusal}"
                 | Ok finished ->
@@ -993,7 +977,7 @@ module TestUnixWaitFinish =
 
                 let thrown =
                     try
-                        UnixWait.finish caller call woken |> ignore<FinishedCall<int, string, unit>>
+                        UnixWait.finish caller woken |> ignore<FinishedCall<int, string, unit>>
                         None
                     with e ->
                         Some e
@@ -1158,7 +1142,7 @@ module TestUnixWaitFinish =
                     let caller = Callers.thread sleeper woken
 
                     let refused =
-                        match UnixWait.tryFinish caller (ParkedCall.ofPark parked) woken with
+                        match UnixWait.tryFinish caller woken with
                         | Error (FinishRefusal.Reserved _) -> true
                         | Error _
                         | Ok _ -> false

@@ -137,15 +137,11 @@ module TestParkedAddress =
         let property (NonNull (token : string)) (isSend : bool) =
             let client, accepted, system = connected ()
 
-            // The call `finish` is given holds no bytes, and names no storage:
-            // a woken connection write reads only what its park holds.
-            let made, finishedWith =
+            let made =
                 if isSend then
-                    Syscall.Send (client, CopiedArgument.Readable (token, bytes), uint64 count, 0),
-                    Syscall.Send (client, CopiedArgument.Opaque, uint64 count, 0)
+                    Syscall.Send (client, CopiedArgument.Readable (token, bytes), uint64 count, 0)
                 else
-                    Syscall.Write (client, CopiedArgument.Readable (token, bytes), uint64 count),
-                    Syscall.Write (client, CopiedArgument.Opaque, uint64 count)
+                    Syscall.Write (client, CopiedArgument.Readable (token, bytes), uint64 count)
 
             let system =
                 match UnixSystem.tryStep (Callers.leader system) made system with
@@ -155,7 +151,7 @@ module TestParkedAddress =
 
             let system = drainedAndWoken accepted system
 
-            match UnixWait.finish (Callers.leader system) finishedWith system with
+            match UnixWait.finish (Callers.leader system) system with
             | FinishedCall.ConnectionWrite (CallProgress.NeedsCopyIn (ConnectionWriteCopy.Write paused)) ->
                 PausedWrite.buffer paused |> shouldEqual (UserBuffer.Mapped token)
                 let range = PausedWrite.copyRange paused
@@ -216,9 +212,7 @@ module TestParkedAddress =
 
             let system = drainedAndWoken accepted system
 
-            match
-                UnixWait.finish (Callers.leader system) (Syscall.SendMsg (client, CopiedArgument.Opaque, 0)) system
-            with
+            match UnixWait.finish (Callers.leader system) system with
             | FinishedCall.ConnectionWrite (CallProgress.NeedsCopyIn (ConnectionWriteCopy.SendMsg paused)) ->
                 PausedSendMsgBytes.copyRanges paused
                 |> Seq.map fst
