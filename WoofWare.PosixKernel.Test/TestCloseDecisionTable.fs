@@ -95,7 +95,8 @@ module TestCloseDecisionTable =
         | CloseOther
         /// The call, through the `dup`, by a thread of its own.
         | Later of Call
-        /// The clock moved to the latest deadline any sleeper has.
+        /// The clock moved to the deadline of the row's polls: 300 ms after
+        /// they were made.
         | Deadline
         /// A new listener, which takes the number the close freed, connected
         /// to.
@@ -115,6 +116,9 @@ module TestCloseDecisionTable =
         /// A `poll` or `kevent` returned this count.
         | Events of count : int
         | Granted
+        /// Woken, and asleep again once finished: a wake that found nothing
+        /// to answer.
+        | SleptAgain
 
     /// The refusal a close answers, by its case.
     [<RequireQualifiedAccess>]
@@ -895,7 +899,11 @@ module TestCloseDecisionTable =
             let seen, system =
                 ((seen, system), List.sort woken)
                 ||> List.fold (fun (seen, system) thread ->
-                    let state, system = finish calls.[thread - 1] thread system
+                    let state, system =
+                        match finish calls.[thread - 1] thread system with
+                        | Seen.Asleep, system -> Seen.SleptAgain, system
+                        | finished -> finished
+
                     List.updateAt (thread - 1) state seen, system
                 )
 
@@ -943,6 +951,7 @@ module TestCloseDecisionTable =
             | Via.Dup, None -> failwith (where "a sleeper through a dup the row does not keep")
 
         let calls = r.Sleepers |> List.map fst
+        let pollDeadline = UnixSystem.nanosecondsSinceBoot system + 300_000_000L
 
         // The fixture: every sleeper asleep, and nothing woken.
         let system =
@@ -993,8 +1002,8 @@ module TestCloseDecisionTable =
                 let state, system = launch call thread (through Via.Dup) system
                 calls @ [ call ], seen @ [ state ], system
             | Event.Deadline ->
-                let latest = Lone.deadlines system |> List.max
-                calls, seen, UnixSystem.advanceClock (latest - UnixSystem.nanosecondsSinceBoot system) system
+                check "the deadlines" [ pollDeadline ] (Lone.deadlines system)
+                calls, seen, UnixSystem.advanceClock (pollDeadline - UnixSystem.nanosecondsSinceBoot system) system
             | Event.Replace ->
                 let replacement, system = KeventWorld.listenerAt replacementPort system
                 check "the number the replacement takes" closed replacement
