@@ -900,36 +900,49 @@ module TestCloseDecisionTable =
     /// Every woken sleeper's call finished, in thread order, until none is
     /// woken: those woken already, and those `UnixWait.wake` wakes. No row
     /// expects a wake that finds nothing to answer, so a woken call that
-    /// sleeps again fails the row (rather than being woken forever).
-    let rec private settle (calls : Call list) (seen : Seen list) (system : World) : Seen list * World =
-        let wokenAlready =
-            [ 1 .. calls.Length ]
-            |> List.filter (fun thread ->
-                match Lone.parkOf thread system with
-                | Some {
-                           State = ParkState.Woken _
-                       } -> true
-                | Some _
-                | None -> false
-            )
-
-        let wokenNow, system = Lone.wake system
-
-        match List.distinct (wokenAlready @ List.map fst wokenNow) with
-        | [] -> seen, system
-        | woken ->
-            let seen, system =
-                ((seen, system), List.sort woken)
-                ||> List.fold (fun (seen, system) thread ->
-                    let state, system =
-                        match finish calls.[thread - 1] thread system with
-                        | Seen.Asleep, _ -> failwith $"thread %i{thread} was woken, and slept again once finished"
-                        | finished -> finished
-
-                    List.updateAt (thread - 1) state seen, system
+    /// sleeps again fails the row, as does a finished call whose thread is
+    /// still parked; each round therefore finishes a sleeper for good, and a
+    /// round past the last sleeper fails the row (rather than waking it
+    /// forever).
+    let private settle (calls : Call list) (seen : Seen list) (system : World) : Seen list * World =
+        let rec go (round : int) (seen : Seen list) (system : World) : Seen list * World =
+            let wokenAlready =
+                [ 1 .. calls.Length ]
+                |> List.filter (fun thread ->
+                    match Lone.parkOf thread system with
+                    | Some {
+                               State = ParkState.Woken _
+                           } -> true
+                    | Some _
+                    | None -> false
                 )
 
-            settle calls seen system
+            let wokenNow, system = Lone.wake system
+
+            match List.distinct (wokenAlready @ List.map fst wokenNow) with
+            | [] -> seen, system
+            | woken ->
+                if round > calls.Length then
+                    failwith $"settling woke %A{woken} in round %i{round}, past the last of %i{calls.Length} sleepers"
+
+                let seen, system =
+                    ((seen, system), List.sort woken)
+                    ||> List.fold (fun (seen, system) thread ->
+                        let state, system =
+                            match finish calls.[thread - 1] thread system with
+                            | Seen.Asleep, _ -> failwith $"thread %i{thread} was woken, and slept again once finished"
+                            | finished -> finished
+
+                        match Lone.parkOf thread system with
+                        | None -> ()
+                        | Some park -> failwith $"thread %i{thread} answered %A{state}, and is still parked: %A{park}"
+
+                        List.updateAt (thread - 1) state seen, system
+                    )
+
+                go (round + 1) seen system
+
+        go 1 seen system
 
     // ------------------------------------------------------------------
     // Running a row
