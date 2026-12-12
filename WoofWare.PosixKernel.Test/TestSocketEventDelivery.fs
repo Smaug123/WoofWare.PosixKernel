@@ -574,7 +574,7 @@ module TestSocketEventDelivery =
                 (Some 4u)
                 kernel
         with
-        | Ok (GetSockOptAnswer.Reported (OptionValue.Int value), kernel) -> value, kernel
+        | Ok (GetSockOptAnswer.Reported (OptionValue.Copied (OptionValue.Int value)), kernel) -> value, kernel
         | other -> failwith $"getsockopt(SO_ERROR) answered %A{other}"
 
     /// Taking the refusal with an `SO_ERROR` read lowers the level without

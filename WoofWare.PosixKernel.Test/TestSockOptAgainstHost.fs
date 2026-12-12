@@ -332,7 +332,7 @@ module TestSockOptAgainstHost =
         match
             Lone.UnixSocket.tryGetsockoptLength fd level name (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) read system
         with
-        | Ok (GetSockOptAnswer.Reported copied, _) -> 0, Seq.toArray copied
+        | Ok (GetSockOptAnswer.Reported (OptionValue.Copied copied), _) -> 0, Seq.toArray copied
         | Ok (GetSockOptAnswer.Failed (error, _), _) -> errnoOf platform error, [||]
         | Error refusal -> failwith $"reading the model back was refused: %s{SocketOptionRefusal.describe refusal}"
 
@@ -857,7 +857,7 @@ module TestSockOptAgainstHost =
                                 untouched call.ValueBuffer (Array.create 16 Sentinel),
                                 untouched call.LengthBuffer (Option.defaultValue call.DeclaredLength overwritten)
                             )
-                        | Ok (GetSockOptAnswer.Reported copied, _) ->
+                        | Ok (GetSockOptAnswer.Reported (OptionValue.Copied copied), _) ->
                             let bytes = Array.create 16 Sentinel
                             copied.CopyTo bytes
                             Ok (0, untouched call.ValueBuffer bytes, untouched call.LengthBuffer (uint32 copied.Length))

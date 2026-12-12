@@ -24,16 +24,29 @@ module OptionValue =
         else
             None
 
+    /// The bytes a successful `getsockopt` copied out, in whichever order it
+    /// stores them and their length.
+    let (|Copied|) (stores : GetSockOptStores) : ImmutableArray<byte> =
+        match stores with
+        | GetSockOptStores.ValueThenLength copiedOut
+        | GetSockOptStores.LengthThenValue copiedOut -> copiedOut
+
     /// The `int` a `getsockopt` reported whole, failing the test otherwise.
     let readInt (answer : GetSockOptAnswer) : int =
         match answer with
-        | GetSockOptAnswer.Reported (Int value) -> value
+        | GetSockOptAnswer.Reported (Copied (Int value)) -> value
         | other -> failwith $"expected a whole int, got %A{other}"
 
     /// What a `getsockopt` reports for an option whose value is `value`,
-    /// through a buffer that took `length` bytes of it.
-    let reported (value : int) (length : uint32) : GetSockOptAnswer =
-        GetSockOptAnswer.Reported (ImmutableArray.Create (ofInt value, 0, int length))
+    /// through a buffer that took `length` bytes of it, stored in the order
+    /// `stores` names.
+    let reported
+        (stores : ImmutableArray<byte> -> GetSockOptStores)
+        (value : int)
+        (length : uint32)
+        : GetSockOptAnswer
+        =
+        GetSockOptAnswer.Reported (stores (ImmutableArray.Create (ofInt value, 0, int length)))
 
 /// `setsockopt(2)` and `getsockopt(2)` as a client makes them, through the
 /// library's public protocol, and held to the internal steps they are made of:

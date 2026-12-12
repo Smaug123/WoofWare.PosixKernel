@@ -103,10 +103,19 @@ module TestSocketOptions =
     let private read (option : Option) (fd : int) (system : UnixSystem<int, string, unit>) : GetSockOptAnswer =
         get option fd (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) 8u system
 
-    let private int' (value : int) : GetSockOptAnswer = OptionValue.reported value 4u
+    /// What a read of `TCP_NODELAY` or `IPV6_V6ONLY` holding `value` answers:
+    /// Linux's TCP and IPv6 layers store the length before the value, and
+    /// Darwin stores the value first.
+    let private int' (platform : SimulatedUnixPlatform) (value : int) : GetSockOptAnswer =
+        OptionValue.reported
+            (flavourColumn platform GetSockOptStores.LengthThenValue GetSockOptStores.ValueThenLength)
+            value
+            4u
 
+    /// What a read of `SO_LINGER` or `SO_LINGER_SEC` answers: both flavours
+    /// store the value first.
     let private linger (onOff : int) (time : int) : GetSockOptAnswer =
-        GetSockOptAnswer.Reported (OptionValue.ofLinger onOff time)
+        GetSockOptAnswer.Reported (GetSockOptStores.ValueThenLength (OptionValue.ofLinger onOff time))
 
     let private failed (error : UnixError) : GetSockOptAnswer = GetSockOptAnswer.Failed (error, None)
 
@@ -133,9 +142,9 @@ module TestSocketOptions =
         let udp, system = socketOf SocketDomain.Inet SocketKind.Datagram system
         let unix, system = socketOf SocketDomain.Unix SocketKind.Stream system
 
-        read Option.NoDelay tcp system |> shouldEqual (int' 0)
-        read Option.NoDelay tcp6 system |> shouldEqual (int' 0)
-        read Option.Ipv6Only tcp6 system |> shouldEqual (int' 0)
+        read Option.NoDelay tcp system |> shouldEqual (int' platform 0)
+        read Option.NoDelay tcp6 system |> shouldEqual (int' platform 0)
+        read Option.Ipv6Only tcp6 system |> shouldEqual (int' platform 0)
 
         for fd in [ tcp ; tcp6 ; udp ; unix ] do
             read Option.Linger fd system |> shouldEqual (linger 0 0)
@@ -149,8 +158,8 @@ module TestSocketOptions =
 
         let tcp6, system = socketOf SocketDomain.Inet6 SocketKind.Stream system
         let udp6, system = socketOf SocketDomain.Inet6 SocketKind.Datagram system
-        read Option.Ipv6Only tcp6 system |> shouldEqual (int' 1)
-        read Option.Ipv6Only udp6 system |> shouldEqual (int' 1)
+        read Option.Ipv6Only tcp6 system |> shouldEqual (int' platform 1)
+        read Option.Ipv6Only udp6 system |> shouldEqual (int' platform 1)
 
     // ------------------------------------------------------------------
     // Values
@@ -169,14 +178,14 @@ module TestSocketOptions =
 
             // Darwin reports TCP_NODELAY as its flag's bit.
             read Option.NoDelay tcp system
-            |> shouldEqual (int' (flavourColumn platform 1 4))
+            |> shouldEqual (int' platform (flavourColumn platform 1 4))
 
-            read Option.Ipv6Only tcp6 system |> shouldEqual (int' 1)
+            read Option.Ipv6Only tcp6 system |> shouldEqual (int' platform 1)
 
             let system = setOk Option.NoDelay tcp (OptionValue.ofInt 0) system
             let system = setOk Option.Ipv6Only tcp6 (OptionValue.ofInt 0) system
-            read Option.NoDelay tcp system |> shouldEqual (int' 0)
-            read Option.Ipv6Only tcp6 system |> shouldEqual (int' 0)
+            read Option.NoDelay tcp system |> shouldEqual (int' platform 0)
+            read Option.Ipv6Only tcp6 system |> shouldEqual (int' platform 0)
 
     /// Each row: the `struct linger` set, then what SO_LINGER reads back.
     let private lingerRows : (int * int * GetSockOptAnswer * GetSockOptAnswer) list =
@@ -443,7 +452,7 @@ module TestSocketOptions =
 
         match set Option.Ipv6Only fd (UserBuffer.Unmapped 0UL) 4u (OptionValue.ofInt 1) system, platform with
         | Ok (SetSockOptAnswer.Set, after), _ when platform = linux ->
-            read Option.Ipv6Only fd after |> shouldEqual (int' 0)
+            read Option.Ipv6Only fd after |> shouldEqual (int' platform 0)
         | Ok (SetSockOptAnswer.Failed UnixError.EFAULT, after), _ when platform = darwin -> after |> shouldEqual system
         | other, _ -> failwith $"%O{platform}: got %A{other}"
 
@@ -463,29 +472,36 @@ module TestSocketOptions =
         let system = setOk Option.Linger tcp (OptionValue.ofLinger 1 5) system
         let noDelay = flavourColumn platform 1 4
 
+        let lengthFirst =
+            flavourColumn platform GetSockOptStores.LengthThenValue GetSockOptStores.ValueThenLength
+
         for declared in [ 0u ; 1u ; 3u ; 4u ; 5u ; 8u ; 16u ; 0x7fff_ffffu ] do
             get Option.NoDelay tcp (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) declared system
-            |> shouldEqual (OptionValue.reported noDelay (min declared 4u))
+            |> shouldEqual (OptionValue.reported lengthFirst noDelay (min declared 4u))
 
             get Option.Ipv6Only tcp6 (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) declared system
-            |> shouldEqual (OptionValue.reported 1 (min declared 4u))
+            |> shouldEqual (OptionValue.reported lengthFirst 1 (min declared 4u))
 
             get Option.Linger tcp (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) declared system
             |> shouldEqual (
-                GetSockOptAnswer.Reported (ImmutableArray.Create (OptionValue.ofLinger 1 5, 0, int (min declared 8u)))
+                GetSockOptAnswer.Reported (
+                    GetSockOptStores.ValueThenLength (
+                        ImmutableArray.Create (OptionValue.ofLinger 1 5, 0, int (min declared 8u))
+                    )
+                )
             )
 
         // Linux's socket layer and TCP refuse a negative length; its IPv6 layer
         // reads it as unsigned, as Darwin does everywhere.
         for declared in [ 0x8000_0000u ; System.UInt32.MaxValue ] do
             get Option.NoDelay tcp (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) declared system
-            |> shouldEqual (flavourColumn platform (failed UnixError.EINVAL) (int' noDelay))
+            |> shouldEqual (flavourColumn platform (failed UnixError.EINVAL) (int' platform noDelay))
 
             get Option.Linger tcp (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) declared system
             |> shouldEqual (flavourColumn platform (failed UnixError.EINVAL) (linger 1 5))
 
             get Option.Ipv6Only tcp6 (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) declared system
-            |> shouldEqual (int' 1)
+            |> shouldEqual (int' platform 1)
 
     [<TestCaseSource(nameof platforms)>]
     let ``a faulting value leaves the length Linux's TCP and IPv6 layers wrote first, and nothing else``
@@ -514,7 +530,7 @@ module TestSocketOptions =
             flavourColumn
                 platform
                 (GetSockOptAnswer.Failed (UnixError.EFAULT, Some 4u))
-                (GetSockOptAnswer.Reported ImmutableArray.Empty)
+                (GetSockOptAnswer.Reported (GetSockOptStores.ValueThenLength ImmutableArray.Empty))
         )
 
     // ------------------------------------------------------------------
@@ -570,11 +586,11 @@ module TestSocketOptions =
             | other -> failwith $"accept answered %A{other}"
 
         read Option.NoDelay accepted system
-        |> shouldEqual (int' (flavourColumn platform 1 4))
+        |> shouldEqual (int' platform (flavourColumn platform 1 4))
 
         read Option.Linger accepted system |> shouldEqual (linger 1 5)
         // The client's own are its own.
-        read Option.NoDelay client system |> shouldEqual (int' 0)
+        read Option.NoDelay client system |> shouldEqual (int' platform 0)
 
     [<TestCaseSource(nameof platforms)>]
     let ``after a refused connect Darwin refuses every set, and Linux takes them`` (platform : SimulatedUnixPlatform) =
@@ -595,7 +611,7 @@ module TestSocketOptions =
             |> shouldEqual (
                 match option with
                 | Option.Linger -> linger 0 0
-                | _ -> int' 0
+                | _ -> int' platform 0
             )
 
     /// No IPv6 socket here can take an address yet, so the socket's state is

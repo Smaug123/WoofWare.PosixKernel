@@ -1244,7 +1244,8 @@ module TestDatagramTransfer =
             (fun a e -> $"Y5 SO_ERROR with length 0: %s{a}; then SO_ERROR=%d{e}")
             (fun c system ->
                 match soErrorThrough (UserBuffer.Mapped ()) (Some 0u) c system with
-                | GetSockOptAnswer.Reported copied, system when copied.IsEmpty -> "0, length 0, value -1", system
+                | GetSockOptAnswer.Reported (OptionValue.Copied copied), system when copied.IsEmpty ->
+                    "0, length 0, value -1", system
                 | other, _ -> failwith $"SO_ERROR with length 0: %A{other}"
             )
 

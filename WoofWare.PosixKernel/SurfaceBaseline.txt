@@ -1787,8 +1787,8 @@ WoofWare.PosixKernel.GetSockOptAnswer+Failed.get_error [method]: unit -> WoofWar
 WoofWare.PosixKernel.GetSockOptAnswer+Failed.get_lengthOverwritten [method]: unit -> System.UInt32 option
 WoofWare.PosixKernel.GetSockOptAnswer+Failed.lengthOverwritten [property]: [read-only] System.UInt32 option
 WoofWare.PosixKernel.GetSockOptAnswer+Reported inherit WoofWare.PosixKernel.GetSockOptAnswer
-WoofWare.PosixKernel.GetSockOptAnswer+Reported.copiedOut [property]: [read-only] System.Byte System.Collections.Immutable.ImmutableArray
-WoofWare.PosixKernel.GetSockOptAnswer+Reported.get_copiedOut [method]: unit -> System.Byte System.Collections.Immutable.ImmutableArray
+WoofWare.PosixKernel.GetSockOptAnswer+Reported.get_stores [method]: unit -> WoofWare.PosixKernel.GetSockOptStores
+WoofWare.PosixKernel.GetSockOptAnswer+Reported.stores [property]: [read-only] WoofWare.PosixKernel.GetSockOptStores
 WoofWare.PosixKernel.GetSockOptAnswer+Tags inherit obj
 WoofWare.PosixKernel.GetSockOptAnswer+Tags.Failed [static field]: int = 1
 WoofWare.PosixKernel.GetSockOptAnswer+Tags.Reported [static field]: int = 0
@@ -1799,8 +1799,27 @@ WoofWare.PosixKernel.GetSockOptAnswer.get_Tag [method]: unit -> int
 WoofWare.PosixKernel.GetSockOptAnswer.IsFailed [property]: [read-only] bool
 WoofWare.PosixKernel.GetSockOptAnswer.IsReported [property]: [read-only] bool
 WoofWare.PosixKernel.GetSockOptAnswer.NewFailed [static method]: (WoofWare.PosixKernel.UnixError, System.UInt32 option) -> WoofWare.PosixKernel.GetSockOptAnswer
-WoofWare.PosixKernel.GetSockOptAnswer.NewReported [static method]: System.Byte System.Collections.Immutable.ImmutableArray -> WoofWare.PosixKernel.GetSockOptAnswer
+WoofWare.PosixKernel.GetSockOptAnswer.NewReported [static method]: WoofWare.PosixKernel.GetSockOptStores -> WoofWare.PosixKernel.GetSockOptAnswer
 WoofWare.PosixKernel.GetSockOptAnswer.Tag [property]: [read-only] int
+WoofWare.PosixKernel.GetSockOptStores inherit obj, implements WoofWare.PosixKernel.GetSockOptStores System.IEquatable, System.Collections.IStructuralEquatable - union type with 2 cases
+WoofWare.PosixKernel.GetSockOptStores+LengthThenValue inherit WoofWare.PosixKernel.GetSockOptStores
+WoofWare.PosixKernel.GetSockOptStores+LengthThenValue.copiedOut [property]: [read-only] System.Byte System.Collections.Immutable.ImmutableArray
+WoofWare.PosixKernel.GetSockOptStores+LengthThenValue.get_copiedOut [method]: unit -> System.Byte System.Collections.Immutable.ImmutableArray
+WoofWare.PosixKernel.GetSockOptStores+Tags inherit obj
+WoofWare.PosixKernel.GetSockOptStores+Tags.LengthThenValue [static field]: int = 1
+WoofWare.PosixKernel.GetSockOptStores+Tags.ValueThenLength [static field]: int = 0
+WoofWare.PosixKernel.GetSockOptStores+ValueThenLength inherit WoofWare.PosixKernel.GetSockOptStores
+WoofWare.PosixKernel.GetSockOptStores+ValueThenLength.copiedOut [property]: [read-only] System.Byte System.Collections.Immutable.ImmutableArray
+WoofWare.PosixKernel.GetSockOptStores+ValueThenLength.get_copiedOut [method]: unit -> System.Byte System.Collections.Immutable.ImmutableArray
+WoofWare.PosixKernel.GetSockOptStores.Equals [method]: (WoofWare.PosixKernel.GetSockOptStores, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.GetSockOptStores.get_IsLengthThenValue [method]: unit -> bool
+WoofWare.PosixKernel.GetSockOptStores.get_IsValueThenLength [method]: unit -> bool
+WoofWare.PosixKernel.GetSockOptStores.get_Tag [method]: unit -> int
+WoofWare.PosixKernel.GetSockOptStores.IsLengthThenValue [property]: [read-only] bool
+WoofWare.PosixKernel.GetSockOptStores.IsValueThenLength [property]: [read-only] bool
+WoofWare.PosixKernel.GetSockOptStores.NewLengthThenValue [static method]: System.Byte System.Collections.Immutable.ImmutableArray -> WoofWare.PosixKernel.GetSockOptStores
+WoofWare.PosixKernel.GetSockOptStores.NewValueThenLength [static method]: System.Byte System.Collections.Immutable.ImmutableArray -> WoofWare.PosixKernel.GetSockOptStores
+WoofWare.PosixKernel.GetSockOptStores.Tag [property]: [read-only] int
 WoofWare.PosixKernel.GroupId inherit System.ValueType, implements WoofWare.PosixKernel.GroupId System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.GroupId System.IComparable, System.IComparable, System.Collections.IStructuralComparable
 WoofWare.PosixKernel.GroupId.Equals [method]: (WoofWare.PosixKernel.GroupId, System.Collections.IEqualityComparer) -> bool
 WoofWare.PosixKernel.GroupIdModule inherit obj

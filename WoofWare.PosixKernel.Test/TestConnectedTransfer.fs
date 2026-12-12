@@ -885,7 +885,7 @@ module TestConnectedTransfer =
                 last |> shouldEqual (ReadAnswer.Completed ImmutableArray.Empty)
 
                 match KeventWorld.readSocketError p system with
-                | GetSockOptAnswer.Reported (OptionValue.Int 0), _ -> ()
+                | GetSockOptAnswer.Reported (OptionValue.Copied (OptionValue.Int 0)), _ -> ()
                 | other -> failwith $"%s{row}: SO_ERROR(p) answered %A{other}"
             | _, other -> failwith $"%s{row}: expected %A{expected}, got %A{other}"
 
@@ -1188,7 +1188,7 @@ module TestConnectedTransfer =
 
                 let soError, system =
                     match KeventWorld.readSocketError keep system with
-                    | GetSockOptAnswer.Reported (OptionValue.Int value), system -> value, system
+                    | GetSockOptAnswer.Reported (OptionValue.Copied (OptionValue.Int value)), system -> value, system
                     | other -> failwith $"SO_ERROR: %A{other}"
 
                 let level = SimulatedUnixPlatform.socketOptionLevel platform

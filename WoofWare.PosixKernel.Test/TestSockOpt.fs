@@ -391,12 +391,13 @@ module TestSockOpt =
             get UserBuffer.Opaque 4u
             |> shouldEqual (Error (SocketOptionRefusal.Buffer BufferRefusal.OpaqueAtTransfer))
 
-            get UserBuffer.Opaque 0u |> shouldEqual (Ok (OptionValue.reported (0) (0u)))
+            get UserBuffer.Opaque 0u
+            |> shouldEqual (Ok (OptionValue.reported GetSockOptStores.ValueThenLength (0) (0u)))
 
             match SimulatedUnixPlatform.flavour platform with
             | SimulatedUnixFlavour.Linux ->
                 get UserBuffer.Addressless 0u
-                |> shouldEqual (Ok (OptionValue.reported (0) (0u)))
+                |> shouldEqual (Ok (OptionValue.reported GetSockOptStores.ValueThenLength (0) (0u)))
 
                 get UserBuffer.Addressless 4u
                 |> shouldEqual (Error (SocketOptionRefusal.Buffer BufferRefusal.AddresslessAtTransfer))
@@ -523,7 +524,14 @@ module TestSockOpt =
                             | other -> failwith $"%O{platform}: setting %d{value} answered %A{other}"
 
                         getWith socketFd level optionName (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) 4u system
-                        |> shouldEqual (Ok (OptionValue.reported (if value = 0 then 0 else readBack platform) 4u))
+                        |> shouldEqual (
+                            Ok (
+                                OptionValue.reported
+                                    GetSockOptStores.ValueThenLength
+                                    (if value = 0 then 0 else readBack platform)
+                                    4u
+                            )
+                        )
 
                         system
                     )
@@ -540,7 +548,7 @@ module TestSockOpt =
             let level, optionName = numbered platform Option.ReuseAddress
 
             getWith socketFd level optionName (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) 4u system
-            |> shouldEqual (Ok (OptionValue.reported (0) (4u)))
+            |> shouldEqual (Ok (OptionValue.reported GetSockOptStores.ValueThenLength (0) (4u)))
 
     type private GetRow =
         {
@@ -657,14 +665,18 @@ module TestSockOpt =
                         GetSockOptAnswer.Failed (UnixError.EINVAL, None)
                     elif viaNull then
                         match SimulatedUnixPlatform.flavour platform with
-                        | SimulatedUnixFlavour.Darwin -> OptionValue.reported (readBack platform) (0u)
+                        | SimulatedUnixFlavour.Darwin ->
+                            OptionValue.reported GetSockOptStores.ValueThenLength (readBack platform) (0u)
                         | SimulatedUnixFlavour.Linux ->
                             if declaredLength = 0u then
-                                OptionValue.reported (readBack platform) (0u)
+                                OptionValue.reported GetSockOptStores.ValueThenLength (readBack platform) (0u)
                             else
                                 GetSockOptAnswer.Failed (UnixError.EFAULT, None)
                     else
-                        OptionValue.reported (readBack platform) (min declaredLength 4u)
+                        OptionValue.reported
+                            GetSockOptStores.ValueThenLength
+                            (readBack platform)
+                            (min declaredLength 4u)
 
                 answer |> shouldEqual (Ok expected)
 
@@ -689,7 +701,7 @@ module TestSockOpt =
                 let level, optionName = numbered platform Option.ReuseAddress
 
                 getWith socketFd level optionName (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) 4u system
-                |> shouldEqual (Ok (OptionValue.reported (0) (4u)))
+                |> shouldEqual (Ok (OptionValue.reported GetSockOptStores.ValueThenLength (0) (4u)))
 
     // ------------------------------------------------------------------
     // The contract with the caller

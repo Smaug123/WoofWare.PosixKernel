@@ -785,13 +785,14 @@ module TestConnectedTransferAgainstHost =
                     (Some 4u)
                     system
             with
-            | Ok (GetSockOptAnswer.Reported (OptionValue.Int 0), system) -> [ Seen.PendingError None ], system
-            | Ok (GetSockOptAnswer.Reported (OptionValue.Int raw), system) ->
+            | Ok (GetSockOptAnswer.Reported (OptionValue.Copied (OptionValue.Int 0)), system) ->
+                [ Seen.PendingError None ], system
+            | Ok (GetSockOptAnswer.Reported (OptionValue.Copied (OptionValue.Int raw)), system) ->
                 [
                     Seen.PendingError (UnixError.ofRawErrnoUnder (SimulatedUnixPlatform.rawErrnoNumbering platform) raw)
                 ],
                 system
-            | Ok (GetSockOptAnswer.Reported copied, _) ->
+            | Ok (GetSockOptAnswer.Reported (OptionValue.Copied copied), _) ->
                 failwith $"getsockopt(SO_ERROR) copied out %A{copied}, not an int"
             | Ok (GetSockOptAnswer.Failed (error, _), _) -> failwith $"getsockopt(SO_ERROR): %O{error}"
             | Error refusal -> failwith $"getsockopt(SO_ERROR): %s{SocketOptionRefusal.describe refusal}"
