@@ -530,23 +530,23 @@ module TestDatagramSleepersProbe =
         let system = run.System
         let caller = Callers.thread (threadOf index) system
 
-        // The call the sleeper made, with what its length cell held, which a
-        // Linux call reads once its datagram has come.
-        let call =
-            match ParkedCall.ofThread caller system with
-            | Syscall.RecvFrom (fd, buffer, count, flags, source, CopiedArgument.Readable (_, _)) ->
-                Syscall.RecvFrom (fd, buffer, count, flags, source, CopiedArgument.Readable ((), cellOf sleeper.Kind))
-            | call -> call
-
-        match UnixWait.tryFinish caller call system with
+        match UnixWait.tryFinish caller (ParkedCall.ofThread caller system) system with
         | Error refusal ->
             { run with
                 Refused = Some $"finishing sleeper %d{index}: %s{FinishRefusal.describe refusal}"
             }
         | Ok (FinishedCall.DatagramReceive (FinishedDatagramReceive.Read (outcome, system))) ->
             afterCall index true (readOutcome sleeper.Kind outcome) system run
-        | Ok (FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom (outcome, system))) ->
+        | Ok (FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom (CallProgress.Answered (outcome, system)))) ->
             afterCall index true (recvFromOutcome sleeper.Kind run outcome) system run
+        // A Linux call reads its length cell once its datagram has come.
+        | Ok (FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom (CallProgress.NeedsCopyIn paused))) ->
+            match UnixReadWrite.tryRecvFromWithLength (cellOf sleeper.Kind) paused with
+            | Error refusal ->
+                { run with
+                    Refused = Some $"resuming sleeper %d{index}: %s{ReceiveRefusal.describe refusal}"
+                }
+            | Ok (outcome, system) -> afterCall index true (recvFromOutcome sleeper.Kind run outcome) system run
         | Ok other -> failwith $"finishing sleeper %d{index} answered %A{other}"
 
     /// The run once every sleeper a wake wakes has been finished, again and

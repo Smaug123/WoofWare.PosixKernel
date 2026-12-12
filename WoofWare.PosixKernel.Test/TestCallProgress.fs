@@ -349,6 +349,8 @@ module TestCallProgress =
                 not (name.Contains ".copyRange")
                 && name <> "PausedWrite.buffer"
                 && name <> "PausedRecvFrom.received"
+                && name <> "PausedRecvFrom.buffer"
+                && name <> "PausedRecvFrom.lengthCell"
                 && name <> "PausedSendMsgVectors.count"
                 && name <> "PausedPoll.count"
                 && not (name.StartsWith ("SendMsgCopy", StringComparison.Ordinal))

@@ -1398,8 +1398,8 @@ WoofWare.PosixKernel.FinishedCall`3+PipeRead.get_system [method]: unit -> WoofWa
 WoofWare.PosixKernel.FinishedCall`3+PipeRead.outcome [property]: [read-only] WoofWare.PosixKernel.ReadOutcome
 WoofWare.PosixKernel.FinishedCall`3+PipeRead.system [property]: [read-only] WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3+PipeWrite inherit WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.FinishedCall`3+PipeWrite.fate [property]: [read-only] WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.FinishedCall`3+PipeWrite.get_fate [method]: unit -> WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.FinishedCall`3+PipeWrite.get_progress [method]: unit -> WoofWare.PosixKernel.CallProgress<WoofWare.PosixKernel.PausedWrite<'Thread, 'Handler, 'Address>, WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address>>
+WoofWare.PosixKernel.FinishedCall`3+PipeWrite.progress [property]: [read-only] WoofWare.PosixKernel.CallProgress<WoofWare.PosixKernel.PausedWrite<'Thread, 'Handler, 'Address>, WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address>>
 WoofWare.PosixKernel.FinishedCall`3+Poll inherit WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3+Poll.get_outcome [method]: unit -> WoofWare.PosixKernel.PollOutcome
 WoofWare.PosixKernel.FinishedCall`3+Poll.get_system [method]: unit -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
@@ -1495,7 +1495,7 @@ WoofWare.PosixKernel.FinishedCall`3.NewInotifyRead [static method]: (WoofWare.Po
 WoofWare.PosixKernel.FinishedCall`3.NewKevent [static method]: (WoofWare.PosixKernel.KeventOutcome, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3.NewKqueuePoll [static method]: (WoofWare.PosixKernel.PollOutcome, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3.NewPipeRead [static method]: (WoofWare.PosixKernel.ReadOutcome, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.FinishedCall`3.NewPipeWrite [static method]: WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.FinishedCall`3.NewPipeWrite [static method]: WoofWare.PosixKernel.CallProgress<WoofWare.PosixKernel.PausedWrite<'Thread, 'Handler, 'Address>, WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address>> -> WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3.NewPoll [static method]: (WoofWare.PosixKernel.PollOutcome, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3.NewSelect [static method]: WoofWare.PosixKernel.FinishedSelect<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3.NewSignalWait [static method]: WoofWare.PosixKernel.FinishedSignalWait<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
@@ -1510,10 +1510,8 @@ WoofWare.PosixKernel.FinishedDatagramReceive`3+Read.get_system [method]: unit ->
 WoofWare.PosixKernel.FinishedDatagramReceive`3+Read.outcome [property]: [read-only] WoofWare.PosixKernel.ReadOutcome
 WoofWare.PosixKernel.FinishedDatagramReceive`3+Read.system [property]: [read-only] WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedDatagramReceive`3+RecvFrom inherit WoofWare.PosixKernel.FinishedDatagramReceive<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.FinishedDatagramReceive`3+RecvFrom.get_outcome [method]: unit -> WoofWare.PosixKernel.RecvFromOutcome
-WoofWare.PosixKernel.FinishedDatagramReceive`3+RecvFrom.get_system [method]: unit -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.FinishedDatagramReceive`3+RecvFrom.outcome [property]: [read-only] WoofWare.PosixKernel.RecvFromOutcome
-WoofWare.PosixKernel.FinishedDatagramReceive`3+RecvFrom.system [property]: [read-only] WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.FinishedDatagramReceive`3+RecvFrom.get_progress [method]: unit -> WoofWare.PosixKernel.CallProgress<WoofWare.PosixKernel.PausedRecvFrom<'Thread, 'Handler, 'Address>, (WoofWare.PosixKernel.RecvFromOutcome * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)>
+WoofWare.PosixKernel.FinishedDatagramReceive`3+RecvFrom.progress [property]: [read-only] WoofWare.PosixKernel.CallProgress<WoofWare.PosixKernel.PausedRecvFrom<'Thread, 'Handler, 'Address>, (WoofWare.PosixKernel.RecvFromOutcome * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)>
 WoofWare.PosixKernel.FinishedDatagramReceive`3+Tags inherit obj
 WoofWare.PosixKernel.FinishedDatagramReceive`3+Tags.Read [static field]: int = 0
 WoofWare.PosixKernel.FinishedDatagramReceive`3+Tags.RecvFrom [static field]: int = 1
@@ -1523,7 +1521,7 @@ WoofWare.PosixKernel.FinishedDatagramReceive`3.get_Tag [method]: unit -> int
 WoofWare.PosixKernel.FinishedDatagramReceive`3.IsRead [property]: [read-only] bool
 WoofWare.PosixKernel.FinishedDatagramReceive`3.IsRecvFrom [property]: [read-only] bool
 WoofWare.PosixKernel.FinishedDatagramReceive`3.NewRead [static method]: (WoofWare.PosixKernel.ReadOutcome, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.FinishedDatagramReceive<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.FinishedDatagramReceive`3.NewRecvFrom [static method]: (WoofWare.PosixKernel.RecvFromOutcome, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.FinishedDatagramReceive<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.FinishedDatagramReceive`3.NewRecvFrom [static method]: WoofWare.PosixKernel.CallProgress<WoofWare.PosixKernel.PausedRecvFrom<'Thread, 'Handler, 'Address>, (WoofWare.PosixKernel.RecvFromOutcome * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)> -> WoofWare.PosixKernel.FinishedDatagramReceive<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedDatagramReceive`3.Tag [property]: [read-only] int
 WoofWare.PosixKernel.FinishedDatagramSend`3 inherit obj
 WoofWare.PosixKernel.FinishedFifoOpen`3 inherit obj
@@ -3548,6 +3546,8 @@ WoofWare.PosixKernel.PausedPWrite inherit obj
 WoofWare.PosixKernel.PausedPWrite.copyRange [static method]: WoofWare.PosixKernel.PausedPWrite<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.CopyRange
 WoofWare.PosixKernel.PausedPWrite`3 inherit obj
 WoofWare.PosixKernel.PausedRecvFrom inherit obj
+WoofWare.PosixKernel.PausedRecvFrom.buffer [static method]: WoofWare.PosixKernel.PausedRecvFrom<'Thread, 'Handler, 'Address> -> 'Address WoofWare.PosixKernel.UserBuffer
+WoofWare.PosixKernel.PausedRecvFrom.lengthCell [static method]: WoofWare.PosixKernel.PausedRecvFrom<'Thread, 'Handler, 'Address> -> 'Address WoofWare.PosixKernel.UserBuffer
 WoofWare.PosixKernel.PausedRecvFrom.received [static method]: WoofWare.PosixKernel.PausedRecvFrom<'Thread, 'Handler, 'Address> -> System.Byte System.Collections.Immutable.ImmutableArray
 WoofWare.PosixKernel.PausedRecvFrom`3 inherit obj
 WoofWare.PosixKernel.PausedRename`3 inherit obj

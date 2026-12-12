@@ -635,12 +635,17 @@ module TestDatagramBlockingReceive =
                     let caller = Callers.thread thread system
 
                     // A length cell of real storage holds 16
-                    // (`ParkedCall.ofPark`).
+                    // (`ParkedCall.resumeRecvFrom`).
                     match UnixWait.finish caller (ParkedCall.ofThread caller system) system with
                     | FinishedCall.DatagramReceive (FinishedDatagramReceive.Read (outcome, system)) ->
                         settled thread (ofRead outcome) system
-                    | FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom (outcome, system)) ->
+                    | FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom (CallProgress.Answered (outcome,
+                                                                                                             system))) ->
                         settled thread (ofRecvFrom outcome) system
+                    | FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom (CallProgress.NeedsCopyIn paused)) ->
+                        match ParkedCall.resumeRecvFrom paused with
+                        | Ok (outcome, system) -> settled thread (ofRecvFrom outcome) system
+                        | Error refusal -> failwith $"resuming thread %d{thread}'s recvfrom: %s{refusal}"
                     | other -> failwith $"finishing thread %d{thread} answered %A{other}"
 
                 agree $"finishing thread %d{thread}" library expected
@@ -861,8 +866,12 @@ module TestDatagramBlockingReceive =
                 match UnixWait.finish caller (ParkedCall.ofThread caller system) system with
                 | FinishedCall.DatagramReceive (FinishedDatagramReceive.Read (outcome, system)) ->
                     settled sleeper (ofRead outcome) system
-                | FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom (outcome, system)) ->
+                | FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom (CallProgress.Answered (outcome, system))) ->
                     settled sleeper (ofRecvFrom outcome) system
+                | FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom (CallProgress.NeedsCopyIn paused)) ->
+                    match ParkedCall.resumeRecvFrom paused with
+                    | Ok (outcome, system) -> settled sleeper (ofRecvFrom outcome) system
+                    | Error refusal -> failwith $"%A{kind}: resuming the receive: %s{refusal}"
                 | other -> failwith $"%A{kind}: finishing the receive answered %A{other}"
 
             answer |> shouldEqual (Answer.Datagram "d0")
