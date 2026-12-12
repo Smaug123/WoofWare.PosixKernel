@@ -28,9 +28,9 @@ open WoofWare.PosixKernel
 ///   recorded in their headers
 /// - `2026-10-07-tcp-byte-transfer/tcp-blocking.linux-6.18.5-aarch64.txt`
 ///
-/// `poll-timeout.c` polled a UDP socket, whose poll this library does not
-/// model; a listener, asked for `POLLIN` with nothing queued, stands in for it,
-/// and a connect for the datagram sent to it.
+/// `poll-timeout.c` polled a UDP socket, whose Darwin poll this library does
+/// not model; in the Darwin rows a listener, asked for `POLLIN` with nothing
+/// queued, stands in for it, and a connect for the datagram sent to it.
 [<TestFixture>]
 [<Parallelizable(ParallelScope.All)>]
 module TestCloseDecisionTable =
@@ -158,6 +158,9 @@ module TestCloseDecisionTable =
             /// Later events, and every sleeper after each, `Later` ones added
             /// in order after the row's own.
             Then : (Event * Seen list) list
+            /// The filters thread 1's sleeping Darwin poll still has registered
+            /// right after the close, where the row has such a poll.
+            PollRegistered : (int * KqueueFilter) list option
         }
 
     [<RequireQualifiedAccess>]
@@ -221,7 +224,17 @@ module TestCloseDecisionTable =
                 Description = description
                 Pending = []
                 Then = []
+                PollRegistered = None
             }
+
+    let private pollRegistered (registered : (int * KqueueFilter) list) (outcome : Outcome) : Outcome =
+        match outcome with
+        | Outcome.Served served ->
+            Outcome.Served
+                { served with
+                    PollRegistered = Some registered
+                }
+        | Outcome.Refused _ -> failwith "a refused close changes no registration"
 
     let private thenAlso (events : (Event * Seen list) list) (outcome : Outcome) : Outcome =
         match outcome with
@@ -327,6 +340,7 @@ module TestCloseDecisionTable =
                         Description = Held.HeldBy 1
                         Pending = [ Signal.SIGPIPE ]
                         Then = [ Event.Room, [ Seen.Failed UnixError.EPIPE ; Seen.Wrote 1000L ] ]
+                        PollRegistered = None
                     }))
             |> withSigPipe SigPipe.CaughtAndBlocked
             (row
@@ -429,6 +443,7 @@ module TestCloseDecisionTable =
                 Object.Listener
                 [ Call.Poll, Via.Closed ]
                 (served [ Seen.Asleep ] (Held.HeldBy 0)
+                 |> pollRegistered []
                  |> thenAlso [ Event.Deadline, [ Seen.Events 0 ] ]))
             |> keepingDup
             row
@@ -438,6 +453,7 @@ module TestCloseDecisionTable =
                 Object.Listener
                 [ Call.Poll, Via.Closed ]
                 (served [ Seen.Asleep ] Held.Gone
+                 |> pollRegistered []
                  |> thenAlso [ Event.Fill, [ Seen.Asleep ] ; Event.Deadline, [ Seen.Events 0 ] ])
             row
                 "Darwin poll watching the number closed, which a new socket then takes and is connected to: nothing wakes it"
@@ -446,6 +462,7 @@ module TestCloseDecisionTable =
                 Object.Listener
                 [ Call.Poll, Via.Closed ]
                 (served [ Seen.Asleep ] Held.Gone
+                 |> pollRegistered []
                  |> thenAlso [ Event.Replace, [ Seen.Asleep ] ; Event.Deadline, [ Seen.Events 0 ] ])
             (row
                 "Darwin flock asleep on the description closed, a dup kept: refused"
@@ -504,9 +521,9 @@ module TestCloseDecisionTable =
                 (served [ Seen.Asleep ; Seen.Asleep ] (Held.HeldBy 2))
             (row
                 "Linux poll watching the number closed: refused, even with a dup keeping the description"
-                "poll-timeout.c section E3 (Linux: POLLNVAL at the timeout, the number looked up again), of a UDP socket"
+                "poll-timeout.c section E3 (Linux: POLLNVAL at the timeout, the number looked up again)"
                 linux
-                Object.Listener
+                Object.Datagram
                 [ Call.Poll, Via.Closed ]
                 (Outcome.Refused (Refused.PolledDescriptor, 1)))
             |> keepingDup
@@ -926,8 +943,8 @@ module TestCloseDecisionTable =
         | CloseRefusal.Release _ -> None
 
     let private run (r : Row) : unit =
-        let where (what : string) =
-            $"%s{r.Name} (%s{r.Measured}): %s{what}"
+        // The row names itself where the test reports the failure.
+        let where (what : string) : string = what
 
         let check (what : string) (expected : 'a) (actual : 'a) : unit =
             if expected <> actual then
@@ -966,6 +983,20 @@ module TestCloseDecisionTable =
 
         check "invariants with the sleepers asleep" [] (UnixSystem.checkInvariants system)
         check "the threads woken with the sleepers asleep" [] (Lone.wakes system |> List.map fst)
+
+        // Thread 1's sleeping Darwin poll's registrations, if it has one.
+        let registered (system : World) : (int * KqueueFilter) list option =
+            match Lone.parkedIn 1 system with
+            | Some (ParkedSyscall.KqueuePoll poll) ->
+                match UnixSystem.pollQueue poll.Queue system with
+                | Some queue -> Some (PollQueue.registered queue)
+                | None -> failwith (where "a sleeping Darwin poll whose kqueue the machine does not hold")
+            | Some _
+            | None -> None
+
+        match registered system with
+        | Some filters -> check "the Darwin poll's registrations before the close" [ closed, KqueueFilter.Read ] filters
+        | None -> ()
 
         let description = KeventWorld.idOf closed system
 
@@ -1057,6 +1088,7 @@ module TestCloseDecisionTable =
                 |> List.map (fun pending -> pending.Signal, pending.Target)
 
             check "the signals pending" (expected.Pending |> List.map (fun signal -> signal, ValueNone)) pending
+            check "the Darwin poll's registrations" expected.PollRegistered (registered system)
 
             let seen, system = settle calls seen system
             check "the sleepers" expected.Sleepers seen
@@ -1079,7 +1111,7 @@ module TestCloseDecisionTable =
                     try
                         run r
                     with e ->
-                        yield e.Message.ReplaceLineEndings " "
+                        yield $"%s{r.Name} (%s{r.Measured}): %O{e}"
             ]
 
         for failure in failures do
