@@ -1,0 +1,226 @@
+# TestMultiProcessFuzz's coverage reference: how many times the cases of each batch of caseGen's
+# fixed sample (CoverageSample's seed, the first 1500 cases) reached each label (labelText), as
+# the library ran them when this file was written. first-last<TAB>label<TAB>count, the range
+# inclusive.
+0-249	Accept	169
+0-249	Call	14537
+0-249	ConnectionFinish	64
+0-249	ConnectionReadPark	116
+0-249	ConnectionWritePark	46
+0-249	CrossAddressInUse	72
+0-249	CrossConnect	329
+0-249	CrossQueuedClientReset	50
+0-249	CrossRead	154
+0-249	CrossRmDirOfStanding	45
+0-249	CrossWake	321
+0-249	CrossWakeKind AcceptQueueNonEmpty	76
+0-249	CrossWakeKind ConnectionReadable	69
+0-249	CrossWakeKind ConnectionWritable	35
+0-249	CrossWakeKind DescriptorReady	25
+0-249	CrossWakeKind EpollEventDeliverable	17
+0-249	CrossWakeKind FlockGrantable	32
+0-249	CrossWakeKind InotifyRecordQueued	35
+0-249	CrossWakeKind KqueueEventDeliverable	31
+0-249	CrossWakeKind KqueuePollReportable	33
+0-249	DarwinPollPark	82
+0-249	EndOfFile	127
+0-249	EpollAdd	66
+0-249	Exit	174
+0-249	Finish	316
+0-249	InotifyReadFinish	33
+0-249	InotifyReadPark	49
+0-249	InotifyRecordRead	36
+0-249	KeventAdd	101
+0-249	KeventPark	75
+0-249	Park	899
+0-249	QueuedClientReset	53
+0-249	QueuedClientResetWakesRead	30
+0-249	Refusal	103
+0-249	Reset	63
+0-249	ShortWrite	37
+0-249	SignalDeath	52
+250-499	Accept	190
+250-499	Call	14426
+250-499	ConnectionFinish	63
+250-499	ConnectionReadPark	138
+250-499	ConnectionWritePark	32
+250-499	CrossAddressInUse	89
+250-499	CrossConnect	312
+250-499	CrossQueuedClientReset	61
+250-499	CrossRead	122
+250-499	CrossRmDirOfStanding	40
+250-499	CrossWake	293
+250-499	CrossWakeKind AcceptQueueNonEmpty	76
+250-499	CrossWakeKind ConnectionReadable	72
+250-499	CrossWakeKind ConnectionWritable	25
+250-499	CrossWakeKind DescriptorReady	18
+250-499	CrossWakeKind EpollEventDeliverable	20
+250-499	CrossWakeKind FlockGrantable	18
+250-499	CrossWakeKind InotifyRecordQueued	40
+250-499	CrossWakeKind KqueueEventDeliverable	42
+250-499	CrossWakeKind KqueuePollReportable	20
+250-499	DarwinPollPark	67
+250-499	EndOfFile	146
+250-499	EpollAdd	51
+250-499	Exit	184
+250-499	Finish	283
+250-499	InotifyReadFinish	37
+250-499	InotifyReadPark	47
+250-499	InotifyRecordRead	52
+250-499	KeventAdd	87
+250-499	KeventPark	93
+250-499	Park	887
+250-499	QueuedClientReset	66
+250-499	QueuedClientResetWakesRead	34
+250-499	Refusal	82
+250-499	Reset	74
+250-499	ShortWrite	47
+250-499	SignalDeath	58
+500-749	Accept	177
+500-749	Call	14235
+500-749	ConnectionFinish	68
+500-749	ConnectionReadPark	147
+500-749	ConnectionWritePark	39
+500-749	CrossAddressInUse	92
+500-749	CrossConnect	332
+500-749	CrossQueuedClientReset	63
+500-749	CrossRead	120
+500-749	CrossRmDirOfStanding	44
+500-749	CrossWake	288
+500-749	CrossWakeKind AcceptQueueNonEmpty	74
+500-749	CrossWakeKind ConnectionReadable	59
+500-749	CrossWakeKind ConnectionWritable	27
+500-749	CrossWakeKind DescriptorReady	12
+500-749	CrossWakeKind EpollEventDeliverable	17
+500-749	CrossWakeKind FlockGrantable	38
+500-749	CrossWakeKind InotifyRecordQueued	32
+500-749	CrossWakeKind KqueueEventDeliverable	33
+500-749	CrossWakeKind KqueuePollReportable	28
+500-749	DarwinPollPark	76
+500-749	EndOfFile	127
+500-749	EpollAdd	54
+500-749	Exit	168
+500-749	Finish	284
+500-749	InotifyReadFinish	33
+500-749	InotifyReadPark	42
+500-749	InotifyRecordRead	43
+500-749	KeventAdd	97
+500-749	KeventPark	82
+500-749	Park	908
+500-749	QueuedClientReset	68
+500-749	QueuedClientResetWakesRead	41
+500-749	Refusal	102
+500-749	Reset	77
+500-749	ShortWrite	54
+500-749	SignalDeath	50
+750-999	Accept	157
+750-999	Call	13372
+750-999	ConnectionFinish	55
+750-999	ConnectionReadPark	132
+750-999	ConnectionWritePark	28
+750-999	CrossAddressInUse	78
+750-999	CrossConnect	306
+750-999	CrossQueuedClientReset	51
+750-999	CrossRead	114
+750-999	CrossRmDirOfStanding	35
+750-999	CrossWake	278
+750-999	CrossWakeKind AcceptQueueNonEmpty	78
+750-999	CrossWakeKind ConnectionReadable	67
+750-999	CrossWakeKind ConnectionWritable	8
+750-999	CrossWakeKind DescriptorReady	19
+750-999	CrossWakeKind EpollEventDeliverable	23
+750-999	CrossWakeKind FlockGrantable	27
+750-999	CrossWakeKind InotifyRecordQueued	23
+750-999	CrossWakeKind KqueueEventDeliverable	39
+750-999	CrossWakeKind KqueuePollReportable	25
+750-999	DarwinPollPark	95
+750-999	EndOfFile	129
+750-999	EpollAdd	53
+750-999	Exit	150
+750-999	Finish	287
+750-999	InotifyReadFinish	29
+750-999	InotifyReadPark	42
+750-999	InotifyRecordRead	22
+750-999	KeventAdd	108
+750-999	KeventPark	85
+750-999	Park	881
+750-999	QueuedClientReset	51
+750-999	QueuedClientResetWakesRead	33
+750-999	Refusal	110
+750-999	Reset	56
+750-999	ShortWrite	29
+750-999	SignalDeath	43
+1000-1249	Accept	141
+1000-1249	Call	13445
+1000-1249	ConnectionFinish	62
+1000-1249	ConnectionReadPark	126
+1000-1249	ConnectionWritePark	29
+1000-1249	CrossAddressInUse	66
+1000-1249	CrossConnect	289
+1000-1249	CrossQueuedClientReset	66
+1000-1249	CrossRead	98
+1000-1249	CrossRmDirOfStanding	28
+1000-1249	CrossWake	261
+1000-1249	CrossWakeKind AcceptQueueNonEmpty	70
+1000-1249	CrossWakeKind ConnectionReadable	63
+1000-1249	CrossWakeKind ConnectionWritable	15
+1000-1249	CrossWakeKind DescriptorReady	17
+1000-1249	CrossWakeKind EpollEventDeliverable	23
+1000-1249	CrossWakeKind FlockGrantable	15
+1000-1249	CrossWakeKind InotifyRecordQueued	34
+1000-1249	CrossWakeKind KqueueEventDeliverable	30
+1000-1249	CrossWakeKind KqueuePollReportable	29
+1000-1249	DarwinPollPark	71
+1000-1249	EndOfFile	123
+1000-1249	EpollAdd	58
+1000-1249	Exit	139
+1000-1249	Finish	254
+1000-1249	InotifyReadFinish	26
+1000-1249	InotifyReadPark	51
+1000-1249	InotifyRecordRead	39
+1000-1249	KeventAdd	93
+1000-1249	KeventPark	75
+1000-1249	Park	864
+1000-1249	QueuedClientReset	68
+1000-1249	QueuedClientResetWakesRead	33
+1000-1249	Refusal	88
+1000-1249	Reset	57
+1000-1249	ShortWrite	35
+1000-1249	SignalDeath	32
+1250-1499	Accept	178
+1250-1499	Call	13920
+1250-1499	ConnectionFinish	61
+1250-1499	ConnectionReadPark	138
+1250-1499	ConnectionWritePark	26
+1250-1499	CrossAddressInUse	84
+1250-1499	CrossConnect	328
+1250-1499	CrossQueuedClientReset	63
+1250-1499	CrossRead	142
+1250-1499	CrossRmDirOfStanding	30
+1250-1499	CrossWake	294
+1250-1499	CrossWakeKind AcceptQueueNonEmpty	98
+1250-1499	CrossWakeKind ConnectionReadable	64
+1250-1499	CrossWakeKind ConnectionWritable	15
+1250-1499	CrossWakeKind DescriptorReady	16
+1250-1499	CrossWakeKind EpollEventDeliverable	31
+1250-1499	CrossWakeKind FlockGrantable	23
+1250-1499	CrossWakeKind InotifyRecordQueued	28
+1250-1499	CrossWakeKind KqueueEventDeliverable	32
+1250-1499	CrossWakeKind KqueuePollReportable	18
+1250-1499	DarwinPollPark	62
+1250-1499	EndOfFile	138
+1250-1499	EpollAdd	73
+1250-1499	Exit	179
+1250-1499	Finish	287
+1250-1499	InotifyReadFinish	32
+1250-1499	InotifyReadPark	46
+1250-1499	InotifyRecordRead	48
+1250-1499	KeventAdd	112
+1250-1499	KeventPark	69
+1250-1499	Park	941
+1250-1499	QueuedClientReset	65
+1250-1499	QueuedClientResetWakesRead	39
+1250-1499	Refusal	94
+1250-1499	Reset	90
+1250-1499	ShortWrite	56
+1250-1499	SignalDeath	44

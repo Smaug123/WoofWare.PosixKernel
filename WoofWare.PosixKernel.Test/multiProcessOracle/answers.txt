@@ -1,4 +1,4 @@
-# TestMultiProcessFuzz's oracle: the SHA-256 of the transcript (transcriptOf) of each case of
+# TestMultiProcessFuzz's oracle: the SHA-256 of the transcript (FixedAnswer.Steps) of each case of
 # caseGen's fixed sample (CoverageSample's seed, the first 1500 cases), as the library answered
 # them when this file was written. index<TAB>hash
 0	B5FF81ECB03C456AD3BC8619A2581C6F985C4D3B8D626FC0279972F69A069CCB
