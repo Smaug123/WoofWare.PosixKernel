@@ -109,6 +109,10 @@ module CoverageSample =
         (record : int -> 'a -> unit)
         : unit
         =
+        // FsCheck takes `WithMaxTest 0` to mean no limit, not no cases.
+        if count < 1 then
+            failwith $"CoverageSample.replayRange: a fixed sample has at least one case, not %d{count}"
+
         if first < 0 || stop < first || count < stop then
             failwith $"CoverageSample.replayRange: [%d{first}, %d{stop}) is not a range of %d{count} cases"
 

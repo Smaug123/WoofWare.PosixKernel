@@ -60,7 +60,13 @@ module TestCoverageSample =
         failure.Message |> shouldContainText "Last step was invoked with size of"
 
     [<Test>]
-    let ``a range outside the sample is refused`` () : unit =
-        for first, stop in [ -1, 3 ; 3, 2 ; 0, 11 ] do
-            Assert.Throws<exn> (fun () -> CoverageSample.replayRange 10 first stop sized (fun _ _ -> ()))
+    let ``a range outside the sample, or a sample of no cases, is refused`` () : unit =
+        for count, first, stop in [ 10, -1, 3 ; 10, 3, 2 ; 10, 0, 11 ; 0, 0, 0 ] do
+            let drawn = ref 0
+
+            Assert.Throws<exn> (fun () ->
+                CoverageSample.replayRange count first stop sized (fun _ _ -> drawn.Value <- drawn.Value + 1)
+            )
             |> ignore
+
+            drawn.Value |> shouldEqual 0
