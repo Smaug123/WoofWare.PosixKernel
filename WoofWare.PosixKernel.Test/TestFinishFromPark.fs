@@ -147,9 +147,9 @@ module TestFinishFromPark =
 
     /// A large write to a pipe, which sleeps, is woken again and again as the
     /// leader drains the pipe by each of `drains` in turn, and is finished
-    /// through `UnixWait.finish` given a `Syscall` whose buffer holds what it
-    /// held when the call was made. Between wakes the process rewrites the
-    /// buffer. Each copy must name the buffer by the token the call was made
+    /// through `UnixWait.finish` given a `Syscall` that names another buffer,
+    /// holding what the write's held when the call was made. Between wakes the
+    /// process rewrites the write's buffer. Each copy must name the buffer by the token the call was made
     /// with, at the offset past every byte the pipe has taken of it, and the
     /// bytes the reader gets must be, for each copy, those of the buffer as it
     /// stood at that copy.
@@ -158,16 +158,16 @@ module TestFinishFromPark =
         ()
         : unit
         =
-        let severalCopies = ref 0
-        let takenBeforeSleeping = ref 0
-
-        let property (flavour : SimulatedUnixFlavour) (NonNull (token : string)) (count : int) (drains : int list) =
+        let property
+            (cover : string -> unit)
+            (flavour : SimulatedUnixFlavour, NonNull (token : string), count : int, drains : int list)
+            =
             let r, w, system = pipeIn (booted flavour)
             let system = sleepingWrite w token count system
             let stale = ImmutableArray.Create<byte> (memoryAt 0 count)
 
             let finishedWith =
-                Syscall.Write (w, CopiedArgument.Readable (token, stale), uint64 count)
+                Syscall.Write (w, CopiedArgument.Readable (token + " elsewhere", stale), uint64 count)
 
             let drains = Array.ofList drains
 
@@ -253,10 +253,10 @@ module TestFinishFromPark =
             read |> shouldEqual (Array.ofList expected)
 
             if copies.Length > 1 then
-                severalCopies.Value <- severalCopies.Value + 1
+                cover "several copies"
 
             if first.Range.FirstByte > 0 then
-                takenBeforeSleeping.Value <- takenBeforeSleeping.Value + 1
+                cover "taken before sleeping"
 
         let gen =
             gen {
@@ -267,17 +267,15 @@ module TestFinishFromPark =
                 return flavour, token, count, drains
             }
 
-        Check.One (
-            Config.QuickThrowOnFailure.WithMaxTest 30,
-            Prop.forAll (Arb.fromGen gen) (fun (flavour, token, count, drains) -> property flavour token count drains)
-        )
+        let coverage =
+            CoverageSample.check (Config.QuickThrowOnFailure.WithMaxTest 30) (Arb.fromGen gen) property
 
         // The sample must hold writes the pipe takes in several copies after
         // the sleep, each from a different version of the buffer.
-        severalCopies.Value |> shouldBeGreaterThan 5
+        coverage.Count "several copies" |> shouldBeGreaterThan 5
         // And writes of which the pipe took some bytes before they slept, so
         // that the first copy after the sleep starts past them.
-        takenBeforeSleeping.Value |> shouldBeGreaterThan 5
+        coverage.Count "taken before sleeping" |> shouldBeGreaterThan 5
 
     // ------------------------------------------------------------ recvfrom
 
@@ -490,8 +488,8 @@ module TestFinishFromPark =
 
     /// `case`'s `recvfrom` made by the sleeper before the datagram comes, so
     /// that it sleeps, then finished through `UnixWait.finish`, given a
-    /// `Syscall` whose length cell holds what the cell held when the call was
-    /// made.
+    /// `Syscall` that names another buffer, source and length cell, the cell
+    /// holding what the call's held when it was made.
     let private receivedWoken (case : RecvFromCase) : Received =
         let r, t, port, system = receiverAndSender case.Flavour
         let memory = Memory case.Initial
@@ -522,11 +520,11 @@ module TestFinishFromPark =
         let call =
             Syscall.RecvFrom (
                 r,
-                UserBuffer.Mapped bufferAt,
+                UserBuffer.Mapped (bufferAt + 512),
                 uint64 case.Count,
                 0,
-                UserBuffer.Mapped sourceAt,
-                CopiedArgument.Readable (case.CellAt, stale)
+                UserBuffer.Mapped (sourceAt + 512),
+                CopiedArgument.Readable (case.CellAt + 128, stale)
             )
 
         match UnixWait.finish (Callers.thread sleeper system) call system with
@@ -618,7 +616,7 @@ module TestFinishFromPark =
     /// A `recvfrom` that slept is finished from its park: under Linux, which
     /// reads the length cell once the datagram has come, `finish` stops for
     /// the cell, naming the receive buffer and the cell the call was made
-    /// with, whatever the `Syscall` it is given says the cell holds; the
+    /// with, whatever the `Syscall` it is given names or says the cell holds; the
     /// client stores the datagram's bytes once, then reads the cell, which,
     /// lying inside the buffer, holds what the datagram put there; and the
     /// answer's bytes begin with those, which the client does not store again.
@@ -630,10 +628,7 @@ module TestFinishFromPark =
         ()
         : unit
         =
-        let nothingReceived = ref 0
-        let cellAmongReceived = ref 0
-
-        let property (case : RecvFromCase) =
+        let property (cover : string -> unit) (case : RecvFromCase) =
             let woken = receivedWoken case
             let atOnce = receivedAtOnce case
 
@@ -658,9 +653,9 @@ module TestFinishFromPark =
                 woken.StoppedWoken |> shouldEqual (Some (named received))
 
                 if received.IsEmpty then
-                    nothingReceived.Value <- nothingReceived.Value + 1
+                    cover "nothing received"
                 elif case.CellAt < received.Length then
-                    cellAmongReceived.Value <- cellAmongReceived.Value + 1
+                    cover "cell among the received bytes"
 
                 // The datagram's bytes stored once, then the cell read, as
                 // they then stand.
@@ -688,13 +683,14 @@ module TestFinishFromPark =
 
                 lengthStores |> shouldBeSmallerThan 2
 
-        Check.One (Config.QuickThrowOnFailure.WithMaxTest 300, Prop.forAll (Arb.fromGen recvFromCaseGen) property)
+        let coverage =
+            CoverageSample.check (Config.QuickThrowOnFailure.WithMaxTest 300) (Arb.fromGen recvFromCaseGen) property
 
         // The sample must hold Linux receives of no bytes (an empty datagram,
         // or a count of zero), and ones whose cell lies among the bytes the
         // datagram put in the buffer.
-        nothingReceived.Value |> shouldBeGreaterThan 5
-        cellAmongReceived.Value |> shouldBeGreaterThan 5
+        coverage.Count "nothing received" |> shouldBeGreaterThan 5
+        coverage.Count "cell among the received bytes" |> shouldBeGreaterThan 5
 
     // ------------------------------------------------------------ early answers
 
