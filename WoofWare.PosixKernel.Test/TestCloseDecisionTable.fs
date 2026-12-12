@@ -116,9 +116,6 @@ module TestCloseDecisionTable =
         /// A `poll` or `kevent` returned this count.
         | Events of count : int
         | Granted
-        /// Woken, and asleep again once finished: a wake that found nothing
-        /// to answer.
-        | SleptAgain
 
     /// The refusal a close answers, by its case.
     [<RequireQualifiedAccess>]
@@ -895,7 +892,9 @@ module TestCloseDecisionTable =
         | Call.Flock -> UnixDescriptor.tryFlockAcquire caller system |> ofFlock
 
     /// Every woken sleeper's call finished, in thread order, until none is
-    /// woken: those woken already, and those `UnixWait.wake` wakes.
+    /// woken: those woken already, and those `UnixWait.wake` wakes. No row
+    /// expects a wake that finds nothing to answer, so a woken call that
+    /// sleeps again fails the row (rather than being woken forever).
     let rec private settle (calls : Call list) (seen : Seen list) (system : World) : Seen list * World =
         let wokenAlready =
             [ 1 .. calls.Length ]
@@ -918,7 +917,7 @@ module TestCloseDecisionTable =
                 ||> List.fold (fun (seen, system) thread ->
                     let state, system =
                         match finish calls.[thread - 1] thread system with
-                        | Seen.Asleep, system -> Seen.SleptAgain, system
+                        | Seen.Asleep, _ -> failwith $"thread %i{thread} was woken, and slept again once finished"
                         | finished -> finished
 
                     List.updateAt (thread - 1) state seen, system
