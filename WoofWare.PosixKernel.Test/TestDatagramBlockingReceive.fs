@@ -801,3 +801,70 @@ module TestDatagramBlockingReceive =
         count "Darwin close drains" |> shouldBeGreaterThan 6
         count "Darwin finish EBADF" |> shouldBeGreaterThan 4
         count "Darwin park EBADF" |> shouldBeGreaterThan 3
+
+    /// Measured under Linux (`docs/probes/datagram-park`, row R3): the close of
+    /// the last descriptor of a socket a receive sleeps on leaves it asleep,
+    /// holding the socket. The call's reference goes as it returns, and with
+    /// it the socket, as a read's does (`open-file-references.c` section B1),
+    /// for a `recv` and a `recvfrom` alike. The property above always keeps a
+    /// descriptor open.
+    [<Test>]
+    let ``Linux: a sleeping receive holds its socket past its last descriptor, until it returns`` () : unit =
+        let sleeper = 1
+
+        let closeOrFail (fd : int) (system : World) : World =
+            match closeAs fd system with
+            | Ok system -> system
+            | Error refusal -> failwith $"closing fd %d{fd} was refused: %s{refusal}"
+
+        let socketHeld (description : OpenFileDescriptionId) (system : World) : bool =
+            OpenFileTable.descriptions (UnixSystem.openFiles system)
+            |> Map.containsKey description
+
+        for kind in [ Kind.Take ; Kind.TakeFrom ] do
+            let run = boot SimulatedUnixFlavour.Linux
+            let r = Option.get run.R
+            let d = Option.get run.D
+
+            let description =
+                FileDescriptorRegistry.tryFindId r (Lone.fileDescriptors run.System)
+                |> Option.get
+
+            let system =
+                match stepAs sleeper (callOf run.System kind r) run.System with
+                | SteppedCall.Recv (ReadOutcome.WouldBlock _, system)
+                | SteppedCall.RecvFrom (RecvFromOutcome.WouldBlock _, system) -> system
+                | other -> failwith $"%A{kind}: expected the receive to sleep, got %A{other}"
+
+            let system = system |> closeOrFail d |> closeOrFail r
+            socketHeld description system |> shouldEqual true
+            UnixSystem.checkInvariants system |> shouldEqual []
+
+            let run =
+                apply
+                    Op.Arrive
+                    { run with
+                        System = system
+                        R = None
+                        D = None
+                    }
+
+            let woken, system = UnixWait.wake run.System
+
+            woken
+            |> List.map (fun (caller, _) -> Caller.thread caller)
+            |> shouldEqual [ sleeper ]
+
+            let answer, system =
+                let caller = Callers.thread sleeper system
+
+                match UnixWait.finish caller (ParkedCall.ofThread caller system) system with
+                | FinishedCall.DatagramReceive (FinishedDatagramReceive.Read (outcome, system)) ->
+                    settled sleeper (ofRead outcome) system
+                | FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom (outcome, system)) ->
+                    settled sleeper (ofRecvFrom outcome) system
+                | other -> failwith $"%A{kind}: finishing the receive answered %A{other}"
+
+            answer |> shouldEqual (Answer.Datagram "d0")
+            socketHeld description system |> shouldEqual false
+            UnixSystem.checkInvariants system |> shouldEqual []

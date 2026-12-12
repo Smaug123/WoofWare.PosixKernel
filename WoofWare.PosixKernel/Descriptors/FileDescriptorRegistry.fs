@@ -2702,6 +2702,28 @@ module OpenFileTable =
         OpenFileEntries.toSeq table.Entries
         |> Seq.map (fun (id, entry) -> id, entry.Description)
 
+    /// The live kqueues and their identities, grouped by the process that owns
+    /// each, each group in identity order; an owner of none is absent. Read
+    /// from the descriptions in one walk, rather than from the index of
+    /// registrations by owner, for a check that reads each process's kqueues.
+    let internal kqueuesByOwner (table : OpenFileTable) : Map<ProcessId, (OpenFileDescriptionId * KqueueState) list> =
+        toSeq table
+        |> Seq.choose (fun (id, description) ->
+            match description.Target with
+            | OpenFileTarget.Kqueue state -> Some (id, state)
+            | OpenFileTarget.Epoll _
+            | OpenFileTarget.File _
+            | OpenFileTarget.Directory _
+            | OpenFileTarget.Socket _
+            | OpenFileTarget.CharacterDevice _
+            | OpenFileTarget.Fifo _
+            | OpenFileTarget.Inotify _
+            | OpenFileTarget.Pipe _ -> None
+        )
+        |> Seq.toList
+        |> List.groupBy (fun (_, state) -> state.Owner)
+        |> Map.ofList
+
     /// The live description `id` names. Loudly partial: `operation`, named in
     /// the message, holds an identity it resolved moments ago.
     let internal get (operation : string) (id : OpenFileDescriptionId) (table : OpenFileTable) : OpenFileDescription =
@@ -5204,77 +5226,63 @@ module FileDescriptorRegistry =
 
     // The rules relating `registry`'s descriptor numbers to the descriptions:
     // no descriptor names a missing description (the first list), and every
-    // registration of a kqueue `ownsKqueue` admits is made through an open
-    // descriptor onto a socket (the second).
+    // registration of each of `kqueues` (identities and states, in identity
+    // order) is made through an open descriptor onto a socket (the second).
     let private tableDefects
-        (ownsKqueue : KqueueState -> bool)
+        (kqueues : (OpenFileDescriptionId * KqueueState) list)
         (registry : FileDescriptorRegistry)
         : FileDescriptorRegistryDefect list * FileDescriptorRegistryDefect list
         =
-        let descriptions = OpenFileTable.descriptions registry.OpenFiles
-
         let dangling =
             fds registry
             |> Map.toList
-            |> List.filter (fun (_, id) -> not (Map.containsKey id descriptions))
+            |> List.filter (fun (_, id) -> (OpenFileTable.tryFind id registry.OpenFiles).IsNone)
             |> List.map FileDescriptorRegistryDefect.DanglingFd
 
         let kqueueRegistrations =
-            descriptions
-            |> Map.toList
-            |> List.collect (fun (kqueue, description) ->
-                match description.Target with
-                | OpenFileTarget.Epoll _
-                | OpenFileTarget.File _
-                | OpenFileTarget.Directory _
-                | OpenFileTarget.Socket _
-                | OpenFileTarget.CharacterDevice _
-                | OpenFileTarget.Fifo _
-                | OpenFileTarget.Inotify _
-                | OpenFileTarget.Pipe _ -> []
-                | OpenFileTarget.Kqueue state when not (ownsKqueue state) -> []
-                | OpenFileTarget.Kqueue state ->
-                    state.Registrations
-                    |> Map.toList
-                    |> List.choose (fun ((fd, filter), registration) ->
-                        match named fd registry.Descriptors.Fds with
-                        | None ->
+            kqueues
+            |> List.collect (fun (kqueue, state) ->
+                state.Registrations
+                |> Map.toList
+                |> List.choose (fun ((fd, filter), registration) ->
+                    match named fd registry.Descriptors.Fds with
+                    | None ->
+                        Some (
+                            FileDescriptorRegistryDefect.KqueueRegistrationThroughClosedDescriptor (
+                                kqueue,
+                                fd,
+                                filter
+                            )
+                        )
+                    | Some id ->
+                        match OpenFileTable.tryFind id registry.OpenFiles with
+                        | Some {
+                                   Target = OpenFileTarget.Socket socket
+                               } when socket = registration.Socket -> None
+                        | Some {
+                                   Target = OpenFileTarget.Socket socket
+                               } ->
                             Some (
-                                FileDescriptorRegistryDefect.KqueueRegistrationThroughClosedDescriptor (
+                                FileDescriptorRegistryDefect.KqueueRegistrationOnAnotherSocket (
                                     kqueue,
                                     fd,
-                                    filter
+                                    filter,
+                                    registration.Socket,
+                                    socket
                                 )
                             )
-                        | Some id ->
-                            match Map.tryFind id descriptions with
-                            | Some {
-                                       Target = OpenFileTarget.Socket socket
-                                   } when socket = registration.Socket -> None
-                            | Some {
-                                       Target = OpenFileTarget.Socket socket
-                                   } ->
-                                Some (
-                                    FileDescriptorRegistryDefect.KqueueRegistrationOnAnotherSocket (
-                                        kqueue,
-                                        fd,
-                                        filter,
-                                        registration.Socket,
-                                        socket
-                                    )
+                        // A dangling descriptor is `DanglingFd`'s to report.
+                        | None -> None
+                        | Some other ->
+                            Some (
+                                FileDescriptorRegistryDefect.KqueueRegistrationNotOnSocket (
+                                    kqueue,
+                                    fd,
+                                    filter,
+                                    other.Target
                                 )
-                            // A dangling descriptor is `DanglingFd`'s to report.
-                            | None -> None
-                            | Some other ->
-                                Some (
-                                    FileDescriptorRegistryDefect.KqueueRegistrationNotOnSocket (
-                                        kqueue,
-                                        fd,
-                                        filter,
-                                        other.Target
-                                    )
-                                )
-                    )
+                            )
+                )
             )
 
         dangling, kqueueRegistrations
@@ -5298,8 +5306,13 @@ module FileDescriptorRegistry =
     /// which a registry does not hold, so those are `UnixSystem.checkInvariants`'s
     /// `UnreferencedDescription` and `HoldCountMismatch`.
     let internal checkInvariants (registry : FileDescriptorRegistry) : FileDescriptorRegistryDefect list =
-        let dangling, kqueueRegistrations =
-            tableDefects (fun (_ : KqueueState) -> true) registry
+        let kqueues =
+            OpenFileTable.kqueuesByOwner registry.OpenFiles
+            |> Map.toList
+            |> List.collect snd
+            |> List.sortBy fst
+
+        let dangling, kqueueRegistrations = tableDefects kqueues registry
 
         dangling
         @ OpenFileTable.checkInvariants [ registry.Descriptors ] registry.OpenFiles
@@ -5309,17 +5322,20 @@ module FileDescriptorRegistry =
     /// process `owner`, fails to be one a kernel could produce over the
     /// machine's open file descriptions: a descriptor naming no description,
     /// and a registration of a kqueue `owner` owns made through a descriptor of
-    /// its table that is closed or names no socket.
+    /// its table that is closed or names no socket. `kqueuesByOwner` is
+    /// `OpenFileTable.kqueuesByOwner` of the machine's open file descriptions,
+    /// built once for every process's check.
     ///
     /// For a caller that checks the open file table's own rules once against
     /// every process's table, as `UnixSystem.checkInvariants` does.
     let internal checkDescriptorTableInvariants
         (owner : ProcessId)
+        (kqueuesByOwner : Map<ProcessId, (OpenFileDescriptionId * KqueueState) list>)
         (registry : FileDescriptorRegistry)
         : FileDescriptorRegistryDefect list
         =
-        let dangling, kqueueRegistrations =
-            tableDefects (fun state -> state.Owner = owner) registry
+        let owned = Map.tryFind owner kqueuesByOwner |> Option.defaultValue []
+        let dangling, kqueueRegistrations = tableDefects owned registry
 
         dangling @ kqueueRegistrations
 
