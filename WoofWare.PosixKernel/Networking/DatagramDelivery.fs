@@ -201,9 +201,9 @@ module internal DatagramDelivery =
             Error (DeliveryRefusal.Tie (destination, unbeaten |> List.map (fun (socketId, _, _) -> socketId)))
 
     /// Under Linux, `system` with one receive asleep on the UDP socket
-    /// `socket` chosen (`ParkedDatagramReceive.Chosen`): of those no arrival
-    /// has chosen yet, the one that parked first. Under Darwin, which wakes
-    /// every receive on the socket, `system` itself.
+    /// `socket` chosen (`UnixMachineState.ChosenDatagramReceives`): of those
+    /// no arrival has chosen yet, the one that parked first. Under Darwin,
+    /// which wakes every receive on the socket, `system` itself.
     ///
     /// What a datagram's arrival at the socket does, and the ICMP error's.
     /// Measured on Linux 6.18.5 (`udp-sleepers.c` V1 to V7, in
@@ -216,7 +216,8 @@ module internal DatagramDelivery =
     ///
     /// Reads the parked threads of every process with one, since the socket
     /// may be another process's than the sender's: it takes time in the
-    /// number of parked threads, as a sweep does.
+    /// number of parked threads, as a sweep does. Writes the choice to the
+    /// machine alone, so the threads of every process are as they were.
     let private chooseSleeper<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socket : SocketId)
@@ -228,90 +229,50 @@ module internal DatagramDelivery =
         | SimulatedUnixFlavour.Linux ->
 
         let openFiles = system.Machine.OpenFiles
+        let chosen = UnixMachineState.chosenDatagramReceives socket system.Machine
 
-        let unchosen (park : ThreadPark<'Address>) : ParkedDatagramReceive<'Address> option =
+        let unchosen (park : ThreadPark<'Address>) : bool =
             match park with
             | {
-                  Syscall = ParkedSyscall.DatagramReceive ({
-                                                               Socket = SleepTarget.Waiting (description, _)
-                                                               Chosen = false
-                                                           } as receive)
+                  Syscall = ParkedSyscall.DatagramReceive {
+                                                              Socket = SleepTarget.Waiting (description, _)
+                                                          }
                   State = ParkState.Asleep
-              } ->
+              } when not (Set.contains park.Ordinal chosen) ->
                 match OpenFileTable.tryFind description openFiles with
                 | Some {
                            Target = OpenFileTarget.Socket asleepOn
-                       } when asleepOn = socket -> Some receive
+                       } -> asleepOn = socket
                 | Some _
-                | None -> None
-            | _ -> None
+                | None -> false
+            | _ -> false
 
-        // The earliest unchosen receive asleep on the socket among `threads`.
-        let earliestIn
-            (threads : ThreadTable<'Thread, 'Address>)
-            : (ParkOrdinal * 'Thread * ThreadPark<'Address> * ParkedDatagramReceive<'Address>) option
-            =
-            (None, UnixThreadTable.parked threads)
+        // The ordinal of the earliest unchosen receive asleep on the socket
+        // among `threads`, if there is one, or `earliest` if it is earlier.
+        let earliestIn (earliest : ParkOrdinal option) (threads : ThreadTable<'Thread, 'Address>) : ParkOrdinal option =
+            (earliest, UnixThreadTable.parked threads)
             ||> Set.fold (fun earliest thread ->
                 match UnixThreadTable.parkOf thread threads with
+                | Some park when unchosen park ->
+                    match earliest with
+                    | Some sooner when sooner < park.Ordinal -> earliest
+                    | Some _
+                    | None -> Some park.Ordinal
+                | Some _
                 | None -> earliest
-                | Some park ->
-                    match unchosen park, earliest with
-                    | None, _ -> earliest
-                    | Some _, Some (ordinal, _, _, _) when ordinal < park.Ordinal -> earliest
-                    | Some receive, _ -> Some (park.Ordinal, thread, park, receive)
             )
 
-        let chosen (park : ThreadPark<'Address>) (receive : ParkedDatagramReceive<'Address>) : ThreadPark<'Address> =
-            { park with
-                Syscall =
-                    ParkedSyscall.DatagramReceive
-                        { receive with
-                            Chosen = true
-                        }
-            }
-
-        let own = earliestIn system.Threads
-
-        let other =
-            (None, ProcessTable.withParks system.Others)
+        let earliest =
+            (earliestIn None system.Threads, ProcessTable.withParks system.Others)
             ||> Set.fold (fun earliest key ->
-                match
-                    earliestIn (ProcessTable.find "DatagramDelivery.deliver" key system.Others).Threads, earliest
-                with
-                | None, _ -> earliest
-                | Some (ordinal, _, _, _), Some (_, (sooner, _, _, _)) when sooner < ordinal -> earliest
-                | Some found, _ -> Some (key, found)
+                earliestIn earliest (ProcessTable.find "DatagramDelivery.deliver" key system.Others).Threads
             )
 
-        let inOther
-            (key : int32)
-            (thread : 'Thread)
-            (park : ThreadPark<'Address>)
-            (receive : ParkedDatagramReceive<'Address>)
-            =
-            let slot = ProcessTable.find "DatagramDelivery.deliver" key system.Others
-
+        match earliest with
+        | None -> system
+        | Some ordinal ->
             { system with
-                Others =
-                    ProcessTable.add
-                        key
-                        { slot with
-                            Threads = UnixThreadTable.withPark thread (chosen park receive) slot.Threads
-                        }
-                        system.Others
-            }
-
-        // Marking a park in place changes no hold: the park names the same
-        // description as before.
-        match own, other with
-        | None, None -> system
-        | None, Some (key, (_, thread, park, receive)) -> inOther key thread park receive
-        | Some (ordinal, _, _, _), Some (key, (sooner, thread, park, receive)) when sooner < ordinal ->
-            inOther key thread park receive
-        | Some (_, thread, park, receive), _ ->
-            { system with
-                Threads = UnixThreadTable.withPark thread (chosen park receive) system.Threads
+                Machine = UnixMachineState.withDatagramReceiveChosen socket ordinal system.Machine
             }
 
     /// The datagram `payload` that the connected socket `sender` sends to its

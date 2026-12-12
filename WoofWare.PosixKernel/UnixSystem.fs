@@ -947,10 +947,20 @@ type UnixSystemDefect<'Thread, 'Address> =
     /// no receive that sleeps asks for: only a Linux `recv` or `recvfrom`
     /// sleeps asking for nothing.
     | ParkedDatagramReceiveCount of thread : Caller<'Thread> * count : int
-    /// A thread is asleep in a receive on a UDP socket that an arrival has
-    /// chosen to wake (`ParkedDatagramReceive.Chosen`), under Darwin, which
-    /// wakes every receive and chooses none.
-    | ParkedDatagramReceiveChosenUnderDarwin of thread : Caller<'Thread>
+    /// The machine records that an arrival at the UDP socket `socket` chose
+    /// the receive parked at `ordinal` to wake
+    /// (`UnixMachineState.ChosenDatagramReceives`), but no thread is parked
+    /// under that ordinal in a receive on that socket: the call it names has
+    /// returned, been ended, or parked again.
+    | DatagramChoiceUnparked of socket : SocketId * ordinal : ParkOrdinal
+    /// The machine records that an arrival at the UDP socket `socket` chose
+    /// a receive to wake, under Darwin, which wakes every receive and
+    /// chooses none.
+    | DatagramChoiceUnderDarwin of socket : SocketId
+    /// The machine records, for the UDP socket `socket`, that arrivals there
+    /// chose no receive, where it records nothing: a machine that differs
+    /// only in that compares unequal while behaving alike.
+    | EmptyDatagramChoice of socket : SocketId
     /// A thread is asleep in a `recvfrom` whose park says it read its length
     /// cell before it slept when its flavour does not (Linux), or did not
     /// when its flavour does, to copy a source (Darwin, a cell that is real
@@ -2435,6 +2445,43 @@ module UnixSystem =
                     | None -> UnixSystemDefect.ReceiverWithoutUdpSocket socketId
             ]
 
+        // Every choice an arrival made names a receive parked on the socket
+        // it arrived at, under the ordinal it names.
+        let choices =
+            let receivesOn : Set<SocketId * ParkOrdinal> =
+                allThreads
+                |> List.choose (fun (_, state) ->
+                    match state.Parked with
+                    | Some ({
+                                Syscall = ParkedSyscall.DatagramReceive {
+                                                                            Socket = SleepTarget.Waiting (description,
+                                                                                                          _)
+                                                                        }
+                            } as park) ->
+                        match OpenFileTable.tryFind description machine.OpenFiles with
+                        | Some {
+                                   Target = OpenFileTarget.Socket socket
+                               } -> Some (socket, park.Ordinal)
+                        | Some _
+                        | None -> None
+                    | Some _
+                    | None -> None
+                )
+                |> Set.ofList
+
+            [
+                for KeyValue (socket, ordinals) in machine.ChosenDatagramReceives do
+                    match SimulatedUnixPlatform.flavour machine.UnixPlatform with
+                    | SimulatedUnixFlavour.Darwin -> UnixSystemDefect.DatagramChoiceUnderDarwin socket
+                    | SimulatedUnixFlavour.Linux ->
+                        if ordinals.IsEmpty then
+                            UnixSystemDefect.EmptyDatagramChoice socket
+
+                        for ordinal in ordinals do
+                            if not (Set.contains (socket, ordinal) receivesOn) then
+                                UnixSystemDefect.DatagramChoiceUnparked (socket, ordinal)
+            ]
+
         let datagramPortIndex =
             if SocketTable.indexFresh machine.Sockets then
                 []
@@ -3568,6 +3615,7 @@ module UnixSystem =
         dangling
         @ unreferenced
         @ receivers
+        @ choices
         @ datagramPortIndex
         @ freshness
         @ foreignObjects
@@ -4078,13 +4126,6 @@ module UnixSystem =
                             []
                         | _ -> [ UnixSystemDefect.ParkedDatagramReceiveCount (caller thread, receive.Count) ]
 
-                    let chosen =
-                        match flavour with
-                        | SimulatedUnixFlavour.Darwin when receive.Chosen ->
-                            [ UnixSystemDefect.ParkedDatagramReceiveChosenUnderDarwin (caller thread) ]
-                        | SimulatedUnixFlavour.Darwin
-                        | SimulatedUnixFlavour.Linux -> []
-
                     let lengthRead =
                         match flavour, receive.Call with
                         | SimulatedUnixFlavour.Linux, ParkedDatagramReceiveCall.ReceiveFrom (_, _, _, _, Some read) ->
@@ -4136,7 +4177,7 @@ module UnixSystem =
                                 [ UnixSystemDefect.ParkedOnDrainedSocket (caller thread, description) ]
                             | Some _ -> enteredThrough thread fd description
 
-                    count @ chosen @ lengthRead @ target
+                    count @ lengthRead @ target
                 | Some (ParkedSyscall.ConnectionRead read) ->
                     // Only a Linux `recv` sleeps asking for nothing.
                     let mayAskNothing =
@@ -4755,6 +4796,7 @@ module UnixSystem =
                     PipeDevice = UnixMachineState.defaultPipeDevice flavour
                     Connections = Map.empty
                     DatagramReceivers = Map.empty
+                    ChosenDatagramReceives = Map.empty
                     PortUnreachableReplies = PortUnreachableReplies.defaultFor flavour
                     TimeWaits = Map.empty
                     TcpTimeWait = UnixMachineState.defaultTcpTimeWait flavour

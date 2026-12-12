@@ -704,7 +704,6 @@ module TestUnixWait =
                     Buffer = UserBuffer.Mapped ()
                     Count = 16
                     Call = ParkedDatagramReceiveCall.Receive false
-                    Chosen = false
                 }
 
             ParkedSyscall.DatagramSend

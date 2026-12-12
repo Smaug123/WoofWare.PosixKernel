@@ -520,10 +520,6 @@ type ParkedDatagramReceive<'Address> =
             /// worth.
             Count : int
             Call : ParkedDatagramReceiveCall<'Address>
-            /// Under Linux, whether a datagram or the ICMP error arriving at
-            /// the socket has chosen this call as the one sleeper it wakes
-            /// (`WakePrimitive.DatagramReceivable`). Never under Darwin.
-            Chosen : bool
         }
 
 /// One thread's in-flight blocking send of a datagram on a Unix-domain socket

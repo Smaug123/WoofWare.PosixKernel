@@ -1248,6 +1248,14 @@ hold the call's answer too: `finish` resumes a Linux `recvfrom` with what the
 length cell of its `Syscall.RecvFrom` holds, as it does a write with its
 buffer. `UnixReadWrite.finishRecvFrom` still stops for the cell.
 
+Patrick, 2026-12, for #223: the mark made at arrival marked the receive's own
+park, which is another process's state when the sender is another process,
+against the README's law for several processes. The mark moved to the
+machine, beside the socket's receiver
+(`UnixMachineState.ChosenDatagramReceives`, keyed by the park's ordinal), as a
+real kernel's wait queue belongs to the socket. It is still made at arrival,
+and `WakePrimitive.DatagramReceivable` still holds for the receive it chose.
+
 Patrick, 2026-10-20, after U1b's host test failed on GitHub's runners, whose
 kernels and configuration differ from the container's (2.4):
 

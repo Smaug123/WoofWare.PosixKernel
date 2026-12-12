@@ -277,28 +277,14 @@ module WakeCondition =
                 failwith
                     $"WakeCondition.satisfied: thread %O{thread} waits for %A{primitive}, which only a futex wait waits for, but it is parked in %A{parked} (this is a bug in the caller that recorded the park)."
         | WakePrimitive.DatagramReceivable reader ->
-            match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
-            | SimulatedUnixFlavour.Linux ->
-                match
-                    UnixThreadTable.tryFind thread system.Threads
-                    |> Option.bind UnixThreadState.parkedIn
-                with
-                | Some (ParkedSyscall.DatagramReceive receive) -> receive.Chosen
-                | parked ->
-                    failwith
-                        $"WakeCondition.satisfied: thread %O{thread} waits for %A{primitive}, which only a datagram receive waits for, but it is parked in %A{parked} (this is a bug in the caller that recorded the park)."
-            | SimulatedUnixFlavour.Darwin ->
+            let socketId =
                 match OpenFileTable.tryFind reader system.Machine.OpenFiles with
                 | None ->
                     failwith
                         $"WakeCondition.satisfied: open file description %O{reader} is not in the table, but a thread is parked in a receive on it, and a park holds what it waits on until the call returns (this is a bug in this library, or in a caller that ended a park without its finishing call or assembled the state by hand)."
                 | Some description ->
                     match description.Target with
-                    | OpenFileTarget.Socket socketId ->
-                        let receiver = UnixMachineState.datagramReceiver socketId system.Machine
-
-                        not (DatagramReceiver.isEmpty receiver)
-                        || DatagramReceiver.errorPending receiver
+                    | OpenFileTarget.Socket socketId -> socketId
                     | OpenFileTarget.File _
                     | OpenFileTarget.Directory _
                     | OpenFileTarget.CharacterDevice _
@@ -309,6 +295,22 @@ module WakeCondition =
                     | OpenFileTarget.Epoll _ ->
                         failwith
                             $"WakeCondition.satisfied: a thread is parked in a receive on open file description %O{reader}, which names %A{description.Target} rather than a socket (this is a bug in the caller that recorded it)."
+
+            match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
+            | SimulatedUnixFlavour.Linux ->
+                match UnixThreadTable.parkOf thread system.Threads with
+                | Some ({
+                            Syscall = ParkedSyscall.DatagramReceive _
+                        } as park) ->
+                    Set.contains park.Ordinal (UnixMachineState.chosenDatagramReceives socketId system.Machine)
+                | parked ->
+                    failwith
+                        $"WakeCondition.satisfied: thread %O{thread} waits for %A{primitive}, which only a datagram receive waits for, but it is parked in %A{parked |> Option.map (fun park -> park.Syscall)} (this is a bug in the caller that recorded the park)."
+            | SimulatedUnixFlavour.Darwin ->
+                let receiver = UnixMachineState.datagramReceiver socketId system.Machine
+
+                not (DatagramReceiver.isEmpty receiver)
+                || DatagramReceiver.errorPending receiver
 
     /// The primitives of `condition`, the wake condition of `thread`, which hold of
     /// `system`: empty exactly when the syscall that parked on it would get no

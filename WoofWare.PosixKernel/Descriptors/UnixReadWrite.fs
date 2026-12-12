@@ -2253,7 +2253,6 @@ module UnixReadWrite =
                     Buffer = buffer
                     Count = count
                     Call = call
-                    Chosen = false
                 }
 
         WakeCondition.ofPark parked, Parking.parkWaiting thread parked system
@@ -3264,8 +3263,8 @@ module UnixReadWrite =
         | Completes of description : OpenFileDescriptionId * fd : int * socket : SocketId
         /// A signal ends it before it takes anything.
         | Interrupted of interruption : Interruption
-        /// It finds nothing, and parks again, asleep, for a new wake, with no
-        /// arrival's choice: `parked` is its park, made again.
+        /// It finds nothing, and parks again, asleep, for a new wake:
+        /// `parked` is its park, made again, which no arrival has chosen.
         | SleepsAgain of parked : ParkedSyscall<'Address>
 
     /// What the datagram receive `parked`, which `thread` is asleep in and
@@ -3307,13 +3306,7 @@ module UnixReadWrite =
         match SyscallInterruption.ofPark thread system with
         | Error refusal -> Error refusal
         | Ok (Some interruption) -> Ok (WokenDatagramReceive.Interrupted interruption)
-        | Ok None ->
-            ParkedSyscall.DatagramReceive
-                { parked with
-                    Chosen = false
-                }
-            |> WokenDatagramReceive.SleepsAgain
-            |> Ok
+        | Ok None -> ParkedSyscall.DatagramReceive parked |> WokenDatagramReceive.SleepsAgain |> Ok
 
     let private finishDatagramRead<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>

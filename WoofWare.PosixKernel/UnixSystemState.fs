@@ -620,13 +620,47 @@ module internal UnixParkState =
         | Some _
         | None -> queues
 
+    /// `machine` without the choice an arrival made of the datagram receive
+    /// `released` parks in (`UnixMachineState.ChosenDatagramReceives`),
+    /// unless `taken` is that same park, under the same ordinal: a choice
+    /// names one park, and goes when the call finishes, ends or parks again.
+    let private releaseChoice
+        (released : ThreadPark<'Address> option)
+        (taken : ThreadPark<'Address> option)
+        (machine : UnixMachineState)
+        : UnixMachineState
+        =
+        match released with
+        | Some ({
+                    Syscall = ParkedSyscall.DatagramReceive receive
+                } as park) when taken |> Option.forall (fun taken -> taken.Ordinal <> park.Ordinal) ->
+            let socket =
+                match receive.Socket with
+                | SleepTarget.EndedByClose socket -> Some socket
+                | SleepTarget.Waiting (description, _) ->
+                    match OpenFileTable.tryFind description machine.OpenFiles with
+                    | Some {
+                               Target = OpenFileTarget.Socket socket
+                           } -> Some socket
+                    | Some _
+                    | None -> None
+
+            match socket with
+            | Some socket -> UnixMachineState.withoutDatagramReceiveChosen socket park.Ordinal machine
+            | None -> machine
+        | Some _
+        | None -> machine
+
     /// `system` with `thread` parked in `park`, which replaces any park it was in,
     /// and with the holds the machine records moved to match: the old park's
     /// let go of, and the new park's taken; and a Darwin poll's kqueue the old
-    /// park held destroyed, unless the new one holds it too. Every write of a
-    /// park goes through here or `unpark`, so the holds the open file table
-    /// records are always those the parks name, and the machine holds the
-    /// kqueue of exactly the Darwin polls asleep.
+    /// park held destroyed, unless the new one holds it too; and an arrival's
+    /// choice of the old park, if it was a datagram receive's, let go of,
+    /// unless the new park is under the same ordinal. Every write of a park
+    /// goes through here or `unpark`, so the holds the open file table
+    /// records are always those the parks name, the machine holds the
+    /// kqueue of exactly the Darwin polls asleep, and every choice an
+    /// arrival made names a live park.
     ///
     /// Refuses to replace a park of one syscall with a park of another, as
     /// `UnixThreadTable.withPark` does. Writes `park` as it stands, ordinal and
@@ -638,12 +672,13 @@ module internal UnixParkState =
         : ProcessView<'Thread, 'Handler, 'Address>
         =
         let previous = UnixThreadTable.parkOf thread system.Threads
+        let machine = releaseChoice previous (Some park) system.Machine
 
         { system with
             Machine =
-                { system.Machine with
-                    OpenFiles = moveHolds previous (Some park) system.Machine.OpenFiles
-                    PollQueues = moveQueue previous (Some park) system.Machine.PollQueues
+                { machine with
+                    OpenFiles = moveHolds previous (Some park) machine.OpenFiles
+                    PollQueues = moveQueue previous (Some park) machine.PollQueues
                 }
             Threads = UnixThreadTable.withPark thread park system.Threads
         }
@@ -655,19 +690,20 @@ module internal UnixParkState =
     /// the park. Destroys no description: a description only the park held
     /// stays in the table until `ObjectLifetime.releaseUnreferenced` is asked
     /// about it. A Darwin poll's kqueue, which nothing but its park reaches,
-    /// goes with the park.
+    /// goes with the park, as does an arrival's choice of a datagram receive.
     let unpark<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : ProcessView<'Thread, 'Handler, 'Address>
         =
         let previous = UnixThreadTable.parkOf thread system.Threads
+        let machine = releaseChoice previous None system.Machine
 
         { system with
             Machine =
-                { system.Machine with
-                    OpenFiles = moveHolds previous None system.Machine.OpenFiles
-                    PollQueues = moveQueue previous None system.Machine.PollQueues
+                { machine with
+                    OpenFiles = moveHolds previous None machine.OpenFiles
+                    PollQueues = moveQueue previous None machine.PollQueues
                 }
             Threads = UnixThreadTable.unpark thread system.Threads
         }
