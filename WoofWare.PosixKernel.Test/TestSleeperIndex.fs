@@ -285,7 +285,7 @@ module TestSleeperIndex =
 
                 // A finish this kernel refuses, such as of a Darwin poll both
                 // ready and past its deadline, changes nothing.
-                match UnixWait.tryFinish caller (ParkedCall.ofThread caller system) system with
+                match UnixWait.tryFinish caller system with
                 | Error _ -> pipes, system
                 | Ok finished ->
                     cover Label.Finished

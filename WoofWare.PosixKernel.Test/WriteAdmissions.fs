@@ -444,7 +444,7 @@ module internal WriteOutcomes =
             UnixReadWrite.trySendMsgWithBytes bytes paused
 
         let actual =
-            match UnixWait.tryFinish caller (Syscall.SendMsg (0, CopiedArgument.Opaque, 0)) system with
+            match UnixWait.tryFinish caller system with
             | Ok (FinishedCall.ConnectionWrite (CallProgress.Answered fate)) -> Ok (stepOf fate)
             | Ok (FinishedCall.ConnectionWrite (CallProgress.NeedsCopyIn (ConnectionWriteCopy.SendMsg paused))) ->
                 resumed paused |> Result.map stepOf

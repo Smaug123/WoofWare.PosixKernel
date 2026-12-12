@@ -530,7 +530,7 @@ module TestDatagramSleepersProbe =
         let system = run.System
         let caller = Callers.thread (threadOf index) system
 
-        match UnixWait.tryFinish caller (ParkedCall.ofThread caller system) system with
+        match UnixWait.tryFinish caller system with
         | Error refusal ->
             { run with
                 Refused = Some $"finishing sleeper %d{index}: %s{FinishRefusal.describe refusal}"

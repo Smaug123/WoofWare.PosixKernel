@@ -100,7 +100,7 @@ Besides the syscalls, a client calls these between them (the system argument is 
 | time passing | `UnixSystem.advanceClock (nanoseconds : int64)` | `UnixSystem` |
 | waking the sleeping threads that can go on | `UnixWait.wake` | `(Caller * Set<WakePrimitive>) list * UnixSystem` |
 | whether one sleeping thread could go on | `UnixWait.satisfied (caller : Caller)` | `Set<WakePrimitive> option` |
-| finishing a woken thread's call | `UnixWait.finish (caller : Caller) (call : Syscall)` | `FinishedCall` |
+| finishing a woken thread's call | `UnixWait.finish (caller : Caller)` | `FinishedCall` |
 | whether a thread owes a return to user mode | `UnixSignal.owesReturn (caller : Caller)` | `bool` |
 | which of a process's threads owe a return to user mode | `UnixSignal.owingReturn (pid : ProcessId)` | `Set<'Thread>` |
 | when sleeping calls time out | `UnixWait.deadlines` | `int64 list` |
@@ -786,7 +786,7 @@ let make (caller : Caller<int>) (call : Syscall<int, string, unit>) (system : Un
 // Once a wake has ended a thread's sleep: finish its call, and return to user mode;
 // on a restart, step the same call again.
 let resume (caller : Caller<int>) (call : Syscall<int, string, unit>) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
-    match UnixWait.finish caller call system with
+    match UnixWait.finish caller system with
     | FinishedCall.Accept (AcceptOutcome.Interrupted, system) ->
         match returnToUser caller system with
         | Some InterruptedCall.Restarts, system ->
@@ -876,7 +876,7 @@ The other two cases, `UserBuffer.Opaque` and `UserBuffer.Addressless`, are for a
 
 A call that would block does not block.
 It answers `WouldBlock` with a `WakeCondition`, and the system that comes with it records the calling thread as parked in that call (`UnixThreadState.parkedIn`).
-A buffer the park holds, such as `ParkedPipeWrite.Buffer` or `ParkedConnectionWrite.Buffer`, is one the call was given, exactly as it was given, so a `UserBuffer.Mapped` there carries the client's own `'Address` for the storage. A `sendmsg` on a connection holds every iovec it sends from (`TcpSendCall.SendMsg`), each base as it was given, and its `ParkedConnectionWrite.Buffer` is one of those bases: the first with bytes to send that is not real storage if there is one, and otherwise the first with bytes to send. A `recvfrom` holds its receive buffer and its length cell. So a woken call that copies from the process's memory names the storage it copies from by the client's own `'Address`, and `UnixWait.finish` reads none of the arguments of the `Syscall` it is given (it still checks the `Syscall`'s case, and that a `sendto` standing for a `send` gives a NULL destination).
+A buffer the park holds, such as `ParkedPipeWrite.Buffer` or `ParkedConnectionWrite.Buffer`, is one the call was given, exactly as it was given, so a `UserBuffer.Mapped` there carries the client's own `'Address` for the storage. A `sendmsg` on a connection holds every iovec it sends from (`TcpSendCall.SendMsg`), each base as it was given, and its `ParkedConnectionWrite.Buffer` is one of those bases: the first with bytes to send that is not real storage if there is one, and otherwise the first with bytes to send. A `recvfrom` holds its receive buffer and its length cell. So a woken call that copies from the process's memory names the storage it copies from by the client's own `'Address`, and `UnixWait.finish` finishes it from the park alone, given none of the call's arguments.
 That is the state the kernel sleeps in, which can differ from the one the call arrived with: `flock` gives up the caller's old lock before it waits for the new one.
 
 The library has no scheduler, and does not want one.
@@ -895,11 +895,8 @@ Advancing the clock, a call that changes nothing, and dispatching a thread to th
 A sweep that wakes nobody answers a new system, equal to the one it was given, which remembers the sweep: so the client keeps the system `wake` answers, as it keeps every other.
 What a system remembers is no part of its value, and two systems that differ only in that are equal.
 
-`UnixWait.finish caller call` finishes the call the woken thread `caller` names is parked in, through the finishing function of the call's family.
-`call` is the `Syscall` the thread made (see "One entry point"), as a client that makes calls through `UnixSystem.step` already holds it; `finish` reads none of its arguments.
+`UnixWait.finish caller` finishes the call the woken thread `caller` names is parked in, through the finishing function of the call's family.
 A woken write, send or `sendmsg`, and a woken Linux `recvfrom`, answer the `CallProgress` their family's finishing function does. `CallProgress.Answered` is the call's answer or fate without a copy: its answer, the thread asleep in it again where another took what woke it, or the call interrupted by a signal. `CallProgress.NeedsCopyIn` is the call stopped where it copies from the process's memory, naming the storage by the `'Address` it was given: a write's next bytes (`PausedWrite`, or for a connection `ConnectionWriteCopy`), or a `recvfrom`'s length cell (`PausedRecvFrom`). Only then does the client read the process's memory, as it holds now, and resume the call with `UnixReadWrite.writeWithBytes`, `UnixReadWrite.sendmsgWithBytes` or `UnixReadWrite.recvfromWithLength`.
-`finish` throws `ArgumentException` for a `call` whose case parks no thread where `caller` is parked: `Syscall.Read` for a thread parked in a write to a pipe, say, or `Syscall.Write` for one parked in a `send` to a connected socket.
-A `sendto` with a NULL destination is a `send`, so `Syscall.SendTo` with `CopiedArgument.Unmapped 0UL` as its destination finishes a `send` too.
 It answers a `FinishedCall`, whose case is named as the thread's `ParkedSyscall` case is and holds exactly what that function answers: the call's answer, the thread parked again, asleep, for a new wake, or the call interrupted by a signal (`Interrupted`), whose end the thread's return to user mode says (see "The return to user mode").
 A client that wants a family's own answer type calls its finishing function instead:
 
@@ -998,7 +995,7 @@ let written =
 let woken =
     match UnixWait.wake written with
     | [ woken, _ ], written when woken = second ->
-        match UnixWait.finish second (Syscall.Read (readFd, UserBuffer.Mapped (), 64UL)) written with
+        match UnixWait.finish second written with
         | FinishedCall.PipeRead (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) ->
             printfn "thread 1 read %s" (System.Text.Encoding.ASCII.GetString (bytes.AsSpan ()))
             resume second system
@@ -1210,7 +1207,7 @@ let signalled =
 let restarted =
     match UnixWait.wake signalled with
     | [ woken, _ ], woken' when woken = second ->
-        match UnixWait.finish second (Syscall.Read (readFd, UserBuffer.Mapped (), 64UL)) woken' with
+        match UnixWait.finish second woken' with
         | FinishedCall.PipeRead (ReadOutcome.Interrupted, system) ->
             printfn "the read was interrupted"
 

@@ -309,7 +309,7 @@ module TestHugeTimeoutMeasured =
         =
         let caller = Caller.make pid 1
 
-        match UnixWait.finish caller (ParkedCall.ofThread caller system) system with
+        match UnixWait.finish caller system with
         | FinishedCall.Futex (outcome, system) -> outcome, system
         | other -> failwith $"finish answered %s{UnionCaseName.ofValue other}"
 
@@ -401,7 +401,7 @@ module TestHugeTimeoutMeasured =
     let private finishesEmpty (row : Row) (pid : ProcessId) (system : UnixSystem<int, string, unit>) : unit =
         let caller = Caller.make pid 0
 
-        match UnixWait.finish caller (ParkedCall.ofThread caller system) system with
+        match UnixWait.finish caller system with
         | FinishedCall.Poll (PollOutcome.Answered (_, 0), _)
         | FinishedCall.KqueuePoll (PollOutcome.Answered (_, 0), _)
         | FinishedCall.EpollWait (EpollWaitOutcome.Answered [], _)

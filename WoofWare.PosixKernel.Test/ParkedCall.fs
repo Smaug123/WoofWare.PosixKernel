@@ -3,15 +3,10 @@ namespace WoofWare.PosixKernel.Test
 open System.Collections.Immutable
 open WoofWare.PosixKernel
 
-/// The `Syscall` a test hands `UnixWait.finish` for a thread it parked through
-/// a call's own function rather than through `UnixSystem.step`.
+/// The memory a test's client holds for a call that copies from it, and the
+/// resumption of a woken call that stopped to copy, with bytes of that memory.
 [<RequireQualifiedAccess>]
 module internal ParkedCall =
-
-    /// A buffer of `count` bytes, each its offset into the buffer, so that the
-    /// same range of it gives the same bytes to every resumption.
-    let buffer (count : int) : ImmutableArray<byte> =
-        ImmutableArray.Create<byte> (Array.init count byte)
 
     /// A `struct msghdr` with no name and no control data, whose iovecs, of
     /// `lengths` bytes, hold `bytes` gathered in order: the iovec at offset
@@ -41,81 +36,6 @@ module internal ParkedCall =
             SentControl = CopiedArgument.Unmapped 0UL
             SentControlLength = 0UL
         }
-
-    /// A `Syscall` of a case that parks a thread in `parked`, or, for a reserved
-    /// park, of the reserved case naming the same call. Only its case is
-    /// meant: its arguments are placeholders. A write, send or `sendmsg`
-    /// holds its buffer or message as `CopiedArgument.Opaque`, and a
-    /// `recvfrom` its length cell: `UnixWait.finish` reads none of them, but
-    /// stops the woken call to copy from the storage it slept naming
-    /// (`resume`, `resumeRecvFrom`).
-    let ofPark<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (parked : ParkedSyscall<unit>)
-        : Syscall<'Thread, 'Handler, unit>
-        =
-        match parked with
-        | ParkedSyscall.EpollWait _ -> Syscall.EpollWait (0, UserBuffer.Mapped (), 1, -1)
-        | ParkedSyscall.Kevent _ -> Syscall.Kevent (0, [], 0, UserBuffer.Mapped (), 1, TimespecArgument.Null)
-        | ParkedSyscall.Flock _ -> Syscall.FLock (0, 0)
-        | ParkedSyscall.Poll _
-        | ParkedSyscall.KqueuePoll _ -> Syscall.Poll (CopiedArgument.Readable ((), []), 0u, -1)
-        | ParkedSyscall.Accept _ -> Syscall.Accept (0, UserBuffer.Mapped (), Some 16u, 0)
-        | ParkedSyscall.PipeRead _
-        | ParkedSyscall.InotifyRead _ -> Syscall.Read (0, UserBuffer.Mapped (), 0UL)
-        | ParkedSyscall.ConnectionRead read ->
-            match read.Call with
-            | TcpReceiveCall.Read -> Syscall.Read (0, UserBuffer.Mapped (), 0UL)
-            | TcpReceiveCall.Receive
-            | TcpReceiveCall.Peek -> Syscall.Recv (0, UserBuffer.Mapped (), 0UL, 0)
-        | ParkedSyscall.PipeWrite write -> Syscall.Write (0, CopiedArgument.Opaque, uint64 write.Count)
-        | ParkedSyscall.ConnectionWrite write ->
-            match write.Call with
-            | TcpSendCall.Write -> Syscall.Write (0, CopiedArgument.Opaque, uint64 write.Count)
-            | TcpSendCall.Send _ -> Syscall.Send (0, CopiedArgument.Opaque, uint64 write.Count, 0)
-            | TcpSendCall.SendMsg _ -> Syscall.SendMsg (0, CopiedArgument.Opaque, 0)
-        | ParkedSyscall.SigSuspend -> Syscall.Pause
-        | ParkedSyscall.Futex _ ->
-            Syscall.Futex (0UL, 0, 0, CopiedArgument.Readable ((), 0u), TimespecArgument.Null, 0u)
-        | ParkedSyscall.Sleep _ -> Syscall.Nanosleep NanosleepArguments.NanosleepArguments
-        | ParkedSyscall.FifoOpen _ -> Syscall.Open (PathArgumentBytes.Unreadable, 0, 0)
-        | ParkedSyscall.Select _ -> Syscall.Select SelectArguments.SelectArguments
-        | ParkedSyscall.SignalWait _ -> Syscall.SigWait SigWaitArguments.SigWaitArguments
-        | ParkedSyscall.DatagramReceive receive ->
-            match receive.Call with
-            | ParkedDatagramReceiveCall.Read -> Syscall.Read (0, UserBuffer.Mapped (), 0UL)
-            | ParkedDatagramReceiveCall.Receive _ -> Syscall.Recv (0, UserBuffer.Mapped (), 0UL, 0)
-            | ParkedDatagramReceiveCall.ReceiveFrom (_, _, source, _, _) ->
-                Syscall.RecvFrom (0, UserBuffer.Mapped (), 0UL, 0, source, CopiedArgument.Opaque)
-        | ParkedSyscall.DatagramSend _ ->
-            Syscall.SendTo (0, CopiedArgument.Readable ((), buffer 0), 0UL, 0, CopiedArgument.Unmapped 0UL, 0u)
-        | ParkedSyscall.Connect _ -> Syscall.Connect (0, CopiedArgument.Addressless, 0u)
-
-    /// `ofPark` of the park the thread `caller` names is in, or `None` if the
-    /// system holds no such thread or it is not parked.
-    let tryOfThread<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler, unit>)
-        : Syscall<'Thread, 'Handler, unit> option
-        =
-        let pid = Caller.processId caller
-
-        if Set.contains pid (UnixSystem.processIds system) then
-            Map.tryFind (Caller.thread caller) (UnixSystem.threads pid system)
-            |> Option.bind UnixThreadState.parkedIn
-            |> Option.map ofPark
-        else
-            None
-
-    /// `ofPark` of the park the thread `caller` names is in. Fails loudly unless
-    /// it is parked.
-    let ofThread<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (caller : Caller<'Thread>)
-        (system : UnixSystem<'Thread, 'Handler, unit>)
-        : Syscall<'Thread, 'Handler, unit>
-        =
-        match tryOfThread caller system with
-        | Some call -> call
-        | None -> failwith $"ParkedCall.ofThread: %O{caller} is not parked"
 
     /// The bytes of a buffer, each its offset into the buffer, that `range`
     /// names: of `buffer`, the same range of it.

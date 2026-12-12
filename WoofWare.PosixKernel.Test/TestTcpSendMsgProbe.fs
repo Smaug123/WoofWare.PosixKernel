@@ -896,12 +896,10 @@ module TestTcpSendMsgProbe =
             match Lone.wake system with
             | [], _ -> failwith $"the peer took %d{taken.Length} bytes and woke nothing"
             | _, system ->
-                // The call `finish` is given holds no message: the woken call
-                // asks for each iovec's bytes by the storage the iovec named.
+                // The woken call asks for each iovec's bytes by the storage
+                // the iovec named.
                 let fate =
-                    match
-                        UnixWait.finish (Callers.leader system) (Syscall.SendMsg (s, CopiedArgument.Opaque, 0)) system
-                    with
+                    match UnixWait.finish (Callers.leader system) system with
                     | FinishedCall.ConnectionWrite (CallProgress.NeedsCopyIn (ConnectionWriteCopy.SendMsg paused)) ->
                         let bytes =
                             PausedSendMsgBytes.copyRanges paused

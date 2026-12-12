@@ -636,7 +636,7 @@ module TestDatagramBlockingReceive =
 
                     // A length cell of real storage holds 16
                     // (`ParkedCall.resumeRecvFrom`).
-                    match UnixWait.finish caller (ParkedCall.ofThread caller system) system with
+                    match UnixWait.finish caller system with
                     | FinishedCall.DatagramReceive (FinishedDatagramReceive.Read (outcome, system)) ->
                         settled thread (ofRead outcome) system
                     | FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom (CallProgress.Answered (outcome,
@@ -863,7 +863,7 @@ module TestDatagramBlockingReceive =
             let answer, system =
                 let caller = Callers.thread sleeper system
 
-                match UnixWait.finish caller (ParkedCall.ofThread caller system) system with
+                match UnixWait.finish caller system with
                 | FinishedCall.DatagramReceive (FinishedDatagramReceive.Read (outcome, system)) ->
                     settled sleeper (ofRead outcome) system
                 | FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom (CallProgress.Answered (outcome, system))) ->

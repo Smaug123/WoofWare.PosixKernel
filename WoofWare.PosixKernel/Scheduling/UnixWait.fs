@@ -221,8 +221,8 @@ type internal ViewFinishedCall<'View, 'Thread, 'Handler, 'Address
     | Futex of outcome : SyscallOutcome * view : 'View
 
 /// Why this library will not finish a woken call (`UnixWait.finish`): the
-/// refusal of the finishing function of the call's family, a reserved park,
-/// which has none, or a `Syscall` of a case that does not make the call.
+/// refusal of the finishing function of the call's family, or a reserved
+/// park, which has none.
 [<RequireQualifiedAccess>]
 type internal FinishRefusal<'Address> =
     | Flock of FLockRefusal
@@ -241,9 +241,6 @@ type internal FinishRefusal<'Address> =
     /// The thread is parked in `parked`, a reserved park: nothing parks a
     /// thread in one yet, and no finishing function finishes one.
     | Reserved of parked : ParkedSyscall<'Address>
-    /// The thread is parked in `parked`, which no call of the `Syscall` case
-    /// given parks a thread in.
-    | NotTheParkedCall of parked : ParkedSyscall<'Address>
 
 [<RequireQualifiedAccess>]
 module internal FinishRefusal =
@@ -264,8 +261,6 @@ module internal FinishRefusal =
         | FinishRefusal.Futex refusal -> FutexRefusal.describe refusal
         | FinishRefusal.Reserved parked ->
             $"the thread is parked in %A{parked}, a call this library parks no thread in yet, and has no finishing function for."
-        | FinishRefusal.NotTheParkedCall parked ->
-            $"the thread is parked in %A{parked}, which no call of the Syscall case given parks a thread in; pass the Syscall the thread made."
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : FinishRefusal<'Address>) : RefusalKind =
@@ -282,7 +277,6 @@ module internal FinishRefusal =
         | FinishRefusal.Sigsuspend refusal -> SigsuspendRefusal.kind refusal
         | FinishRefusal.Futex refusal -> FutexRefusal.kind refusal
         | FinishRefusal.Reserved _ -> RefusalKind.Unmodelled
-        | FinishRefusal.NotTheParkedCall _ -> RefusalKind.Contradictory "call"
 
 /// Deciding which parked threads a system wakes, and finishing a woken
 /// thread's call.
@@ -740,49 +734,6 @@ module UnixWait =
             |> FinishedCall.DatagramReceive
         | ViewFinishedCall.Futex (outcome, view) -> shapes.Map Shape.withSystem (outcome, view) |> FinishedCall.Futex
 
-    /// Whether a thread parked in `parked` could have parked there in a call
-    /// of `call`'s case. A reserved park is made by no call.
-    let private parksIn<'Thread, 'Handler, 'Address
-        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
-        (parked : ParkedSyscall<'Address>)
-        (call : Syscall<'Thread, 'Handler, 'Address>)
-        : bool
-        =
-        match parked, call with
-        | ParkedSyscall.EpollWait _, Syscall.EpollWait _
-        | ParkedSyscall.Kevent _, Syscall.Kevent _
-        | ParkedSyscall.Flock _, Syscall.FLock _
-        | ParkedSyscall.Poll _, Syscall.Poll _
-        | ParkedSyscall.KqueuePoll _, Syscall.Poll _
-        | ParkedSyscall.Accept _, Syscall.Accept _
-        | ParkedSyscall.PipeRead _, Syscall.Read _
-        | ParkedSyscall.PipeWrite _, Syscall.Write _
-        | ParkedSyscall.InotifyRead _, Syscall.Read _
-        | ParkedSyscall.SigSuspend, (Syscall.SigSuspend _ | Syscall.RtSigSuspend _ | Syscall.Pause)
-        | ParkedSyscall.Futex _, Syscall.Futex _ -> true
-        | ParkedSyscall.ConnectionRead read, (Syscall.Read _ | Syscall.Recv _) ->
-            match read.Call, call with
-            | TcpReceiveCall.Read, Syscall.Read _
-            | (TcpReceiveCall.Receive | TcpReceiveCall.Peek), Syscall.Recv _ -> true
-            | _, _ -> false
-        | ParkedSyscall.ConnectionWrite write, (Syscall.Write _ | Syscall.Send _ | Syscall.SendTo _ | Syscall.SendMsg _) ->
-            match write.Call, call with
-            | TcpSendCall.Write, Syscall.Write _
-            | TcpSendCall.Send _, Syscall.Send _
-            | TcpSendCall.SendMsg _, Syscall.SendMsg _ -> true
-            // A `sendto` with no destination is a `send`; with one, it parks in
-            // no connection.
-            | TcpSendCall.Send _, Syscall.SendTo (_, _, _, _, destination, _) ->
-                destination = CopiedArgument.Unmapped 0UL
-            | _, _ -> false
-        | ParkedSyscall.DatagramReceive receive, (Syscall.Read _ | Syscall.Recv _ | Syscall.RecvFrom _) ->
-            match receive.Call, call with
-            | ParkedDatagramReceiveCall.Read, Syscall.Read _
-            | ParkedDatagramReceiveCall.Receive _, Syscall.Recv _
-            | ParkedDatagramReceiveCall.ReceiveFrom _, Syscall.RecvFrom _ -> true
-            | _, _ -> false
-        | _, _ -> false
-
     /// `progress`, its paused call wrapped as `wrap` says.
     let private pausedAs<'Paused, 'Wrapped, 'Answer>
         (wrap : 'Paused -> 'Wrapped)
@@ -794,11 +745,9 @@ module UnixWait =
         | CallProgress.NeedsCopyIn paused -> CallProgress.NeedsCopyIn (wrap paused)
 
     /// `tryFinish` once `Entry` has admitted its caller: the call `thread` is
-    /// parked in, which `call` describes, finished by the finishing body of
-    /// its family.
+    /// parked in, finished by the finishing body of its family.
     let private tryFinishIn<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
-        (call : Syscall<'Thread, 'Handler, 'Address>)
         (thread : 'Thread)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<
@@ -815,7 +764,6 @@ module UnixWait =
         | ParkedSyscall.SignalWait _
         | ParkedSyscall.DatagramSend _
         | ParkedSyscall.Connect _ -> Error (FinishRefusal.Reserved parked)
-        | _ when not (parksIn parked call) -> Error (FinishRefusal.NotTheParkedCall parked)
         | ParkedSyscall.EpollWait _ ->
             UnixPoll.tryFinishEpollWaitIn thread system
             |> Result.map ViewFinishedCall.EpollWait
@@ -890,7 +838,6 @@ module UnixWait =
     let internal tryFinish<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (call : Syscall<'Thread, 'Handler, 'Address>)
         (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : Result<FinishedCall<'Thread, 'Handler, 'Address>, FinishRefusal<'Address>>
         =
@@ -899,20 +846,14 @@ module UnixWait =
             CallerRequirement.Woken
             caller
             (Shape.result (Shape.union finishedCases))
-            (tryFinishIn call (Caller.thread caller))
+            (tryFinishIn (Caller.thread caller))
             system
 
     /// Finish the call in which `caller` is parked, once `wake` has woken it.
     /// This runs the finishing function of that call's family, and answers the
     /// `FinishedCall` case with the same name as the call's `ParkedSyscall`
-    /// case, holding exactly what that function answers.
-    ///
-    /// `call` is the `Syscall` that the thread made, in the form
-    /// `UnixSystem.step` takes. A client that made the call through the call's
-    /// own function builds the matching `Syscall` case here. `finish` reads
-    /// none of its arguments: every call is finished from its park, though
-    /// `call`'s case must still be the call's, and a `sendto` standing for a
-    /// `send` must still give a NULL destination.
+    /// case, holding exactly what that function answers. Every call is
+    /// finished from what its park holds, given none of the call's arguments.
     ///
     /// A woken call that copies from the process's memory names the storage
     /// as it was given it when it was made, and `finish` stops it there for
@@ -937,19 +878,11 @@ module UnixWait =
     /// `UnmodelledException` for a thread parked in one of the reserved calls
     /// (`ParkedSyscall.Sleep`, `FifoOpen`, `Select`, `SignalWait`,
     /// `DatagramSend` and `Connect`), which nothing parks a thread in yet.
-    /// Throws `ArgumentException` if `call`'s case is not one that parks a
-    /// thread where `caller` is parked (`Syscall.Write` for a write to a pipe,
-    /// and `Syscall.Write` for a write to a connected socket and `Syscall.Send`
-    /// for a send to one, or `Syscall.SendTo` with a NULL destination, which is
-    /// that send; `Syscall.SendMsg` for a `sendmsg` to one; and `Syscall.Read`,
-    /// `Syscall.Recv` or `Syscall.RecvFrom` for a receive on a UDP socket made
-    /// by that call). Otherwise it throws what the family's finishing function
-    /// throws.
+    /// Otherwise it throws what the family's finishing function throws.
     let finish<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
-        (call : Syscall<'Thread, 'Handler, 'Address>)
         (system : UnixSystem<'Thread, 'Handler, 'Address>)
         : FinishedCall<'Thread, 'Handler, 'Address>
         =
-        tryFinish caller call system
+        tryFinish caller system
         |> Refusal.orRaise "UnixWait.finish" FinishRefusal.kind FinishRefusal.describe
