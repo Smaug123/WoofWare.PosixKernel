@@ -3717,7 +3717,8 @@ module UnixSystem =
         // holds it until the call returns, so an absent one was parked on
         // without going through the syscall or destroyed around it.
         let parks =
-            let descriptions = OpenFileTable.descriptions system.Machine.OpenFiles
+            let described (id : OpenFileDescriptionId) : OpenFileDescription option =
+                OpenFileTable.tryFind id system.Machine.OpenFiles
 
             let darwin =
                 match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
@@ -3749,7 +3750,7 @@ module UnixSystem =
                 | SleepTarget.EndedByClose _ -> endedByClose thread
                 | SleepTarget.Waiting (description, fd) ->
 
-                match Map.tryFind description descriptions with
+                match described description with
                 | None -> [ UnixSystemDefect.ParkedOnAbsentDescription (caller thread, description) ]
                 | Some found ->
                     // Whether the socket is an end of a connection, and if so
@@ -3793,7 +3794,7 @@ module UnixSystem =
                 | Some (ParkedSyscall.DatagramSend _ as parked)
                 | Some (ParkedSyscall.Connect _ as parked) -> [ UnixSystemDefect.ReservedPark (caller thread, parked) ]
                 | Some (ParkedSyscall.InotifyRead read) ->
-                    match Map.tryFind read.Instance descriptions with
+                    match described read.Instance with
                     | None -> [ UnixSystemDefect.ParkedOnAbsentDescription (caller thread, read.Instance) ]
                     | Some description ->
                         match description.Target with
@@ -3814,12 +3815,12 @@ module UnixSystem =
                                 )
                             ]
                 | Some (ParkedSyscall.Flock parked) ->
-                    if Map.containsKey parked.Requester descriptions then
+                    if (described parked.Requester).IsSome then
                         []
                     else
                         [ UnixSystemDefect.ParkedOnAbsentDescription (caller thread, parked.Requester) ]
                 | Some (ParkedSyscall.EpollWait wait) ->
-                    match Map.tryFind wait.Epoll descriptions with
+                    match described wait.Epoll with
                     | None -> [ UnixSystemDefect.ParkedOnAbsentDescription (caller thread, wait.Epoll) ]
                     | Some description ->
                         match description.Target with
@@ -3849,7 +3850,7 @@ module UnixSystem =
                             ]
 
                     let target =
-                        match Map.tryFind wait.Kqueue descriptions with
+                        match described wait.Kqueue with
                         | None -> [ UnixSystemDefect.ParkedOnAbsentDescription (caller thread, wait.Kqueue) ]
                         | Some description ->
                             match description.Target with
@@ -3891,7 +3892,7 @@ module UnixSystem =
                         match entry with
                         | ParkedPollEntry.Ignored _ -> []
                         | ParkedPollEntry.Watched (fd, watched, _) ->
-                            match Map.tryFind watched descriptions with
+                            match described watched with
                             | None -> [ UnixSystemDefect.ParkedOnAbsentDescription (caller thread, watched) ]
                             | Some description ->
                                 let target =
@@ -4039,7 +4040,7 @@ module UnixSystem =
                     | SleepTarget.EndedByClose _ -> endedByClose thread
                     | SleepTarget.Waiting (listener, fd) ->
 
-                    match Map.tryFind listener descriptions with
+                    match described listener with
                     | None -> [ UnixSystemDefect.ParkedOnAbsentDescription (caller thread, listener) ]
                     | Some description ->
                         let listening =
@@ -4076,7 +4077,7 @@ module UnixSystem =
                         | SleepTarget.EndedByClose _ -> endedByClose thread
                         | SleepTarget.Waiting (reader, fd) ->
 
-                        match Map.tryFind reader descriptions with
+                        match described reader with
                         | None -> [ UnixSystemDefect.ParkedOnAbsentDescription (caller thread, reader) ]
                         | Some description ->
                             match description.Target with
@@ -4101,7 +4102,7 @@ module UnixSystem =
                         | SleepTarget.EndedByClose _ -> endedByClose thread
                         | SleepTarget.Waiting (writer, fd) ->
 
-                        match Map.tryFind writer descriptions with
+                        match described writer with
                         | None -> [ UnixSystemDefect.ParkedOnAbsentDescription (caller thread, writer) ]
                         | Some description ->
                             match description.Target with
@@ -4142,7 +4143,7 @@ module UnixSystem =
                         | SleepTarget.EndedByClose _ -> endedByClose thread
                         | SleepTarget.Waiting (description, fd) ->
 
-                        match Map.tryFind description descriptions with
+                        match described description with
                         | None -> [ UnixSystemDefect.ParkedOnAbsentDescription (caller thread, description) ]
                         | Some found ->
                             let socket =
@@ -4459,10 +4460,12 @@ module UnixSystem =
             |> List.collect (fun (pid, slot) -> processDefects (ProcessView.ofSlot pid slot system))
 
         let tables =
+            let kqueuesByOwner = OpenFileTable.kqueuesByOwner system.Machine.OpenFiles
+
             slots
             |> List.collect (fun (pid, slot) ->
                 FileDescriptorRegistry.ofTables slot.Process.FileDescriptors system.Machine.OpenFiles
-                |> FileDescriptorRegistry.checkDescriptorTableInvariants slot.Process.ProcessId
+                |> FileDescriptorRegistry.checkDescriptorTableInvariants slot.Process.ProcessId kqueuesByOwner
                 |> List.map (fun defect -> UnixSystemDefect.DescriptorTable (pid, defect))
             )
 

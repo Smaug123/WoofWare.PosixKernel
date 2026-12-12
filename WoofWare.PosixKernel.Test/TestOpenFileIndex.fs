@@ -19,7 +19,9 @@ open WoofWare.PosixKernel
 /// `OpenFileTable.kqueuesOnSocket` read, and through which
 /// `OpenFileTable.signalEpollInstances` finds what a wake signals. Over random
 /// walks of the table's own changes, each answers what a scan of every
-/// description answers.
+/// description answers; and so do `OpenFileTable.tryFind`, which the checks
+/// read one description through, and `OpenFileTable.kqueuesByOwner`, which
+/// groups the kqueues once for every process's check.
 [<TestFixture>]
 [<Parallelizable(ParallelScope.All)>]
 module TestOpenFileIndex =
@@ -170,6 +172,17 @@ module TestOpenFileIndex =
         for socket in sockets do
             OpenFileTable.descriptionsNamingSocket socket table
             |> shouldEqual (namingByScan (OpenFileTarget.Socket socket) table)
+
+        // One description looked up is what the map of every description
+        // holds under it, for one live, gone, or never made: a walk makes at
+        // most one description a step, and takes fewer than 64 steps.
+        let identities = [ 0L .. 64L ] @ [ 1000L ] |> List.map OpenFileDescriptionId
+
+        let all = OpenFileTable.descriptions table
+
+        identities
+        |> List.map (fun id -> OpenFileTable.tryFind id table)
+        |> shouldEqual (identities |> List.map (fun id -> Map.tryFind id all))
 
         // A requester need not be live: one that has gone, or never was, asks
         // too.
@@ -538,6 +551,19 @@ module TestOpenFileIndex =
                 )
 
             OpenFileTable.kqueuesOnSocket socket table |> shouldEqual scanned
+
+        // The kqueues grouped by owner in one pass are each owner's that a
+        // scan finds, in identity order, with no owner of none.
+        let ownedByScan =
+            owners
+            |> List.choose (fun owner ->
+                match kqueues table |> List.filter (fun (_, state) -> state.Owner = owner) with
+                | [] -> None
+                | owned -> Some (owner, owned)
+            )
+            |> Map.ofList
+
+        OpenFileTable.kqueuesByOwner table |> shouldEqual ownedByScan
 
         // Each description woken alone, every one at once, and none, with
         // each key a wake carries.

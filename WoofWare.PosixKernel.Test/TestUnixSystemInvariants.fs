@@ -591,6 +591,78 @@ module TestUnixSystemInvariants =
                 UnixSystemDefect.ParkedOnAbsentDescription (Callers.ofDefault thread, absentDescription)
             ]
 
+    /// Every park that waits on one description, on `absentDescription`, each
+    /// a call that may sleep asking for what it asks for, so that the absence
+    /// is its only defect.
+    let private parksOnAbsent : ParkedSyscall<unit> list =
+        let waiting = SleepTarget.Waiting (absentDescription, 0)
+
+        [
+            ParkedSyscall.InotifyRead
+                {
+                    Instance = absentDescription
+                    Buffer = UserBuffer.Mapped ()
+                    Count = 16
+                }
+            ParkedSyscall.Kevent
+                {
+                    Kqueue = absentDescription
+                    Fd = 0
+                    MaxEvents = 1
+                    Buffer = UserBuffer.Mapped ()
+                    Deadline = None
+                }
+            ParkedSyscall.PipeRead
+                {
+                    Reader = waiting
+                    Buffer = UserBuffer.Mapped ()
+                    Count = 1
+                }
+            ParkedSyscall.PipeWrite
+                {
+                    Writer = waiting
+                    Buffer = UserBuffer.Mapped ()
+                    Count = 2
+                    Written = 1
+                    ReadsSeen = 0L
+                }
+            ParkedSyscall.DatagramReceive
+                {
+                    ParkedDatagramReceive.Socket = waiting
+                    Buffer = UserBuffer.Mapped ()
+                    Count = 16
+                    Call = ParkedDatagramReceiveCall.Receive false
+                }
+            ParkedSyscall.ConnectionRead
+                {
+                    Socket = waiting
+                    Buffer = UserBuffer.Mapped ()
+                    Count = 1
+                    Call = TcpReceiveCall.Read
+                }
+            ParkedSyscall.ConnectionWrite
+                {
+                    Socket = waiting
+                    Buffer = UserBuffer.Mapped ()
+                    Count = 2
+                    Written = 1
+                    Call = TcpSendCall.Write
+                }
+        ]
+
+    [<Test>]
+    let ``a thread parked in any call on an absent description is a defect`` () : unit =
+        let expected =
+            [
+                UnixSystemDefect.ParkedOnAbsentDescription (Callers.ofDefault thread, absentDescription)
+            ]
+
+        for parked in parksOnAbsent do
+            let defects = system |> withForgedThread parked |> UnixSystem.checkInvariants
+
+            if defects <> expected then
+                failwith $"parked as %A{parked}: expected %A{expected}, got %A{defects}"
+
     [<Test>]
     let ``a thread parked in an epoll_wait on a description that is not an epoll instance is a defect`` () : unit =
         // stdout, which every system holds and which is not an epoll instance.
