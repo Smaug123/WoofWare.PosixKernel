@@ -28,7 +28,8 @@ open WoofWare.PosixKernel
 /// until a wake pass finishes its own. A connected socket's `read` and `write`
 /// move bytes between processes, through buffers small enough that writes
 /// fill them, and a blocking one sleeps until the other process's transfer,
-/// close or end wakes it.
+/// close or end wakes it. A UDP socket's `recv` sleeps until a datagram,
+/// which another process may send, wakes it.
 [<TestFixture>]
 [<Parallelizable(ParallelScope.All)>]
 [<Order(TestOrder.LongRunning)>]
@@ -118,6 +119,16 @@ module TestMultiProcessFuzz =
         /// Unblock `fatal.[signal]`, and return to user mode: the process
         /// ends if the signal is pending on the calling thread.
         | Unblock of signal : int
+        /// A blocking UDP socket, bound at `ports.[port]`.
+        | UdpBind of port : int
+        /// A `recv(2)` of `size` bytes, peeking when `peek`, of the process's
+        /// UDP socket bound at `ports.[port]`, if it holds one: it sleeps
+        /// while the socket holds nothing.
+        | UdpReceive of port : int * size : int * peek : bool
+        /// A `sendto(2)` of `size` bytes to `ports.[port]` through the
+        /// process's UDP socket picked by `fd`, or through a new one if it
+        /// holds none.
+        | UdpSend of fd : int * port : int * size : int
         | Exit of status : int
 
     /// A step of the machine's own, or a call made by a thread of a process.
@@ -223,6 +234,21 @@ module TestMultiProcessFuzz =
             1, Gen.map Op.Unlink small
         ]
 
+    /// UDP sockets, their receives, which sleep, and the datagrams that wake
+    /// them: of up to 9216 bytes, Darwin's largest, or of 60000, which a
+    /// Linux socket holds only a few of.
+    let private udpOps : (int * Gen<Op>) list =
+        [
+            1, Gen.map Op.UdpBind small
+            2,
+            Gen.map3
+                (fun p s k -> Op.UdpReceive (p, s, k))
+                small
+                (Gen.elements [ 0 ; 1 ; 1000 ; 65536 ])
+                (Gen.elements [ false ; false ; true ])
+            2, Gen.map3 (fun f p s -> Op.UdpSend (f, p, s)) small small (Gen.elements [ 1 ; 1000 ; 9216 ; 60000 ])
+        ]
+
     let private kqueueOps : (int * Gen<Op>) list =
         [
             2, Gen.constant Op.Kqueue
@@ -233,9 +259,17 @@ module TestMultiProcessFuzz =
     /// The calls a process on `platform` may make. `socketBias` weights the
     /// socket calls against the rest, and `transferBias` the transfers on
     /// connected sockets, each drawn per case, so some runs are mostly sockets,
-    /// some mostly transfers and some mostly files.
-    let private opsFor (socketBias : int) (transferBias : int) (platform : SimulatedUnixPlatform) : Gen<Op> =
+    /// some mostly transfers and some mostly files; `udp` says whether UDP
+    /// calls are drawn at all.
+    let private opsFor
+        (socketBias : int)
+        (transferBias : int)
+        (udp : bool)
+        (platform : SimulatedUnixPlatform)
+        : Gen<Op>
+        =
         let sockets = socketOps |> List.map (fun (weight, op) -> weight * socketBias, op)
+        let udpOps = if udp then udpOps else []
 
         let transferOps =
             transferOps |> List.map (fun (weight, op) -> weight * transferBias, op)
@@ -255,12 +289,12 @@ module TestMultiProcessFuzz =
         match SimulatedUnixPlatform.flavour platform with
         | SimulatedUnixFlavour.Linux ->
             Gen.frequency (
-                common (sockets @ transferOps @ fileOps @ epollOps @ inotifyOps)
+                common (sockets @ transferOps @ udpOps @ fileOps @ epollOps @ inotifyOps)
                 @ exit
                 @ signals
             )
         | SimulatedUnixFlavour.Darwin ->
-            Gen.frequency (common (sockets @ transferOps @ fileOps @ kqueueOps) @ exit @ signals)
+            Gen.frequency (common (sockets @ transferOps @ udpOps @ fileOps @ kqueueOps) @ exit @ signals)
 
     type private Case =
         {
@@ -277,8 +311,13 @@ module TestMultiProcessFuzz =
     /// Calls by two processes that independent draws rarely line up: a call of
     /// the first sets something up that only a later call of the second acts
     /// on. The steps are in the order they run; each is an ordinary call, made
-    /// and checked as any other.
-    let private crossProcessScenario (platform : SimulatedUnixPlatform) (processes : int) : Gen<Step list> =
+    /// and checked as any other. The UDP scenarios are drawn only if `udp`.
+    let private crossProcessScenario
+        (platform : SimulatedUnixPlatform)
+        (processes : int)
+        (udp : bool)
+        : Gen<Step list>
+        =
         gen {
             let! first = Gen.choose (0, processes - 1)
             let! offset = Gen.choose (1, processes - 1)
@@ -291,6 +330,15 @@ module TestMultiProcessFuzz =
             let! closeListener = Gen.elements [ true ; false ]
             let! status = Gen.choose (0, 3)
             let bySecond (op : Op) : Step = Step.Call (second, secondThread, op)
+            // Another thread of the second's, for a step it makes while the
+            // first sleeps.
+            let byOtherOfSecond (op : Op) : Step =
+                Step.Call (second, (secondThread + 1) % threads, op)
+            // A UDP scenario, given whether one of its receives peeks. It is
+            // drawn only once the scenario is, so that without UDP the draws
+            // are as they were before UDP.
+            let peeking (steps : bool -> Step list) : Gen<Step list> =
+                Gen.map steps (Gen.elements [ true ; false ])
             // A prepared process holds the server end of the connection through
             // `ports.[first]`, and the process before it the client end.
             let byClient (op : Op) : Step =
@@ -309,7 +357,7 @@ module TestMultiProcessFuzz =
                 ]
 
             return!
-                Gen.frequency
+                Gen.frequency (
                     [
                         // The first makes a directory and stands in it; the
                         // second removes it.
@@ -472,9 +520,83 @@ module TestMultiProcessFuzz =
                             @ reconnect
                         )
                     ]
+                    @ (if udp then
+                           [
+                               // The second binds a UDP socket at `ports.[first]`, and
+                               // two of its threads sleep receiving there, the second
+                               // of them peeking or not; the first's datagram wakes
+                               // one, which a wake pass leaves unfinished, and the
+                               // first sends twice more before the next pass, to a
+                               // socket with a receive woken and one asleep.
+                               2,
+                               peeking (fun peek ->
+                                   [
+                                       bySecond (Op.UdpBind first)
+                                       bySecond (Op.UdpReceive (first, 1000, false))
+                                       byOtherOfSecond (Op.UdpReceive (first, 1000, peek))
+                                       byFirst (Op.UdpSend (0, first, 1))
+                                       Step.WakePass 0
+                                       byFirst (Op.UdpSend (0, first, 1))
+                                       byFirst (Op.UdpSend (0, first, 1))
+                                       Step.WakePass 1
+                                   ]
+                               )
+                               // A thread of the second's sleeps receiving; the first's
+                               // datagram wakes it, but another thread of the second's
+                               // takes the datagram before it finishes, so it sleeps
+                               // again, until the first sends again.
+                               1,
+                               peeking (fun peek ->
+                                   [
+                                       bySecond (Op.UdpBind first)
+                                       bySecond (Op.UdpReceive (first, 1000, peek))
+                                       byFirst (Op.UdpSend (0, first, 1000))
+                                       Step.WakePass 0
+                                       byOtherOfSecond (Op.UdpReceive (first, 1000, false))
+                                       Step.WakePass 1
+                                       byFirst (Op.UdpSend (0, first, 1000))
+                                   ]
+                               )
+                               // A thread of the second's sleeps receiving, the
+                               // first's datagram wakes it, and, before or after a
+                               // wake pass, the second ends or the first does.
+                               1,
+                               peeking (fun peek ->
+                                   [
+                                       bySecond (Op.UdpBind first)
+                                       bySecond (Op.UdpReceive (first, 0, peek))
+                                       byFirst (Op.UdpSend (0, first, 1))
+                                       if closeListener then
+                                           Step.WakePass 0
+                                       if status % 2 = 0 then
+                                           byOtherOfSecond (Op.Exit status)
+                                       else
+                                           byFirst (Op.Exit status)
+                                   ]
+                               )
+                               // Two threads of the second's sleep receiving, and the
+                               // first sends more than the socket holds: under Linux
+                               // the last datagrams are dropped. Darwin sends none so
+                               // large.
+                               1,
+                               peeking (fun peek ->
+                                   [
+                                       bySecond (Op.UdpBind first)
+                                       bySecond (Op.UdpReceive (first, 65536, false))
+                                       byOtherOfSecond (Op.UdpReceive (first, 65536, peek))
+                                       for _ in 1..6 do
+                                           byFirst (Op.UdpSend (0, first, 60000))
+                                       Step.WakePass 4
+                                   ]
+                               )
+                           ]
+                       else
+                           [])
+                )
         }
 
-    let private caseGen : Gen<Case> =
+    /// Cases of two or three processes, making UDP calls if `udp`.
+    let private caseGenWith (udp : bool) : Gen<Case> =
         gen {
             let! platform = Gen.elements [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ]
             let! processes = Gen.choose (2, 3)
@@ -495,7 +617,7 @@ module TestMultiProcessFuzz =
 
                         match kind with
                         | k when k < 10 ->
-                            let! scenario = crossProcessScenario platform processes
+                            let! scenario = crossProcessScenario platform processes udp
                             return! steps (n - 1) current (List.rev scenario @ acc)
                         | k when k < 20 ->
                             let! finishing = Gen.choose (1, 4)
@@ -508,7 +630,7 @@ module TestMultiProcessFuzz =
                             let! other = Gen.choose (0, processes - 1)
                             let proc = if switch >= stickiness then other else current
                             let! thread = Gen.choose (0, threads - 1)
-                            let! op = opsFor socketBias transferBias platform
+                            let! op = opsFor socketBias transferBias udp platform
                             return! steps (n - 1) proc (Step.Call (proc, thread, op) :: acc)
                     }
 
@@ -522,6 +644,15 @@ module TestMultiProcessFuzz =
                     Steps = steps
                 }
         }
+
+    /// The cases the properties draw but the UDP one: with no UDP calls, it
+    /// makes the draws it made before UDP was drawn, so each fixed sample,
+    /// and the oracles recorded from one, are as they were.
+    let private caseGen : Gen<Case> = caseGenWith false
+
+    /// The cases the UDP property draws, which also bind UDP sockets, sleep
+    /// receiving on them, and send to them.
+    let private udpCaseGen : Gen<Case> = caseGenWith true
 
     /// The paths the property exists for, each counted every time a step
     /// reaches it.
@@ -581,6 +712,26 @@ module TestMultiProcessFuzz =
         /// A read or write of a connected socket, made after a close drained
         /// it (`SocketDescription.Drained`), that answered `EBADF`.
         | DrainedTransfer
+        /// A UDP receive that slept.
+        | DatagramReceivePark
+        /// A peeking UDP receive that slept.
+        | DatagramPeekPark
+        /// A datagram that reached a socket of another process than the
+        /// sender's, on which a receive was asleep.
+        | CrossDatagramArrival
+        /// A datagram the socket it reached had no room for.
+        | DatagramDrop
+        /// A finished UDP receive that answered.
+        | DatagramFinish
+        /// A finished UDP receive that slept again.
+        | DatagramRepark
+        /// A wake pass that woke a UDP receive in a process with another
+        /// already woken and unfinished.
+        | DatagramWokenBesideWoken
+        /// A wake pass that woke two UDP receives or more in one process.
+        | DatagramWokenTogether
+        /// A process that ended with a thread parked in a UDP receive.
+        | DatagramSleeperEnded
         /// A step refused, which tested nothing.
         | Refusal
         | Call
@@ -816,6 +967,56 @@ module TestMultiProcessFuzz =
                 | None -> false
             | _ -> false
         )
+
+    /// The descriptors of `view` naming a UDP socket, with the socket each
+    /// names, in descriptor order.
+    let private udpSocketsOf (pid : ProcessId) (view : UnixSystem<int, string, unit>) : (int * SocketId) list =
+        fdsOf pid view
+        |> Map.toList
+        |> List.choose (fun (fd, target) ->
+            match target with
+            | OpenFileTarget.Socket socket when
+                SocketTable.receivesDatagrams (UnixMachineState.socket socket (Kernel.machine view))
+                ->
+                Some (fd, socket)
+            | _ -> None
+        )
+
+    /// Whether the UDP socket `socket` is bound at `port`.
+    let private udpBoundAt (port : uint16) (socket : SocketId) (view : UnixSystem<int, string, unit>) : bool =
+        (UnixMachineState.socket socket (Kernel.machine view)).Ipv4Binding
+        |> Option.exists (fun binding -> binding.Endpoint.Port = port)
+
+    /// The threads, of every process, parked in a UDP receive on `socket`,
+    /// with whether each is asleep.
+    let private receivingOn (socket : SocketId) (machine : UnixSystem<int, string, unit>) : Map<ProcessId * int, bool> =
+        UnixSystem.processIds machine
+        |> Seq.collect (fun pid ->
+            Proc.threadMap pid machine
+            |> Map.toSeq
+            |> Seq.choose (fun (thread, state) ->
+                match UnixThreadState.park state with
+                | Some park ->
+                    match park.Syscall with
+                    | ParkedSyscall.DatagramReceive receive ->
+                        match receive.Socket with
+                        | SleepTarget.Waiting (description, _) when
+                            OpenFileTable.tryFind description (UnixSystem.openFiles machine)
+                            |> Option.exists (fun found -> found.Target = OpenFileTarget.Socket socket)
+                            ->
+                            Some ((pid, thread), park.State = ParkState.Asleep)
+                        | _ -> None
+                    | _ -> None
+                | None -> None
+            )
+        )
+        |> Map.ofSeq
+
+    /// Whether `thread` of `pid` is parked in a UDP receive.
+    let private inDatagramReceive (pid : ProcessId) (thread : int) (machine : UnixSystem<int, string, unit>) : bool =
+        match Proc.parkedIn (Caller.make pid thread) machine with
+        | Some (ParkedSyscall.DatagramReceive _) -> true
+        | _ -> false
 
     let private openCreating : OpenFlags =
         {
@@ -1641,6 +1842,130 @@ module TestMultiProcessFuzz =
         | Op.Unlink path ->
             UnixNamespace.tryUnlink (Caller.make pid thread) (PathArg.ofText files.[path % files.Length]) view
             |> answered
+        | Op.UdpBind port ->
+            let port = ports.[port % ports.Length]
+
+            let fd, view =
+                NewSocket.createAs
+                    (Caller.make pid thread)
+                    SocketDomain.Inet
+                    SocketKind.Datagram
+                    SocketProtocol.Udp
+                    view
+
+            log (fun () -> $"  made %d{fd}")
+
+            CopyIn.bindAs
+                (Caller.make pid thread)
+                fd
+                (UserBuffer.Mapped ())
+                16u
+                (CopyIn.inet (UnixSystem.platform view) (KeventWorld.loopback port))
+                view
+            |> answered
+        | Op.UdpReceive (port, size, peek) ->
+            let port = ports.[port % ports.Length]
+
+            match
+                udpSocketsOf pid view
+                |> List.tryFind (fun (_, socket) -> udpBoundAt port socket view)
+            with
+            | None -> Made.Answered view
+            | Some (fd, _) ->
+                let flags =
+                    if peek then
+                        MessageFlag.number (SimulatedUnixPlatform.flavour (UnixSystem.platform view)) MessageFlag.Peek
+                        |> Option.get
+                    else
+                        0
+
+                match
+                    UnixReadWrite.tryRecv (Caller.make pid thread) fd (UserBuffer.Mapped ()) (uint64 size) flags view
+                    |> loggedRead log
+                with
+                | Ok (ReadOutcome.WouldBlock _, after) ->
+                    cover FuzzLabel.DatagramReceivePark
+
+                    if peek then
+                        cover FuzzLabel.DatagramPeekPark
+
+                    Made.Sleeps after
+                | Ok (_, after) -> Made.Answered after
+                | Error _ -> Made.Refused
+        | Op.UdpSend (fd, port, size) ->
+            let port = ports.[port % ports.Length]
+
+            let fd, view =
+                match pick fd (udpSocketsOf pid view |> List.map fst) with
+                | Some fd -> fd, view
+                | None ->
+                    let fd, view =
+                        NewSocket.createAs
+                            (Caller.make pid thread)
+                            SocketDomain.Inet
+                            SocketKind.Datagram
+                            SocketProtocol.Udp
+                            view
+
+                    log (fun () -> $"  made %d{fd}")
+                    fd, view
+
+            // The unconnected socket the datagram reaches, if one does.
+            let destination =
+                SocketTable.datagramSocketsAt port (Kernel.machine view).Sockets
+                |> Seq.tryFind (fun socket ->
+                    match (UnixMachineState.socket socket (Kernel.machine view)).Phase with
+                    | SocketPhase.Idle -> true
+                    | _ -> false
+                )
+
+            let held (socket : SocketId) (system : UnixSystem<int, string, unit>) : int =
+                DatagramReceiver.held (UnixMachineState.datagramReceiver socket (Kernel.machine system))
+                |> List.length
+
+            let bytes = ImmutableArray.Create<byte> (Array.init size byte)
+
+            let sent =
+                UnixSystem.tryStep
+                    (Caller.make pid thread)
+                    (Syscall.SendTo (
+                        fd,
+                        CopiedArgument.Readable ((), bytes),
+                        uint64 size,
+                        0,
+                        CopiedArgument.Readable (
+                            (),
+                            CopyIn.inetCopy (UnixSystem.platform view) (KeventWorld.loopback port)
+                        ),
+                        16u
+                    ))
+                    view
+
+            match sent with
+            | Error refusal ->
+                log (fun () -> $"  refused %s{SyscallRefusal.describe refusal}")
+                Made.Refused
+            | Ok (SteppedCall.SendTo fate) ->
+                log (fun () -> $"  %s{fateText fate}")
+
+                match fate with
+                | ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Completed _), after) ->
+                    match destination with
+                    | Some socket ->
+                        if held socket after = held socket view then
+                            cover FuzzLabel.DatagramDrop
+                        elif
+                            receivingOn socket view
+                            |> Map.exists (fun (owner, _) asleep -> asleep && owner <> pid)
+                        then
+                            cover FuzzLabel.CrossDatagramArrival
+                    | None -> ()
+
+                    Made.Answered after
+                | ProcessFate.Continues (WriteOutcome.WouldBlock _, _) -> failwith "a UDP send slept"
+                | ProcessFate.Continues (_, after) -> Made.Answered after
+                | ProcessFate.ProcessEnded (ended, after) -> Made.Ended (ended, after)
+            | Ok other -> failwith $"sendto answered %s{UnionCaseName.ofValue other}"
         | Op.Exit status ->
             match UnixThreadLifecycle.tryExitGroup (Caller.make pid thread) status view with
             | Ok (ended, after) ->
@@ -1751,10 +2076,18 @@ module TestMultiProcessFuzz =
         | Some (ParkedSyscall.SignalWait _ as parked) ->
             failwith
                 $"thread %d{thread} is woken in %A{parked}, but nothing parks a thread in a signal wait yet, so there is no finishSignalWait to finish it with"
-        | Some (ParkedSyscall.DatagramReceive _ as parked)
+        | Some (ParkedSyscall.DatagramReceive _) ->
+            match UnixReadWrite.tryFinishRead (Caller.make pid thread) view |> loggedRead log with
+            | Ok (ReadOutcome.WouldBlock _, after) ->
+                cover FuzzLabel.DatagramRepark
+                Made.Sleeps after
+            | Ok (_, after) ->
+                cover FuzzLabel.DatagramFinish
+                Made.Answered after
+            | Error _ -> Made.Refused
         | Some (ParkedSyscall.DatagramSend _ as parked) ->
             failwith
-                $"thread %d{thread} is woken in %A{parked}, but nothing parks a thread in a datagram transfer yet, so there is no finishing call to finish it with"
+                $"thread %d{thread} is woken in %A{parked}, but nothing parks a thread in a datagram send yet, so there is no finishing call to finish it with"
         | Some (ParkedSyscall.Connect _ as parked) ->
             failwith
                 $"thread %d{thread} is woken in %A{parked}, but nothing parks a thread in a connect yet, so there is no finishConnect to finish it with"
@@ -1851,6 +2184,13 @@ module TestMultiProcessFuzz =
         | Made.Ended (ended, machine) ->
             log (fun () -> $"  ended %A{EndedProcess.termination ended}")
             cover FuzzLabel.Exit
+
+            if
+                Proc.threadMap pid world.System
+                |> Map.exists (fun thread _ -> inDatagramReceive pid thread world.System)
+            then
+                cover FuzzLabel.DatagramSleeperEnded
+
             othersUnmoved pid world.System machine
             UnixSystem.processIds machine |> Set.contains pid |> shouldEqual false
 
@@ -1919,6 +2259,21 @@ module TestMultiProcessFuzz =
             let woken = woken |> List.map fst
 
             log (fun () -> $"  woken %A{woken}")
+
+            for pid in woken |> List.map fst |> List.distinct do
+                let receives =
+                    woken
+                    |> List.filter (fun (owner, thread) -> owner = pid && inDatagramReceive pid thread machine)
+
+                if receives.Length >= 2 then
+                    cover FuzzLabel.DatagramWokenTogether
+
+                if
+                    not receives.IsEmpty
+                    && world.Woken
+                       |> List.exists (fun (owner, thread) -> owner = pid && inDatagramReceive pid thread machine)
+                then
+                    cover FuzzLabel.DatagramWokenBesideWoken
 
             let world =
                 { world with
@@ -2408,6 +2763,28 @@ module TestMultiProcessFuzz =
         : unit
         =
         Check.One (Config.QuickThrowOnFailure.WithMaxTest propertyCases, Prop.forAll (Arb.fromGen caseGen) (run ignore))
+
+    [<Test>]
+    let ``random interleavings with UDP receives asleep keep every invariant and touch no other process`` () : unit =
+        let coverage =
+            CoverageSample.check (Config.QuickThrowOnFailure.WithMaxTest 500) (Arb.fromGen udpCaseGen) run
+
+        // A third of what the fixed sample reached when these were added.
+        coverage.Count FuzzLabel.DatagramReceivePark |> shouldBeGreaterThan 150
+        coverage.Count FuzzLabel.DatagramPeekPark |> shouldBeGreaterThan 41
+        coverage.Count FuzzLabel.CrossDatagramArrival |> shouldBeGreaterThan 119
+        coverage.Count FuzzLabel.DatagramDrop |> shouldBeGreaterThan 15
+        coverage.Count FuzzLabel.DatagramFinish |> shouldBeGreaterThan 80
+        coverage.Count FuzzLabel.DatagramRepark |> shouldBeGreaterThan 12
+        coverage.Count FuzzLabel.DatagramWokenBesideWoken |> shouldBeGreaterThan 15
+        coverage.Count FuzzLabel.DatagramWokenTogether |> shouldBeGreaterThan 14
+        coverage.Count FuzzLabel.DatagramSleeperEnded |> shouldBeGreaterThan 10
+
+        coverage.Count (FuzzLabel.CrossWakeKind "DatagramReceivable")
+        |> shouldBeGreaterThan 99
+
+        coverage.Count FuzzLabel.Refusal * 10
+        |> shouldBeSmallerThan (coverage.Count FuzzLabel.Call)
 
     /// Darwin steps in which the second of two prepared processes, which
     /// holds the client end of the connection to `ports.[0]` at descriptor 7,

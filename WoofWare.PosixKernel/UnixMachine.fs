@@ -44,6 +44,19 @@ type internal UnixMachineState =
             /// `UnixSystem.checkInvariants` holds the keys to the UDP sockets
             /// in `Sockets`.
             DatagramReceivers : Map<SocketId, DatagramReceiver>
+            /// Under Linux, the receives asleep on each UDP socket that a
+            /// datagram's arrival there, or the ICMP error's, has chosen as
+            /// the one receive it wakes (`WakePrimitive.DatagramReceivable`),
+            /// by the ordinal of the receive's park. A choice is made by
+            /// `DatagramDelivery.deliver` and goes with the park it names,
+            /// when the call finishes, parks again or ends
+            /// (`UnixParkState`). Empty under Darwin, which wakes every
+            /// receive, and no socket maps to an empty set.
+            ///
+            /// The machine's rather than the receiving thread's, because the
+            /// send that makes the choice may be another process's call, and
+            /// a call changes no other process's state.
+            ChosenDatagramReceives : Map<SocketId, Set<ParkOrdinal>>
             /// Which datagrams that reach no socket the machine answers with
             /// an ICMP port-unreachable error, and what it remembers of those
             /// it has answered: a record for the whole machine, which outlives
@@ -508,6 +521,52 @@ module UnixMachineState =
         { machine with
             DatagramReceivers = Map.add socketId receiver machine.DatagramReceivers
         }
+
+    /// The receives asleep on the UDP socket `socketId` that an arrival has
+    /// chosen to wake, by park ordinal (`ChosenDatagramReceives`).
+    let internal chosenDatagramReceives (socketId : SocketId) (machine : UnixMachineState) : Set<ParkOrdinal> =
+        match Map.tryFind socketId machine.ChosenDatagramReceives with
+        | Some chosen -> chosen
+        | None -> Set.empty
+
+    /// `machine` recording that an arrival at the UDP socket `socketId` has
+    /// chosen the receive parked at `ordinal` to wake.
+    let internal withDatagramReceiveChosen
+        (socketId : SocketId)
+        (ordinal : ParkOrdinal)
+        (machine : UnixMachineState)
+        : UnixMachineState
+        =
+        { machine with
+            ChosenDatagramReceives =
+                Map.add
+                    socketId
+                    (Set.add ordinal (chosenDatagramReceives socketId machine))
+                    machine.ChosenDatagramReceives
+        }
+
+    /// `machine` with no choice of the receive parked at `ordinal` on the UDP
+    /// socket `socketId`, and with no entry for the socket if that was its
+    /// last; `machine` itself if it records no such choice.
+    let internal withoutDatagramReceiveChosen
+        (socketId : SocketId)
+        (ordinal : ParkOrdinal)
+        (machine : UnixMachineState)
+        : UnixMachineState
+        =
+        match Map.tryFind socketId machine.ChosenDatagramReceives with
+        | Some chosen when Set.contains ordinal chosen ->
+            let rest = Set.remove ordinal chosen
+
+            { machine with
+                ChosenDatagramReceives =
+                    if rest.IsEmpty then
+                        Map.remove socketId machine.ChosenDatagramReceives
+                    else
+                        Map.add socketId rest machine.ChosenDatagramReceives
+            }
+        | Some _
+        | None -> machine
 
     /// A new kqueue for a Darwin `poll` about to sleep, holding `queue`: its
     /// identity, and the machine holding it.

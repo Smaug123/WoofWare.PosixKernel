@@ -152,10 +152,10 @@ module TestProcessView =
 
                 focused.ProcessId |> shouldEqual pid
 
-                (ProcessTable.slots focused.Others).ContainsKey (ProcessId.toInt32 pid)
+                (OtherProcesses.slots focused.Others).ContainsKey (ProcessId.toInt32 pid)
                 |> shouldEqual false
 
-                (ProcessTable.slots focused.Others).Count
+                (OtherProcesses.slots focused.Others).Count
                 |> shouldEqual ((UnixSystem.processIds system).Count - 1)
 
                 ProcessView.unfocus focused |> shouldEqual system
@@ -226,12 +226,12 @@ module TestProcessView =
                     { focused with
                         Threads = UnixThreadTable.withCpu 0 (UnixThreadTable.get 0 focused.Threads).Cpu focused.Threads
                     }
+                    // A second focus removes this process from the table
+                    // afresh, so its others are equal and distinct.
                     "others",
-                    (let key = Seq.head (Map.keys (ProcessTable.slots focused.Others))
-
-                     { focused with
-                         Others = ProcessTable.add key (ProcessTable.find "test" key focused.Others) focused.Others
-                     })
+                    { focused with
+                        Others = (Proc.view pid system).Others
+                    }
                 ]
 
             for part, view in rebuilt do

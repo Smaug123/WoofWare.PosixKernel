@@ -1,6 +1,8 @@
 namespace WoofWare.PosixKernel.Test
 
 open System.Collections.Immutable
+open FsCheck
+open FsCheck.FSharp
 open FsUnitTyped
 open NUnit.Framework
 open WoofWare.PosixKernel
@@ -1422,3 +1424,223 @@ module TestUnixSystemInvariants =
                     (Kernel.machine linux).ThreadIds
                 )
             ]
+
+    // ------------------------------------------------- arrivals' choices of receives
+
+    /// A system of `platform` whose process holds UDP sockets at 8080 and
+    /// 8081, with threads 1 and 2 asleep receiving on the first and thread 3
+    /// on the second; with the descriptor of each socket and the socket, and
+    /// the socket and park ordinal of each receive asleep.
+    let private sleepersOn
+        (platform : SimulatedUnixPlatform)
+        : UnixSystem<int, string, unit> * (int * SocketId) list * Set<SocketId * ParkOrdinal>
+        =
+        let system =
+            UnixSystem.initial<int, string, unit> platform
+            |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+            |> Threads.ensure 1
+            |> Threads.ensure 2
+            |> Threads.ensure 3
+
+        let socketOf (fd : int) (system : UnixSystem<int, string, unit>) : SocketId =
+            match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
+            | Some (OpenFileTarget.Socket socket) -> socket
+            | other -> failwith $"fd %d{fd} names %A{other}"
+
+        let socketAt (port : uint16) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
+            let caller = Callers.thread 0 system
+
+            let fd, system =
+                NewSocket.createAs caller SocketDomain.Inet SocketKind.Datagram SocketProtocol.Udp system
+
+            match
+                CopyIn.bindAs
+                    caller
+                    fd
+                    (UserBuffer.Mapped ())
+                    16u
+                    (CopyIn.inet platform (Ipv4Endpoint.ofParts Ipv4Address.loopback port))
+                    system
+            with
+            | Ok (BindAnswer.Bound _, system) -> fd, system
+            | other -> failwith $"bind: %A{other}"
+
+        let sleep (thread : int) (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+            match UnixReadWrite.tryRecv (Callers.thread thread system) fd (UserBuffer.Mapped ()) 16UL 0 system with
+            | Ok (ReadOutcome.WouldBlock _, system) -> system
+            | other -> failwith $"recv: %A{other}"
+
+        let first, system = socketAt 8080us system
+        let second, system = socketAt 8081us system
+        let system = system |> sleep 1 first |> sleep 2 first |> sleep 3 second
+
+        let ordinal (thread : int) : ParkOrdinal =
+            (UnixThreadState.park (Lone.threadMap system).[thread]).Value.Ordinal
+
+        system,
+        [ first, socketOf first system ; second, socketOf second system ],
+        Set.ofList
+            [
+                socketOf first system, ordinal 1
+                socketOf first system, ordinal 2
+                socketOf second system, ordinal 3
+            ]
+
+    /// A defect `UnixSystem.checkInvariants` reports of the machine's record
+    /// of which receives arrivals chose.
+    [<RequireQualifiedAccess>]
+    type private ChoiceDefect =
+        | Unparked of SocketId * ParkOrdinal
+        | UnderDarwin of SocketId
+        | Empty of SocketId
+
+    [<Test>]
+    let ``a choice of a receive is a defect exactly when it names no receive parked on its socket, or is empty, or is Darwin's``
+        ()
+        : unit
+        =
+        for platform in [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ] do
+            let system, sockets, live = sleepersOn platform
+            UnixSystem.checkInvariants system |> shouldEqual []
+
+            let linux = SimulatedUnixPlatform.flavour platform = SimulatedUnixFlavour.Linux
+
+            // A socket no process holds, and an ordinal no thread parks
+            // under, beside the live ones.
+            let socketGen = Gen.elements (SocketId 999L :: List.map snd sockets)
+
+            let ordinalGen =
+                Gen.elements (ParkOrdinal.ParkOrdinal 12345L :: (live |> Set.toList |> List.map snd))
+
+            let recordGen : Gen<Map<SocketId, Set<ParkOrdinal>>> =
+                Gen.listOf (Gen.zip socketGen (Gen.map Set.ofList (Gen.listOf ordinalGen)))
+                |> Gen.map Map.ofList
+
+            let property (record : Map<SocketId, Set<ParkOrdinal>>) : unit =
+                let forged =
+                    Kernel.mapMachine
+                        (fun machine ->
+                            { machine with
+                                ChosenDatagramReceives = record
+                            }
+                        )
+                        system
+
+                let expected =
+                    record
+                    |> Map.toList
+                    |> List.collect (fun (socket, ordinals) ->
+                        if not linux then
+                            [ ChoiceDefect.UnderDarwin socket ]
+                        else
+                            [
+                                if ordinals.IsEmpty then
+                                    ChoiceDefect.Empty socket
+                                for ordinal in ordinals do
+                                    if not (Set.contains (socket, ordinal) live) then
+                                        ChoiceDefect.Unparked (socket, ordinal)
+                            ]
+                    )
+                    |> Set.ofList
+
+                UnixSystem.checkInvariants forged
+                |> List.map (fun defect ->
+                    match defect with
+                    | UnixSystemDefect.DatagramChoiceUnparked (socket, ordinal) ->
+                        ChoiceDefect.Unparked (socket, ordinal)
+                    | UnixSystemDefect.DatagramChoiceUnderDarwin socket -> ChoiceDefect.UnderDarwin socket
+                    | UnixSystemDefect.EmptyDatagramChoice socket -> ChoiceDefect.Empty socket
+                    | other -> failwith $"a forged choice made %A{other}"
+                )
+                |> Set.ofList
+                |> shouldEqual expected
+
+            Check.One (Config.QuickThrowOnFailure.WithMaxTest 200, Prop.forAll (Arb.fromGen recordGen) property)
+
+    [<Test>]
+    let ``an arrival's choice goes with the receive it names, when it finishes, sleeps again, or its process ends``
+        ()
+        : unit
+        =
+        let system, sockets, live = sleepersOn SimulatedUnixPlatform.linuxX64
+        let firstFd, first = sockets.[0]
+
+        let send (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+            let caller = Callers.thread 0 system
+
+            let fd, system =
+                NewSocket.createAs caller SocketDomain.Inet SocketKind.Datagram SocketProtocol.Udp system
+
+            match
+                UnixSystem.step
+                    caller
+                    (Syscall.SendTo (
+                        fd,
+                        CopiedArgument.Readable ((), ImmutableArray.Create<byte> 1uy),
+                        1UL,
+                        0,
+                        CopiedArgument.Readable (
+                            (),
+                            CopyIn.inetCopy
+                                (UnixSystem.platform system)
+                                (Ipv4Endpoint.ofParts Ipv4Address.loopback 8080us)
+                        ),
+                        16u
+                    ))
+                    system
+            with
+            | SteppedCall.SendTo (ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Completed 1L), system)) ->
+                system
+            | other -> failwith $"sendto: %A{other}"
+
+        let chosen (system : UnixSystem<int, string, unit>) : Set<ParkOrdinal> =
+            UnixMachineState.chosenDatagramReceives first (Kernel.machine system)
+
+        let ordinalOf (thread : int) : ParkOrdinal =
+            live |> Set.toList |> List.map snd |> List.sort |> List.item (thread - 1)
+
+        // The first datagram chooses thread 1, which parked first.
+        let system = send system
+        chosen system |> shouldEqual (Set.singleton (ordinalOf 1))
+        UnixSystem.checkInvariants system |> shouldEqual []
+
+        // Thread 0 takes the datagram before thread 1 runs, so thread 1's
+        // finish finds nothing and sleeps again, under a new ordinal, which
+        // no arrival has chosen.
+        let _, system = UnixWait.wake system
+
+        let system =
+            match UnixReadWrite.tryRecv (Callers.thread 0 system) firstFd (UserBuffer.Mapped ()) 16UL 0 system with
+            | Ok (ReadOutcome.Answered (ReadAnswer.Completed _), system) -> system
+            | other -> failwith $"recv: %A{other}"
+
+        let system =
+            match UnixReadWrite.tryFinishRead (Callers.thread 1 system) system with
+            | Ok (ReadOutcome.WouldBlock _, system) -> system
+            | other -> failwith $"finishRead: %A{other}"
+
+        chosen system |> shouldEqual Set.empty
+        UnixSystem.checkInvariants system |> shouldEqual []
+
+        // The next chooses thread 2, which finishes with it.
+        let system = send system
+        chosen system |> shouldEqual (Set.singleton (ordinalOf 2))
+        let _, system = UnixWait.wake system
+
+        let system =
+            match UnixReadWrite.tryFinishRead (Callers.thread 2 system) system with
+            | Ok (ReadOutcome.Answered (ReadAnswer.Completed _), system) -> system
+            | other -> failwith $"finishRead: %A{other}"
+
+        chosen system |> shouldEqual Set.empty
+        UnixSystem.checkInvariants system |> shouldEqual []
+
+        // The next chooses thread 1 again, and the process's end takes it.
+        let system = send system
+        (chosen system).Count |> shouldEqual 1
+
+        match UnixThreadLifecycle.tryExitGroup (Callers.thread 0 system) 0 system with
+        | Ok (_, ended) ->
+            (Kernel.machine ended).ChosenDatagramReceives |> shouldEqual Map.empty
+            UnixSystem.checkInvariants ended |> shouldEqual []
+        | Error refusal -> failwith $"exit_group: %A{refusal}"

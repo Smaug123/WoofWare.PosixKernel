@@ -702,7 +702,7 @@ module internal ProcessSignal =
                 let user = system.Process.Credentials.RealUser
 
                 let elsewhere =
-                    ProcessTable.slots system.Others
+                    OtherProcesses.slots system.Others
                     |> Map.toSeq
                     |> Seq.sumBy (fun (_, slot) -> SignalState.chargedTo user slot.Process.Signals)
 

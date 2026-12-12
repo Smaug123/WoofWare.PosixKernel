@@ -424,9 +424,9 @@ module UnixSignal =
             Error (KillRefusal.ProcessGroup pid)
         elif pid <> self then
             if
-                Map.containsKey pid (ProcessTable.slots system.Others)
+                Map.containsKey pid (OtherProcesses.slots system.Others)
                 || (linux
-                    && ProcessTable.slots system.Others
+                    && OtherProcesses.slots system.Others
                        |> Map.exists (fun _ slot -> isThreadOf (UnixThreadTable.byName slot.Threads)))
             then
                 Error (KillRefusal.OtherProcess pid)

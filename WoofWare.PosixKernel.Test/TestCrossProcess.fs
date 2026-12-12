@@ -2106,3 +2106,91 @@ module TestCrossProcess =
         Machines.assertClean machine
         queuedBytes a inA machine |> shouldEqual 32
         queuedBytes b inB machine |> shouldEqual 32
+
+    // ------------------------------------------------- a datagram from another process
+
+    /// `call` by thread 0 of the process `pid`, which must not be refused.
+    let private stepIn
+        (pid : ProcessId)
+        (call : Syscall<int, string, unit>)
+        (machine : UnixSystem<int, string, unit>)
+        : SteppedCall<int, string, unit>
+        =
+        match Machines.tryStep pid 0 call machine with
+        | Some (Ok stepped) -> stepped
+        | Some (Error refusal) -> failwith $"%A{call} was refused: %s{SyscallRefusal.describe refusal}"
+        | None -> failwith $"no process %O{pid}"
+
+    /// A new UDP socket of the process `pid`'s.
+    let private udpIn
+        (pid : ProcessId)
+        (machine : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
+        match stepIn pid (Syscall.Socket (SimulatedUnixPlatform.internetAddressFamily, 2, 0)) machine with
+        | SteppedCall.Socket (DescriptorAnswer.Returned fd, machine) -> fd, machine
+        | other -> failwith $"socket: %A{other}"
+
+    [<Test>]
+    let ``a datagram from another process wakes a receive asleep on its socket and changes nothing of that process's own``
+        ()
+        : unit
+        =
+        for platform in Machines.platforms do
+            let pids, machine = Machines.ofCount platform 2
+            let a, b = pids.[0], pids.[1]
+
+            let address : CopiedArgument<unit, ImmutableArray<byte>> =
+                CopiedArgument.Readable ((), CopyIn.inetCopy platform (KeventWorld.loopback 8080us))
+
+            let receiver, machine = udpIn b machine
+
+            let machine =
+                match stepIn b (Syscall.Bind (receiver, address, 16u)) machine with
+                | SteppedCall.Bind (BindAnswer.Bound _, machine) -> machine
+                | other -> failwith $"bind: %A{other}"
+
+            let sender, machine = udpIn a machine
+
+            let waiting =
+                match stepIn b (Syscall.Recv (receiver, UserBuffer.Mapped (), 10UL, 0)) machine with
+                | SteppedCall.Recv (ReadOutcome.WouldBlock _, machine) -> machine
+                | other -> failwith $"recv: %A{other}"
+
+            let sent =
+                match
+                    stepIn
+                        a
+                        (Syscall.SendTo (
+                            sender,
+                            CopiedArgument.Readable ((), ImmutableArray.Create<byte> 55uy),
+                            1UL,
+                            0,
+                            address,
+                            16u
+                        ))
+                        waiting
+                with
+                | SteppedCall.SendTo (ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Completed 1L), machine)) ->
+                    machine
+                | other -> failwith $"sendto: %A{other}"
+
+            Machines.assertClean sent
+
+            // The send is a call of `a`'s, so it leaves `b`'s threads as they
+            // were, though it chooses `b`'s receive as the one it wakes.
+            UnixSystem.threads b sent |> shouldEqual (UnixSystem.threads b waiting)
+
+            let reader = KeventWorld.idOfIn b receiver sent
+            let woken, machine = Machines.wake sent
+
+            woken
+            |> shouldEqual [ (b, 0), Set.singleton (WakePrimitive.DatagramReceivable reader) ]
+
+            Machines.assertClean machine
+
+            match UnixReadWrite.tryFinishRead (Caller.make b 0) machine with
+            | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), machine) ->
+                List.ofSeq bytes |> shouldEqual [ 55uy ]
+                Machines.assertClean machine
+            | other -> failwith $"finishRead: %A{other}"
