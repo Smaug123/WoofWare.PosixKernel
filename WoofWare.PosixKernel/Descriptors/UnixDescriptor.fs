@@ -1446,8 +1446,7 @@ module UnixDescriptor =
         tryFlock caller fd operation system
         |> Refusal.orRaise "UnixDescriptor.flock" FLockRefusal.kind FLockRefusal.describe
 
-    /// `tryFlockAcquire` once `Entry` has admitted its caller.
-    let internal tryFlockAcquireIn<'Thread, 'Handler, 'Address
+    let private flockAcquireHolding<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
@@ -1485,21 +1484,7 @@ module UnixDescriptor =
 
         let advanced = UnixSystemState.mapOpenFiles (fun _ -> openFiles) system
 
-        // The call returns: its park goes, and with it the call's reference to
-        // the description, which goes too if no descriptor names it any more
-        // (`open-file-references.c` sections D and F: the lock it was granted
-        // goes with it).
-        let finishedFrom
-            (system : ProcessView<'Thread, 'Handler, 'Address>)
-            : ProcessView<'Thread, 'Handler, 'Address>
-            =
-            let unparked = UnixParkState.unpark thread system
-
-            // A socket has one description, so no other description's lock can
-            // obstruct an `flock` of one, and such a call never sleeps.
-            ObjectLifetime.releaseUnreferencedUnrefusable "UnixDescriptor.flockAcquire" [ requester ] unparked
-
-        let finished () = finishedFrom advanced
+        let finished () = UnixParkState.unpark thread advanced
 
         match error with
         | Some FlockError.BadFd ->
@@ -1535,7 +1520,25 @@ module UnixDescriptor =
             | Ok (SyscallInterruption.Completion.Interrupted interruption) ->
                 // Darwin refuses a conversion (`DarwinConversion`), so the
                 // description held no lock to have dropped, and takes none.
-                Ok (SyscallOutcome.Interrupted, OwedReturns.interrupt thread interruption (finishedFrom system))
+                Ok (
+                    SyscallOutcome.Interrupted,
+                    OwedReturns.interrupt thread interruption (UnixParkState.unpark thread system)
+                )
+
+    /// `tryFlockAcquire` once `Entry` has admitted its caller.
+    let internal tryFlockAcquireIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallOutcome * ProcessView<'Thread, 'Handler, 'Address>, FLockRefusal>
+        =
+        // The call returns: its park goes, and with it the call's reference to
+        // the description, which goes too if no descriptor names it any more
+        // (`open-file-references.c` sections D and F: the lock it was granted
+        // goes with it). A socket has one description, so no other
+        // description's lock can obstruct an `flock` of one, and such a call
+        // never sleeps.
+        ObjectLifetime.finishReleasingPark "UnixDescriptor.flockAcquire" thread (flockAcquireHolding thread) system
 
     /// `flockAcquire`, with a refusal answered as the `Error` rather than raised.
     let internal tryFlockAcquire<'Thread, 'Handler, 'Address
