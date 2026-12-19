@@ -124,8 +124,7 @@ module TestDeviceDescriptors =
     /// The bytes a read answered, or the error it failed with.
     let private readBytes (answer : ReadAnswer) : Result<ImmutableArray<byte>, UnixError> =
         match answer with
-        | ReadAnswer.Completed bytes -> Ok bytes
-        | ReadAnswer.Drawn draw -> Ok (EntropyDraw.bytes draw)
+        | ReadAnswer.Completed bytes -> Ok (CopyOutBytes.bytes bytes)
         | ReadAnswer.Failed error -> Error error
 
     let private readOf
@@ -416,7 +415,7 @@ module TestDeviceDescriptors =
             if not (FileAccessMode.permitsRead access) then
                 answer |> shouldEqual (ReadAnswer.Failed UnixError.EBADF)
             else
-                answer |> shouldEqual (ReadAnswer.Completed ImmutableArray.Empty)
+                answer |> shouldEqual (ReadAnswer.Completed CopyOutBytes.empty)
 
             after |> shouldEqual system
 
@@ -502,7 +501,7 @@ module TestDeviceDescriptors =
                 0x1_0000_0000UL
             ] do
             match readOf fd (UserBuffer.Mapped ()) count system with
-            | ReadAnswer.Drawn draw, _ -> EntropyDraw.count draw |> shouldEqual (int maxTransfer)
+            | ReadAnswer.Completed bytes, _ -> CopyOutBytes.count bytes |> shouldEqual (int maxTransfer)
             | other -> failwith $"read of %d{count}: expected a draw, got %A{other}"
 
     [<Test>]
@@ -513,7 +512,7 @@ module TestDeviceDescriptors =
             let answer, after = readOf fd (UserBuffer.Unmapped address) count system
 
             if count = 0UL then
-                answer |> shouldEqual (ReadAnswer.Completed ImmutableArray.Empty)
+                answer |> shouldEqual (ReadAnswer.Completed CopyOutBytes.empty)
             else
                 answer |> shouldEqual (ReadAnswer.Failed UnixError.EFAULT)
 
@@ -536,7 +535,7 @@ module TestDeviceDescriptors =
 
         readOf fd UserBuffer.Opaque 0UL system
         |> fst
-        |> shouldEqual (ReadAnswer.Completed ImmutableArray.Empty)
+        |> shouldEqual (ReadAnswer.Completed CopyOutBytes.empty)
 
     [<Test>]
     let ``a urandom read by a reader a signal is deliverable to is made only once the reader has taken it`` () : unit =
@@ -569,7 +568,6 @@ module TestDeviceDescriptors =
                 |> ignore<System.InvalidOperationException>
 
             match read (PendingSignal.returned thread pending made) with
-            | ReadAnswer.Drawn draw -> EntropyDraw.count draw |> shouldEqual (int count)
             | ReadAnswer.Completed bytes -> bytes.Length |> shouldEqual (int count)
             | ReadAnswer.Failed error -> failwith $"%O{error}"
 
@@ -662,7 +660,7 @@ module TestDeviceDescriptors =
                 FileAccessMode.ReadOnly,
                 fun fd system ->
                     match readOf fd (UserBuffer.Mapped ()) (uint64 count) system |> fst with
-                    | ReadAnswer.Drawn draw -> int64 (EntropyDraw.count draw)
+                    | ReadAnswer.Completed bytes -> int64 (CopyOutBytes.count bytes)
                     | other -> failwith $"read: %A{other}"
                 "pread",
                 FileAccessMode.ReadOnly,
@@ -676,7 +674,7 @@ module TestDeviceDescriptors =
                             0L
                             system
                     with
-                    | Ok (ReadAnswer.Drawn draw, _) -> int64 (EntropyDraw.count draw)
+                    | Ok (ReadAnswer.Completed bytes, _) -> int64 (CopyOutBytes.count bytes)
                     | other -> failwith $"pread: %A{other}"
                 "write",
                 FileAccessMode.WriteOnly,
@@ -741,7 +739,7 @@ module TestDeviceDescriptors =
             readOf fd buffer 65536UL (PendingSignal.returned thread pending made) |> fst
 
         readOnce CharacterDevice.Null (UserBuffer.Mapped ())
-        |> shouldEqual (ReadAnswer.Completed ImmutableArray.Empty)
+        |> shouldEqual (ReadAnswer.Completed CopyOutBytes.empty)
 
         readOnce CharacterDevice.URandom (UserBuffer.Unmapped 0UL)
         |> shouldEqual (ReadAnswer.Failed UnixError.EFAULT)
@@ -780,8 +778,9 @@ module TestDeviceDescriptors =
             | Error refusal -> failwith $"pread refused: %A{refusal}"
             | Ok (answer, after) ->
 
-            if not (answer.IsDrawn) then
-                after |> shouldEqual system
+            match device, answer with
+            | CharacterDevice.URandom, ReadAnswer.Completed bytes when not bytes.IsEmpty -> ()
+            | _ -> after |> shouldEqual system
 
             if offset < 0L || (count > 0UL && count > uint64 (System.Int64.MaxValue - offset)) then
                 answer |> shouldEqual (ReadAnswer.Failed UnixError.EINVAL)

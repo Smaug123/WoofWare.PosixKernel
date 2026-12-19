@@ -414,9 +414,9 @@ module TestDatagramBlockingReceive =
 
     let private readAnswer (answer : ReadAnswer) : Answer =
         match answer with
-        | ReadAnswer.Completed bytes -> Answer.Datagram (Encoding.ASCII.GetString (bytes.AsSpan ()))
+        | ReadAnswer.Completed bytes ->
+            Answer.Datagram (Encoding.ASCII.GetString ((CopyOutBytes.bytes bytes).AsSpan ()))
         | ReadAnswer.Failed error -> Answer.Error error
-        | ReadAnswer.Drawn _ -> failwith "a socket read drew entropy"
 
     let private recvFromAnswer (answer : RecvFromAnswer) : Answer =
         match answer with

@@ -502,7 +502,7 @@ module DualModeProbe =
                 with
                 | Result.Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) ->
                     libc.System <- system
-                    $"%d{bytes.Length} '%c{char bytes.[0]}'"
+                    $"%d{bytes.Length} '%c{char (CopyOutBytes.bytes bytes).[0]}'"
                 | Result.Error _ -> "REFUSED"
                 | Result.Ok other -> failwith $"DualModeProbe: read answered %A{other}"
 

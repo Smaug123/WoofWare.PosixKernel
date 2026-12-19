@@ -161,6 +161,7 @@
     <Compile Include="TestCloneFile.fs" />
     <Compile Include="TestUserBufferCheckAgainstHost.fs" />
     <Compile Include="TestEntropyPool.fs" />
+    <Compile Include="TestCopyOutBytes.fs" />
     <Compile Include="TestUnixEntropy.fs" />
     <Compile Include="TestEntropyAgainstHost.fs" />
     <Compile Include="TestGetHostName.fs" />

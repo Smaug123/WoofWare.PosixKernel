@@ -342,7 +342,7 @@ module TestFaultingFileWrite =
 
         let contents =
             match UnixReadWrite.pread caller fd (UserBuffer.Mapped ()) (uint64 statAfter.Size) 0L system with
-            | ReadAnswer.Completed read, _ -> read.AsSpan().ToArray ()
+            | ReadAnswer.Completed read, _ -> (CopyOutBytes.bytes read).AsSpan().ToArray ()
             | other -> failwith $"pread: %A{other}"
 
         Ended.Observed

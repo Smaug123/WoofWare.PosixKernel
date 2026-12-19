@@ -657,10 +657,10 @@ module TestPipe =
 
                     let expected : Result<ReadAnswer, unit> =
                         if count = 0 then
-                            Ok (ReadAnswer.Completed ImmutableArray.Empty)
+                            Ok (ReadAnswer.Completed CopyOutBytes.empty)
                         elif held = 0 then
                             if not (endOpen PipeEnd.Write reference) then
-                                Ok (ReadAnswer.Completed ImmutableArray.Empty)
+                                Ok (ReadAnswer.Completed CopyOutBytes.empty)
                             elif nonBlockingOf fd then
                                 Ok (ReadAnswer.Failed UnixError.EAGAIN)
                             else
@@ -669,7 +669,7 @@ module TestPipe =
                             Ok (ReadAnswer.Failed UnixError.EFAULT)
                         else
                             let bytes, _ = modelRead count reference.Buffer
-                            Ok (ReadAnswer.Completed (ImmutableArray.CreateRange bytes))
+                            Ok (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray (ImmutableArray.CreateRange bytes)))
 
                     match expected, actual with
                     | Error (), Ok (ReadOutcome.WouldBlock condition, after) ->
@@ -696,7 +696,7 @@ module TestPipe =
                         PipeBuffer.held pipe.Buffer |> shouldEqual 0
                     | Ok (ReadAnswer.Completed expectedBytes),
                       Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), after) ->
-                        List.ofSeq bytes |> shouldEqual (List.ofSeq expectedBytes)
+                        bytes |> shouldEqual expectedBytes
                         let _, drained = modelRead bytes.Length reference.Buffer
 
                         if not bytes.IsEmpty then
@@ -1093,7 +1093,7 @@ module TestPipe =
         let system = tick system
         let t1 = UnixSystem.realtime system
         let answer, system = readOrFail r 0 system
-        answer |> shouldEqual (ReadAnswer.Completed ImmutableArray.Empty)
+        answer |> shouldEqual (ReadAnswer.Completed CopyOutBytes.empty)
         times r system |> shouldEqual (t1, start, start)
         times w system |> shouldEqual (start, start, start)
 

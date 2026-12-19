@@ -393,7 +393,7 @@ module TestPipeAgainstHost =
 
                                 match answer, host with
                                 | ReadAnswer.Completed bytes, Ok h when bytes.Length = h ->
-                                    Array.sub target 0 h |> shouldEqual (Seq.toArray bytes)
+                                    Array.sub target 0 h |> shouldEqual (Seq.toArray (CopyOutBytes.bytes bytes))
                                 | ReadAnswer.Failed e, Error h when e = h -> ()
                                 | _ -> failwith $"%s{where ()}: model %A{answer}, host %A{host}"
 

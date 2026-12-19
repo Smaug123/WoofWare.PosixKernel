@@ -1,0 +1,118 @@
+namespace WoofWare.PosixKernel
+
+open System
+open System.Collections.Immutable
+
+/// Bytes a call hands the client to store in the process's buffer: how many
+/// there are, and what they are.
+///
+/// A description rather than the bytes themselves, so that the client can
+/// learn the count before any byte is built, and then fetch them all at once
+/// or a range at a time into storage of its own. Every range of the same
+/// value is the same, however often it is fetched, and fetching changes
+/// nothing else.
+///
+/// Empty means that nothing is to be stored: the client stores no byte, and
+/// does not touch the buffer.
+///
+/// Two values are equal when they hold the same bytes, wherever those come
+/// from.
+[<RequireQualifiedAccess>]
+[<CustomEquality ; NoComparison>]
+[<StructuredFormatDisplay("{Display}")>]
+type CopyOutBytes =
+    private
+    | Built of bytes : ImmutableArray<byte>
+    | Drawn of draw : EntropyDraw
+
+    /// How many bytes there are.
+    member this.Length : int =
+        match this with
+        | CopyOutBytes.Built bytes -> bytes.Length
+        | CopyOutBytes.Drawn draw -> EntropyDraw.count draw
+
+    /// Whether there are no bytes, so that nothing is stored.
+    member this.IsEmpty : bool = this.Length = 0
+
+    // The `length` bytes that start `offset` bytes in, which the caller has
+    // checked lie within the value.
+    member internal this.Range (offset : int) (length : int) : ImmutableArray<byte> =
+        match this with
+        | CopyOutBytes.Built bytes -> ImmutableArray.Create (bytes, offset, length)
+        | CopyOutBytes.Drawn draw -> EntropyDraw.range offset length draw
+
+    member private this.Display : string =
+        let shown = min this.Length 32
+
+        let prefix =
+            this.Range 0 shown |> Seq.map (fun b -> b.ToString "x2") |> String.concat " "
+
+        let ellipsis = if this.Length > shown then " ..." else ""
+        $"CopyOutBytes (%d{this.Length} bytes: %s{prefix}%s{ellipsis})"
+
+    override this.ToString () : string = this.Display
+
+    override this.Equals (other : obj) : bool =
+        match other with
+        | :? CopyOutBytes as other ->
+            this.Length = other.Length
+            && (
+                // Compared a chunk at a time, so that comparing two long values
+                // never builds either whole.
+                let chunk = 65536
+
+                seq { 0..chunk .. this.Length - 1 }
+                |> Seq.forall (fun offset ->
+                    let length = min chunk (this.Length - offset)
+                    (this.Range offset length).AsSpan().SequenceEqual ((other.Range offset length).AsSpan ())
+                ))
+        | _ -> false
+
+    override this.GetHashCode () : int = hash this.Length
+
+[<RequireQualifiedAccess>]
+module CopyOutBytes =
+    /// No bytes.
+    let empty : CopyOutBytes = CopyOutBytes.Built ImmutableArray.Empty
+
+    /// `bytes`, which the value shares rather than copies.
+    let internal ofImmutableArray (bytes : ImmutableArray<byte>) : CopyOutBytes =
+        if bytes.IsDefault then
+            invalidArg
+                (nameof bytes)
+                "CopyOutBytes.ofImmutableArray: bytes is the default ImmutableArray, whose underlying array is null. That is no bytes; pass ImmutableArray<byte>.Empty."
+
+        CopyOutBytes.Built bytes
+
+    /// The bytes of `draw`, produced only when they are fetched.
+    let internal ofEntropyDraw (draw : EntropyDraw) : CopyOutBytes = CopyOutBytes.Drawn draw
+
+    /// How many bytes there are. Costs the same whatever the count, because
+    /// no byte is built to learn it.
+    let count (bytes : CopyOutBytes) : int = bytes.Length
+
+    /// The `length` bytes that start `offset` bytes in. Throws
+    /// `ArgumentOutOfRangeException` unless both are non-negative and the
+    /// range lies within the value.
+    let range (offset : int) (length : int) (bytes : CopyOutBytes) : ImmutableArray<byte> =
+        let count = bytes.Length
+
+        let outside (parameter : string) : exn =
+            Refusal.exceptionOf
+                "CopyOutBytes.range"
+                (RefusalKind.OutOfRange parameter)
+                $"%d{length} bytes at offset %d{offset} do not lie within %d{count} bytes"
+
+        if offset < 0 || offset > count then
+            raise (outside "offset")
+
+        if length < 0 || length > count - offset then
+            raise (outside "length")
+
+        bytes.Range offset length
+
+    /// Every byte, built at once.
+    let bytes (bytes : CopyOutBytes) : ImmutableArray<byte> =
+        match bytes with
+        | CopyOutBytes.Built built -> built
+        | CopyOutBytes.Drawn draw -> EntropyDraw.bytes draw

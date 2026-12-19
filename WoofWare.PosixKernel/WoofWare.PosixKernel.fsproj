@@ -90,6 +90,7 @@
     <Compile Include="Descriptors\PipeBuffer.fs"/>
     <Compile Include="Descriptors\PipeState.fs"/>
     <Compile Include="EntropyPool.fs"/>
+    <Compile Include="CopyOutBytes.fs"/>
     <Compile Include="Networking\TcpReceiveCall.fs"/>
     <Compile Include="Networking\TcpTransfer.fs"/>
     <Compile Include="Networking\TcpConnection.fs"/>

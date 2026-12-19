@@ -390,8 +390,6 @@ module TestLaunchedStreams =
                 Some (Answer.ReadBytes bytes.Length, after, None)
             | Ok (SteppedCall.Read (ReadOutcome.Answered (ReadAnswer.Failed error), after)) ->
                 Some (Answer.ReadFailed error, after, None)
-            | Ok (SteppedCall.Read (ReadOutcome.Answered (ReadAnswer.Drawn _), _)) ->
-                failwith "a read of a stream drew from the entropy pool"
             // A read that sleeps, on a pipe the process made, which the
             // earlier streams had no notion of.
             | Ok (SteppedCall.Read (ReadOutcome.WouldBlock _, _)) -> None

@@ -566,9 +566,9 @@ module TestBlockingPipe =
 
     let private fromRead (thread : int) (outcome : Result<ReadOutcome * UnixSystem<int, string, unit>, ReadRefusal>) =
         match outcome with
-        | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), after) -> Seen.ReadBytes (List.ofSeq bytes), Some after
+        | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), after) ->
+            Seen.ReadBytes (List.ofSeq (CopyOutBytes.bytes bytes)), Some after
         | Ok (ReadOutcome.Answered (ReadAnswer.Failed error), after) -> Seen.Failed error, Some after
-        | Ok (ReadOutcome.Answered (ReadAnswer.Drawn _), _) -> failwith "a read of a pipe drew from the entropy pool"
         | Ok (ReadOutcome.WouldBlock _, after) -> Seen.Sleeps, Some after
         | Ok (ReadOutcome.Interrupted, after) -> libraryInterrupted thread after
         | Error (ReadRefusal.Interruption _) -> Seen.Refused, None
@@ -1875,7 +1875,7 @@ module TestBlockingPipe =
             let system =
                 match UnixReadWrite.tryFinishRead (Callers.thread sleeper system) (Woken.thread sleeper system) with
                 | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) ->
-                    List.ofSeq bytes |> shouldEqual (payload 3 3)
+                    List.ofSeq (CopyOutBytes.bytes bytes) |> shouldEqual (payload 3 3)
                     returnToUser sleeper system
                 | other -> failwith $"dup kept %b{dupKept}: expected the read to return 3 bytes, got %A{other}"
 
@@ -1940,7 +1940,7 @@ module TestBlockingPipe =
                     if dupKept then
                         ReadAnswer.Failed UnixError.EAGAIN
                     else
-                        ReadAnswer.Completed ImmutableArray.Empty
+                        ReadAnswer.Completed CopyOutBytes.empty
                 )
             | Error refusal -> failwith $"%A{refusal}"
 
@@ -2000,7 +2000,8 @@ module TestBlockingPipe =
                 let system = leaderWrites 3 system
 
                 match ReadOutcomes.read duplicate (UserBuffer.Mapped ()) 16UL system with
-                | Ok (ReadAnswer.Completed bytes, _) -> List.ofSeq bytes |> shouldEqual (payload 3 3)
+                | Ok (ReadAnswer.Completed bytes, _) ->
+                    List.ofSeq (CopyOutBytes.bytes bytes) |> shouldEqual (payload 3 3)
                 | other -> failwith $"a later read through the dup: %A{other}"
 
             // A write of one byte into a full pipe, and one of 70000 bytes into
@@ -2177,7 +2178,7 @@ module TestBlockingPipe =
 
         match UnixReadWrite.tryFinishRead (Callers.thread 2 system) (Woken.thread 2 system) with
         | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) ->
-            List.ofSeq bytes |> shouldEqual (payload 3 3)
+            List.ofSeq (CopyOutBytes.bytes bytes) |> shouldEqual (payload 3 3)
             UnixSystem.checkInvariants system |> shouldEqual []
         | other -> failwith $"expected the bytes, got %A{other}"
 

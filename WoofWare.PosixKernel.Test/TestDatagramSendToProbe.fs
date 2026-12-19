@@ -439,7 +439,16 @@ module TestDatagramSendToProbe =
             if viaRecv then
                 match step (Syscall.Recv (r, buffer, uint64 count, flags)) system with
                 | Ok (SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Completed bytes), system)) ->
-                    Ok (Ok (RecvFromAnswer.Received (bytes, int64 bytes.Length, PeerAddressCopy.NotRequested), system))
+                    Ok (
+                        Ok (
+                            RecvFromAnswer.Received (
+                                CopyOutBytes.bytes bytes,
+                                int64 bytes.Length,
+                                PeerAddressCopy.NotRequested
+                            ),
+                            system
+                        )
+                    )
                 | Ok (SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Failed error), system)) ->
                     Ok (Ok (RecvFromAnswer.Failed error, system))
                 | Ok other -> Ok (Error $"recv: %A{other}")

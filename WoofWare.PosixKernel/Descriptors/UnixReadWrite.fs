@@ -6,20 +6,19 @@ open System.Collections.Immutable
 [<RequireQualifiedAccess ; NoComparison>]
 type ReadAnswer =
     /// The client stores `bytes` at the start of the process's buffer, and the
-    /// process's call returns how many there are.
+    /// process's call returns `CopyOutBytes.count bytes`, which the client can
+    /// learn before any byte is built.
     ///
     /// Empty means that the call moved nothing and **did not touch the buffer
     /// at all**. That is measured rather than incidental: `read(f, NULL, 5)` at
     /// end-of-file is 0 on both platforms, not EFAULT. A client that
     /// dereferenced the buffer before checking for empty would turn that
     /// answer into a fault.
-    | Completed of bytes : ImmutableArray<byte>
-    /// Bytes from the kernel's entropy pool, which `/dev/urandom` reads. The
-    /// client fetches them from the draw, all at once or a range at a time,
-    /// and stores them at the start of the process's buffer; the process's
-    /// call returns `EntropyDraw.count draw`, which is never 0. The system
-    /// that comes back with this answer has already moved its pool past them.
-    | Drawn of draw : EntropyDraw
+    ///
+    /// A read of `/dev/urandom` takes its bytes from the kernel's entropy
+    /// pool, and is empty only for a count of 0. The system that comes back
+    /// with this answer has already moved its pool past them.
+    | Completed of bytes : CopyOutBytes
     /// The process's call returns -1, and the client sets the calling thread's errno
     /// to `error`. The file offset does not move.
     | Failed of error : UnixError
@@ -1457,7 +1456,7 @@ module UnixReadWrite =
         match check with
         | PositionCheck.Passes -> None
         | PositionCheck.Overflows -> Some (ReadAnswer.Failed UnixError.EINVAL)
-        | PositionCheck.AtMaximum -> Some (ReadAnswer.Completed ImmutableArray.Empty)
+        | PositionCheck.AtMaximum -> Some (ReadAnswer.Completed CopyOutBytes.empty)
 
     /// What a write to a regular file answers from its position alone, or
     /// `None` where the file answers.
@@ -2156,12 +2155,13 @@ module UnixReadWrite =
                     ReadOutcome.WouldBlock (WakeCondition.ofPark parked),
                     Parking.parkWaiting thread parked (committed ())
                 )
-        | TcpReadAnswer.EndOfFile -> answered (ReadAnswer.Completed ImmutableArray.Empty)
+        | TcpReadAnswer.EndOfFile -> answered (ReadAnswer.Completed CopyOutBytes.empty)
         | TcpReadAnswer.Failed error -> answered (ReadAnswer.Failed (TcpError.toUnixError error))
-        | TcpReadAnswer.Bytes bytes when bytes.IsEmpty -> answered (ReadAnswer.Completed bytes)
+        | TcpReadAnswer.Bytes bytes when bytes.IsEmpty ->
+            answered (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray bytes))
         | TcpReadAnswer.Bytes bytes ->
             match buffer with
-            | UserBuffer.Mapped _ -> answered (ReadAnswer.Completed bytes)
+            | UserBuffer.Mapped _ -> answered (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray bytes))
             | UserBuffer.Unmapped _ -> Error (ConnectionCopyRefusal.Fault socketId)
             | UserBuffer.Opaque -> Error (ConnectionCopyRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
             | UserBuffer.Addressless -> Error (ConnectionCopyRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
@@ -2306,8 +2306,8 @@ module UnixReadWrite =
                     failwith
                         $"UnixReadWrite: a read or recv from socket %O{socketId} returns %d{returned} for %d{bytes.Length} bytes, which only MSG_TRUNC does, and neither admits MSG_TRUNC (this is a bug in this library)."
 
-                answered (ReadAnswer.Completed bytes)
-            | DatagramTaken.Zero -> answered (ReadAnswer.Completed ImmutableArray.Empty)
+                answered (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray bytes))
+            | DatagramTaken.Zero -> answered (ReadAnswer.Completed CopyOutBytes.empty)
             | DatagramTaken.Failed error -> answered (ReadAnswer.Failed error)
             | DatagramTaken.Sleeps ->
                 let parkedCall =
@@ -2397,7 +2397,7 @@ module UnixReadWrite =
         (buffer : UserBuffer<'Address>)
         (count : int)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
-        : Result<Result<ImmutableArray<byte>, UnixError> * ProcessView<'Thread, 'Handler, 'Address>, BufferRefusal>
+        : Result<Result<CopyOutBytes, UnixError> * ProcessView<'Thread, 'Handler, 'Address>, BufferRefusal>
         =
         let entry =
             VirtualFileSystem.get "UnixReadWrite: the inode a read's descriptor names" inode system.Machine.FileSystem
@@ -2443,7 +2443,7 @@ module UnixReadWrite =
             // `read(f, NULL, 5)` at end-of-file is 0 on both platforms rather
             // than EFAULT. A null pointer is an ordinary user address, so it
             // reaches here rather than being screened above.
-            Ok (Ok ImmutableArray.Empty, accessed ())
+            Ok (Ok CopyOutBytes.empty, accessed ())
         else
 
         // The one point at which the buffer must actually hold bytes.
@@ -2457,7 +2457,7 @@ module UnixReadWrite =
         | UserBuffer.Addressless -> Error BufferRefusal.AddresslessAtTransfer
         | UserBuffer.Mapped _ ->
 
-        Ok (Ok (FileContents.read offset transfer contents), accessed ())
+        Ok (Ok (CopyOutBytes.ofImmutableArray (FileContents.read offset transfer contents)), accessed ())
 
     /// `system` after a write to the character device `inode`, through a
     /// description opened `through` a name, answered `answer`: one that moved
@@ -2543,7 +2543,7 @@ module UnixReadWrite =
             // `read_null` is end-of-file without looking at the buffer:
             // measured, 0 for every count, through NULL and through unmapped
             // memory alike (`devices.c`, READ rows).
-            Ok (ReadAnswer.Completed ImmutableArray.Empty, system)
+            Ok (ReadAnswer.Completed CopyOutBytes.empty, system)
         | CharacterDevice.Zero
         | CharacterDevice.Random
         | CharacterDevice.Tty ->
@@ -2554,7 +2554,7 @@ module UnixReadWrite =
         if count = 0 then
             // Measured, `read(fd, NULL, 0)` is 0: nothing is copied, so the
             // buffer is not consulted.
-            Ok (ReadAnswer.Completed ImmutableArray.Empty, system)
+            Ok (ReadAnswer.Completed CopyOutBytes.empty, system)
         else
 
         match buffer with
@@ -2579,7 +2579,7 @@ module UnixReadWrite =
         let draw, pool = EntropyPool.take count system.Machine.EntropyPool
 
         Ok (
-            ReadAnswer.Drawn draw,
+            ReadAnswer.Completed (CopyOutBytes.ofEntropyDraw draw),
             { system with
                 Machine =
                     { system.Machine with
@@ -2641,7 +2641,7 @@ module UnixReadWrite =
 
             builder.ToImmutable ()
 
-        Ok (ReadAnswer.Completed bytes, withQueue rest system)
+        Ok (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray bytes), withQueue rest system)
 
     /// `tryRead` once `Entry` has admitted its caller.
     let private tryReadIn<'Thread, 'Handler, 'Address
@@ -2775,7 +2775,7 @@ module UnixReadWrite =
             let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
 
             match flavour, count with
-            | SimulatedUnixFlavour.Linux, 0UL -> answered (ReadAnswer.Completed ImmutableArray.Empty) system
+            | SimulatedUnixFlavour.Linux, 0UL -> answered (ReadAnswer.Completed CopyOutBytes.empty) system
             | SimulatedUnixFlavour.Linux, _
             | SimulatedUnixFlavour.Darwin, _ ->
 
@@ -2808,7 +2808,7 @@ module UnixReadWrite =
                 // idle (a refusal it reported, or an `AF_UNSPEC` dissolve), which
                 // answers as a fresh one does (socket-unconnected-transfer-after.c).
                 match UnconnectedSocketRules.read flavour socket.Domain socket.Kind nonBlocking count with
-                | UnconnectedSocketRead.Empty -> answered (ReadAnswer.Completed ImmutableArray.Empty) system
+                | UnconnectedSocketRead.Empty -> answered (ReadAnswer.Completed CopyOutBytes.empty) system
                 | UnconnectedSocketRead.Fails error -> answered (ReadAnswer.Failed error) system
                 | UnconnectedSocketRead.Sleeps -> Error (ReadRefusal.UnixDomainDatagramSleep socketId)
             | SocketPhase.EstablishedPendingReport _
@@ -2880,7 +2880,7 @@ module UnixReadWrite =
             let count = oneCallsWorth platform count
 
             if count = 0 then
-                answered (ReadAnswer.Completed ImmutableArray.Empty) system
+                answered (ReadAnswer.Completed CopyOutBytes.empty) system
             elif PipeBuffer.held pipe.Buffer = 0 then
                 // Nothing held, so the buffer is not consulted: measured on
                 // both, `read(fd, NULL, 10)` of an empty pipe is EAGAIN while
@@ -2892,7 +2892,7 @@ module UnixReadWrite =
                 // `O_NONBLOCK` or not. A pipe whose launcher is still writing
                 // is never empty, so never here.
                 if not (UnixMachineState.pipeEndOpen pipeId pipe PipeEnd.Write system.Machine) then
-                    answered (ReadAnswer.Completed ImmutableArray.Empty) system
+                    answered (ReadAnswer.Completed CopyOutBytes.empty) system
                 elif nonBlocking then
                     answered (ReadAnswer.Failed UnixError.EAGAIN) system
                 else
@@ -2920,7 +2920,7 @@ module UnixReadWrite =
             | UserBuffer.Mapped _ ->
 
             let bytes, system = takeFromPipe pipeId count system
-            answered (ReadAnswer.Completed bytes) system
+            answered (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray bytes)) system
         | ReadTarget.Inotify (instance, nonBlocking) ->
             let count = oneCallsWorth platform count
 
@@ -3223,12 +3223,13 @@ module UnixReadWrite =
             | TcpReadAnswer.WouldBlock ->
                 failwith
                     $"UnixReadWrite.finishRead: socket %O{socketId} has an answer for a read by TcpTransfer.readAnswers, and TcpTransfer.read would sleep (this is a bug in this library)."
-            | TcpReadAnswer.EndOfFile -> answered (ReadAnswer.Completed ImmutableArray.Empty)
+            | TcpReadAnswer.EndOfFile -> answered (ReadAnswer.Completed CopyOutBytes.empty)
             | TcpReadAnswer.Failed error -> answered (ReadAnswer.Failed (TcpError.toUnixError error))
-            | TcpReadAnswer.Bytes bytes when bytes.IsEmpty -> answered (ReadAnswer.Completed bytes)
+            | TcpReadAnswer.Bytes bytes when bytes.IsEmpty ->
+                answered (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray bytes))
             | TcpReadAnswer.Bytes bytes ->
                 match parked.Buffer with
-                | UserBuffer.Mapped _ -> answered (ReadAnswer.Completed bytes)
+                | UserBuffer.Mapped _ -> answered (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray bytes))
                 | UserBuffer.Unmapped _ -> Error (ReadRefusal.ConnectionFault socketId)
                 | UserBuffer.Opaque -> Error (ReadRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
                 | UserBuffer.Addressless -> Error (ReadRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
@@ -3391,7 +3392,7 @@ module UnixReadWrite =
             // and P6): end of file. The close moved the read end's atime as it
             // ended the call (section P8), and whatever has happened since
             // happened after the call returned.
-            Ok (ReadOutcome.Answered (ReadAnswer.Completed ImmutableArray.Empty), (UnixParkState.unpark thread system))
+            Ok (ReadOutcome.Answered (ReadAnswer.Completed CopyOutBytes.empty), (UnixParkState.unpark thread system))
         | SleepTarget.Waiting (reader, _) ->
 
         let pipeId = parkedPipe "finishRead" thread reader PipeEnd.Read system
@@ -3419,7 +3420,7 @@ module UnixReadWrite =
             | Ok SyscallInterruption.Completion.Completes ->
 
             if held = 0 then
-                Ok (ReadOutcome.Answered (ReadAnswer.Completed ImmutableArray.Empty), finished)
+                Ok (ReadOutcome.Answered (ReadAnswer.Completed CopyOutBytes.empty), finished)
             else
 
             match parked.Buffer with
@@ -3432,7 +3433,7 @@ module UnixReadWrite =
             | UserBuffer.Mapped _ ->
 
             let bytes, finished = takeFromPipe pipeId parked.Count finished
-            Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), finished)
+            Ok (ReadOutcome.Answered (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray bytes)), finished)
         else
 
         // Unlike a write, a read whose description became non-blocking while
@@ -4016,7 +4017,7 @@ module UnixReadWrite =
     ///
     /// It moves a regular file's access time as `read` does. So the system
     /// that comes back is the one that was passed in, unless the read moved
-    /// that time or drew from the entropy pool (`ReadAnswer.Drawn`).
+    /// that time or drew from the entropy pool (a read of `/dev/urandom`).
     ///
     /// `caller` is the thread making the call. It must be a thread of one of
     /// the system's processes, and must not be asleep in another call.

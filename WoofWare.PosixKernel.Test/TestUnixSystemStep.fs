@@ -158,7 +158,7 @@ module TestUnixSystemStep =
 
     let private readBytes (result : Result<ReadAnswer * UnixSystem<int, string, unit>, ReadRefusal>) : byte list =
         match result with
-        | Ok (ReadAnswer.Completed bytes, _) -> List.ofSeq bytes
+        | Ok (ReadAnswer.Completed bytes, _) -> List.ofSeq (CopyOutBytes.bytes bytes)
         | other -> failwith $"expected a completed read, got %A{other}"
 
     [<Test>]
@@ -170,7 +170,8 @@ module TestUnixSystemStep =
         // second read report end-of-file instead of a second short read.
         match ReadOutcomes.read fd (UserBuffer.Mapped ()) 8UL system with
         | Ok (ReadAnswer.Completed bytes, after) ->
-            List.ofSeq bytes |> shouldEqual [ 1uy ; 2uy ; 3uy ; 4uy ; 5uy ]
+            List.ofSeq (CopyOutBytes.bytes bytes)
+            |> shouldEqual [ 1uy ; 2uy ; 3uy ; 4uy ; 5uy ]
 
             match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors after) with
             | Some (OpenFileTarget.File (_, offset)) -> offset |> shouldEqual 5L
@@ -407,7 +408,7 @@ module TestUnixSystemStep =
         let darwinFd, darwinSystem = withSocket darwin
 
         ReadOutcomes.read linuxFd (UserBuffer.Mapped ()) 0UL linuxSystem
-        |> shouldEqual (Ok (ReadAnswer.Completed ImmutableArray.Empty, linuxSystem))
+        |> shouldEqual (Ok (ReadAnswer.Completed CopyOutBytes.empty, linuxSystem))
 
         ReadOutcomes.read darwinFd (UserBuffer.Mapped ()) 0UL darwinSystem
         |> shouldEqual (notConnected darwinSystem)
@@ -468,7 +469,7 @@ module TestUnixSystemStep =
                 |> Lone.withFileDescriptors registry
 
             ReadOutcomes.read fd (UserBuffer.Mapped ()) 0UL system
-            |> shouldEqual (Ok (ReadAnswer.Completed ImmutableArray.Empty, system))
+            |> shouldEqual (Ok (ReadAnswer.Completed CopyOutBytes.empty, system))
 
             // ...and one byte is answered by the phase: ENOTCONN with no peer,
             // a sleep on a connection with nothing to read, and a refusal with
@@ -860,7 +861,7 @@ module TestUnixSystemStep =
 
     let private preadBytes (result : Result<ReadAnswer, BufferRefusal>) : byte list =
         match result with
-        | Ok (ReadAnswer.Completed bytes) -> List.ofSeq bytes
+        | Ok (ReadAnswer.Completed bytes) -> List.ofSeq (CopyOutBytes.bytes bytes)
         | other -> failwith $"expected a completed pread, got %A{other}"
 
     let private failedWith (error : UnixError) : Result<ReadAnswer, BufferRefusal> = Ok (ReadAnswer.Failed error)
@@ -2365,7 +2366,7 @@ module TestUnixSystemStep =
         Lone.UnixPathResolution.statOf target after |> shouldNotEqual None
 
         match ReadOutcomes.read fd (UserBuffer.Mapped ()) 8UL after with
-        | Ok (ReadAnswer.Completed bytes, _) -> List.ofSeq bytes |> shouldEqual [ 1uy ; 2uy ; 3uy ]
+        | Ok (ReadAnswer.Completed bytes, _) -> List.ofSeq (CopyOutBytes.bytes bytes) |> shouldEqual [ 1uy ; 2uy ; 3uy ]
         | other -> failwith $"expected the contents, got %A{other}"
 
         // And closing that last descriptor is what finally reaps it.

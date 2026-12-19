@@ -1079,7 +1079,7 @@ module TestMultiProcessFuzz =
     /// What a read answered, for a transcript.
     let private readText (outcome : ReadOutcome) : string =
         match outcome with
-        | ReadOutcome.Answered (ReadAnswer.Completed bytes) -> $"read %s{bytesText bytes}"
+        | ReadOutcome.Answered (ReadAnswer.Completed bytes) -> $"read %s{bytesText (CopyOutBytes.bytes bytes)}"
         | outcome -> $"%A{outcome}"
 
     /// What a call that can end the process did to it, for a transcript.

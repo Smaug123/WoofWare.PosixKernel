@@ -293,7 +293,7 @@ module TestDatagramSleepersProbe =
         let rec go (seen : string list) (system : World) =
             match leaderStep (Syscall.Recv (fd, UserBuffer.Mapped (), 63UL, dontWait)) system with
             | SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) ->
-                go (Encoding.ASCII.GetString (bytes.AsSpan ()) :: seen) (returned leader system)
+                go (Encoding.ASCII.GetString ((CopyOutBytes.bytes bytes).AsSpan ()) :: seen) (returned leader system)
             | SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Failed UnixError.EAGAIN), system) ->
                 List.rev seen, returned leader system
             | SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Failed UnixError.ECONNREFUSED), system) ->
@@ -351,8 +351,8 @@ module TestDatagramSleepersProbe =
         match answer with
         | ReadAnswer.Failed error -> $"-1 %O{error}"
         | ReadAnswer.Completed bytes when bytes.IsEmpty || kind = "badbuf" -> $"%d{bytes.Length}"
-        | ReadAnswer.Completed bytes -> $"%d{bytes.Length} '%s{Encoding.ASCII.GetString (bytes.AsSpan ())}'"
-        | ReadAnswer.Drawn _ -> failwith "a socket read drew entropy"
+        | ReadAnswer.Completed bytes ->
+            $"%d{bytes.Length} '%s{Encoding.ASCII.GetString ((CopyOutBytes.bytes bytes).AsSpan ())}'"
 
     let private recvFromShown (kind : string) (senderPort : uint16) (answer : RecvFromAnswer) : string =
         match answer with

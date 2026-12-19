@@ -308,7 +308,8 @@ module TestInotifyMeasured =
         : string * string list * UnixSystem<int, string, unit>
         =
         match read 0 fd buffer count system with
-        | ReadOutcome.Answered (ReadAnswer.Completed bytes), system -> $"%d{bytes.Length}", render bytes, system
+        | ReadOutcome.Answered (ReadAnswer.Completed bytes), system ->
+            $"%d{bytes.Length}", render (CopyOutBytes.bytes bytes), system
         | ReadOutcome.Answered (ReadAnswer.Failed error), system -> $"-1 %O{error}", [], system
         | other, _ -> failwith $"read(%d{fd}, %d{count}): %A{other}"
 
@@ -811,7 +812,7 @@ module TestInotifyMeasured =
 
         match UnixReadWrite.tryFinishRead (Callers.thread thread system) system with
         | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), s) ->
-            $"""result=%d{bytes.Length}  events=%s{String.concat " | " (render bytes)}""", s
+            $"""result=%d{bytes.Length}  events=%s{String.concat " | " (render (CopyOutBytes.bytes bytes))}""", s
         | Ok (ReadOutcome.Answered (ReadAnswer.Failed error), s) -> $"result=-1 %O{error}", s
         | Ok (ReadOutcome.Interrupted, s) ->
             // How the thread's return to user mode ends the call, its handler
@@ -1309,7 +1310,7 @@ module TestInotifyMeasured =
         let rec go (records : int) (overflows : int) (first : int) (system : UnixSystem<int, string, unit>) =
             match read 0 fd (UserBuffer.Mapped ()) (1 <<< 20) system with
             | ReadOutcome.Answered (ReadAnswer.Completed bytes), system ->
-                let rendered = render bytes
+                let rendered = render (CopyOutBytes.bytes bytes)
 
                 let records, overflows, first =
                     ((records, overflows, first), rendered)

@@ -117,7 +117,6 @@ module TestDeviceDescriptorsAgainstHost =
     let private ofRead (answer : ReadAnswer) : Answer =
         match answer with
         | ReadAnswer.Completed bytes -> Ok (int64 bytes.Length)
-        | ReadAnswer.Drawn draw -> Ok (int64 (EntropyDraw.count draw))
         | ReadAnswer.Failed error -> Error error
 
     let private ofWrite (answer : WriteAnswer) : Answer =

@@ -574,9 +574,9 @@ module TestBlockingConnection =
 
     let private fromRead (thread : int) (outcome : Result<ReadOutcome * UnixSystem<int, string, unit>, ReadRefusal>) =
         match outcome with
-        | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), after) -> Seen.ReadBytes (List.ofSeq bytes), Some after
+        | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), after) ->
+            Seen.ReadBytes (List.ofSeq (CopyOutBytes.bytes bytes)), Some after
         | Ok (ReadOutcome.Answered (ReadAnswer.Failed error), after) -> Seen.Failed error, Some after
-        | Ok (ReadOutcome.Answered (ReadAnswer.Drawn _), _) -> failwith "a read of a socket drew from the entropy pool"
         | Ok (ReadOutcome.WouldBlock _, after) -> Seen.Sleeps, Some after
         | Ok (ReadOutcome.Interrupted, after) -> libraryInterrupted thread after
         | Error (ReadRefusal.Interruption _) -> Seen.RefusedSignal, None
@@ -2431,8 +2431,11 @@ module TestBlockingConnection =
 
                 let expected =
                     match arrival with
-                    | "data" -> ReadAnswer.Completed (ImmutableArray.CreateRange (payload 99 100))
-                    | "fin" -> ReadAnswer.Completed ImmutableArray.Empty
+                    | "data" ->
+                        ReadAnswer.Completed (
+                            CopyOutBytes.ofImmutableArray (ImmutableArray.CreateRange (payload 99 100))
+                        )
+                    | "fin" -> ReadAnswer.Completed CopyOutBytes.empty
                     | _ -> ReadAnswer.Failed UnixError.ECONNRESET
 
                 match UnixReadWrite.tryFinishRead (Callers.thread 1 system) (Woken.thread 1 system) with
@@ -2445,7 +2448,7 @@ module TestBlockingConnection =
                     if arrival = "reset" then
                         readNow client 4096 after
                         |> fst
-                        |> shouldEqual (ReadAnswer.Completed ImmutableArray.Empty)
+                        |> shouldEqual (ReadAnswer.Completed CopyOutBytes.empty)
                 | other -> failwith $"%O{platform} %s{arrival}: %A{other}"
 
     /// R-eintr and R-restart, W-empty: a signal ends a read with nothing to
@@ -2536,7 +2539,7 @@ module TestBlockingConnection =
             let system =
                 match UnixReadWrite.tryFinishRead (Callers.thread 1 system) (Woken.thread 1 system) with
                 | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), after) ->
-                    List.ofSeq bytes |> shouldEqual (payload 99 100)
+                    List.ofSeq (CopyOutBytes.bytes bytes) |> shouldEqual (payload 99 100)
                     after
                 | other -> failwith $"%O{platform}: the read came to %A{other}"
 
@@ -2673,7 +2676,7 @@ module TestBlockingConnection =
             let rec toTheEnd (got : byte list list) (system : UnixSystem<int, string, unit>) =
                 let got, system =
                     match readNow server 65536 system with
-                    | ReadAnswer.Completed bytes, system -> List.ofSeq bytes :: got, system
+                    | ReadAnswer.Completed bytes, system -> List.ofSeq (CopyOutBytes.bytes bytes) :: got, system
                     | other, _ -> failwith $"%A{other}"
 
                 match Lone.wake system with
@@ -2690,7 +2693,7 @@ module TestBlockingConnection =
             let rec rest (got : byte list list) (system : UnixSystem<int, string, unit>) =
                 match readNow server 65536 system with
                 | ReadAnswer.Completed bytes, _ when bytes.IsEmpty -> got
-                | ReadAnswer.Completed bytes, system -> rest (List.ofSeq bytes :: got) system
+                | ReadAnswer.Completed bytes, system -> rest (List.ofSeq (CopyOutBytes.bytes bytes) :: got) system
                 | other, _ -> failwith $"%A{other}"
 
             // Closing the writer's end lets the last read see end of file.
@@ -3530,7 +3533,9 @@ module TestBlockingConnection =
                     machine
 
             answer
-            |> shouldEqual (ReadAnswer.Completed (ImmutableArray.CreateRange (payload 99 100)))
+            |> shouldEqual (
+                ReadAnswer.Completed (CopyOutBytes.ofImmutableArray (ImmutableArray.CreateRange (payload 99 100)))
+            )
 
             // Now a writer in `a`, which `b`'s reads wake.
             let bytes = payload 10 600000
@@ -3936,7 +3941,8 @@ module TestBlockingConnection =
             let system = wrote server 10 system |> snd
             let system = Lone.waking [ 1 ] system
 
-            let expected = ImmutableArray.CreateRange (payload 99 10)
+            let expected =
+                CopyOutBytes.ofImmutableArray (ImmutableArray.CreateRange (payload 99 10))
 
             let system =
                 match UnixReadWrite.tryFinishRead (Callers.thread 1 system) (Woken.thread 1 system) with
@@ -4017,9 +4023,9 @@ module TestBlockingConnection =
             answers
             |> shouldEqual
                 [
-                    ReadAnswer.Completed all
-                    ReadAnswer.Completed all
-                    ReadAnswer.Completed ImmutableArray.Empty
+                    ReadAnswer.Completed (CopyOutBytes.ofImmutableArray all)
+                    ReadAnswer.Completed (CopyOutBytes.ofImmutableArray all)
+                    ReadAnswer.Completed CopyOutBytes.empty
                 ]
 
             let client, server, system = pair (systemOn platform false)
@@ -4038,7 +4044,7 @@ module TestBlockingConnection =
 
                 received 0 client 100 [ MessageFlag.Peek ] after
                 |> fst
-                |> shouldEqual (ReadOutcome.Answered (ReadAnswer.Completed ImmutableArray.Empty))
+                |> shouldEqual (ReadOutcome.Answered (ReadAnswer.Completed CopyOutBytes.empty))
             | other -> failwith $"%O{platform}: %A{other}"
 
     /// P-reset: a peek asleep when its connection is reset answers
@@ -4153,7 +4159,11 @@ module TestBlockingConnection =
 
             received 0 client 100 [ MessageFlag.NoSignal ; MessageFlag.DontWait ] system
             |> fst
-            |> shouldEqual (ReadOutcome.Answered (ReadAnswer.Completed (ImmutableArray.CreateRange (payload 99 10))))
+            |> shouldEqual (
+                ReadOutcome.Answered (
+                    ReadAnswer.Completed (CopyOutBytes.ofImmutableArray (ImmutableArray.CreateRange (payload 99 10)))
+                )
+            )
 
     /// N-partial and N-empty: a send asleep when its connection is reset.
     /// Linux answers the count taken, or with nothing taken `ECONNRESET`, and
