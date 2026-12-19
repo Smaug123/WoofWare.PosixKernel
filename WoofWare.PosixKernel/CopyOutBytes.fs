@@ -6,11 +6,14 @@ open System.Collections.Immutable
 /// Bytes a call hands the client to store in the process's buffer: how many
 /// there are, and what they are.
 ///
-/// A description rather than, necessarily, the bytes themselves: some
-/// sources build their bytes only when they are fetched, and the count never
-/// needs any built. The client fetches them all at once or a range at a time
-/// into storage of its own. Every range of the same value is the same,
-/// however often it is fetched, and fetching changes nothing else.
+/// A description rather than, necessarily, the bytes themselves: the count
+/// never needs any byte built, and a source whose bytes could be many, such
+/// as a regular file or the entropy pool, builds them only when they are
+/// fetched. The client fetches them all at once or a range at a time into
+/// storage of its own. Every range of the same value is the same, however
+/// often it is fetched, and fetching changes nothing else. A value keeps what
+/// it describes, such as the bytes a file held when it was read, for as long
+/// as the client holds the value.
 ///
 /// Empty means that nothing is to be stored: the client stores no byte, and
 /// does not touch the buffer.
@@ -24,12 +27,17 @@ type CopyOutBytes =
     private
     | Built of bytes : ImmutableArray<byte>
     | Drawn of draw : EntropyDraw
+    // The `count` bytes of `contents` from `offset`, all of which lie within
+    // it. `FileContents` is immutable, so these are the bytes the file held
+    // when the value was made, whatever happens to the file afterwards.
+    | FileRange of contents : FileContents * offset : int64 * count : int
 
     /// How many bytes there are.
     member this.Length : int =
         match this with
         | CopyOutBytes.Built bytes -> bytes.Length
         | CopyOutBytes.Drawn draw -> EntropyDraw.count draw
+        | CopyOutBytes.FileRange (_, _, count) -> count
 
     /// Whether there are no bytes, so that nothing is stored.
     member this.IsEmpty : bool = this.Length = 0
@@ -40,6 +48,7 @@ type CopyOutBytes =
         match this with
         | CopyOutBytes.Built bytes -> ImmutableArray.Create (bytes, offset, length)
         | CopyOutBytes.Drawn draw -> EntropyDraw.range offset length draw
+        | CopyOutBytes.FileRange (contents, start, _) -> FileContents.read (start + int64 offset) length contents
 
     member private this.Display : string =
         let shown = min this.Length 32
@@ -71,6 +80,11 @@ type CopyOutBytes =
             | CopyOutBytes.Built a, CopyOutBytes.Built b -> a.AsSpan().SequenceEqual (b.AsSpan ())
             // The same draw is the same bytes, built or not.
             | CopyOutBytes.Drawn a, CopyOutBytes.Drawn b when a = b -> true
+            // The same range of the same file is the same bytes.
+            | CopyOutBytes.FileRange (a, aOffset, aCount), CopyOutBytes.FileRange (b, bOffset, bCount) when
+                Object.ReferenceEquals (a, b) && aOffset = bOffset && aCount = bCount
+                ->
+                true
             | _ -> byChunks ()
         | _ -> false
 
@@ -106,6 +120,19 @@ module CopyOutBytes =
     /// The bytes of `draw`, produced only when they are fetched.
     let internal ofEntropyDraw (draw : EntropyDraw) : CopyOutBytes = CopyOutBytes.Drawn draw
 
+    /// The `count` bytes of `contents` from `offset`, produced only when they
+    /// are fetched. They must all lie within the file.
+    let internal ofFileRange (contents : FileContents) (offset : int64) (count : int) : CopyOutBytes =
+        if offset < 0L || count < 0 || offset > FileContents.length contents - int64 count then
+            invalidArg
+                (nameof count)
+                $"CopyOutBytes.ofFileRange: %d{count} bytes at offset %d{offset} do not lie within a file of %d{FileContents.length contents} bytes."
+
+        if count = 0 then
+            CopyOutBytes.Built ImmutableArray.Empty
+        else
+            CopyOutBytes.FileRange (contents, offset, count)
+
     /// How many bytes there are. Costs the same whatever the count: it builds
     /// no byte.
     let count (bytes : CopyOutBytes) : int = bytes.Length
@@ -135,3 +162,4 @@ module CopyOutBytes =
         match bytes with
         | CopyOutBytes.Built built -> built
         | CopyOutBytes.Drawn draw -> EntropyDraw.bytes draw
+        | CopyOutBytes.FileRange (contents, offset, count) -> FileContents.read offset count contents
