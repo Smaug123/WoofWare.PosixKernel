@@ -19,12 +19,8 @@
         config.allowUnfree = true;
       };
       pname = "WoofWare.PosixKernel";
-      # Keep the .NET 10 targeting pack and runtime for the net10.0 test host.
-      dotnet-sdk = pkgs.dotnetCorePackages.combinePackages [
-        pkgs.dotnetCorePackages.sdk_11_0
-        pkgs.dotnetCorePackages.sdk_10_0
-      ];
-      dotnet-runtime = pkgs.dotnetCorePackages.runtime_10_0;
+      dotnet-sdk = pkgs.dotnetCorePackages.sdk_11_0;
+      dotnet-runtime = pkgs.dotnetCorePackages.runtime_11_0;
       version = "0.1";
       dotnetTool = dllOverride: toolName: toolVersion: hash:
         pkgs.stdenvNoCC.mkDerivation rec {
