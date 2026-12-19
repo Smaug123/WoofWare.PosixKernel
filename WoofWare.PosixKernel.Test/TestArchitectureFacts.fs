@@ -115,7 +115,16 @@ module TestArchitectureFacts =
                 let! minor = ArbMap.defaults |> ArbMap.generate<uint32>
                 let! patch = ArbMap.defaults |> ArbMap.generate<uint32>
 
-                let! build = Gen.elements [ LinuxKernelBuild.SmallBuffer832 ; LinuxKernelBuild.SmallBuffer960 ]
+                let! charge = Gen.elements [ LinuxDatagramCharge.SmallBuffer832 ; LinuxDatagramCharge.SmallBuffer960 ]
+
+                let! fileGoes =
+                    Gen.elements [ LinuxFileGoesForInotify.WithAnyName ; LinuxFileGoesForInotify.WithLastName ]
+
+                let build =
+                    {
+                        DatagramCharge = charge
+                        FileGoesForInotify = fileGoes
+                    }
 
                 return
                     SimulatedUnixKernel.Linux (
@@ -145,7 +154,10 @@ module TestArchitectureFacts =
                     Minor = 18u
                     Patch = 5u
                 },
-                LinuxKernelBuild.SmallBuffer832
+                {
+                    DatagramCharge = LinuxDatagramCharge.SmallBuffer832
+                    FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                }
             )
 
     let private combinationGen : Gen<SimulatedUnixKernel * SimulatedUnixArchitecture * SimulatedPageSize * string> =
@@ -200,6 +212,19 @@ module TestArchitectureFacts =
 
         Check.One (config, Prop.forAll (Arb.fromGen combinationGen) property)
 
+    /// A recorded host corpus names the platform in a `#` header line, so the
+    /// description must not break that line.
+    [<Test>]
+    let ``every admitted platform describes itself in one printable line`` () : unit =
+        let property (kernel, architecture, pageSize, release) : unit =
+            match SimulatedUnixPlatform.create kernel architecture pageSize release with
+            | Ok platform ->
+                let description = platform.ToString ()
+                description |> Seq.forall (fun c -> c >= ' ' && c <= '~') |> shouldEqual true
+            | Error _ -> ()
+
+        Check.One (config, Prop.forAll (Arb.fromGen combinationGen) property)
+
     [<Test>]
     let ``each preset is a measured kernel`` () : unit =
         let describe (platform : SimulatedUnixPlatform) =
@@ -228,7 +253,10 @@ module TestArchitectureFacts =
                     Minor = 17u
                     Patch = 0u
                 },
-                LinuxKernelBuild.SmallBuffer960
+                {
+                    DatagramCharge = LinuxDatagramCharge.SmallBuffer960
+                    FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                }
             )
         )
 
@@ -240,7 +268,10 @@ module TestArchitectureFacts =
                     Minor = 18u
                     Patch = 5u
                 },
-                LinuxKernelBuild.SmallBuffer832
+                {
+                    DatagramCharge = LinuxDatagramCharge.SmallBuffer832
+                    FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                }
             )
         )
 

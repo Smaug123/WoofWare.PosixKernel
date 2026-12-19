@@ -29,6 +29,13 @@
 //   X  files held by another process's descriptors, unlinked, at that
 //      process's exit: which file goes first
 //
+// Recorded on Linux 6.18.5 aarch64 (Apple's container, as below), and on
+// GitHub's runners' Ubuntu kernels 7.0.0-1020-azure and 7.0.0-1024-azure for
+// x86-64, both built from 7.0.14's source, under sudo in a fresh 0777 directory.
+// The two runners differ in section N alone: on 7.0.0-1024 a file with no link
+// left goes with its last name, not with the first to go
+// (`LinuxFileGoesForInotify`).
+//
 // Build and run, from this directory, as root:
 //   container run --rm -v "$PWD":/probe debian:trixie sh -c 'apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq gcc libc6-dev >/dev/null 2>&1 && gcc -Wall -O1 -o /tmp/probe-bin /probe/inotify-self-probe.c && mkdir -p /tmp/run && cd /tmp/run && /tmp/probe-bin'
 #define _GNU_SOURCE

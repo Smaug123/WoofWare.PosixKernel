@@ -418,7 +418,10 @@ module TestFileSystemSeed =
                         Minor = 4u
                         Patch = 0u
                     },
-                    LinuxKernelBuild.SmallBuffer960
+                    {
+                        DatagramCharge = LinuxDatagramCharge.SmallBuffer960
+                        FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                    }
                 ))
                 SimulatedUnixArchitecture.X64
                 SimulatedPageSize.FourKiB
@@ -444,7 +447,10 @@ module TestFileSystemSeed =
                     Minor = 17u
                     Patch = 0u
                 },
-                LinuxKernelBuild.SmallBuffer960
+                {
+                    DatagramCharge = LinuxDatagramCharge.SmallBuffer960
+                    FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                }
             ))
             SimulatedUnixArchitecture.X64
             SimulatedPageSize.FourKiB

@@ -358,7 +358,7 @@ module TestDatagramReceiver =
     /// `rmem_default` and at the stock one
     /// (`docs/plans/2026-10-18-udp-data-path/runners`).
     let private linuxRecordings : Map<string, LinuxRecording> =
-        let platform (major : uint32) (minor : uint32) (build : LinuxKernelBuild) architecture release =
+        let platform (major : uint32) (minor : uint32) (charge : LinuxDatagramCharge) architecture release =
             SimulatedUnixPlatform.createOrFail
                 "TestDatagramReceiver"
                 (SimulatedUnixKernel.Linux (
@@ -367,7 +367,12 @@ module TestDatagramReceiver =
                         Minor = minor
                         Patch = 0u
                     },
-                    build
+                    {
+                        DatagramCharge = charge
+                        // Not measured on these runners, whose images predate
+                        // `WithLastName`'s upstream change.
+                        FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                    }
                 ))
                 architecture
                 SimulatedPageSize.FourKiB
@@ -395,7 +400,7 @@ module TestDatagramReceiver =
                         for buffer in [ 212992 ; 1048576 ] do
                             $"%s{release} %s{machine} at %d{buffer}",
                             {
-                                Platform = platform major minor LinuxKernelBuild.SmallBuffer960 architecture release
+                                Platform = platform major minor LinuxDatagramCharge.SmallBuffer960 architecture release
                                 Buffer = buffer
                                 Resource =
                                     fun probe ->
@@ -411,10 +416,10 @@ module TestDatagramReceiver =
     let private freshFor (recording : LinuxRecording) : DatagramReceiver =
         DatagramReceiver.create (SimulatedUnixPlatform.datagramReceiveRules recording.Platform) recording.Buffer
 
-    /// The build a recording's kernel was built as.
-    let private buildOf (recording : LinuxRecording) : LinuxKernelBuild =
+    /// What a recording's kernel's build charges for the smallest buffer.
+    let private chargeOf (recording : LinuxRecording) : LinuxDatagramCharge =
         match SimulatedUnixPlatform.kernel recording.Platform with
-        | SimulatedUnixKernel.Linux (_, build) -> build
+        | SimulatedUnixKernel.Linux (_, build) -> build.DatagramCharge
         | SimulatedUnixKernel.Darwin _ -> failwith "a Linux recording of a Darwin kernel"
 
     let private source (id : uint16) : Ipv4Endpoint =
@@ -521,7 +526,10 @@ module TestDatagramReceiver =
                         Minor = minor
                         Patch = patch
                     },
-                    LinuxKernelBuild.SmallBuffer960
+                    {
+                        DatagramCharge = LinuxDatagramCharge.SmallBuffer960
+                        FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                    }
                 ))
                 SimulatedUnixArchitecture.X64
                 SimulatedPageSize.FourKiB
@@ -529,10 +537,10 @@ module TestDatagramReceiver =
             |> SimulatedUnixPlatform.datagramReceiveRules
 
         let onePast =
-            DatagramReceiveRules.Linux (LinuxKernelBuild.SmallBuffer960, LinuxDatagramAdmission.WhileHeldFits)
+            DatagramReceiveRules.Linux (LinuxDatagramCharge.SmallBuffer960, LinuxDatagramAdmission.WhileHeldFits)
 
         let strict =
-            DatagramReceiveRules.Linux (LinuxKernelBuild.SmallBuffer960, LinuxDatagramAdmission.WhenBothFit)
+            DatagramReceiveRules.Linux (LinuxDatagramCharge.SmallBuffer960, LinuxDatagramAdmission.WhenBothFit)
 
         [ at 6u 12u 0u ; at 6u 17u 0u ; at 6u 17u 13u ]
         |> List.iter (shouldEqual onePast)
@@ -542,13 +550,13 @@ module TestDatagramReceiver =
     [<TestCaseSource(nameof linuxRecordingNames)>]
     let ``Linux charges each datagram the truesize udp-truesize.c read`` (which : string) : unit =
         let recording = linuxRecordings.[which]
-        let build = buildOf recording
+        let build = chargeOf recording
         let lines = resource (recording.Resource "truesize")
 
         let small =
             match build with
-            | LinuxKernelBuild.SmallBuffer832 -> 832
-            | LinuxKernelBuild.SmallBuffer960 -> 960
+            | LinuxDatagramCharge.SmallBuffer832 -> 832
+            | LinuxDatagramCharge.SmallBuffer960 -> 960
 
         let steps =
             lines
@@ -1194,9 +1202,9 @@ module TestDatagramReceiver =
                 let recording = linuxRecordings.[linux]
 
                 let small =
-                    match buildOf recording with
-                    | LinuxKernelBuild.SmallBuffer832 -> 832
-                    | LinuxKernelBuild.SmallBuffer960 -> 960
+                    match chargeOf recording with
+                    | LinuxDatagramCharge.SmallBuffer832 -> 832
+                    | LinuxDatagramCharge.SmallBuffer960 -> 960
 
                 let onePast =
                     match SimulatedUnixPlatform.kernel recording.Platform with
