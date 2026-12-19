@@ -6,8 +6,7 @@ open System.Collections.Immutable
 [<RequireQualifiedAccess ; NoComparison>]
 type ReadAnswer =
     /// The client stores `bytes` at the start of the process's buffer, and the
-    /// process's call returns `CopyOutBytes.count bytes`, which the client can
-    /// learn before any byte is built.
+    /// process's call returns `CopyOutBytes.count bytes`.
     ///
     /// Empty means that the call moved nothing and **did not touch the buffer
     /// at all**. That is measured rather than incidental: `read(f, NULL, 5)` at

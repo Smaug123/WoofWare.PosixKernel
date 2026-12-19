@@ -847,7 +847,7 @@ A call that moves bytes takes them or returns them, and the client copies them t
 
 **Reading.** `UnixReadWrite.read` answers a `ReadOutcome`.
 `ReadOutcome.Answered` holds a `ReadAnswer`: the bytes read (`ReadAnswer.Completed`), for the client to copy into the caller's buffer, and whose count the call returns; or an errno (`ReadAnswer.Failed`).
-The bytes are a `CopyOutBytes`, a description of them: `CopyOutBytes.count` says how many there are without building any, and the client builds them with `CopyOutBytes.bytes`, or a range at a time with `CopyOutBytes.range`.
+The bytes are a `CopyOutBytes`, a description of them: `CopyOutBytes.count` says how many there are, and the client builds them with `CopyOutBytes.bytes`, or a range at a time with `CopyOutBytes.range`.
 `ReadOutcome.WouldBlock` is a read that sleeps, and `ReadOutcome.Interrupted` one a signal interrupted, which fails with `EINTR` or restarts as the thread's return to user mode says.
 
 **Writing.** A write stops where the kernel copies from the caller's buffer, as every call that copies in does (see "Calls that copy in from the caller's memory").

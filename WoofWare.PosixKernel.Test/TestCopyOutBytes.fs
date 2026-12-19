@@ -163,3 +163,16 @@ module TestCopyOutBytes =
         CopyOutBytes.empty.IsEmpty |> shouldEqual true
         CopyOutBytes.empty |> shouldEqual (valueOf (Source.Drawn (0UL, 0)))
         CopyOutBytes.empty |> shouldEqual (valueOf (Source.Built [||]))
+
+    [<Test>]
+    let ``two values describing the same bytes the same way compare without building them`` () : unit =
+        let count = 16 * 1024 * 1024
+        let a = valueOf (Source.Drawn (7UL, count))
+        let b = valueOf (Source.Drawn (7UL, count))
+        let before = GC.GetAllocatedBytesForCurrentThread ()
+        let equal = a.Equals b
+        let allocated = GC.GetAllocatedBytesForCurrentThread () - before
+        equal |> shouldEqual true
+
+        if allocated > 64L * 1024L then
+            failwith $"comparing two equal 16 MiB draws allocated %d{allocated} bytes"

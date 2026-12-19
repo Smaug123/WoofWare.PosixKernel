@@ -6,11 +6,11 @@ open System.Collections.Immutable
 /// Bytes a call hands the client to store in the process's buffer: how many
 /// there are, and what they are.
 ///
-/// A description rather than the bytes themselves, so that the client can
-/// learn the count before any byte is built, and then fetch them all at once
-/// or a range at a time into storage of its own. Every range of the same
-/// value is the same, however often it is fetched, and fetching changes
-/// nothing else.
+/// A description rather than, necessarily, the bytes themselves: some
+/// sources build their bytes only when they are fetched, and the count never
+/// needs any built. The client fetches them all at once or a range at a time
+/// into storage of its own. Every range of the same value is the same,
+/// however often it is fetched, and fetching changes nothing else.
 ///
 /// Empty means that nothing is to be stored: the client stores no byte, and
 /// does not touch the buffer.
@@ -55,17 +55,27 @@ type CopyOutBytes =
     override this.Equals (other : obj) : bool =
         match other with
         | :? CopyOutBytes as other ->
-            this.Length = other.Length
-            && (
-                // Compared a chunk at a time, so that comparing two long values
-                // never builds either whole.
-                let chunk = 65536
+            // Two values that describe the same bytes the same way are equal
+            // without building either.
+            let sameDescription =
+                match this, other with
+                | CopyOutBytes.Built a, CopyOutBytes.Built b -> a = b
+                | CopyOutBytes.Drawn a, CopyOutBytes.Drawn b -> a = b
+                | _ -> false
 
-                seq { 0..chunk .. this.Length - 1 }
-                |> Seq.forall (fun offset ->
-                    let length = min chunk (this.Length - offset)
-                    (this.Range offset length).AsSpan().SequenceEqual ((other.Range offset length).AsSpan ())
-                ))
+            Object.ReferenceEquals (this, other)
+            || sameDescription
+            || this.Length = other.Length
+               && (
+                   // Compared a chunk at a time, so that comparing two long values
+                   // never builds either whole.
+                   let chunk = 65536
+
+                   seq { 0..chunk .. this.Length - 1 }
+                   |> Seq.forall (fun offset ->
+                       let length = min chunk (this.Length - offset)
+                       (this.Range offset length).AsSpan().SequenceEqual ((other.Range offset length).AsSpan ())
+                   ))
         | _ -> false
 
     override this.GetHashCode () : int = hash this.Length
@@ -87,8 +97,8 @@ module CopyOutBytes =
     /// The bytes of `draw`, produced only when they are fetched.
     let internal ofEntropyDraw (draw : EntropyDraw) : CopyOutBytes = CopyOutBytes.Drawn draw
 
-    /// How many bytes there are. Costs the same whatever the count, because
-    /// no byte is built to learn it.
+    /// How many bytes there are. Costs the same whatever the count: it builds
+    /// no byte.
     let count (bytes : CopyOutBytes) : int = bytes.Length
 
     /// The `length` bytes that start `offset` bytes in. Throws
