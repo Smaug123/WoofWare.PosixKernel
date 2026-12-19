@@ -298,8 +298,12 @@ static void z1_row(const char *state, int mapped, size_t count, int flags, const
 
     await_datagram(r, 30);
     const char *after = self(s);
+    // Each call is its own statement: C leaves the order of a call's
+    // arguments unspecified, and GCC on x86-64 evaluates them right to left.
+    const char *received = drain(r);
+    int error = sock_error(s);
     printf("Z1 state=%s buffer=%s count=%zu flags=%s dest=%s: answer=%s self=%s received=%s error=%d\n", state,
-           mapped ? "mapped" : "unmapped", count, flags ? "oob" : "0", dest, res(got, e), after, drain(r), sock_error(s));
+           mapped ? "mapped" : "unmapped", count, flags ? "oob" : "0", dest, res(got, e), after, received, error);
     close(s);
     close(r);
 }
@@ -474,8 +478,12 @@ static void z3_row(const char *variant)
     usleep(50000);
     int available = -1;
     ioctl(a, FIONREAD, &available);
-    printf("Z3 variant=%s:%s unspec=%s fionread=%d error=%d left=%s\n", variant, seen, res(c, ec), available,
-           sock_error(a), drain(a));
+    // SO_ERROR before the drain, which would itself take the pending error,
+    // each in its own statement (see Z1's).
+    int error = sock_error(a);
+    const char *left = drain(a);
+    printf("Z3 variant=%s:%s unspec=%s fionread=%d error=%d left=%s\n", variant, seen, res(c, ec), available, error,
+           left);
     close(t);
     close(a);
 }
@@ -502,7 +510,9 @@ static void z4_row(const char *call, const char *dest)
     const char *answer = "-";
     if (strcmp(call, "none")) {
         const void *to;
-        socklen_t len = destination(dest, portof(r), unheld_port(), &to);
+        uint16_t port = portof(r);
+        uint16_t unheld = unheld_port();
+        socklen_t len = destination(dest, port, unheld, &to);
         const void *buf = strcmp(call, "fault") ? (const void *)payload : unmapped;
         size_t count = strcmp(call, "large") ? 1 : 9217;
         int flags = strcmp(call, "oob") ? 0 : MSG_OOB;
