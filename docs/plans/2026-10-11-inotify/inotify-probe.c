@@ -215,10 +215,20 @@ static void sectionI(void)
     line("I", "fstat", "two inotify fds: same st_dev=%d same st_ino=%d; inotify vs epoll: same st_dev=%d same st_ino=%d; mode=%o nlink=%d size=%ld",
          sa.st_dev == sb.st_dev, sa.st_ino == sb.st_ino, sa.st_dev == se.st_dev, sa.st_ino == se.st_ino, (unsigned)sa.st_mode, (int)sa.st_nlink, (long)sa.st_size);
     line("I", "fstat-values", "st_dev=%lu st_ino=%lu ~boot", (unsigned long)sa.st_dev, (unsigned long)sa.st_ino);
-    line("I", "flock", "epoll LOCK_EX|LOCK_NB=%s; then inotify LOCK_EX|LOCK_NB=%s", rc(flock(ep, LOCK_EX | LOCK_NB)), rc(flock(a, LOCK_EX | LOCK_NB)));
+    // Each call is its own statement: C leaves the order of a call's
+    // arguments unspecified, and GCC on x86-64 evaluates these right to left.
+    const char *epollLock = rc(flock(ep, LOCK_EX | LOCK_NB));
+    const char *inotifyLock = rc(flock(a, LOCK_EX | LOCK_NB));
+    line("I", "flock", "epoll LOCK_EX|LOCK_NB=%s; then inotify LOCK_EX|LOCK_NB=%s", epollLock, inotifyLock);
     check("flock", flock(ep, LOCK_UN));
-    line("I", "flock-after-unlock", "inotify LOCK_EX|LOCK_NB=%s; second inotify LOCK_EX|LOCK_NB=%s", rc(flock(a, LOCK_EX | LOCK_NB)), rc(flock(b, LOCK_EX | LOCK_NB)));
-    line("I", "lseek", "SEEK_SET 0=%s SEEK_CUR 0=%s SEEK_END 0=%s SEEK_SET 5=%s", rc(lseek(a, 0, SEEK_SET)), rc(lseek(a, 0, SEEK_CUR)), rc(lseek(a, 0, SEEK_END)), rc(lseek(a, 5, SEEK_SET)));
+    const char *firstLock = rc(flock(a, LOCK_EX | LOCK_NB));
+    const char *secondLock = rc(flock(b, LOCK_EX | LOCK_NB));
+    line("I", "flock-after-unlock", "inotify LOCK_EX|LOCK_NB=%s; second inotify LOCK_EX|LOCK_NB=%s", firstLock, secondLock);
+    const char *seekSet = rc(lseek(a, 0, SEEK_SET));
+    const char *seekCur = rc(lseek(a, 0, SEEK_CUR));
+    const char *seekEnd = rc(lseek(a, 0, SEEK_END));
+    const char *seekSet5 = rc(lseek(a, 5, SEEK_SET));
+    line("I", "lseek", "SEEK_SET 0=%s SEEK_CUR 0=%s SEEK_END 0=%s SEEK_SET 5=%s", seekSet, seekCur, seekEnd, seekSet5);
     int fl = fcntl(a, F_GETFL), fd = fcntl(a, F_GETFD), flb = fcntl(b, F_GETFL);
     line("I", "fcntl", "IN_CLOEXEC: F_GETFL=0%o (O_NONBLOCK=%d accmode=%d) F_GETFD=%d; IN_CLOEXEC|IN_NONBLOCK: F_GETFL=0%o (O_NONBLOCK=%d)", fl, (fl & O_NONBLOCK) != 0, fl & O_ACCMODE, fd, flb, (flb & O_NONBLOCK) != 0);
     struct pollfd p = { a, POLLIN | POLLOUT | POLLPRI | POLLRDHUP, 0 };
@@ -257,7 +267,9 @@ static void sectionW(void)
     int wl = inotify_add_watch(fd, "w/l", IN_ALL_EVENTS | IN_DONT_FOLLOW);
     line("W", "symlink-dont-follow", "add w/l DONT_FOLLOW=%s", rc(wl));
     line("W", "symlink-dont-follow-onlydir", "add w/l DONT_FOLLOW|ONLYDIR=%s", rc(inotify_add_watch(fd, "w/l", IN_ALL_EVENTS | IN_DONT_FOLLOW | IN_ONLYDIR)));
-    line("W", "bad-fd", "add on fd 999=%s; add on a regular file's fd=%s", rc(inotify_add_watch(999, "w/d1", IN_ALL_EVENTS)), rc(inotify_add_watch(open("w/f", O_RDONLY), "w/d1", IN_ALL_EVENTS)));
+    const char *onBadFd = rc(inotify_add_watch(999, "w/d1", IN_ALL_EVENTS));
+    const char *onFileFd = rc(inotify_add_watch(open("w/f", O_RDONLY), "w/d1", IN_ALL_EVENTS));
+    line("W", "bad-fd", "add on fd 999=%s; add on a regular file's fd=%s", onBadFd, onFileFd);
     // MASK_ADD: replace d2's mask with MODIFY, then add ATTRIB with MASK_ADD, then replace with CREATE.
     int m1 = inotify_add_watch(fd, "w/d2", IN_MODIFY);
     writeFile("w/d2/x", "1");
@@ -272,7 +284,11 @@ static void sectionW(void)
     writeFile("w/d2/y", "1");
     line("W", "mask-replaced-again", "wd=%d; chmod then create under CREATE: %s", m3, drain(fd));
     line("W", "mask-create-existing", "add d2 with IN_MASK_CREATE=%s", rc(inotify_add_watch(fd, "w/d2", IN_CREATE | IN_MASK_CREATE)));
-    line("W", "rm", "rm wd1=%s; rm wd1 again=%s; rm 999=%s; rm -1=%s", rc(inotify_rm_watch(fd, wd1)), rc(inotify_rm_watch(fd, wd1)), rc(inotify_rm_watch(fd, 999)), rc(inotify_rm_watch(fd, -1)));
+    const char *rmWd1 = rc(inotify_rm_watch(fd, wd1));
+    const char *rmWd1Again = rc(inotify_rm_watch(fd, wd1));
+    const char *rm999 = rc(inotify_rm_watch(fd, 999));
+    const char *rmMinus1 = rc(inotify_rm_watch(fd, -1));
+    line("W", "rm", "rm wd1=%s; rm wd1 again=%s; rm 999=%s; rm -1=%s", rmWd1, rmWd1Again, rm999, rmMinus1);
     line("W", "rm-events", "%s", drain(fd));
     int wd1b = inotify_add_watch(fd, "w/d1", IN_ALL_EVENTS);
     line("W", "re-add-after-rm", "d1=%s (was %d, highest so far %d)", rc(wd1b), wd1, wl);
@@ -671,8 +687,10 @@ static long readProc(const char *path)
 
 static void sectionO(void)
 {
-    line("O", "sysctl", "max_user_instances=%ld max_user_watches=%ld max_queued_events=%ld ~boot",
-         readProc("/proc/sys/fs/inotify/max_user_instances"), readProc("/proc/sys/fs/inotify/max_user_watches"), readProc("/proc/sys/fs/inotify/max_queued_events"));
+    long instances = readProc("/proc/sys/fs/inotify/max_user_instances");
+    long watches = readProc("/proc/sys/fs/inotify/max_user_watches");
+    long events = readProc("/proc/sys/fs/inotify/max_queued_events");
+    line("O", "sysctl", "max_user_instances=%ld max_user_watches=%ld max_queued_events=%ld ~boot", instances, watches, events);
     long maxQueued = readProc("/proc/sys/fs/inotify/max_queued_events");
     fresh("o");
     writeFile("o/f", "x");

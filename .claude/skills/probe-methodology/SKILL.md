@@ -8,7 +8,7 @@ description: How to measure ground truth with a probe without measuring the wron
 A "probe" is a measurement used to establish ground truth before writing a fix,
 a row or a comment about behaviour: a C program run on each platform (committed
 under `docs/probes/` or beside a plan, with its output), or a temporary
-`failwith` or counter in the library. Three ways a probe can look successful
+`failwith` or counter in the library. Four ways a probe can look successful
 while measuring the wrong thing. For the platform-specific traps — set-ID bits,
 `uname`, Rosetta — see the `emulated-posix-kernel` skill's
 `reference/probing.md`.
@@ -76,3 +76,21 @@ control passes in both wrong versions.
    guess about layout).
 
 A probe is a test, and an unfalsifiable one is worth nothing.
+
+## A C probe's calls run in the order its compiler chose
+
+C leaves unspecified the order in which a call's arguments are evaluated, and
+the operands of `+`, `==` and the rest, and an initializer list's elements.
+`printf("%s %s", rc(flock(a, ...)), rc(flock(b, ...)))` makes the two `flock`s
+in either order, and may even run both before either `rc` reads `errno`. GCC on
+aarch64 and Clang on arm64 happened to go left to right, but GCC on x86-64
+goes right to left, so the same probe records different calls on GitHub's
+x86-64 and arm64 runners. `inotify-probe.c`'s `flock` and `inotify_rm_watch`
+rows looked like a kernel difference between Linux 6.18.5 and 7.0 for this
+reason, and the x86-64 runners' `udp-sendto.c` Z3 rows drained the socket,
+taking its pending error, before reading `SO_ERROR`.
+
+**How to apply:** a call with an effect (a syscall, anything that sets or
+reads `errno`, a helper that does) gets its own statement, its result in a
+local, before the line that prints it. When the same probe gives different
+rows on two architectures, look for this before suspecting the kernel.

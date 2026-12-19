@@ -20,3 +20,10 @@ named by kernel release and architecture alone. `TestDatagramSendToProbe`
 replays them, each at its kernel's version: they differ from 6.18.5's only in
 when a `recvfrom` that faults copying the source address writes the length
 cell. They predate the probe's sections Z5 and Z6.
+
+Those runs evaluated Z3's `sock_error(a), drain(a)`, two arguments of one
+`printf`, in the order each compiler chose: GCC on aarch64 read `SO_ERROR`
+first, as the probe means, but GCC on x86-64 drained the socket first, which
+took the pending error, so the x86-64 files' Z3 `variant=keep` rows say
+`error=0` where the kernel held 111. Nothing replays the runners' Z3 rows.
+`udp-sendto.c` now makes each call in its own statement.

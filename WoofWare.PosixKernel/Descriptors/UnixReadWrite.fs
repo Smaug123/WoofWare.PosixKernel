@@ -6,7 +6,9 @@ open System.Collections.Immutable
 [<RequireQualifiedAccess ; NoComparison>]
 type ReadAnswer =
     /// The client stores `bytes` at the start of the process's buffer, and the
-    /// process's call returns `CopyOutBytes.count bytes`.
+    /// process's call returns `CopyOutBytes.count bytes`. The bytes of a read
+    /// of a regular file or of `/dev/urandom` are built only when the client
+    /// fetches them, so the client can learn the count first.
     ///
     /// Empty means that the call moved nothing and **did not touch the buffer
     /// at all**. That is measured rather than incidental: `read(f, NULL, 5)` at
@@ -2456,7 +2458,8 @@ module UnixReadWrite =
         | UserBuffer.Addressless -> Error BufferRefusal.AddresslessAtTransfer
         | UserBuffer.Mapped _ ->
 
-        Ok (Ok (CopyOutBytes.ofImmutableArray (FileContents.read offset transfer contents)), accessed ())
+        // Lazy, so that a client learns the count before any byte is built.
+        Ok (Ok (CopyOutBytes.ofFileRange contents offset transfer), accessed ())
 
     /// `system` after a write to the character device `inode`, through a
     /// description opened `through` a name, answered `answer`: one that moved
