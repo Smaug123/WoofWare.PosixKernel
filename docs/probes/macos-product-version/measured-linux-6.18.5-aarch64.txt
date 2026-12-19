@@ -1,0 +1,4 @@
+# Linux 6.18.5 aarch64, ldd (Debian GLIBC 2.41-12+deb13u4) 2.41
+uname release: 6.18.5
+/proc/sys/kernel entries listed: some
+/proc/sys/kernel entries naming a product version: 0

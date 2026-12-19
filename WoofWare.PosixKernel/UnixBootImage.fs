@@ -88,6 +88,33 @@ module internal HostNameRefusal =
         | HostNameRefusal.TooLong _ -> RefusalKind.Contradictory "name"
         | HostNameRefusal.EmptyOnDarwin -> RefusalKind.Unmodelled
 
+/// Why `UnixBootImage.withMacOsProductVersion` refuses a version.
+[<RequireQualifiedAccess>]
+type internal MacOsProductVersionRefusal =
+    /// The machine runs Linux, which has no macOS product version
+    /// (`docs/probes/macos-product-version` finds no `/proc/sys/kernel` entry
+    /// naming one). Contradictory.
+    | OnLinux of version : MacOsProductVersion
+    /// The version is a null reference, which no client built with a record
+    /// expression.
+    | Null
+
+[<RequireQualifiedAccess>]
+module internal MacOsProductVersionRefusal =
+    /// What this library knows about why it refused the version, for a client
+    /// composing a diagnostic that names its own knob.
+    let describe (refusal : MacOsProductVersionRefusal) : string =
+        match refusal with
+        | MacOsProductVersionRefusal.OnLinux version ->
+            $"the machine runs Linux, which has no macOS product version, so it cannot report %O{version}."
+        | MacOsProductVersionRefusal.Null -> "the version is null."
+
+    /// Which exception a public entry point raises this refusal as.
+    let kind (refusal : MacOsProductVersionRefusal) : RefusalKind =
+        match refusal with
+        | MacOsProductVersionRefusal.OnLinux _ -> RefusalKind.Contradictory "version"
+        | MacOsProductVersionRefusal.Null -> RefusalKind.Null "version"
+
 /// Why `UnixBootImage.withEphemeralPortRange` refuses a range.
 [<RequireQualifiedAccess>]
 type internal EphemeralPortRangeRefusal =
@@ -1202,6 +1229,44 @@ module UnixBootImage =
         =
         tryWithHostName name image
         |> Refusal.orRaise "UnixBootImage.withHostName" HostNameRefusal.kind HostNameRefusal.describe
+
+    /// `withMacOsProductVersion`, with a refusal answered as the `Error` rather than raised.
+    let internal tryWithMacOsProductVersion<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (version : MacOsProductVersion)
+        (image : UnixBootImage<'Thread, 'Handler, 'Address>)
+        : Result<UnixBootImage<'Thread, 'Handler, 'Address>, MacOsProductVersionRefusal>
+        =
+        let machine = image.Machine
+
+        match box version, SimulatedUnixPlatform.flavour machine.UnixPlatform with
+        | null, _ -> Error MacOsProductVersionRefusal.Null
+        | _, SimulatedUnixFlavour.Linux -> Error (MacOsProductVersionRefusal.OnLinux version)
+        | _, SimulatedUnixFlavour.Darwin ->
+            { machine with
+                MacOsProductVersion = Some version
+            }
+            |> withMachine image
+            |> Ok
+
+    /// Set the macOS product version the machine reports
+    /// (`UnixSystem.macOsProductVersion`), which is otherwise
+    /// `MacOsProductVersion.defaultFor` the platform.
+    ///
+    /// Throws `ArgumentException` if the machine runs Linux, which has no
+    /// product version, and `ArgumentNullException`, naming `version`, for a
+    /// null version.
+    let withMacOsProductVersion<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (version : MacOsProductVersion)
+        (image : UnixBootImage<'Thread, 'Handler, 'Address>)
+        : UnixBootImage<'Thread, 'Handler, 'Address>
+        =
+        tryWithMacOsProductVersion version image
+        |> Refusal.orRaise
+            "UnixBootImage.withMacOsProductVersion"
+            MacOsProductVersionRefusal.kind
+            MacOsProductVersionRefusal.describe
 
     /// `withEphemeralPortRange`, with a refusal answered as the `Error` rather than raised.
     let internal tryWithEphemeralPortRange<'Thread, 'Handler, 'Address

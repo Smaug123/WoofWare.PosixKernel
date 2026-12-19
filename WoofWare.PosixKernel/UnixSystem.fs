@@ -966,6 +966,9 @@ type UnixSystemDefect<'Thread, 'Address> =
     /// when its flavour does, to copy a source (Darwin, a cell that is real
     /// storage and a source that is not NULL).
     | ParkedRecvFromLengthRead of thread : Caller<'Thread> * lengthRead : uint32 option
+    /// The machine runs Linux and reports a macOS product version, which no
+    /// Linux machine has.
+    | MacOsProductVersionOnLinux of version : MacOsProductVersion
 
 [<RequireQualifiedAccess>]
 module UnixSystemDefect =
@@ -1352,6 +1355,37 @@ module UnixSystem =
         : SimulatedUnixPlatform
         =
         UnixMachineState.platform system.Machine
+
+    /// `macOsProductVersion`, with a refusal answered as the `Error` rather than raised.
+    let internal tryMacOsProductVersion<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<MacOsProductVersion option, MacOsProductVersionReadRefusal>
+        =
+        match system.Machine.MacOsProductVersion, SimulatedUnixPlatform.kernel (platform system) with
+        | Some version, _ -> Ok (Some version)
+        | None, SimulatedUnixKernel.Linux _ -> Ok None
+        | None, SimulatedUnixKernel.Darwin kernel -> Error (MacOsProductVersionReadRefusal.Unconfigured kernel)
+
+    /// The macOS product version the machine reports, as
+    /// `kern.osproductversion` and Foundation's
+    /// `-[NSProcessInfo operatingSystemVersion]` do (see
+    /// `UnixBootImage.withMacOsProductVersion`); `None` exactly when the
+    /// machine runs Linux, which has none.
+    ///
+    /// Throws `UnmodelledException` if the machine runs a Darwin kernel for
+    /// which this library knows no default release
+    /// (`MacOsProductVersion.defaultFor`), and none was configured.
+    let macOsProductVersion<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : MacOsProductVersion option
+        =
+        tryMacOsProductVersion system
+        |> Refusal.orRaise
+            "UnixSystem.macOsProductVersion"
+            MacOsProductVersionReadRefusal.kind
+            MacOsProductVersionReadRefusal.describe
 
     /// The number of logical processors the machine reports to the process:
     /// at least 1, and fixed at boot (`UnixBootImage.withProcessorCount`).
@@ -2871,6 +2905,12 @@ module UnixSystem =
                 | SimulatedUnixFlavour.Darwin, TcpTimeWaitSysctls.Darwin _ -> []
                 | flavour, _ -> [ UnixSystemDefect.TimeWaitSysctlsNotOfFlavour flavour ]
 
+            let productVersion =
+                match SimulatedUnixPlatform.flavour machine.UnixPlatform, machine.MacOsProductVersion with
+                | SimulatedUnixFlavour.Linux, Some version -> [ UnixSystemDefect.MacOsProductVersionOnLinux version ]
+                | SimulatedUnixFlavour.Linux, None
+                | SimulatedUnixFlavour.Darwin, _ -> []
+
             let entries =
                 machine.TimeWaits
                 |> Map.toList
@@ -2902,7 +2942,7 @@ module UnixSystem =
                     misrecorded @ beside
                 )
 
-            sysctls @ entries
+            sysctls @ productVersion @ entries
 
         let phaseKindMismatches =
             SocketTable.all machine.Sockets
@@ -4829,6 +4869,7 @@ module UnixSystem =
                     EntropyPool = EntropyPool.ofSeed defaultEntropySeed
                     ProcessorCount = defaultProcessorCount
                     HostName = defaultHostName
+                    MacOsProductVersion = MacOsProductVersion.defaultFor platform
                     UserBufferCheck = defaultUserBufferCheck platform
                     UnixPlatform = platform
                     CommittedFileSystem = CommittedFileSystem.initial filesystem

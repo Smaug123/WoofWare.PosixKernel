@@ -87,6 +87,7 @@
     <Compile Include="FileSystem\OwnerChangeRules.fs"/>
     <Compile Include="Networking\UnconnectedSocketRules.fs"/>
     <Compile Include="SimulatedUnixPlatform.fs" />
+    <Compile Include="MacOsProductVersion.fs" />
     <Compile Include="FileSystem\FileSystemStatistics.fs"/>
     <Compile Include="Descriptors\PipeBuffer.fs"/>
     <Compile Include="Descriptors\PipeState.fs"/>
