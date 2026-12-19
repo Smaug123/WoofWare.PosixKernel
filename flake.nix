@@ -19,9 +19,11 @@
         config.allowUnfree = true;
       };
       pname = "WoofWare.PosixKernel";
-      # The library targets net8.0 and the tests net10.0; the .NET 10 SDK builds both, and
-      # the .NET 10 runtime is the only one the test host needs.
-      dotnet-sdk = pkgs.dotnetCorePackages.sdk_10_0;
+      # Keep the .NET 10 targeting pack and runtime for the net10.0 test host.
+      dotnet-sdk = pkgs.dotnetCorePackages.combinePackages [
+        pkgs.dotnetCorePackages.sdk_11_0
+        pkgs.dotnetCorePackages.sdk_10_0
+      ];
       dotnet-runtime = pkgs.dotnetCorePackages.runtime_10_0;
       version = "0.1";
       dotnetTool = dllOverride: toolName: toolVersion: hash:
