@@ -284,8 +284,10 @@ module internal InotifyDelivery =
         // name of it goes: with any name, or with its last, once no
         // description holds it through another. Every description onto a
         // file holds the name it was opened through, and nothing else in this
-        // model holds a file's name (Linux's bound AF_UNIX socket holds its
-        // path's, which the model does not).
+        // model holds a file's name, which has no pathname sockets. A bound
+        // AF_UNIX socket holds its path's name until it closes (measured,
+        // docs/probes/inotify-bound-socket), so modelling them adds a holder
+        // here, as `OpenFileTable.holdsInode` and `holdsLinkedName` are.
         let goesWithName (inode : InodeNumber) : bool =
             match fileGoes with
             | LinuxFileGoesForInotify.WithAnyName -> true

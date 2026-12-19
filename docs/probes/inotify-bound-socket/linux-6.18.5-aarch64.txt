@@ -1,0 +1,9 @@
+6.18.5 aarch64
+held-unlink	wd=2 ATTRIB | wd=1 DELETE s
+held-close	wd=2 DELETE_SELF | wd=2 IGNORED
+listen-unlink	wd=2 ATTRIB | wd=1 DELETE s
+listen-close	wd=2 DELETE_SELF | wd=2 IGNORED
+closed-close	(none)
+closed-unlink	wd=2 ATTRIB | wd=2 DELETE_SELF | wd=2 IGNORED | wd=1 DELETE s
+linked-unlink	wd=2 ATTRIB | wd=1 DELETE s
+linked-close	(none)
