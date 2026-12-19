@@ -195,3 +195,19 @@ module TestCopyOutBytes =
 
             if allocated > 64L * 1024L then
                 failwith $"comparing two built 16 MiB values allocated %d{allocated} bytes"
+
+    [<Test>]
+    let ``distinct values of one length hash apart`` () : unit =
+        let values =
+            [ 1UL .. 40UL ] |> List.map (fun seed -> valueOf (Source.Drawn (seed, 65536)))
+
+        let set = Collections.Generic.HashSet<CopyOutBytes> ()
+        let before = GC.GetAllocatedBytesForCurrentThread ()
+
+        for value in values do
+            set.Add value |> shouldEqual true
+
+        let allocated = GC.GetAllocatedBytesForCurrentThread () - before
+
+        if allocated > 1024L * 1024L then
+            failwith $"adding 40 distinct 64 KiB draws to a set allocated %d{allocated} bytes"

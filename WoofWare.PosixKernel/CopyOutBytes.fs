@@ -74,7 +74,20 @@ type CopyOutBytes =
             | _ -> byChunks ()
         | _ -> false
 
-    override this.GetHashCode () : int = hash this.Length
+    // The length and the first few bytes, which equal values share whatever
+    // their sources, so that distinct values of one length rarely collide,
+    // and hashing never builds more than those few.
+    override this.GetHashCode () : int =
+        // Combined by hand rather than with `System.HashCode`, whose seed
+        // differs from one process to the next.
+        let mutable hash = this.Length
+
+        let prefix = this.Range 0 (min this.Length 16)
+
+        for i in 0 .. prefix.Length - 1 do
+            hash <- hash * 31 + int prefix.[i]
+
+        hash
 
 [<RequireQualifiedAccess>]
 module CopyOutBytes =
