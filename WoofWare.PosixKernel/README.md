@@ -614,8 +614,9 @@ A rename is `IN_MOVE_SELF` at the moved inode's own watch, after the other recor
 A watched inode goes, for inotify, when a name of it goes while it has no link left, as Linux's dentry does, rather than when the inode itself does:
 a name goes at an unlink, `rmdir` or rename over it while no description was opened through it, or at the close of the last description opened through it since it was unlinked (a name linked again is another name).
 Which of its names a file goes with depends on how the kernel was built (`LinuxFileGoesForInotify`): with any of them (`WithAnyName`), or with its last, once no description holds it through another (`WithLastName`).
-Its watches then queue `IN_DELETE_SELF` if they ask for it, and `IN_IGNORED`, and end, before the `IN_DELETE` of the name at its directory; afterwards `inotify_rm_watch` of one answers `EINVAL`.
-So a file opened through one name and unlinked through another goes at that unlink with any name, though the descriptor still reads it, and at the descriptor's close with its last; a directory, having one name, goes when nothing holds it, a process standing in it included.
+Its watches then queue `IN_DELETE_SELF` if they ask for it, and `IN_IGNORED`, and end; afterwards `inotify_rm_watch` of one answers `EINVAL`.
+Where the call that removes a name is the one that ends them, they end before that name's `IN_DELETE` at its directory; where the inode goes later, at a release, they end then, after it.
+So a file opened through one name and unlinked through another goes at that unlink with any name, though the descriptor still reads it, and at the description's release with its last; a directory, having one name, goes when nothing holds it, a process standing in it included.
 A change to a directory whose last name has gone (by `rmdir`, or a rename over it), reached by "." or ".." (from the current directory, say) or through a descriptor opened that way, is reported as one through a name since unlinked: at the watch on the directory it was last named in, under the name it had when that name went, and then at its own.
 A watch asking for an event this kernel does not raise, `IN_ACCESS`, `IN_OPEN` or `IN_UNMOUNT`, or carrying `IN_ONESHOT`, is refused.
 Darwin has no inotify, and every call throws `PlatformNotSupportedException`.
