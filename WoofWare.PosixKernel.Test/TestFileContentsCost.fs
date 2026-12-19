@@ -118,3 +118,58 @@ module TestFileContentsCost =
         match answer with
         | Ok (ReadAnswer.Completed bytes) -> bytes.Length |> shouldEqual 16
         | other -> failwith $"pread: %A{other}"
+
+    [<Test>]
+    let ``a large read answers its count without building its bytes`` () : unit =
+        let fd, system = withFile 0
+        let length = 256L * 1024L * 1024L
+        let system = InotifyReplay.ftruncate fd length system
+
+        // A `read` and a `pread` asking for every byte, and for more than one
+        // call moves.
+        for count in [ uint64 length ; uint64 Int32.MaxValue ] do
+            let readAnswer, allocated =
+                allocatedBy (fun () ->
+                    UnixReadWrite.tryRead (Callers.leader system) fd (UserBuffer.Mapped ()) count system
+                )
+
+            if allocated > 1024L * 1024L then
+                failwith $"a read of %d{count} bytes from a 256 MiB file allocated %d{allocated} bytes"
+
+            match readAnswer with
+            | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), _) ->
+                CopyOutBytes.count bytes |> shouldEqual (int length)
+
+                List.ofSeq (CopyOutBytes.range (int length - 2) 2 bytes)
+                |> shouldEqual [ 0uy ; 0uy ]
+            | other -> failwith $"read: %A{other}"
+
+            let preadAnswer, allocated =
+                allocatedBy (fun () -> PReadUnchanged.pread fd (UserBuffer.Mapped ()) count 0L system)
+
+            if allocated > 1024L * 1024L then
+                failwith $"a pread of %d{count} bytes from a 256 MiB file allocated %d{allocated} bytes"
+
+            match preadAnswer with
+            | Ok (ReadAnswer.Completed bytes) -> CopyOutBytes.count bytes |> shouldEqual (int length)
+            | other -> failwith $"pread: %A{other}"
+
+    [<Test>]
+    let ``two equal reads of a large file compare without building their bytes`` () : unit =
+        let fd, system = withFile 0
+        let length = 256L * 1024L * 1024L
+        let system = InotifyReplay.ftruncate fd length system
+
+        let readAll () : CopyOutBytes =
+            match PReadUnchanged.pread fd (UserBuffer.Mapped ()) (uint64 length) 0L system with
+            | Ok (ReadAnswer.Completed bytes) -> bytes
+            | other -> failwith $"pread: %A{other}"
+
+        let first = readAll ()
+        let second = readAll ()
+
+        let equal, allocated = allocatedBy (fun () -> first.Equals second)
+        equal |> shouldEqual true
+
+        if allocated > 64L * 1024L then
+            failwith $"comparing two equal reads of a 256 MiB file allocated %d{allocated} bytes"
