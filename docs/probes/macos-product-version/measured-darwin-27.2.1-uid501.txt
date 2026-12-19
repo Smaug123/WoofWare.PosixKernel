@@ -1,0 +1,9 @@
+# Darwin 27.2.0 arm64, 27.2.1, uid 501
+uname release: 27.2.0
+kern.osrelease: 27.2.0
+kern.osproductversion: 27.2.1
+before Foundation: objc_getClass("NSProcessInfo") is null: yes
+before Foundation: [NSProcessInfo processInfo] is null: yes
+after Foundation: objc_getClass("NSProcessInfo") is null: no
+after Foundation: [NSProcessInfo processInfo] is null: no
+after Foundation: operatingSystemVersion: 27.2.1

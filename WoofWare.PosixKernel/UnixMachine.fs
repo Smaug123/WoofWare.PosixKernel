@@ -268,6 +268,17 @@ type internal UnixMachineState =
             /// different name with `UnixBootImage.withHostName`, which refuses
             /// one longer than the flavour holds.
             HostName : UnixByteString
+            /// The macOS product version the machine reports. Machine
+            /// configuration rather than a fact of the platform, since two
+            /// machines running one Darwin kernel can run different macOS
+            /// releases (`MacOsProductVersion`).
+            ///
+            /// Defaults to `MacOsProductVersion.defaultFor` the platform; a client
+            /// chooses a different version with
+            /// `UnixBootImage.withMacOsProductVersion`, which refuses one on
+            /// Linux. `None` on Linux, which has none, and on a Darwin machine
+            /// whose kernel has no default and whose client chose none.
+            MacOsProductVersion : MacOsProductVersion option
             /// Whether this machine's kernel screens a read or write buffer before
             /// it performs the operation, and if so the greatest value
             /// `address + length` may take: the machine's `TASK_SIZE_MAX`.

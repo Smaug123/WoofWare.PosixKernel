@@ -104,6 +104,7 @@ module TestBootImage =
                     "withIpv6OnlyByDefault"
                     "withLeaderThreadId"
                     "withLocalIpv4Addresses"
+                    "withMacOsProductVersion"
                     "withMount"
                     "withPipeDevice"
                     "withProcessId"

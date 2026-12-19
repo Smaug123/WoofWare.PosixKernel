@@ -2630,6 +2630,17 @@ WoofWare.PosixKernel.ListenState.Equals [method]: (WoofWare.PosixKernel.ListenSt
 WoofWare.PosixKernel.ListenState.get_Backlog [method]: unit -> int
 WoofWare.PosixKernel.ListenState.get_Queue [method]: unit -> WoofWare.PosixKernel.QueuedConnection list
 WoofWare.PosixKernel.ListenState.Queue [property]: [read-only] WoofWare.PosixKernel.QueuedConnection list
+WoofWare.PosixKernel.MacOsProductVersion inherit obj, implements WoofWare.PosixKernel.MacOsProductVersion System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.MacOsProductVersion System.IComparable, System.IComparable, System.Collections.IStructuralComparable
+WoofWare.PosixKernel.MacOsProductVersion..ctor [constructor]: (System.UInt32, System.UInt32, System.UInt32)
+WoofWare.PosixKernel.MacOsProductVersion.Equals [method]: (WoofWare.PosixKernel.MacOsProductVersion, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.MacOsProductVersion.get_MajorVersion [method]: unit -> System.UInt32
+WoofWare.PosixKernel.MacOsProductVersion.get_MinorVersion [method]: unit -> System.UInt32
+WoofWare.PosixKernel.MacOsProductVersion.get_PatchVersion [method]: unit -> System.UInt32
+WoofWare.PosixKernel.MacOsProductVersion.MajorVersion [property]: [read-only] System.UInt32
+WoofWare.PosixKernel.MacOsProductVersion.MinorVersion [property]: [read-only] System.UInt32
+WoofWare.PosixKernel.MacOsProductVersion.PatchVersion [property]: [read-only] System.UInt32
+WoofWare.PosixKernel.MacOsProductVersionModule inherit obj
+WoofWare.PosixKernel.MacOsProductVersionModule.defaultFor [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.MacOsProductVersion option
 WoofWare.PosixKernel.MessageFlag inherit obj, implements WoofWare.PosixKernel.MessageFlag System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.MessageFlag System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 31 cases
 WoofWare.PosixKernel.MessageFlag+Tags inherit obj
 WoofWare.PosixKernel.MessageFlag+Tags.Batch [static field]: int = 17
@@ -7896,6 +7907,7 @@ WoofWare.PosixKernel.UnixBootImage.withInotifyLimits [static method]: WoofWare.P
 WoofWare.PosixKernel.UnixBootImage.withIpv6OnlyByDefault [static method]: bool -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.UnixBootImage.withLeaderThreadId [static method]: System.UInt64 -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.UnixBootImage.withLocalIpv4Addresses [static method]: WoofWare.PosixKernel.Ipv4Address list -> WoofWare.PosixKernel.Ipv4Prefix list -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.UnixBootImage.withMacOsProductVersion [static method]: WoofWare.PosixKernel.MacOsProductVersion -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.UnixBootImage.withMount [static method]: WoofWare.PosixKernel.EmulatedMount option -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.UnixBootImage.withPipeDevice [static method]: System.Int64 option -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.UnixBootImage.withProcessId [static method]: WoofWare.PosixKernel.ProcessId -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
@@ -9027,6 +9039,7 @@ WoofWare.PosixKernel.UnixSystem.get_pipedStandardStreams [static method]: unit -
 WoofWare.PosixKernel.UnixSystem.initial [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.UnixSystem.launch [static method]: 'Thread WoofWare.PosixKernel.ProcessLaunch -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> (WoofWare.PosixKernel.ProcessId * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)
 WoofWare.PosixKernel.UnixSystem.leader [static method]: WoofWare.PosixKernel.ProcessId -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> 'Thread
+WoofWare.PosixKernel.UnixSystem.macOsProductVersion [static method]: WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.MacOsProductVersion option
 WoofWare.PosixKernel.UnixSystem.mount [static method]: WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.EmulatedMount
 WoofWare.PosixKernel.UnixSystem.nanosecondsSinceBoot [static method]: WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> System.Int64
 WoofWare.PosixKernel.UnixSystem.openFiles [static method]: WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.OpenFileTable

@@ -165,6 +165,7 @@
     <Compile Include="TestUnixEntropy.fs" />
     <Compile Include="TestEntropyAgainstHost.fs" />
     <Compile Include="TestGetHostName.fs" />
+    <Compile Include="TestMacOsProductVersion.fs" />
     <Compile Include="TestGetHostNameAgainstHost.fs" />
     <Compile Include="TestFileSystemType.fs" />
     <Compile Include="TestDirectorySize.fs" />
@@ -424,6 +425,9 @@
     <!-- docs/probes/stat-output-buffer. `TestStatDestination` replays every row. -->
     <EmbeddedResource Include="..\docs\probes\stat-output-buffer\measured-linux-6.18.5-aarch64-uid65534.txt" LogicalName="WoofWare.PosixKernel.Test.stat-output-buffer.linux.txt" />
     <EmbeddedResource Include="..\docs\probes\stat-output-buffer\measured-darwin-27.2-uid501.txt" LogicalName="WoofWare.PosixKernel.Test.stat-output-buffer.darwin.txt" />
+    <!-- docs/probes/macos-product-version. `TestMacOsProductVersion` reads both. -->
+    <EmbeddedResource Include="..\docs\probes\macos-product-version\measured-darwin-27.2.1-uid501.txt" LogicalName="WoofWare.PosixKernel.Test.macos-product-version.darwin.txt" />
+    <EmbeddedResource Include="..\docs\probes\macos-product-version\measured-linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.macos-product-version.linux.txt" />
     <!-- docs/probes/gethostname. `TestGetHostName` replays every row. -->
     <EmbeddedResource Include="..\docs\probes\gethostname\measured-linux-6.18.5-aarch64-uid0.txt" LogicalName="WoofWare.PosixKernel.Test.gethostname.linux.txt" />
     <EmbeddedResource Include="..\docs\probes\gethostname\measured-darwin-27.2-uid501.txt" LogicalName="WoofWare.PosixKernel.Test.gethostname.darwin.txt" />
