@@ -176,3 +176,22 @@ module TestCopyOutBytes =
 
         if allocated > 64L * 1024L then
             failwith $"comparing two equal 16 MiB draws allocated %d{allocated} bytes"
+
+    [<Test>]
+    let ``two built values compare without allocating`` () : unit =
+        let count = 16 * 1024 * 1024
+        let bytes = Array.init count byte
+        let a = valueOf (Source.Built bytes)
+        let b = valueOf (Source.Built (Array.copy bytes))
+        let changed = Array.copy bytes
+        changed.[count - 1] <- changed.[count - 1] + 1uy
+        let c = valueOf (Source.Built changed)
+
+        for other, expected in [ b, true ; c, false ] do
+            let before = GC.GetAllocatedBytesForCurrentThread ()
+            let equal = a.Equals other
+            let allocated = GC.GetAllocatedBytesForCurrentThread () - before
+            equal |> shouldEqual expected
+
+            if allocated > 64L * 1024L then
+                failwith $"comparing two built 16 MiB values allocated %d{allocated} bytes"

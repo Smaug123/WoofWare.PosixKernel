@@ -55,27 +55,23 @@ type CopyOutBytes =
     override this.Equals (other : obj) : bool =
         match other with
         | :? CopyOutBytes as other ->
-            // Two values that describe the same bytes the same way are equal
-            // without building either.
-            let sameDescription =
-                match this, other with
-                | CopyOutBytes.Built a, CopyOutBytes.Built b -> a = b
-                | CopyOutBytes.Drawn a, CopyOutBytes.Drawn b -> a = b
-                | _ -> false
+            // Compared a chunk at a time, so that comparing two long values
+            // never builds either whole.
+            let byChunks () : bool =
+                let chunk = 65536
 
-            Object.ReferenceEquals (this, other)
-            || sameDescription
-            || this.Length = other.Length
-               && (
-                   // Compared a chunk at a time, so that comparing two long values
-                   // never builds either whole.
-                   let chunk = 65536
-
-                   seq { 0..chunk .. this.Length - 1 }
+                this.Length = other.Length
+                && seq { 0..chunk .. this.Length - 1 }
                    |> Seq.forall (fun offset ->
                        let length = min chunk (this.Length - offset)
                        (this.Range offset length).AsSpan().SequenceEqual ((other.Range offset length).AsSpan ())
-                   ))
+                   )
+
+            match this, other with
+            | CopyOutBytes.Built a, CopyOutBytes.Built b -> a.AsSpan().SequenceEqual (b.AsSpan ())
+            // The same draw is the same bytes, built or not.
+            | CopyOutBytes.Drawn a, CopyOutBytes.Drawn b when a = b -> true
+            | _ -> byChunks ()
         | _ -> false
 
     override this.GetHashCode () : int = hash this.Length
