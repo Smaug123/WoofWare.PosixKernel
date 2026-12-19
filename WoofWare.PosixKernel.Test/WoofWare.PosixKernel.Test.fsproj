@@ -1,9 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- net10.0 rather than the library's net8.0: the Nix devshell carries only the
-         net10 runtime, so a net8.0 test host has nothing to run on. -->
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- The test host uses the runtime in the devshell. The published library targets net8.0. -->
+    <TargetFramework>net11.0</TargetFramework>
     <IsPackable>false</IsPackable>
     <OutputType>Exe</OutputType>
     <!-- NUnit runs a test per core, and the property tests allocate heavily. Under workstation
@@ -1026,16 +1025,6 @@
     <PackageReference Include="FsCheck.NUnit" Version="3.3.2" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1"/>
     <PackageReference Include="ApiSurface" Version="5.0.10" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- ApiSurface reaches System.Formats.Asn1 6.0.0 through NuGet.Packaging's dependency on
-         System.Security.Cryptography.Pkcs 6.0.4. The shared framework carries a newer
-         System.Formats.Asn1, which wins at run time, so the package's copy is never deployed. A
-         stock .NET 10 SDK prunes the package from the graph for that reason, but the Nix-packaged
-         SDK lacks the prune data (see AllowMissingPrunePackageData in Directory.Build.props), so
-         NuGet audits it instead. -->
-    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-447r-wph3-92pm" />
   </ItemGroup>
 
 </Project>

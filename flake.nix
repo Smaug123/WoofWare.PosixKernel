@@ -11,18 +11,16 @@
     flake-utils,
     ...
   }:
-  # flake-utils' default systems less x86_64-darwin, whose support nixpkgs dropped
-  # in 26.11: from then on, evaluating anything for it fails.
+    # flake-utils' default systems less x86_64-darwin, whose support nixpkgs dropped
+    # in 26.11: from then on, evaluating anything for it fails.
     flake-utils.lib.eachSystem ["aarch64-darwin" "aarch64-linux" "x86_64-linux"] (system: let
       pkgs = import nixpkgs {
         inherit system;
         config.allowUnfree = true;
       };
       pname = "WoofWare.PosixKernel";
-      # The library targets net8.0 and the tests net10.0; the .NET 10 SDK builds both, and
-      # the .NET 10 runtime is the only one the test host needs.
-      dotnet-sdk = pkgs.dotnetCorePackages.sdk_10_0;
-      dotnet-runtime = pkgs.dotnetCorePackages.runtime_10_0;
+      dotnet-sdk = pkgs.dotnetCorePackages.sdk_11_0;
+      dotnet-runtime = pkgs.dotnetCorePackages.runtime_11_0;
       version = "0.1";
       dotnetTool = dllOverride: toolName: toolVersion: hash:
         pkgs.stdenvNoCC.mkDerivation rec {
