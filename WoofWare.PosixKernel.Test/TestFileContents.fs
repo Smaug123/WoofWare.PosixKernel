@@ -213,6 +213,58 @@ module TestFileContents =
 
         Check.One (config, Prop.forAll (Arb.fromGen gen) property)
 
+    /// What a read of a regular file answers: its bytes as a range of the
+    /// file, built only when they are fetched.
+    [<Test>]
+    let ``a lazy range of a file is the eager read, whole and in parts`` () : unit =
+        let gen =
+            gen {
+                let! initial, ops = caseGen
+
+                let contents =
+                    (FileContents.ofImmutableArray (ImmutableArray.CreateRange initial), ops)
+                    ||> List.fold apply
+
+                let length = FileContents.length contents
+                let! offset = position |> Gen.map (fun offset -> min offset length)
+                let! count = Gen.frequency [ 3, Gen.choose (0, 10) ; 1, Gen.choose (0, 3 * page) ]
+                let count = int (min (int64 count) (length - offset))
+                let! partOffset = Gen.choose (0, count)
+                let! partLength = Gen.choose (0, count - partOffset)
+                return initial, ops, offset, count, partOffset, partLength
+            }
+
+        let property
+            (initial : byte[], ops : Op list, offset : int64, count : int, partOffset : int, partLength : int)
+            : unit
+            =
+            let contents =
+                (FileContents.ofImmutableArray (ImmutableArray.CreateRange initial), ops)
+                ||> List.fold apply
+
+            let lazyBytes = CopyOutBytes.ofFileRange contents offset count
+            let eager = FileContents.read offset count contents
+
+            CopyOutBytes.count lazyBytes |> shouldEqual count
+            CopyOutBytes.bytes lazyBytes |> Seq.toArray |> shouldEqual (Seq.toArray eager)
+
+            CopyOutBytes.range partOffset partLength lazyBytes
+            |> Seq.toArray
+            |> shouldEqual (FileContents.read (offset + int64 partOffset) partLength contents |> Seq.toArray)
+
+            lazyBytes |> shouldEqual (CopyOutBytes.ofImmutableArray eager)
+
+        Check.One (config, Prop.forAll (Arb.fromGen gen) property)
+
+    [<Test>]
+    let ``a range that does not lie within the file is refused`` () : unit =
+        let contents =
+            FileContents.ofImmutableArray (ImmutableArray.CreateRange [ 1uy ; 2uy ; 3uy ])
+
+        for offset, count in [ -1L, 1 ; 0L, -1 ; 0L, 4 ; 3L, 1 ; 4L, 0 ; Int64.MaxValue, 1 ] do
+            (fun () -> CopyOutBytes.ofFileRange contents offset count |> ignore)
+            |> shouldFail<ArgumentException>
+
     /// Equal exactly when the bytes and the holes agree, and ordered
     /// consistently with that. Drawn from a small alphabet, so that two
     /// histories often reach the same value.
