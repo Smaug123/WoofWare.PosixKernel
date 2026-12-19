@@ -72,7 +72,7 @@ module TestFileContentsCost =
 
         match PReadUnchanged.pread fd (UserBuffer.Mapped ()) 8UL (int64 sixteenMebibytes - 4L) system with
         | Ok (ReadAnswer.Completed bytes) ->
-            List.ofSeq bytes
+            List.ofSeq (CopyOutBytes.bytes bytes)
             |> shouldEqual [ 0xABuy ; 0xABuy ; 0xABuy ; 0xABuy ; 0xCDuy ; 0xCDuy ; 0xCDuy ; 0xCDuy ]
         | other -> failwith $"pread: %A{other}"
 
@@ -99,7 +99,8 @@ module TestFileContentsCost =
 
         // And what the extension made reads as zero, anywhere in it.
         match PReadUnchanged.pread fd (UserBuffer.Mapped ()) 4UL (200L * 1024L * 1024L) system with
-        | Ok (ReadAnswer.Completed bytes) -> List.ofSeq bytes |> shouldEqual [ 0uy ; 0uy ; 0uy ; 0uy ]
+        | Ok (ReadAnswer.Completed bytes) ->
+            List.ofSeq (CopyOutBytes.bytes bytes) |> shouldEqual [ 0uy ; 0uy ; 0uy ; 0uy ]
         | other -> failwith $"pread: %A{other}"
 
     [<Test>]

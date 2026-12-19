@@ -773,7 +773,7 @@ module TestSocketOptions =
         match withLinger 1 with
         | client, Ok (AcceptOutcome.DroppedConnection UnixError.EINVAL, system) ->
             clientRead client system
-            |> shouldEqual (ReadAnswer.Completed ImmutableArray.Empty)
+            |> shouldEqual (ReadAnswer.Completed CopyOutBytes.empty)
         | other -> failwith $"expected a dropped connection, got %A{other}"
 
     // ------------------------------------------------------------------

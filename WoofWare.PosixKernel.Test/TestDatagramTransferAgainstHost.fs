@@ -343,7 +343,11 @@ module TestDatagramTransferAgainstHost =
                 {
                     Returned = int64 bytes.Length
                     Errno = 0
-                    Received = if mapped then received (Seq.toArray bytes) else "-"
+                    Received =
+                        if mapped then
+                            received (Seq.toArray (CopyOutBytes.bytes bytes))
+                        else
+                            "-"
                 }
             | ReadAnswer.Failed error ->
                 {
@@ -351,7 +355,6 @@ module TestDatagramTransferAgainstHost =
                     Errno = errno error
                     Received = "-"
                 }
-            | ReadAnswer.Drawn _ -> failwith "a socket draws no entropy"
 
         let sendOne
             (fd : int)

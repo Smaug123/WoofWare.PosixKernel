@@ -2500,7 +2500,7 @@ module TestStepOracle =
 
             match UnixSystem.step leader (Syscall.PRead (6, UserBuffer.Mapped (), 16UL, 0L)) afterPWrite with
             | SteppedCall.PRead (ReadAnswer.Completed read, _) ->
-                List.ofSeq read |> shouldEqual (List.ofSeq (bytes "aXYlo"))
+                List.ofSeq (CopyOutBytes.bytes read) |> shouldEqual (List.ofSeq (bytes "aXYlo"))
             | other -> failwith $"pread: %A{Stepped.view other}"
 
             let afterSend =
@@ -2511,7 +2511,7 @@ module TestStepOracle =
 
             match UnixSystem.step leader (Syscall.Recv (11, UserBuffer.Mapped (), 16UL, 0)) afterSend with
             | SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Completed read), _) ->
-                List.ofSeq read |> shouldEqual (List.ofSeq (bytes "abcd"))
+                List.ofSeq (CopyOutBytes.bytes read) |> shouldEqual (List.ofSeq (bytes "abcd"))
             | other -> failwith $"recv: %A{Stepped.view other}"
 
     [<Test>]

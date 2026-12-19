@@ -720,7 +720,7 @@ module internal InotifyReplay =
         : ReadRecord list * UnixSystem<int, string, unit>
         =
         match UnixReadWrite.tryRead (Callers.thread 0 system) fd (UserBuffer.Mapped ()) (uint64 count) system with
-        | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) -> parse bytes, system
+        | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) -> parse (CopyOutBytes.bytes bytes), system
         | other -> failwith $"read(%d{fd}, %d{count}): %A{other}"
 
     /// Every record the non-blocking instance `fd` holds, read until `EAGAIN`.
@@ -733,7 +733,8 @@ module internal InotifyReplay =
             match
                 UnixReadWrite.tryRead (Callers.thread 0 system) fd (UserBuffer.Mapped ()) (uint64 (1 <<< 20)) system
             with
-            | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) -> go (acc @ parse bytes) system
+            | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) ->
+                go (acc @ parse (CopyOutBytes.bytes bytes)) system
             | Ok (ReadOutcome.Answered (ReadAnswer.Failed UnixError.EAGAIN), system) -> acc, system
             | other -> failwith $"read(%d{fd}): %A{other}"
 

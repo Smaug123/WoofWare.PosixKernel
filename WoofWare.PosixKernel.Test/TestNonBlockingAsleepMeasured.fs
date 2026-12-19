@@ -212,7 +212,6 @@ module TestNonBlockingAsleepMeasured =
         | ReadOutcome.Answered (ReadAnswer.Failed error) -> Step.Answered (Error error), system
         | ReadOutcome.WouldBlock _ -> Step.Sleeps, system
         | ReadOutcome.Interrupted -> Step.Interrupted, system
-        | other -> failwith $"%s{where}: the read came to %A{other}"
 
     /// `thread` writes `count` bytes through `fd`.
     let private writeCall

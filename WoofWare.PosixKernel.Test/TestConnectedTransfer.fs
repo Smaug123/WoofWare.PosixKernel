@@ -327,7 +327,7 @@ module TestConnectedTransfer =
                 | answer, system -> answer, system
 
             let answer, system = readToEnd system
-            answer |> shouldEqual (ReadAnswer.Completed ImmutableArray.Empty)
+            answer |> shouldEqual (ReadAnswer.Completed CopyOutBytes.empty)
             assertClean system
 
     [<Test>]
@@ -735,7 +735,7 @@ module TestConnectedTransfer =
 
         let total, last, system = readAll 0 system
         total |> shouldEqual 25000
-        last |> shouldEqual (ReadAnswer.Completed ImmutableArray.Empty)
+        last |> shouldEqual (ReadAnswer.Completed CopyOutBytes.empty)
         level system |> shouldEqual 0x2001s
         assertClean system
 
@@ -882,7 +882,7 @@ module TestConnectedTransfer =
 
                 let drained, last, system = drain 0L system
                 drained |> shouldEqual filled
-                last |> shouldEqual (ReadAnswer.Completed ImmutableArray.Empty)
+                last |> shouldEqual (ReadAnswer.Completed CopyOutBytes.empty)
 
                 match KeventWorld.readSocketError p system with
                 | GetSockOptAnswer.Reported (OptionValue.Copied (OptionValue.Int 0)), _ -> ()
@@ -2090,10 +2090,10 @@ module TestConnectedTransfer =
                     |> fst
 
                 let bytes (count : int) =
-                    ReadAnswer.Completed (ImmutableArray.Create (payload, 0, count))
+                    ReadAnswer.Completed (CopyOutBytes.ofImmutableArray (ImmutableArray.Create (payload, 0, count)))
 
                 if unread then
                     // What arrived stays readable; then the reset.
                     answers |> shouldEqual [ bytes 50 ; ReadAnswer.Failed UnixError.ECONNRESET ]
                 else
-                    answers |> shouldEqual [ bytes 50 ; ReadAnswer.Completed ImmutableArray.Empty ]
+                    answers |> shouldEqual [ bytes 50 ; ReadAnswer.Completed CopyOutBytes.empty ]

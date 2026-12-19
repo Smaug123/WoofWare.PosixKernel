@@ -94,7 +94,7 @@ module TestFinishFromPark =
         : ImmutableArray<byte> * UnixSystem<int, string, string>
         =
         match UnixReadWrite.read (Callers.leader system) fd (UserBuffer.Mapped "reader") (uint64 count) system with
-        | ReadOutcome.Answered (ReadAnswer.Completed bytes), system -> bytes, system
+        | ReadOutcome.Answered (ReadAnswer.Completed bytes), system -> CopyOutBytes.bytes bytes, system
         | ReadOutcome.Answered (ReadAnswer.Failed UnixError.EAGAIN), system -> ImmutableArray.Empty, system
         | other -> failwith $"the leader's read: %A{other}"
 

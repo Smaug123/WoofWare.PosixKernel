@@ -209,7 +209,7 @@ module TestTcpSendMsgProbe =
         let rec go (chunks : ImmutableArray<byte> list) (system : World) =
             match steppedBy thread (Syscall.Recv (fd, UserBuffer.Mapped 0, 70000UL, dontWait)) system with
             | SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length > 0 ->
-                go (bytes :: chunks) system
+                go (CopyOutBytes.bytes bytes :: chunks) system
             | SteppedCall.Recv (ReadOutcome.Answered _, system) -> List.rev chunks |> Seq.concat |> List.ofSeq, system
             | other -> failwith $"recv: %A{other}"
 
@@ -1087,7 +1087,10 @@ module TestTcpSendMsgProbe =
             | SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length > 0 ->
                 let matches =
                     offset + bytes.Length <= payload.Length
-                    && System.MemoryExtensions.SequenceEqual (bytes.AsSpan (), payload.AsSpan (offset, bytes.Length))
+                    && System.MemoryExtensions.SequenceEqual (
+                        (CopyOutBytes.bytes bytes).AsSpan (),
+                        payload.AsSpan (offset, bytes.Length)
+                    )
 
                 received (offset + bytes.Length) (prefix && matches) system
             | SteppedCall.Recv (ReadOutcome.Answered _, _) -> offset, prefix

@@ -261,7 +261,7 @@ match UnixNamespace.openPath leader (path "/etc/hostname") 0 0 system with
 | OpenOutcome.Answered (DescriptorAnswer.Returned fd), system ->
     match UnixReadWrite.read leader fd (UserBuffer.Mapped ()) 64UL system with
     | ReadOutcome.Answered (ReadAnswer.Completed bytes), _ ->
-        printf "%s" (System.Text.Encoding.ASCII.GetString (bytes.AsSpan ()))
+        printf "%s" (System.Text.Encoding.ASCII.GetString ((CopyOutBytes.bytes bytes).AsSpan ()))
     | outcome, _ -> failwith $"unexpected read: %A{outcome}"
 | outcome, _ -> failwith $"unexpected open: %A{outcome}"
 
@@ -848,7 +848,8 @@ This library never reads or writes user memory.
 A call that moves bytes takes them or returns them, and the client copies them to or from the process's memory.
 
 **Reading.** `UnixReadWrite.read` answers a `ReadOutcome`.
-`ReadOutcome.Answered` holds a `ReadAnswer`: the bytes read (`ReadAnswer.Completed`), for the client to copy into the caller's buffer, and whose length the call returns; or, for `/dev/urandom`, a draw from the entropy pool (`ReadAnswer.Drawn`), whose bytes the client takes with `EntropyDraw.bytes` and whose length is `EntropyDraw.count`; or an errno (`ReadAnswer.Failed`).
+`ReadOutcome.Answered` holds a `ReadAnswer`: the bytes read (`ReadAnswer.Completed`), for the client to copy into the caller's buffer, and whose count the call returns; or an errno (`ReadAnswer.Failed`).
+The bytes are a `CopyOutBytes`, a description of them: `CopyOutBytes.count` says how many there are, and the client builds them with `CopyOutBytes.bytes`, or a range at a time with `CopyOutBytes.range`.
 `ReadOutcome.WouldBlock` is a read that sleeps, and `ReadOutcome.Interrupted` one a signal interrupted, which fails with `EINTR` or restarts as the thread's return to user mode says.
 
 **Writing.** A write stops where the kernel copies from the caller's buffer, as every call that copies in does (see "Calls that copy in from the caller's memory").
@@ -999,7 +1000,7 @@ let woken =
     | [ woken, _ ], written when woken = second ->
         match UnixWait.finish second written with
         | FinishedCall.PipeRead (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) ->
-            printfn "thread 1 read %s" (System.Text.Encoding.ASCII.GetString (bytes.AsSpan ()))
+            printfn "thread 1 read %s" (System.Text.Encoding.ASCII.GetString ((CopyOutBytes.bytes bytes).AsSpan ()))
             resume second system
         | finished -> failwith $"unexpected finish: %A{finished}"
     | wakes, _ -> failwith $"expected thread 1 to wake: %A{wakes}"

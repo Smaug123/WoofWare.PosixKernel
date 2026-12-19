@@ -436,6 +436,17 @@ WoofWare.PosixKernel.CopiedArgument`2.NewReadable [static method]: ('Address, 'T
 WoofWare.PosixKernel.CopiedArgument`2.NewUnmapped [static method]: System.UInt64 -> WoofWare.PosixKernel.CopiedArgument<'Address, 'T>
 WoofWare.PosixKernel.CopiedArgument`2.Opaque [static property]: [read-only] WoofWare.PosixKernel.CopiedArgument<'Address, 'T>
 WoofWare.PosixKernel.CopiedArgument`2.Tag [property]: [read-only] int
+WoofWare.PosixKernel.CopyOutBytes inherit obj
+WoofWare.PosixKernel.CopyOutBytes.get_IsEmpty [method]: unit -> bool
+WoofWare.PosixKernel.CopyOutBytes.get_Length [method]: unit -> int
+WoofWare.PosixKernel.CopyOutBytes.IsEmpty [property]: [read-only] bool
+WoofWare.PosixKernel.CopyOutBytes.Length [property]: [read-only] int
+WoofWare.PosixKernel.CopyOutBytesModule inherit obj
+WoofWare.PosixKernel.CopyOutBytesModule.bytes [static method]: WoofWare.PosixKernel.CopyOutBytes -> System.Byte System.Collections.Immutable.ImmutableArray
+WoofWare.PosixKernel.CopyOutBytesModule.count [static method]: WoofWare.PosixKernel.CopyOutBytes -> int
+WoofWare.PosixKernel.CopyOutBytesModule.empty [static property]: [read-only] WoofWare.PosixKernel.CopyOutBytes
+WoofWare.PosixKernel.CopyOutBytesModule.get_empty [static method]: unit -> WoofWare.PosixKernel.CopyOutBytes
+WoofWare.PosixKernel.CopyOutBytesModule.range [static method]: int -> int -> WoofWare.PosixKernel.CopyOutBytes -> System.Byte System.Collections.Immutable.ImmutableArray
 WoofWare.PosixKernel.CopyRange inherit obj, implements WoofWare.PosixKernel.CopyRange System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.CopyRange System.IComparable, System.IComparable, System.Collections.IStructuralComparable
 WoofWare.PosixKernel.CopyRange..ctor [constructor]: (int, int)
 WoofWare.PosixKernel.CopyRange.ByteCount [property]: [read-only] int
@@ -3997,30 +4008,23 @@ WoofWare.PosixKernel.RawErrnoPortability.NewLinuxOnly [static method]: int -> Wo
 WoofWare.PosixKernel.RawErrnoPortability.NewPlatformDependent [static method]: (int, int) -> WoofWare.PosixKernel.RawErrnoPortability
 WoofWare.PosixKernel.RawErrnoPortability.NewPortable [static method]: int -> WoofWare.PosixKernel.RawErrnoPortability
 WoofWare.PosixKernel.RawErrnoPortability.Tag [property]: [read-only] int
-WoofWare.PosixKernel.ReadAnswer inherit obj, implements WoofWare.PosixKernel.ReadAnswer System.IEquatable, System.Collections.IStructuralEquatable - union type with 3 cases
+WoofWare.PosixKernel.ReadAnswer inherit obj, implements WoofWare.PosixKernel.ReadAnswer System.IEquatable, System.Collections.IStructuralEquatable - union type with 2 cases
 WoofWare.PosixKernel.ReadAnswer+Completed inherit WoofWare.PosixKernel.ReadAnswer
-WoofWare.PosixKernel.ReadAnswer+Completed.bytes [property]: [read-only] System.Byte System.Collections.Immutable.ImmutableArray
-WoofWare.PosixKernel.ReadAnswer+Completed.get_bytes [method]: unit -> System.Byte System.Collections.Immutable.ImmutableArray
-WoofWare.PosixKernel.ReadAnswer+Drawn inherit WoofWare.PosixKernel.ReadAnswer
-WoofWare.PosixKernel.ReadAnswer+Drawn.draw [property]: [read-only] WoofWare.PosixKernel.EntropyDraw
-WoofWare.PosixKernel.ReadAnswer+Drawn.get_draw [method]: unit -> WoofWare.PosixKernel.EntropyDraw
+WoofWare.PosixKernel.ReadAnswer+Completed.bytes [property]: [read-only] WoofWare.PosixKernel.CopyOutBytes
+WoofWare.PosixKernel.ReadAnswer+Completed.get_bytes [method]: unit -> WoofWare.PosixKernel.CopyOutBytes
 WoofWare.PosixKernel.ReadAnswer+Failed inherit WoofWare.PosixKernel.ReadAnswer
 WoofWare.PosixKernel.ReadAnswer+Failed.error [property]: [read-only] WoofWare.PosixKernel.UnixError
 WoofWare.PosixKernel.ReadAnswer+Failed.get_error [method]: unit -> WoofWare.PosixKernel.UnixError
 WoofWare.PosixKernel.ReadAnswer+Tags inherit obj
 WoofWare.PosixKernel.ReadAnswer+Tags.Completed [static field]: int = 0
-WoofWare.PosixKernel.ReadAnswer+Tags.Drawn [static field]: int = 1
-WoofWare.PosixKernel.ReadAnswer+Tags.Failed [static field]: int = 2
+WoofWare.PosixKernel.ReadAnswer+Tags.Failed [static field]: int = 1
 WoofWare.PosixKernel.ReadAnswer.Equals [method]: (WoofWare.PosixKernel.ReadAnswer, System.Collections.IEqualityComparer) -> bool
 WoofWare.PosixKernel.ReadAnswer.get_IsCompleted [method]: unit -> bool
-WoofWare.PosixKernel.ReadAnswer.get_IsDrawn [method]: unit -> bool
 WoofWare.PosixKernel.ReadAnswer.get_IsFailed [method]: unit -> bool
 WoofWare.PosixKernel.ReadAnswer.get_Tag [method]: unit -> int
 WoofWare.PosixKernel.ReadAnswer.IsCompleted [property]: [read-only] bool
-WoofWare.PosixKernel.ReadAnswer.IsDrawn [property]: [read-only] bool
 WoofWare.PosixKernel.ReadAnswer.IsFailed [property]: [read-only] bool
-WoofWare.PosixKernel.ReadAnswer.NewCompleted [static method]: System.Byte System.Collections.Immutable.ImmutableArray -> WoofWare.PosixKernel.ReadAnswer
-WoofWare.PosixKernel.ReadAnswer.NewDrawn [static method]: WoofWare.PosixKernel.EntropyDraw -> WoofWare.PosixKernel.ReadAnswer
+WoofWare.PosixKernel.ReadAnswer.NewCompleted [static method]: WoofWare.PosixKernel.CopyOutBytes -> WoofWare.PosixKernel.ReadAnswer
 WoofWare.PosixKernel.ReadAnswer.NewFailed [static method]: WoofWare.PosixKernel.UnixError -> WoofWare.PosixKernel.ReadAnswer
 WoofWare.PosixKernel.ReadAnswer.Tag [property]: [read-only] int
 WoofWare.PosixKernel.ReadDirectoryAnswer inherit obj, implements WoofWare.PosixKernel.ReadDirectoryAnswer System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.ReadDirectoryAnswer System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 3 cases

@@ -188,7 +188,6 @@ module TestAccessTime =
         match answer with
         | ReadAnswer.Completed bytes -> int64 bytes.Length
         | ReadAnswer.Failed error -> failed cell error
-        | ReadAnswer.Drawn _ -> failwith $"%s{context}: a file read drew from the entropy pool"
 
     /// The probe's fixture in `/w`, which the caller owns: `f` (4096 bytes),
     /// `e` (empty), `d` holding `x`, and `l -> f`, each made as the probe made
@@ -354,7 +353,7 @@ module TestAccessTime =
             let fd, cell = openFile cell "/dev/urandom" 0
 
             match step cell (Syscall.Read (fd, mapped, 16UL)) with
-            | SteppedCall.Read (ReadOutcome.Answered (ReadAnswer.Drawn _), system) ->
+            | SteppedCall.Read (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length = 16 ->
                 Some 16L,
                 None,
                 close

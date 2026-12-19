@@ -380,7 +380,6 @@ module TestFirstWake =
                         | Ok (ReadOutcome.Interrupted, system) -> interrupted thread system
                         | Ok (ReadOutcome.WouldBlock _, system) -> Asleep system
                         | Error refusal -> Refused $"%A{refusal}"
-                        | other -> failwith $"finishing the %s{call}: %A{other}"
             }
         | "write"
         | "tcp-write" ->

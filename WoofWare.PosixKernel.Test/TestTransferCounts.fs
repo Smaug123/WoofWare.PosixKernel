@@ -214,7 +214,7 @@ module TestTransferCounts =
         : Rule * Result<ReadAnswer * int64, BufferRefusal>
         =
         match sharedSteps platform limit buffer (Some position) count with
-        | Error (Rule.AtMaximum, _) -> Rule.AtMaximum, Ok (ReadAnswer.Completed ImmutableArray.Empty, position)
+        | Error (Rule.AtMaximum, _) -> Rule.AtMaximum, Ok (ReadAnswer.Completed CopyOutBytes.empty, position)
         | Error (rule, Ok error) -> rule, Ok (ReadAnswer.Failed error, position)
         | Error (rule, Error refusal) -> rule, Error refusal
         | Ok moved ->
@@ -228,7 +228,7 @@ module TestTransferCounts =
         let transfer = min moved available
 
         if transfer = 0UL then
-            Rule.NothingToMove, Ok (ReadAnswer.Completed ImmutableArray.Empty, position)
+            Rule.NothingToMove, Ok (ReadAnswer.Completed CopyOutBytes.empty, position)
         else
 
         match buffer with
@@ -237,7 +237,9 @@ module TestTransferCounts =
         | UserBuffer.Addressless -> Rule.RefusedAtCopy, Error BufferRefusal.AddresslessAtTransfer
         | UserBuffer.Mapped _ ->
             let bytes = ImmutableArray.Create (content, int position, int transfer)
-            Rule.Moved (moved < count), Ok (ReadAnswer.Completed bytes, position + int64 transfer)
+
+            Rule.Moved (moved < count),
+            Ok (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray bytes), position + int64 transfer)
 
     /// What a write's or a `pwrite`'s admission says, short of where the bytes
     /// go, which each property checks of its own call.
@@ -414,9 +416,8 @@ module TestTransferCounts =
         // lists.
         let normalise (result : Result<ReadAnswer * int64, BufferRefusal>) =
             match result with
-            | Ok (ReadAnswer.Completed bytes, position) -> Ok (Ok (List.ofSeq bytes), position)
+            | Ok (ReadAnswer.Completed bytes, position) -> Ok (Ok (List.ofSeq (CopyOutBytes.bytes bytes)), position)
             | Ok (ReadAnswer.Failed error, position) -> Ok (Error error, position)
-            | Ok (ReadAnswer.Drawn _, _) -> failwith "a read of a file drew from the entropy pool"
             | Error refusal -> Error refusal
 
         normalise expected = normalise actual
@@ -819,13 +820,11 @@ module TestTransferCounts =
             match ReadOutcomes.read fd buffer count system with
             | Ok (ReadAnswer.Failed error, _) -> Seen.Errno error
             | Ok (ReadAnswer.Completed bytes, _) -> Seen.Moved bytes.Length
-            | Ok (ReadAnswer.Drawn _, _) -> failwith "a read drew from the entropy pool"
             | Error _ -> Seen.Refused
         | "pread" ->
             match PReadUnchanged.pread fd buffer count 0L system with
             | Ok (ReadAnswer.Failed error) -> Seen.Errno error
             | Ok (ReadAnswer.Completed bytes) -> Seen.Moved bytes.Length
-            | Ok (ReadAnswer.Drawn _) -> failwith "a pread drew from the entropy pool"
             | Error _ -> Seen.Refused
         | "write" ->
             // `SIGPIPE` ignored, so that a write raising it returns.
@@ -998,7 +997,6 @@ module TestTransferCounts =
             match ReadOutcomes.read fd (UserBuffer.Mapped ()) count system with
             | Ok (ReadAnswer.Failed error, _) -> Seen.Errno error
             | Ok (ReadAnswer.Completed bytes, _) -> Seen.Moved bytes.Length
-            | Ok (ReadAnswer.Drawn _, _) -> failwith "a read of a directory drew from the entropy pool"
             | Error (ReadRefusal.ScannedDirectoryPosition _) -> Seen.Refused
             | Error other -> failwith $"unexpected refusal %A{other}"
 
@@ -1074,7 +1072,6 @@ module TestTransferCounts =
             match PReadUnchanged.pread fd (UserBuffer.Mapped ()) count offset system with
             | Ok (ReadAnswer.Failed error) -> Seen.Errno error
             | Ok (ReadAnswer.Completed bytes) -> Seen.Moved bytes.Length
-            | Ok (ReadAnswer.Drawn _) -> failwith "a pread of a file drew from the entropy pool"
             | Error other -> failwith $"unexpected refusal %A{other}"
 
         let eisdir = Seen.Errno UnixError.EISDIR

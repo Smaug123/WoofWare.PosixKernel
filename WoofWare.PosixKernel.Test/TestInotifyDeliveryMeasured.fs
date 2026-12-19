@@ -189,7 +189,7 @@ module TestInotifyDeliveryMeasured =
             match UnixReadWrite.tryRead (Callers.thread 0 system) fd (UserBuffer.Mapped ()) 1024UL system with
             | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), s) ->
                 system <- s
-                let first = parse bytes |> List.head
+                let first = parse (CopyOutBytes.bytes bytes) |> List.head
 
                 produced.Add (
                     "name-length",

@@ -181,7 +181,6 @@ module TestDatagramTransfer =
         match answer with
         | ReadAnswer.Completed bytes -> $"%d{bytes.Length}"
         | ReadAnswer.Failed error -> $"-1 %O{error}"
-        | ReadAnswer.Drawn _ -> failwith "a socket draws no entropy"
 
     /// A non-blocking `recv(2)` of `count` with `flags`: what it answered,
     /// the bytes, and the system after.
@@ -199,7 +198,7 @@ module TestDatagramTransfer =
         | Ok (ReadOutcome.Answered answer, system) ->
             let bytes =
                 match answer with
-                | ReadAnswer.Completed bytes -> bytes
+                | ReadAnswer.Completed bytes -> CopyOutBytes.bytes bytes
                 | _ -> ImmutableArray.Empty
 
             readShown answer, bytes, system

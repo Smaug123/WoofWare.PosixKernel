@@ -303,9 +303,9 @@ module TestInotifyAgainstHost =
                                         | Ok n ->
                                             let hostBytes = buffer.[0 .. int n - 1]
 
-                                            if hostBytes <> bytes.AsSpan().ToArray () then
+                                            if hostBytes <> (CopyOutBytes.bytes bytes).AsSpan().ToArray () then
                                                 failwith
-                                                    $"%A{op}: the host read %A{hostBytes}, the model %A{bytes.AsSpan().ToArray ()}"
+                                                    $"%A{op}: the host read %A{hostBytes}, the model %A{(CopyOutBytes.bytes bytes).AsSpan().ToArray ()}"
                                         | Error _ -> ()
 
                                         Ok (int64 bytes.Length)

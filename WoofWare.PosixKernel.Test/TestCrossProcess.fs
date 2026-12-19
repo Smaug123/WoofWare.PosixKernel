@@ -2058,7 +2058,7 @@ module TestCrossProcess =
                 (fun view ->
                     match UnixReadWrite.tryFinishRead (Caller.make a 1) view with
                     | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), view) ->
-                        InotifyReplay.parse bytes |> List.map InotifyReplay.render, view
+                        InotifyReplay.parse (CopyOutBytes.bytes bytes) |> List.map InotifyReplay.render, view
                     | other -> failwith $"finishRead: %A{other}"
                 )
                 machine
@@ -2191,6 +2191,6 @@ module TestCrossProcess =
 
             match UnixReadWrite.tryFinishRead (Caller.make b 0) machine with
             | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), machine) ->
-                List.ofSeq bytes |> shouldEqual [ 55uy ]
+                List.ofSeq (CopyOutBytes.bytes bytes) |> shouldEqual [ 55uy ]
                 Machines.assertClean machine
             | other -> failwith $"finishRead: %A{other}"
