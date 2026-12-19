@@ -134,6 +134,10 @@ module internal HostCalls =
     [<DllImport("libc", EntryPoint = "unlink", SetLastError = true)>]
     extern int unlink(string path)
 
+    /// `link(2)`.
+    [<DllImport("libc", EntryPoint = "link", SetLastError = true)>]
+    extern int link(string existing, string path)
+
     /// `unlink(2)` of the NUL-terminated path in `path`.
     [<DllImport("libc", EntryPoint = "unlink", SetLastError = true)>]
     extern int unlinkBytes(byte[] path)

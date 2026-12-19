@@ -25,8 +25,11 @@ open WoofWare.PosixKernel.Test.InotifyDeliveryOps
 ///
 /// Watches ask for the self events too (`IN_DELETE_SELF`, `IN_MOVE_SELF`),
 /// and every `IN_IGNORED` is compared, that of a watched inode's going as
-/// well as that of an `inotify_rm_watch`. Linux only; elsewhere the test is
-/// ignored.
+/// well as that of an `inotify_rm_watch`. The model runs the host's own
+/// kernel, its build measured as well as its version
+/// (`HostPlatform.runningHostKernel`), since builds of one version differ in
+/// when a file with no link left goes (`LinuxFileGoesForInotify`). Linux
+/// only; elsewhere the test is ignored.
 ///
 /// It runs alone. What a close queues when it releases a file (`IN_CLOSE_*`,
 /// or a dead inode's `IN_DELETE_SELF`) is queued only by the release, so a

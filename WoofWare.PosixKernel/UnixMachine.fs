@@ -390,6 +390,7 @@ module UnixMachineState =
         let committed, openFiles =
             CommittedFileSystem.commit
                 notice
+                (SimulatedUnixPlatform.fileGoesForInotify machine.UnixPlatform)
                 machine.InotifyLimits.MaxQueuedEvents
                 mutation
                 machine.OpenFiles

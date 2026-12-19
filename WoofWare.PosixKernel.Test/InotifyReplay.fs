@@ -100,11 +100,16 @@ module internal InotifyReplay =
     /// uid and gid 1000, in no other group.
     let unprivileged : Credentials = Credentials.ofIds (user 1000u) (group 1000u) []
 
-    /// A machine like the one measured: Linux 6.18.5 aarch64, the measuring
-    /// VM's `fs.inotify` sysctls, `seed` at the root, and a process of
+    /// A machine of `platform` with the `fs.inotify` sysctls of the VM that
+    /// measured Linux 6.18.5, `seed` at the root, and a process of
     /// `credentials` with threads 0 to 2 standing at the root.
-    let boot (credentials : Credentials) (seed : (string * SeedEntry) list) : UnixSystem<int, string, unit> =
-        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxArm64
+    let bootOn
+        (platform : SimulatedUnixPlatform)
+        (credentials : Credentials)
+        (seed : (string * SeedEntry) list)
+        : UnixSystem<int, string, unit>
+        =
+        UnixSystem.initial<int, string, unit> platform
         |> UnixBootImage.tryWithInotifyLimits
             {
                 MaxUserInstances = 128
@@ -118,6 +123,31 @@ module internal InotifyReplay =
             (seed |> List.map (fun (n, e) -> name n, e) |> Map.ofList)
         |> Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> fun system -> ([ 1 ; 2 ], system) ||> List.foldBack Threads.ensure
+
+    /// A machine like the one measured: Linux 6.18.5 aarch64 (`bootOn`).
+    let boot (credentials : Credentials) (seed : (string * SeedEntry) list) : UnixSystem<int, string, unit> =
+        bootOn SimulatedUnixPlatform.linuxArm64 credentials seed
+
+    /// Linux 7.0.0 for x86-64, as GitHub's runners run it, reporting `release`:
+    /// an Ubuntu build of 7.0.14's source on which a file with no link left
+    /// goes for inotify as `fileGoes` says.
+    let linux700Runner (release : string) (fileGoes : LinuxFileGoesForInotify) : SimulatedUnixPlatform =
+        SimulatedUnixPlatform.createOrFail
+            "InotifyReplay.linux700Runner"
+            (SimulatedUnixKernel.Linux (
+                {
+                    Major = 7u
+                    Minor = 0u
+                    Patch = 0u
+                },
+                {
+                    DatagramCharge = LinuxDatagramCharge.SmallBuffer960
+                    FileGoesForInotify = fileGoes
+                }
+            ))
+            SimulatedUnixArchitecture.X64
+            SimulatedPageSize.FourKiB
+            release
 
     /// `IN_NONBLOCK`.
     let nonblock : int = 0x800

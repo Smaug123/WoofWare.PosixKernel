@@ -55,6 +55,7 @@
     <Compile Include="FileSystem\PathWalk.fs"/>
     <Compile Include="FileSystem\Dentry.fs"/>
     <Compile Include="FileSystem\Inotify.fs"/>
+    <Compile Include="FileSystem\InotifyRules.fs"/>
     <Compile Include="Networking\Ipv4Address.fs"/>
     <Compile Include="Networking\Ipv6Address.fs"/>
     <Compile Include="Networking\SocketAddress.fs"/>

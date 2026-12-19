@@ -37,7 +37,8 @@ module internal CommittedFileSystem =
     /// raise queued on every inotify instance watching what they changed,
     /// each instance's limit being `maxQueuedEvents` records
     /// (`InotifyDelivery`), each watch on an inode that went for inotify
-    /// ended, and each description's record of the name it was opened
+    /// ended, a file with no link left going as `fileGoes` says, or nothing
+    /// queued at all where it is `None`, a kernel with no inotify, and each description's record of the name it was opened
     /// through moved or marked unlinked by them
     /// (`OpenFileTable.followChanges`). `notice` says how the syscall reached
     /// what it changed, or that a description was released or let go of a
@@ -45,6 +46,7 @@ module internal CommittedFileSystem =
     /// `VirtualFileSystem.unchanged`).
     let commit
         (notice : ChangeNotice)
+        (fileGoes : LinuxFileGoesForInotify option)
         (maxQueuedEvents : int)
         (mutation : VfsMutation)
         (openFiles : OpenFileTable)
@@ -59,7 +61,7 @@ module internal CommittedFileSystem =
                 "CommittedFileSystem.commit: the mutation was made from a graph other than the one this machine holds, so committing it would lose every change between the two (this is a bug in the caller)."
 
         let effects, nextCookie =
-            InotifyDelivery.notifications notice mutation openFiles committed.NextCookie
+            InotifyDelivery.notifications fileGoes notice mutation openFiles committed.NextCookie
 
         {
             Graph = VfsMutation.after mutation

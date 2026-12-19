@@ -39,18 +39,18 @@ type internal QueuedDatagram =
 [<RequireQualifiedAccess>]
 module internal DatagramAccounting =
 
-    /// What a Linux kernel built as `build` charges for the smallest buffer a
+    /// What a Linux kernel built to `charge` charges for the smallest buffer a
     /// datagram arrives in, which holds a datagram of up to that charge less
     /// 635 bytes.
-    let private linuxSmallBuffer (build : LinuxKernelBuild) : int =
-        match build with
-        | LinuxKernelBuild.SmallBuffer832 -> 832
-        | LinuxKernelBuild.SmallBuffer960 -> 960
+    let private linuxSmallBuffer (charge : LinuxDatagramCharge) : int =
+        match charge with
+        | LinuxDatagramCharge.SmallBuffer832 -> 832
+        | LinuxDatagramCharge.SmallBuffer960 -> 960
 
-    /// What a Linux kernel built as `build` charges a receiver for an IPv4
+    /// What a Linux kernel built to `charge` charges a receiver for an IPv4
     /// datagram of `length` bytes that arrived over loopback: the truesize of
     /// the buffer it arrived in.
-    let linuxCharge (build : LinuxKernelBuild) (length : int) : int =
+    let linuxCharge (charge : LinuxDatagramCharge) (length : int) : int =
         // Read through SO_MEMINFO (`udp-truesize.c` in
         // docs/plans/2026-10-18-udp-data-path), on Linux 6.18.5 aarch64 in
         // Apple's container and on GitHub's Azure kernels 6.17.0 and 7.0.0
@@ -58,7 +58,7 @@ module internal DatagramAccounting =
         // each step found by bisection, and above that the length plus the
         // smallest buffer's charge, sampled at 512 sizes without an exception.
         // The builds differ only in the smallest buffer, the first step.
-        let small = linuxSmallBuffer build
+        let small = linuxSmallBuffer charge
 
         if length < 0 || length > 65507 then
             failwith
@@ -165,8 +165,9 @@ type internal LinuxDatagramReceiver =
     {
         /// `SO_RCVBUF`, fixed when the socket was made.
         ReceiveBuffer : int
-        /// How the kernel was built, which fixes each datagram's charge.
-        Build : LinuxKernelBuild
+        /// What the kernel's build charges for the smallest buffer, which
+        /// fixes each datagram's charge.
+        DatagramCharge : LinuxDatagramCharge
         /// How the kernel's version admits a datagram against `ReceiveBuffer`.
         Admission : LinuxDatagramAdmission
         /// The datagrams a receive moved here from `Arrivals`, oldest first:
@@ -237,11 +238,11 @@ module internal DatagramReceiver =
     /// `net.core.rmem_default`, Darwin's `net.inet.udp.recvspace`.
     let create (rules : DatagramReceiveRules) (receiveBuffer : int) : DatagramReceiver =
         match rules with
-        | DatagramReceiveRules.Linux (build, admission) ->
+        | DatagramReceiveRules.Linux (charge, admission) ->
             DatagramReceiver.Linux
                 {
                     ReceiveBuffer = receiveBuffer
-                    Build = build
+                    DatagramCharge = charge
                     Admission = admission
                     Reader = []
                     Arrivals = []
@@ -330,7 +331,7 @@ module internal DatagramReceiver =
         =
         match receiver with
         | DatagramReceiver.Linux linux ->
-            let charge = DatagramAccounting.linuxCharge linux.Build payload.Length
+            let charge = DatagramAccounting.linuxCharge linux.DatagramCharge payload.Length
 
             // Measured (`udp-truesize.c`): against the charge already held,
             // which includes what was taken and not yet given back, 6.17
@@ -618,7 +619,7 @@ module internal DatagramReceiver =
                 let ceiling =
                     match linux.Admission with
                     | LinuxDatagramAdmission.WhileHeldFits ->
-                        linux.ReceiveBuffer + DatagramAccounting.linuxCharge linux.Build 65507
+                        linux.ReceiveBuffer + DatagramAccounting.linuxCharge linux.DatagramCharge 65507
                     | LinuxDatagramAdmission.WhenBothFit -> linux.ReceiveBuffer
 
                 if linux.Charged > ceiling then
@@ -633,7 +634,7 @@ module internal DatagramReceiver =
                 for datagram in linux.Reader @ linux.Arrivals do
                     if
                         datagram.Charge
-                        <> DatagramAccounting.linuxCharge linux.Build datagram.Payload.Length
+                        <> DatagramAccounting.linuxCharge linux.DatagramCharge datagram.Payload.Length
                     then
                         $"a datagram of %d{datagram.Payload.Length} bytes is charged %d{datagram.Charge}"
             ]

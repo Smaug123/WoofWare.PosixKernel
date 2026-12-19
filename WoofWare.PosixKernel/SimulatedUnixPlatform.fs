@@ -65,17 +65,13 @@ type DarwinKernelVersion =
     override this.ToString () : string =
         $"%d{this.VersionMajor}.%d{this.VersionMinor}.%d{this.VersionRevision}"
 
-/// How a Linux kernel was built, for the facts this library derives from it
-/// that follow the configuration its source was compiled with, rather than
-/// the source's version or the architecture: two kernels of one version, built
-/// for one architecture, can differ in these.
-///
-/// That is one fact so far: what a socket receiving a datagram over loopback
-/// is charged for the smallest buffer the datagram can arrive in (its
-/// `truesize`). The charge of every larger datagram follows from it. Only
-/// builds that have been measured are cases.
+/// What a Linux socket receiving a datagram over loopback is charged for the
+/// smallest buffer the datagram can arrive in (its `truesize`), which follows
+/// the configuration the kernel's source was compiled with. The charge of
+/// every larger datagram follows from it. Only charges that have been measured
+/// are cases.
 [<RequireQualifiedAccess>]
-type LinuxKernelBuild =
+type LinuxDatagramCharge =
     /// The smallest buffer is charged 832 bytes, and holds a datagram of up to
     /// 197 bytes. Measured on Apple's `container` kernel, 6.18.5 for arm64
     /// (`docs/plans/2026-10-18-udp-data-path/udp-truesize.c`).
@@ -84,6 +80,21 @@ type LinuxKernelBuild =
     /// 325 bytes. Measured on the Azure kernels of GitHub's `ubuntu-24.04`
     /// runners, 6.17.0-1022 and 7.0.0-1017, each for x86-64 and arm64.
     | SmallBuffer960
+
+/// How a Linux kernel was built, for the facts this library derives from it
+/// that two kernels of one version, built for one architecture, can differ in:
+/// what the configuration its source was compiled with decides, and what a
+/// distribution's changes to that source change without changing its version.
+type LinuxKernelBuild =
+    {
+        /// What a socket receiving a datagram is charged for its buffer.
+        DatagramCharge : LinuxDatagramCharge
+        /// When a file with no link left goes for inotify.
+        FileGoesForInotify : LinuxFileGoesForInotify
+    }
+
+    override this.ToString () : string =
+        $"%O{this.DatagramCharge}, %O{this.FileGoesForInotify}"
 
 /// Which kernel a `SimulatedUnixPlatform` runs, and the version of the source
 /// it was built from, which the facts this library derives from that source
@@ -310,11 +321,11 @@ type internal LinuxDatagramAdmission =
     | WhenBothFit
 
 /// The rules a platform's UDP receive side keeps that a platform fact varies:
-/// on Linux the build's charges and the version's admission. Darwin's follow
+/// on Linux the build's charge and the version's admission. Darwin's follow
 /// from its flavour alone.
 [<RequireQualifiedAccess>]
 type internal DatagramReceiveRules =
-    | Linux of build : LinuxKernelBuild * admission : LinuxDatagramAdmission
+    | Linux of charge : LinuxDatagramCharge * admission : LinuxDatagramAdmission
     | Darwin
 
 /// What a kernel does with the buffer size a `readlink(2)` caller passed,
@@ -542,7 +553,13 @@ module SimulatedUnixPlatform =
                     Minor = 17u
                     Patch = 0u
                 },
-                LinuxKernelBuild.SmallBuffer960
+                {
+                    DatagramCharge = LinuxDatagramCharge.SmallBuffer960
+                    // Not measured on this release, whose runner image
+                    // (20261012) predates the upstream change `WithLastName`
+                    // names.
+                    FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                }
             ))
             SimulatedUnixArchitecture.X64
             SimulatedPageSize.FourKiB
@@ -560,7 +577,10 @@ module SimulatedUnixPlatform =
                     Minor = 18u
                     Patch = 5u
                 },
-                LinuxKernelBuild.SmallBuffer832
+                {
+                    DatagramCharge = LinuxDatagramCharge.SmallBuffer832
+                    FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                }
             ))
             SimulatedUnixArchitecture.Arm64
             SimulatedPageSize.FourKiB
@@ -693,6 +713,13 @@ module SimulatedUnixPlatform =
                 GetSockNameFaultLength.Untouched
         | SimulatedUnixKernel.Darwin _ -> GetSockNameFaultLength.Untouched
 
+    /// When a file with no link left goes for inotify on this platform, or
+    /// `None` on Darwin, which has no inotify. See `LinuxFileGoesForInotify`.
+    let internal fileGoesForInotify (platform : SimulatedUnixPlatform) : LinuxFileGoesForInotify option =
+        match kernel platform with
+        | SimulatedUnixKernel.Linux (_, build) -> Some build.FileGoesForInotify
+        | SimulatedUnixKernel.Darwin _ -> None
+
     /// What this platform's UDP receive side charges and admits by. See
     /// `DatagramReceiveRules`.
     let internal datagramReceiveRules (platform : SimulatedUnixPlatform) : DatagramReceiveRules =
@@ -716,7 +743,7 @@ module SimulatedUnixPlatform =
                 else
                     LinuxDatagramAdmission.WhileHeldFits
 
-            DatagramReceiveRules.Linux (build, admission)
+            DatagramReceiveRules.Linux (build.DatagramCharge, admission)
         | SimulatedUnixKernel.Darwin _ -> DatagramReceiveRules.Darwin
 
     /// Whether a `poll(2)` of no entries under `platform` checks its
