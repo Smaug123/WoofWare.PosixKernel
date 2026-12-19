@@ -279,6 +279,15 @@ module HostPlatform =
             HostCalls.close instance |> ignore<int>
             directory.Delete true
 
+    /// How this host's Linux kernel was built, measured once per test process,
+    /// since it cannot change while the process runs. Forced only on Linux.
+    let private linuxBuild : Lazy<LinuxKernelBuild> =
+        lazy
+            {
+                DatagramCharge = linuxDatagramCharge ()
+                FileGoesForInotify = linuxFileGoesForInotify ()
+            }
+
     /// `preset`, which must be of this host's flavour, running this host's own
     /// kernel version and reporting its own release, and on Linux built as this
     /// host's kernel was: the model of the kernel this host is running, as far
@@ -292,14 +301,7 @@ module HostPlatform =
             | SimulatedUnixFlavour.Linux ->
                 match LinuxRelease.version release with
                 | None -> failwith $"this host's release %s{release} does not begin with a Linux version"
-                | Some version ->
-                    SimulatedUnixKernel.Linux (
-                        version,
-                        {
-                            DatagramCharge = linuxDatagramCharge ()
-                            FileGoesForInotify = linuxFileGoesForInotify ()
-                        }
-                    )
+                | Some version -> SimulatedUnixKernel.Linux (version, linuxBuild.Force ())
             | SimulatedUnixFlavour.Darwin ->
                 match DarwinRelease.version release with
                 | None -> failwith $"this host's release %s{release} is not a Darwin version"

@@ -248,7 +248,8 @@ module TestInotifySelfMeasured =
         // One machine for the three, as the probe's, so that the renames'
         // cookies differ.
         let system =
-            boot
+            bootOn
+                recording.Platform
                 root
                 [
                     "r", directory 0o755 [ "s", file "s" ; "t", file "t" ]
