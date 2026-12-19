@@ -173,7 +173,9 @@ static void deviceRows(const char *name)
 
     const char *r = rc(write(n, "x", 1));
     snprintf(row, sizeof row, "%s-write", name);
-    line("D", row, "%s dev=%d own=%d opened: %s; write=%s: %s", identity(path), wdev, wown, opened, r, drain(fd));
+    const char *device = identity(path);
+    const char *written = drain(fd);
+    line("D", row, "%s dev=%d own=%d opened: %s; write=%s: %s", device, wdev, wown, opened, r, written);
 
     r = rc(write(n, "x", 0));
     snprintf(row, sizeof row, "%s-empty", name);
@@ -240,7 +242,9 @@ static void sectionN(void)
     check("open n/c", c);
     const char *opened = drain(fd);
     const char *r = rc(write(c, "x", 1));
-    line("N", "node", "%s n=%d c=%d opened: %s; write=%s: %s", identity("n/c"), wn, wc, opened, r, drain(fd));
+    const char *node = identity("n/c");
+    const char *written = drain(fd);
+    line("N", "node", "%s n=%d c=%d opened: %s; write=%s: %s", node, wn, wc, opened, r, written);
     check("close", close(c));
     line("N", "node-close", "%s", drain(fd));
 
@@ -282,24 +286,34 @@ static void exclUnlinkRows(const char *prefix, const char *directory, const char
     const char *plainOpened = drain(plain);
     const char *exclOpened = drain(excl);
     snprintf(row, sizeof row, "%s-fixture", prefix);
+    const char *firstIdentity = identity(first);
+    const char *secondIdentity = identity(second);
     line("E", row, "%s: %s; %s: %s; plain dir=%d own=%d; excl dir=%d own=%d; opened: plain: %s; excl: %s",
-         first, identity(first), second, identity(second), pd, po, ed, eo, plainOpened, exclOpened);
+         first, firstIdentity, second, secondIdentity, pd, po, ed, eo, plainOpened, exclOpened);
 
     const char *r = rc(write(n, "x", 1));
     snprintf(row, sizeof row, "%s-linked", prefix);
-    line("E", row, "write=%s: plain: %s; excl: %s", r, drain(plain), drain(excl));
+    const char *plainLinked = drain(plain);
+    const char *exclLinked = drain(excl);
+    line("E", row, "write=%s: plain: %s; excl: %s", r, plainLinked, exclLinked);
 
     check("unlink second name", unlink(second));
     snprintf(row, sizeof row, "%s-unlink", prefix);
-    line("E", row, "plain: %s; excl: %s", drain(plain), drain(excl));
+    const char *plainUnlink = drain(plain);
+    const char *exclUnlink = drain(excl);
+    line("E", row, "plain: %s; excl: %s", plainUnlink, exclUnlink);
 
     r = rc(write(n, "x", 1));
     snprintf(row, sizeof row, "%s-unlinked", prefix);
-    line("E", row, "write=%s: plain: %s; excl: %s", r, drain(plain), drain(excl));
+    const char *plainUnlinked = drain(plain);
+    const char *exclUnlinked = drain(excl);
+    line("E", row, "write=%s: plain: %s; excl: %s", r, plainUnlinked, exclUnlinked);
 
     check("close", close(n));
     snprintf(row, sizeof row, "%s-close", prefix);
-    line("E", row, "plain: %s; excl: %s", drain(plain), drain(excl));
+    const char *plainClose = drain(plain);
+    const char *exclClose = drain(excl);
+    line("E", row, "plain: %s; excl: %s", plainClose, exclClose);
     close(plain);
     close(excl);
 }
@@ -346,7 +360,9 @@ static void sectionE(void)
     // description; then the node made again, for whatever runs after. For
     // each, how many descriptors of other processes are open on it, which
     // hold the unlinked name past this one's close.
-    line("E", "holders", "null=%d urandom=%d", otherHolders("/dev/null"), otherHolders("/dev/urandom"));
+    int nullHolders = otherHolders("/dev/null");
+    int urandomHolders = otherHolders("/dev/urandom");
+    line("E", "holders", "null=%d urandom=%d", nullHolders, urandomHolders);
     exclUnlinkRows("dev-null-self", "/dev", "/dev/null", "/dev/null");
     check("mknod /dev/null", mknod("/dev/null", S_IFCHR | 0666, makedev(1, 3)));
     exclUnlinkRows("urandom-self", "/dev", "/dev/urandom", "/dev/urandom");

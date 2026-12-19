@@ -528,9 +528,11 @@ static void section_c(void) {
                     if (ea == 0 && listenFirst) ea = result(listen(a, 1));
                     int b = make(sides[j], (reuse >> 1) & 1);
                     int eb = ea == 0 ? bind_side(b, sides[j], port) : -1;
+                    const char *outcome = ea == 0 ? en(eb) : "first-failed:";
+                    const char *first_error = ea == 0 ? "" : en(ea);
                     printf("C listen=%d reuse=%d%d [%-20s] then [%-20s] -> %s%s%s\n",
                         listenFirst, reuse & 1, (reuse >> 1) & 1, sides[i].name, sides[j].name,
-                        ea == 0 ? en(eb) : "first-failed:", ea == 0 ? "" : " ", ea == 0 ? "" : en(ea));
+                        outcome, ea == 0 ? "" : " ", first_error);
                     close(a);
                     close(b);
                 }
@@ -547,7 +549,9 @@ static void section_c(void) {
             if (ea != 0 || eb != 0) { close(a); close(b); continue; }
             int la = result(listen(a, 1));
             int lb = result(listen(b, 1));
-            printf("CL reuse=11 [%-20s] [%-20s] listen a -> %s, listen b -> %s\n", sides[i].name, sides[j].name, en(la), en(lb));
+            const char *la_name = en(la);
+            const char *lb_name = en(lb);
+            printf("CL reuse=11 [%-20s] [%-20s] listen a -> %s, listen b -> %s\n", sides[i].name, sides[j].name, la_name, lb_name);
             close(a);
             close(b);
         }
@@ -572,7 +576,9 @@ static void section_d(void) {
         struct sockaddr_in6 me; socklen_t ml = sizeof me;
         getsockname(l, (struct sockaddr *)&me, &ml);
         L = ntohs(me.sin6_port);
-        printf("D [%-20s] bind -> %s listen -> %s\n", ls[i].name, en(eb), en(el));
+        const char *eb_name = en(eb);
+        const char *el_name = en(el);
+        printf("D [%-20s] bind -> %s listen -> %s\n", ls[i].name, eb_name, el_name);
         int c = tcp4();
         struct sockaddr_in to = sin_of(INADDR_LOOPBACK, L);
         int ec = result(timed_connect(c, (struct sockaddr *)&to, sizeof to));
@@ -898,7 +904,9 @@ static void section_h(void) {
 static void so_error(const char *label, int fd) {
     int v = -1; socklen_t n = sizeof v;
     int r = getsockopt(fd, SOL_SOCKET, SO_ERROR, &v, &n);
-    printf("%-60s -> %s value=%s\n", label, en(result(r)), en(v));
+    const char *answer = en(result(r));
+    const char *value = en(v);
+    printf("%-60s -> %s value=%s\n", label, answer, value);
 }
 
 static void transfer(const char *label, ssize_t n) {

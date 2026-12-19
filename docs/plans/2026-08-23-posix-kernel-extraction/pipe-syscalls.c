@@ -141,8 +141,11 @@ int main(void) {
         int rc = pipe2p(z, flag);
         printf("  bit %2d (%#010x) -> %d errno %d", bit, (unsigned)flag, rc, rc < 0 ? errno : 0);
         if (rc == 0) {
-            printf(" fds %d %d F_GETFL %#x %#x F_GETFD %d %d", z[0], z[1], fcntl(z[0], F_GETFL), fcntl(z[1], F_GETFL),
-                   fcntl(z[0], F_GETFD), fcntl(z[1], F_GETFD));
+            int fl0 = fcntl(z[0], F_GETFL);
+            int fl1 = fcntl(z[1], F_GETFL);
+            int fd0 = fcntl(z[0], F_GETFD);
+            int fd1 = fcntl(z[1], F_GETFD);
+            printf(" fds %d %d F_GETFL %#x %#x F_GETFD %d %d", z[0], z[1], fl0, fl1, fd0, fd1);
             close(z[0]);
             close(z[1]);
         }
@@ -153,8 +156,11 @@ int main(void) {
         int rc = pipe2p(z, O_CLOEXEC | O_NONBLOCK);
         printf("  O_CLOEXEC|O_NONBLOCK -> %d errno %d", rc, rc < 0 ? errno : 0);
         if (rc == 0) {
-            printf(" F_GETFL %#x %#x F_GETFD %d %d", fcntl(z[0], F_GETFL), fcntl(z[1], F_GETFL), fcntl(z[0], F_GETFD),
-                   fcntl(z[1], F_GETFD));
+            int fl0 = fcntl(z[0], F_GETFL);
+            int fl1 = fcntl(z[1], F_GETFL);
+            int fd0 = fcntl(z[0], F_GETFD);
+            int fd1 = fcntl(z[1], F_GETFD);
+            printf(" F_GETFL %#x %#x F_GETFD %d %d", fl0, fl1, fd0, fd1);
             close(z[0]);
             close(z[1]);
         }

@@ -146,7 +146,9 @@ static void timed(const char *label, int fd, int events, int timeout, struct act
     struct pollfd p = { fd, (short)events, 0 };
     long long t0 = now_ms();
     int rv = poll(&p, 1, timeout);
-    printf("W\t%s\trv=%d\t%s\tafter %lld ms\n", label, rv, b(p.revents), now_ms() - t0);
+    const char *reventsName = b(p.revents);
+    long long elapsed = now_ms() - t0;
+    printf("W\t%s\trv=%d\t%s\tafter %lld ms\n", label, rv, reventsName, elapsed);
     pthread_join(t, NULL);
 }
 

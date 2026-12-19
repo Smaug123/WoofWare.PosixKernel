@@ -402,10 +402,12 @@ static void z2_row(const char *queue, const char *cell, const char *addrkind, in
     if (lenp == &length) snprintf(lenout, sizeof lenout, "%u", (unsigned)length);
 
     int error = sock_error(r);
+    const char *answer = res(got, e);
+    const char *left = drain(r);
     printf("Z2 queue=%s cell=%s address=%s buffer=%s count=%zu flags=%s: answer=%s data=%s addr=%s len=%s error=%d "
            "left=%s\n",
-           queue, cell, addrkind, mapped ? "mapped" : "unmapped", count, rflagnames[flagi], res(got, e), datahex,
-           addrhex, lenout, error, drain(r));
+           queue, cell, addrkind, mapped ? "mapped" : "unmapped", count, rflagnames[flagi], answer, datahex,
+           addrhex, lenout, error, left);
     close(t);
     close(r);
 }
@@ -445,7 +447,9 @@ static void z3_row(const char *variant)
         ssize_t sent = sendto(b, "x", 1, 0, (struct sockaddr *)&u, sizeof u);
         int es = errno;
         int shown = error_shown(a, 200);
-        snprintf(seen, sizeof seen, " b-sendto=%s a-shows-error=%d b-error=%d", res(sent, es), shown, sock_error(b));
+        const char *bsendto = res(sent, es);
+        int berror = sock_error(b);
+        snprintf(seen, sizeof seen, " b-sendto=%s a-shows-error=%d b-error=%d", bsendto, shown, berror);
         close(b);
     }
 

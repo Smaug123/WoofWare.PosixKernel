@@ -291,7 +291,9 @@ static void sweep_bind(uint32_t word)
     errno = 0;
     int r = bind(s, (struct sockaddr *)buffer, (socklen_t)word);
     int e = r == 0 ? 0 : errno;
-    snprintf(answer, sizeof answer, "%s bound=%s", en(e), port_of(s) != 0 ? "yes" : "no");
+    const char *errName = en(e);
+    const char *boundText = port_of(s) != 0 ? "yes" : "no";
+    snprintf(answer, sizeof answer, "%s bound=%s", errName, boundText);
     close(s);
 }
 
@@ -322,7 +324,9 @@ static void sweep_name(uint32_t word, int peer)
     int e = r == 0 ? 0 : errno;
     char c[32];
     cell_text(c, sizeof c, word, cell);
-    snprintf(answer, sizeof answer, "%s cell=%s written=%d", en(e), c, sentinel_overwritten());
+    const char *errName = en(e);
+    int written = sentinel_overwritten();
+    snprintf(answer, sizeof answer, "%s cell=%s written=%d", errName, c, written);
 }
 
 static int accept_listener;
@@ -357,8 +361,10 @@ static void sweep_accept(uint32_t word, int use_accept4)
     int againErrno = again >= 0 ? 0 : errno;
     char view[128];
     client_view(view, sizeof view, client);
+    const char *errName = en(e);
+    const char *againName = en(againErrno);
     snprintf(answer, sizeof answer, "%s cell=%s written=%d; then accept=%s; fd consumed=%s; client %s",
-             en(e), c, written, en(againErrno), freeAfter == freeBefore ? "no" : "yes", view);
+             errName, c, written, againName, freeAfter == freeBefore ? "no" : "yes", view);
     if (again >= 0)
         close(again);
     close(client);
@@ -675,8 +681,11 @@ static void blocking_section(void)
         fcntl(l, F_SETFL, O_NONBLOCK);
         int again = accept(l, NULL, NULL);
         int againErrno = again >= 0 ? 0 : errno;
+        const char *outcome = r >= 0 ? "OK" : en(e);
+        int written = sentinel_overwritten();
+        const char *againName = en(againErrno);
         printf("B blocking accept len=%-11d %s after ~%lld ms; written=%d; then accept=%s; client %s\n", (int32_t)len,
-               r >= 0 ? "OK" : en(e), (long long)(elapsed / 100 * 100), sentinel_overwritten(), en(againErrno), view);
+               outcome, (long long)(elapsed / 100 * 100), written, againName, view);
         if (again >= 0)
             close(again);
         waitpid(child, NULL, 0);

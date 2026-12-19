@@ -46,7 +46,8 @@ int main(void){
   shutdown(c,SHUT_WR);settle(); if(s==0){shutdown(p,SHUT_WR);settle();}
   int sr=-1; { int v=!before; sr=setsockopt(c,SOL_SOCKET,SO_REUSEADDR,&v,sizeof v); }
   if(closeit){close(c);settle();}
-  printf("%s reuse %d->%d (setsockopt=%d) c %s: bind=%s bind+reuse=%s\n",st[s],before,!before,sr,closeit?"closed":"open",cand(0,port),cand(1,port));
+  const char*plain=cand(0,port);const char*reused=cand(1,port);
+  printf("%s reuse %d->%d (setsockopt=%d) c %s: bind=%s bind+reuse=%s\n",st[s],before,!before,sr,closeit?"closed":"open",plain,reused);
   if(!closeit)close(c);
   close(p); settle();
  }

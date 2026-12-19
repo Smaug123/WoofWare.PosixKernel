@@ -194,7 +194,9 @@ static void report_accept(int l)
     if (n <= 0) { printf(" | accept: nothing queued"); return; }
     int a = accept(l, NULL, NULL);
     if (a < 0) { printf(" | accept=%s", err_name(errno)); return; }
-    printf(" | accepted local=%s peer=%s", name_of(a, 0), name_of(a, 1));
+    const char *acceptedLocal = name_of(a, 0);
+    const char *acceptedPeer = name_of(a, 1);
+    printf(" | accepted local=%s peer=%s", acceptedLocal, acceptedPeer);
     close(a);
 }
 
@@ -207,8 +209,12 @@ static void stream_blocking(const char *label, const char *dest, char lk, char c
     int r = connect(c, (struct sockaddr *)&d, sizeof d);
     int e = r == 0 ? 0 : errno;
     alarm(0);
-    printf("%s%c%c connect %s:P=%s local=%s peer=%s SO_ERROR=%s", label, lk, ck, dest, err_name(e),
-           name_of(c, 0), name_of(c, 1), err_name(so_error(c)));
+    const char *connectResult = err_name(e);
+    const char *local = name_of(c, 0);
+    const char *peer = name_of(c, 1);
+    const char *pendingError = err_name(so_error(c));
+    printf("%s%c%c connect %s:P=%s local=%s peer=%s SO_ERROR=%s", label, lk, ck, dest, connectResult, local, peer,
+           pendingError);
     report_accept(l);
     printf("\n");
     close(c);
@@ -229,8 +235,11 @@ static void stream_nonblocking(char lk, char ck)
     const char *local = name_of(c, 0);
     int r2 = connect(c, (struct sockaddr *)&d, sizeof d);
     int e2 = r2 == 0 ? 0 : errno;
-    printf("B%c%c connect=%s poll=%d/0x%x SO_ERROR=%s local=%s again=%s", lk, ck, err_name(e), n, n > 0 ? p.revents : 0,
-           err_name(se), local, err_name(e2));
+    const char *connectResult = err_name(e);
+    const char *pendingError = err_name(se);
+    const char *againResult = err_name(e2);
+    printf("B%c%c connect=%s poll=%d/0x%x SO_ERROR=%s local=%s again=%s", lk, ck, connectResult, n, n > 0 ? p.revents : 0,
+           pendingError, local, againResult);
     report_accept(l);
     printf("\n");
     close(c);
@@ -312,8 +321,10 @@ int main(int argc, char **argv)
         int r = connect(c, (struct sockaddr *)&d, sizeof d);
         int e = r == 0 ? 0 : errno;
         clock_gettime(CLOCK_MONOTONIC, &t1);
-        printf("TWf connect 127.0.0.2:P=%s after %lds local=%s\n", err_name(e), (long)(t1.tv_sec - t0.tv_sec),
-               name_of(c, 0));
+        const char *connectResult = err_name(e);
+        const char *local = name_of(c, 0);
+        printf("TWf connect 127.0.0.2:P=%s after %lds local=%s\n", connectResult, (long)(t1.tv_sec - t0.tv_sec),
+               local);
         close(c);
         close(l);
     }

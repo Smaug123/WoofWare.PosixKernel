@@ -107,7 +107,9 @@ int main(int argc, char **argv) {
             lseek(fd, 7, SEEK_SET);
             errno = 0;
             long long a = lseek(fd, negs[i], SEEK_SET);
-            printf("ARITH set=%lld -> %lld errno=%d now=%lld\n", negs[i], a, a < 0 ? errno : 0, (long long)lseek(fd, 0, SEEK_CUR));
+            int set_errno = a < 0 ? errno : 0;
+            long long now = (long long)lseek(fd, 0, SEEK_CUR);
+            printf("ARITH set=%lld -> %lld errno=%d now=%lld\n", negs[i], a, set_errno, now);
         }
         close(fd);
     }

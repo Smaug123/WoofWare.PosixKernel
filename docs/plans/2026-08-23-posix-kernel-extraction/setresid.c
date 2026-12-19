@@ -171,8 +171,10 @@ static void resuid_row(long r, long e, long s, long tr, long te, long ts) {
         triple_text(from, sizeof from, r, e, s);
         triple_text(to, sizeof to, tr, te, ts);
         triple_text(after, sizeof after, (long)ar, (long)ae, (long)as);
-        printf("RESUID\t%s\t%s\t%s\t%s\tfsuid=%d\tdumpable=1->%d\tprivileged=%s\n", from, to, en(err), after, fsuid, dumpable,
-               privileged());
+        const char *err_name = en(err);
+        const char *privilege = privileged();
+        printf("RESUID\t%s\t%s\t%s\t%s\tfsuid=%d\tdumpable=1->%d\tprivileged=%s\n", from, to, err_name, after, fsuid, dumpable,
+               privilege);
         fflush(stdout);
         _exit(0);
     }
@@ -253,11 +255,15 @@ static void setgroups_row(const char *who, const struct groups_case *c) {
         int err = setgroups(c->size, c->words) == 0 ? 0 : errno;
         groups_text(after, sizeof after);
 #ifdef __linux__
-        printf("SETGROUPS\t%s\t%s\t%s\tbefore=%s\tafter=%s\tegid=%u\tdumpable=%d->%d\n", who, c->label, en(err), before, after,
-               (unsigned)getegid(), dumpable_before, prctl(PR_GET_DUMPABLE));
+        const char *err_name = en(err);
+        unsigned egid = (unsigned)getegid();
+        int dumpable_after = prctl(PR_GET_DUMPABLE);
+        printf("SETGROUPS\t%s\t%s\t%s\tbefore=%s\tafter=%s\tegid=%u\tdumpable=%d->%d\n", who, c->label, err_name, before, after,
+               egid, dumpable_before, dumpable_after);
 #else
-        printf("SETGROUPS\t%s\t%s\t%s\tbefore=%s\tafter=%s\tegid=%u\n", who, c->label, en(err), before, after,
-               (unsigned)getegid());
+        const char *err_name = en(err);
+        unsigned egid = (unsigned)getegid();
+        printf("SETGROUPS\t%s\t%s\t%s\tbefore=%s\tafter=%s\tegid=%u\n", who, c->label, err_name, before, after, egid);
 #endif
         fflush(stdout);
         _exit(0);

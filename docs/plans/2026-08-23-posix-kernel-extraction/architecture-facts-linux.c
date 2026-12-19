@@ -78,7 +78,9 @@ static int wait_at(uintptr_t address, int maxevents) {
 static int is_einval(int maxevents) {
     int r = wait_at((uintptr_t)scratch, maxevents);
     if (r < 0 && errno != EINVAL) {
-        printf("UNEXPECTED maxevents=%d errno=%d (%s)\n", maxevents, errno, strerror(errno));
+        int err = errno;
+        const char *errName = strerror(err);
+        printf("UNEXPECTED maxevents=%d errno=%d (%s)\n", maxevents, err, errName);
         exit(2);
     }
     return r < 0;
@@ -87,8 +89,10 @@ static int is_einval(int maxevents) {
 static int is_efault(uintptr_t address, int maxevents) {
     int r = wait_at(address, maxevents);
     if (r < 0 && errno != EFAULT) {
-        printf("UNEXPECTED address=0x%lx maxevents=%d errno=%d (%s)\n", (unsigned long)address, maxevents, errno,
-               strerror(errno));
+        int err = errno;
+        const char *errName = strerror(err);
+        printf("UNEXPECTED address=0x%lx maxevents=%d errno=%d (%s)\n", (unsigned long)address, maxevents, err,
+               errName);
         exit(2);
     }
     return r < 0;
@@ -155,8 +159,10 @@ int main(void) {
         prev = now;
     }
     int top = is_einval(INT_MAX);
+    const char *atZero = is_einval(0) ? "EINVAL" : "ok";
+    const char *atMinusOne = is_einval(-1) ? "EINVAL" : "ok";
     printf("maxevents sweep: %ld samples on stride 65521 over [1, INT_MAX], %ld flips; 0 -> %s, -1 -> %s, INT_MAX -> %s\n",
-           samples, flips, is_einval(0) ? "EINVAL" : "ok", is_einval(-1) ? "EINVAL" : "ok", top ? "EINVAL" : "ok");
+           samples, flips, atZero, atMinusOne, top ? "EINVAL" : "ok");
     int lo = 1, hi = INT_MAX;
     while (hi - lo > 1) {
         int mid = lo + (hi - lo) / 2;

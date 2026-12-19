@@ -153,12 +153,14 @@ static void header(void) {
     uname(&u);
     struct statfs sf;
     if (statfs(base, &sf) != 0) die("statfs");
+    uid_t uid = getuid();
+    long pageSize = sysconf(_SC_PAGESIZE);
 #ifdef __linux__
-    printf("KERNEL\t%s %s %s\tuid=%d\tfs_type=0x%lx\tpagesize=%ld\n", u.sysname, u.release, u.machine, (int)getuid(),
-           (long)sf.f_type, sysconf(_SC_PAGESIZE));
+    printf("KERNEL\t%s %s %s\tuid=%d\tfs_type=0x%lx\tpagesize=%ld\n", u.sysname, u.release, u.machine, (int)uid,
+           (long)sf.f_type, pageSize);
 #else
-    printf("KERNEL\t%s %s %s\tuid=%d\tfs_type=%s\tpagesize=%ld\n", u.sysname, u.release, u.machine, (int)getuid(),
-           sf.f_fstypename, sysconf(_SC_PAGESIZE));
+    printf("KERNEL\t%s %s %s\tuid=%d\tfs_type=%s\tpagesize=%ld\n", u.sysname, u.release, u.machine, (int)uid,
+           sf.f_fstypename, pageSize);
 #endif
 }
 
@@ -179,17 +181,30 @@ static void hardLinks(void) {
     at(a, d, "a"); at(b, d, "b"); at(c, d, "c");
     int fd = open(a, O_CREAT | O_EXCL | O_RDWR, 0644);
     if (fd < 0) die("creat a");
-    printf("NLINK\treg\tnames=1\tvia_a=%lu\tvia_fd=%lu\n", nlinkOf(a), fnlinkOf(fd));
+    unsigned long oneViaA = nlinkOf(a);
+    unsigned long oneViaFd = fnlinkOf(fd);
+    printf("NLINK\treg\tnames=1\tvia_a=%lu\tvia_fd=%lu\n", oneViaA, oneViaFd);
     if (link(a, b) != 0) die("link b");
-    printf("NLINK\treg\tnames=2\tvia_a=%lu\tvia_b=%lu\tvia_fd=%lu\n", nlinkOf(a), nlinkOf(b), fnlinkOf(fd));
+    unsigned long twoViaA = nlinkOf(a);
+    unsigned long twoViaB = nlinkOf(b);
+    unsigned long twoViaFd = fnlinkOf(fd);
+    printf("NLINK\treg\tnames=2\tvia_a=%lu\tvia_b=%lu\tvia_fd=%lu\n", twoViaA, twoViaB, twoViaFd);
     if (link(b, c) != 0) die("link c");
-    printf("NLINK\treg\tnames=3\tvia_a=%lu\tvia_b=%lu\tvia_c=%lu\tvia_fd=%lu\n", nlinkOf(a), nlinkOf(b), nlinkOf(c),
-           fnlinkOf(fd));
+    unsigned long threeViaA = nlinkOf(a);
+    unsigned long threeViaB = nlinkOf(b);
+    unsigned long threeViaC = nlinkOf(c);
+    unsigned long threeViaFd = fnlinkOf(fd);
+    printf("NLINK\treg\tnames=3\tvia_a=%lu\tvia_b=%lu\tvia_c=%lu\tvia_fd=%lu\n", threeViaA, threeViaB, threeViaC,
+           threeViaFd);
     // A rename over one of its own other names is the no-op: both names stay.
     if (rename(a, b) != 0) die("rename a b");
-    printf("NLINK\treg\tafter_rename_onto_own_link\tvia_a=%lu\tvia_fd=%lu\n", nlinkOf(a), fnlinkOf(fd));
+    unsigned long renamedViaA = nlinkOf(a);
+    unsigned long renamedViaFd = fnlinkOf(fd);
+    printf("NLINK\treg\tafter_rename_onto_own_link\tvia_a=%lu\tvia_fd=%lu\n", renamedViaA, renamedViaFd);
     if (unlink(a) != 0) die("unlink a");
-    printf("NLINK\treg\tnames=2_after_unlink\tvia_b=%lu\tvia_fd=%lu\n", nlinkOf(b), fnlinkOf(fd));
+    unsigned long unlinkedViaB = nlinkOf(b);
+    unsigned long unlinkedViaFd = fnlinkOf(fd);
+    printf("NLINK\treg\tnames=2_after_unlink\tvia_b=%lu\tvia_fd=%lu\n", unlinkedViaB, unlinkedViaFd);
     // Rename another file over one of its names: that name is displaced.
     char o[PATH_MAX];
     at(o, d, "other");
@@ -197,7 +212,9 @@ static void hardLinks(void) {
     if (ofd < 0) die("creat other");
     close(ofd);
     if (rename(o, c) != 0) die("rename other c");
-    printf("NLINK\treg\tnames=1_after_displacement\tvia_b=%lu\tvia_fd=%lu\n", nlinkOf(b), fnlinkOf(fd));
+    unsigned long displacedViaB = nlinkOf(b);
+    unsigned long displacedViaFd = fnlinkOf(fd);
+    printf("NLINK\treg\tnames=1_after_displacement\tvia_b=%lu\tvia_fd=%lu\n", displacedViaB, displacedViaFd);
     if (unlink(b) != 0) die("unlink b");
     printf("NLINK\treg\tnames=0_held_open\tvia_fd=%lu\n", fnlinkOf(fd));
     frow("reg_unlinked_held_open", fd);
@@ -212,7 +229,10 @@ static void hardLinks(void) {
     } else {
         struct stat st;
         lstat(l2, &st);
-        printf("NLINK\tlnk\tnames=2\tvia_l=%lu\tvia_l2=%lu\tl2_kind=%s\n", nlinkOf(l), nlinkOf(l2), kind(st.st_mode));
+        unsigned long lnkViaL = nlinkOf(l);
+        unsigned long lnkViaL2 = nlinkOf(l2);
+        const char *l2Kind = kind(st.st_mode);
+        printf("NLINK\tlnk\tnames=2\tvia_l=%lu\tvia_l2=%lu\tl2_kind=%s\n", lnkViaL, lnkViaL2, l2Kind);
     }
 }
 
@@ -336,7 +356,9 @@ static void directoryShapes(void) {
     printf("DIR\t1_file_1_subdir\tnlink=%lu\n", nlinkOf(d));
     at(p, d, "s/inner"); mkdir(p, 0777);
     at(p, d, "s/innerfile"); close(open(p, O_CREAT | O_WRONLY, 0644));
-    printf("DIR\t1_file_1_subdir_with_contents\tnlink=%lu\tsubdir_nlink=%lu\n", nlinkOf(d), (at(p, d, "s"), nlinkOf(p)));
+    unsigned long withContentsNlink = nlinkOf(d);
+    unsigned long subdirNlink = (at(p, d, "s"), nlinkOf(p));
+    printf("DIR\t1_file_1_subdir_with_contents\tnlink=%lu\tsubdir_nlink=%lu\n", withContentsNlink, subdirNlink);
     at(p, d, "l"); symlink("s", p);
     printf("DIR\t+symlink_to_subdir\tnlink=%lu\n", nlinkOf(d));
     at(p, d, "fifo"); mkfifo(p, 0644);
@@ -382,7 +404,9 @@ static void directoryShapes(void) {
     int xfd = open(dst, O_RDONLY | O_DIRECTORY);
     printf("ORPHAN\trename_displaced\tbefore=%lu\t", fnlinkOf(xfd));
     if (rename(src, dst) != 0) die("rename displace");
-    printf("after=%lu\tsurvivor=%lu\n", fnlinkOf(xfd), nlinkOf(dst));
+    unsigned long displacedAfter = fnlinkOf(xfd);
+    unsigned long survivor = nlinkOf(dst);
+    printf("after=%lu\tsurvivor=%lu\n", displacedAfter, survivor);
     frow("dir_displaced_held_open", xfd);
     close(xfd);
 

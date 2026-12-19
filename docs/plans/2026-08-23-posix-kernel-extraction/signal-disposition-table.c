@@ -135,7 +135,9 @@ static void flush(int fd, const int *a)
     int firstAtGen = pending(a[0]);
     generate(a[3], a[4]);
     char out[128];
-    int o = snprintf(out, sizeof out, "first_at_gen=%d first=%d second=%d", firstAtGen, pending(a[0]), pending(a[3]));
+    int firstPending = pending(a[0]);
+    int secondPending = pending(a[3]);
+    int o = snprintf(out, sizeof out, "first_at_gen=%d first=%d second=%d", firstAtGen, firstPending, secondPending);
     write(fd, out, (size_t)o);
 }
 
@@ -153,7 +155,9 @@ static void flush_unblocked(int fd, const int *a)
     hits = 0;
     generate(a[1], 0);
     char out[128];
-    int o = snprintf(out, sizeof out, "first_at_gen=%d first=%d second_delivered=%d", firstAtGen, pending(a[0]), (int)hits);
+    int firstPending = pending(a[0]);
+    int secondDelivered = (int)hits;
+    int o = snprintf(out, sizeof out, "first_at_gen=%d first=%d second_delivered=%d", firstAtGen, firstPending, secondDelivered);
     write(fd, out, (size_t)o);
 }
 
@@ -205,7 +209,11 @@ int main(void)
                         for (int st = 0; st < 2; st++) {
                             int args[] = { fs[i], ft, fd, fs[j], st, sd };
                             char label[96];
-                            snprintf(label, sizeof label, "fl %-4s %-6s %-3s then %-4s %-6s %-3s", name(fs[i]), shape(ft), dispname[fd], name(fs[j]), shape(st), dispname[sd]);
+                            const char *first_name = name(fs[i]);
+                            const char *first_shape = shape(ft);
+                            const char *second_name = name(fs[j]);
+                            const char *second_shape = shape(st);
+                            snprintf(label, sizeof label, "fl %-4s %-6s %-3s then %-4s %-6s %-3s", first_name, first_shape, dispname[fd], second_name, second_shape, dispname[sd]);
                             in_child(label, flush, args);
                         }
         }
@@ -219,7 +227,9 @@ int main(void)
                 if (sd == DFL && second != SIGCONT) continue;
                 int args[] = { first, second, sd };
                 char label[96];
-                snprintf(label, sizeof label, "fu %-4s H   then %-4s unblocked %-3s", name(first), name(second), dispname[sd]);
+                const char *first_name = name(first);
+                const char *second_name = name(second);
+                snprintf(label, sizeof label, "fu %-4s H   then %-4s unblocked %-3s", first_name, second_name, dispname[sd]);
                 in_child(label, flush_unblocked, args);
             }
     return 0;

@@ -28,7 +28,7 @@ int main(void){
  for(int reuse=0;reuse<2;reuse++)for(int child=0;child<3;child++){
   int l=socket(AF_INET,SOCK_STREAM,0);int one=1;if(reuse)setsockopt(l,SOL_SOCKET,SO_REUSEADDR,&one,sizeof one);
   struct sockaddr_in a;memset(&a,0,sizeof a);a.sin_family=AF_INET;a.sin_addr.s_addr=htonl(0x7f000001);
-  bind(l,(struct sockaddr*)&a,sizeof a);listen(l,4);a.sin_port=htons(port_of(l));
+  bind(l,(struct sockaddr*)&a,sizeof a);listen(l,4);int lport=port_of(l);a.sin_port=htons(lport);
   int c=socket(AF_INET,SOCK_STREAM,0);connect(c,(struct sockaddr*)&a,sizeof a);settle();int p=accept(l,0,0);
   /* child 0: p open; 1: p closed first (FIN_WAIT2 orphan); 2: p closed after c shut WR (passive, released) */
   if(child==2){shutdown(c,SHUT_WR);settle();}

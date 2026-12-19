@@ -342,9 +342,14 @@ static void sweep(const standing_row *row, const char *dir, int isdir, unsigned 
         unsigned wu = (we == 0 && ru != NONE) ? ru : row->ou;
         unsigned wg = (we == 0 && rg != NONE) ? rg : row->og;
         if (results[m] != we || got != want || st.st_uid != wu || st.st_gid != wg) {
-            if (mismatches < 8)
-                p("SWEEP-MISMATCH\t%s\t%s\tchown(%d,%d)\tmode=%04o\tgot=%s/%04o %d:%d\twant=%s/%04o %u:%u\n", row->label, isdir ? "dir" : "file", sid(ru), sid(rg), m, en(results[m]), got,
-                  (int)st.st_uid, (int)st.st_gid, en(we), want, wu, wg);
+            if (mismatches < 8) {
+                int uidArg = sid(ru);
+                int gidArg = sid(rg);
+                const char *gotName = en(results[m]);
+                const char *wantName = en(we);
+                p("SWEEP-MISMATCH\t%s\t%s\tchown(%d,%d)\tmode=%04o\tgot=%s/%04o %d:%d\twant=%s/%04o %u:%u\n", row->label, isdir ? "dir" : "file", uidArg, gidArg, m, gotName, got,
+                  (int)st.st_uid, (int)st.st_gid, wantName, want, wu, wg);
+            }
             mismatches++;
         }
         if (is_literal(m))
@@ -370,8 +375,12 @@ static void times(const standing_row *row, const char *t, int isdir, int mode, u
         settle();
         int e = R(chown(t, ru, rg));
         if (lstat(t, &a) != 0) die("lstat after");
-        p("TIMES\t%s\t%s %04o\tchown(%d,%d)\t%s\tafter=%04o %d:%d\t%s\n", row->label, isdir ? "dir" : "file", mode, sid(ru), sid(rg), en(e), a.st_mode & 07777, (int)a.st_uid, (int)a.st_gid,
-          moved(&b, &a));
+        int uidArg = sid(ru);
+        int gidArg = sid(rg);
+        const char *eName = en(e);
+        const char *movedTimes = moved(&b, &a);
+        p("TIMES\t%s\t%s %04o\tchown(%d,%d)\t%s\tafter=%04o %d:%d\t%s\n", row->label, isdir ? "dir" : "file", mode, uidArg, gidArg, eName, a.st_mode & 07777, (int)a.st_uid, (int)a.st_gid,
+          movedTimes);
         _exit(0);
     }
     int status;
@@ -446,8 +455,12 @@ static void symlink_rows(void) {
                 waitpid(pid, &status, 0);
                 struct stat a;
                 lstat(l, &a);
-                p("LINK\t%s\tlchown(%d,%d)\t%s\tmode %04o -> %04o\t%d:%d -> %d:%d\t%s\n", row->label, sid(ru), sid(rg), en(results[0]), b.st_mode & 07777, a.st_mode & 07777, (int)b.st_uid,
-                  (int)b.st_gid, (int)a.st_uid, (int)a.st_gid, moved(&b, &a));
+                int uidArg = sid(ru);
+                int gidArg = sid(rg);
+                const char *resultName = en(results[0]);
+                const char *movedTimes = moved(&b, &a);
+                p("LINK\t%s\tlchown(%d,%d)\t%s\tmode %04o -> %04o\t%d:%d -> %d:%d\t%s\n", row->label, uidArg, gidArg, resultName, b.st_mode & 07777, a.st_mode & 07777, (int)b.st_uid,
+                  (int)b.st_gid, (int)a.st_uid, (int)a.st_gid, movedTimes);
             }
     }
 }
@@ -506,9 +519,14 @@ static void pipes(void) {
                 unsigned wg = (we == 0 && rg != NONE) ? rg : row->og;
                 int got = rs.st_mode & 07777;
                 if (results[m] != we || got != want || rs.st_uid != wu || rs.st_gid != wg || ws.st_mode != rs.st_mode || ws.st_uid != rs.st_uid || ws.st_gid != rs.st_gid) {
-                    if (mismatches < 8)
-                        p("PIPE-MISMATCH\t%s\tfchown(%d,%d)\tmode=%04o\tgot=%s/%04o %d:%d\twant=%s/%04o %u:%u\n", row->label, sid(ru), sid(rg), m, en(results[m]), got, (int)rs.st_uid,
-                          (int)rs.st_gid, en(we), want, wu, wg);
+                    if (mismatches < 8) {
+                        int uidArg = sid(ru);
+                        int gidArg = sid(rg);
+                        const char *gotName = en(results[m]);
+                        const char *wantName = en(we);
+                        p("PIPE-MISMATCH\t%s\tfchown(%d,%d)\tmode=%04o\tgot=%s/%04o %d:%d\twant=%s/%04o %u:%u\n", row->label, uidArg, gidArg, m, gotName, got, (int)rs.st_uid,
+                          (int)rs.st_gid, wantName, want, wu, wg);
+                    }
                     mismatches++;
                 }
                 close(fds[m][0]);
@@ -528,14 +546,20 @@ static void pipes(void) {
         int e = R(fchown(pf[end], (uid_t)-1, (gid_t)-1));
         fstat(pf[end], &a);
         fstat(pf[1 - end], &oa);
-        p("PIPE-TIMES\troot\tfchown(%s end, -1, -1)\t%s\tthat end: %s\tthe other end: %s\n", end ? "write" : "read", en(e), moved(&b, &a), moved(&ob, &oa));
+        const char *noopName = en(e);
+        const char *noopThatEnd = moved(&b, &a);
+        const char *noopOtherEnd = moved(&ob, &oa);
+        p("PIPE-TIMES\troot\tfchown(%s end, -1, -1)\t%s\tthat end: %s\tthe other end: %s\n", end ? "write" : "read", noopName, noopThatEnd, noopOtherEnd);
         fstat(pf[end], &b);
         fstat(pf[1 - end], &ob);
         settle();
         e = R(fchown(pf[end], 1002, 3001));
         fstat(pf[end], &a);
         fstat(pf[1 - end], &oa);
-        p("PIPE-TIMES\troot\tfchown(%s end, 1002, 3001)\t%s\tthat end: %s\tthe other end: %s\n", end ? "write" : "read", en(e), moved(&b, &a), moved(&ob, &oa));
+        const char *changeName = en(e);
+        const char *changeThatEnd = moved(&b, &a);
+        const char *changeOtherEnd = moved(&ob, &oa);
+        p("PIPE-TIMES\troot\tfchown(%s end, 1002, 3001)\t%s\tthat end: %s\tthe other end: %s\n", end ? "write" : "read", changeName, changeThatEnd, changeOtherEnd);
     }
     close(pf[0]);
     close(pf[1]);
@@ -573,9 +597,14 @@ static void darwin_sweep(const char *label, const char *dir, int isdir, unsigned
         unsigned wu = (we == 0 && ru != NONE) ? ru : b.st_uid;
         unsigned wg = (we == 0 && rg != NONE) ? rg : b.st_gid;
         if (e != we || got != want || a.st_uid != wu || a.st_gid != wg) {
-            if (mismatches < 8)
-                p("SWEEP-MISMATCH\t%s\t%s\tchown(%d,%d)\tmode=%04o\tgot=%s/%04o %d:%d\twant=%s/%04o %u:%u\n", label, isdir ? "dir" : "file", sid(ru), sid(rg), before, en(e), got, (int)a.st_uid,
-                  (int)a.st_gid, en(we), want, wu, wg);
+            if (mismatches < 8) {
+                int uidArg = sid(ru);
+                int gidArg = sid(rg);
+                const char *gotName = en(e);
+                const char *wantName = en(we);
+                p("SWEEP-MISMATCH\t%s\t%s\tchown(%d,%d)\tmode=%04o\tgot=%s/%04o %d:%d\twant=%s/%04o %u:%u\n", label, isdir ? "dir" : "file", uidArg, gidArg, before, gotName, got, (int)a.st_uid,
+                  (int)a.st_gid, wantName, want, wu, wg);
+            }
             mismatches++;
         }
         if (is_literal(m))
@@ -599,8 +628,12 @@ static void darwin_times(const char *label, const char *dir, int isdir, int mode
     settle();
     int e = R(chown(t, ru, rg));
     lstat(t, &a);
-    p("TIMES\t%s\t%s %04o\tchown(%d,%d)\t%s\tafter=%04o %d:%d\t%s\n", label, isdir ? "dir" : "file", b.st_mode & 07777, sid(ru), sid(rg), en(e), a.st_mode & 07777, (int)a.st_uid, (int)a.st_gid,
-      moved(&b, &a));
+    int uidArg = sid(ru);
+    int gidArg = sid(rg);
+    const char *eName = en(e);
+    const char *movedTimes = moved(&b, &a);
+    p("TIMES\t%s\t%s %04o\tchown(%d,%d)\t%s\tafter=%04o %d:%d\t%s\n", label, isdir ? "dir" : "file", b.st_mode & 07777, uidArg, gidArg, eName, a.st_mode & 07777, (int)a.st_uid, (int)a.st_gid,
+      movedTimes);
     if (isdir) rmdir(t);
     else unlink(t);
 }
@@ -671,8 +704,12 @@ static int foreign_ask(const char *label, const char *pth, unsigned ru, unsigned
     lstat(pth, &a);
     int want;
     int we = predict(&c, S_ISDIR(b.st_mode), b.st_mode & 07777, &want);
-    p("FOREIGN\t%s\t%s\t%d:%d %04o\tchown(%d,%d) [user %s, group %s]\t%s\tafter=%d:%d %04o\t%s\t%s\n", label, pth, (int)b.st_uid, (int)b.st_gid, b.st_mode & 07777, sid(ru), sid(rg),
-      user_names[c.user], group_names[c.group], en(e), (int)a.st_uid, (int)a.st_gid, a.st_mode & 07777, moved(&b, &a), e == we ? "as predicted" : "MISMATCH");
+    int uidArg = sid(ru);
+    int gidArg = sid(rg);
+    const char *eName = en(e);
+    const char *movedTimes = moved(&b, &a);
+    p("FOREIGN\t%s\t%s\t%d:%d %04o\tchown(%d,%d) [user %s, group %s]\t%s\tafter=%d:%d %04o\t%s\t%s\n", label, pth, (int)b.st_uid, (int)b.st_gid, b.st_mode & 07777, uidArg, gidArg,
+      user_names[c.user], group_names[c.group], eName, (int)a.st_uid, (int)a.st_gid, a.st_mode & 07777, movedTimes, e == we ? "as predicted" : "MISMATCH");
     return e;
 }
 
@@ -739,8 +776,12 @@ static void foreigners(void) {
             lstat(FOREIGN_LINK, &a);
             int want;
             int we = predict(&c, 0, b.st_mode & 07777, &want);
+            int uidArg = sid(asks[i][0]);
+            int gidArg = sid(asks[i][1]);
+            const char *eName = en(e);
+            const char *movedTimes = moved(&b, &a);
             p("FOREIGN\tnon-owner link, group not a member\t%s\t%d:%d %04o\tlchown(%d,%d) [user %s, group %s]\t%s\tafter=%d:%d %04o\t%s\t%s\n", FOREIGN_LINK, (int)b.st_uid, (int)b.st_gid,
-              b.st_mode & 07777, sid(asks[i][0]), sid(asks[i][1]), user_names[c.user], group_names[c.group], en(e), (int)a.st_uid, (int)a.st_gid, a.st_mode & 07777, moved(&b, &a),
+              b.st_mode & 07777, uidArg, gidArg, user_names[c.user], group_names[c.group], eName, (int)a.st_uid, (int)a.st_gid, a.st_mode & 07777, movedTimes,
               e == we ? "as predicted" : "MISMATCH");
         }
     }
@@ -881,8 +922,13 @@ static void fd_row(const char *label, int fd, unsigned ru, unsigned rg) {
     int be = fstat(fd, &b) == 0 ? 0 : errno;
     int e = R(fchown(fd, ru, rg));
     int ae = fstat(fd, &a) == 0 ? 0 : errno;
-    if (be || ae) p("FCHOWN\t%s\tfchown(%d,%d)\t%s\t(fstat %s)\n", label, sid(ru), sid(rg), en(e), en(be ? be : ae));
-    else
+    if (be || ae) {
+        int uidArg = sid(ru);
+        int gidArg = sid(rg);
+        const char *eName = en(e);
+        const char *fstatName = en(be ? be : ae);
+        p("FCHOWN\t%s\tfchown(%d,%d)\t%s\t(fstat %s)\n", label, uidArg, gidArg, eName, fstatName);
+    } else
         p("FCHOWN\t%s\tfchown(%d,%d)\t%s\tst_mode 0%o -> 0%o\towner %d:%d -> %d:%d\n", label, sid(ru), sid(rg), en(e), b.st_mode, a.st_mode, (int)b.st_uid, (int)b.st_gid, (int)a.st_uid,
           (int)a.st_gid);
 }

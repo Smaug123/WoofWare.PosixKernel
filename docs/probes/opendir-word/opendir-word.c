@@ -87,7 +87,9 @@ int main(int argc, char **argv) {
             printf("OPEN\t%s\t%s\n", paths[i], en(errno));
             continue;
         }
-        printf("OPEN\t%s\tok/0x%x/0x%x\n", paths[i], (unsigned)fcntl(fd, F_GETFL), (unsigned)fcntl(fd, F_GETFD));
+        unsigned statusFlags = (unsigned)fcntl(fd, F_GETFL);
+        unsigned descriptorFlags = (unsigned)fcntl(fd, F_GETFD);
+        printf("OPEN\t%s\tok/0x%x/0x%x\n", paths[i], statusFlags, descriptorFlags);
         close(fd);
     }
 
@@ -95,7 +97,9 @@ int main(int argc, char **argv) {
     if (dir == NULL) {
         printf("OPENDIR\td\t%s\n", en(errno));
     } else {
-        printf("OPENDIR\td\tok/0x%x/0x%x\n", (unsigned)fcntl(dirfd(dir), F_GETFL), (unsigned)fcntl(dirfd(dir), F_GETFD));
+        unsigned dirStatusFlags = (unsigned)fcntl(dirfd(dir), F_GETFL);
+        unsigned dirDescriptorFlags = (unsigned)fcntl(dirfd(dir), F_GETFD);
+        printf("OPENDIR\td\tok/0x%x/0x%x\n", dirStatusFlags, dirDescriptorFlags);
         closedir(dir);
     }
     printf("DONE\n");

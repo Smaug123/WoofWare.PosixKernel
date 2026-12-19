@@ -362,7 +362,9 @@ static void report_waiter(const struct waiter *w)
         out(" %c=asleep", w->name);
         return;
     }
-    out(" %c:ret=%ld errno=%s at=%lld", w->name, w->ret, errname(w->err), (long long)ms_since_start(w->end));
+    const char *err_name = errname(w->err);
+    int64_t end_ms = ms_since_start(w->end);
+    out(" %c:ret=%ld errno=%s at=%lld", w->name, w->ret, err_name, (long long)end_ms);
 }
 
 // ---------------------------------------------------------------- addresses and timeouts
@@ -542,7 +544,9 @@ static void row_wait_screen(const void *arg)
     int64_t start = now_ns();
     long r = futex6(addr, s->op, (int)val, timeout, s->mask);
     int e = r < 0 ? errno : 0;
-    out("ret=%ld errno=%s took=%lld", r, errname(e), (long long)((now_ns() - start) / 1000000));
+    const char *err_name = errname(e);
+    int64_t end = now_ns();
+    out("ret=%ld errno=%s took=%lld", r, err_name, (long long)((end - start) / 1000000));
 }
 
 static void section_wait_screen(void)
@@ -702,7 +706,9 @@ static void section_match(void)
         for (int j = 0; j < 5; j++) {
             struct match_row m = { FUTEX_WAIT_BITSET_PRIVATE, wait_masks[i], FUTEX_WAKE_BITSET_PRIVATE, wake_masks[j] };
             char label[128];
-            snprintf(label, sizeof label, "match wait-mask=%s wake-mask=%s", maskname(wait_masks[i]), maskname(wake_masks[j]));
+            const char *wait_name = maskname(wait_masks[i]);
+            const char *wake_name = maskname(wake_masks[j]);
+            snprintf(label, sizeof label, "match wait-mask=%s wake-mask=%s", wait_name, wake_name);
             run_row(label, row_match, &m, 2);
         }
     struct {
@@ -1029,7 +1035,9 @@ int main(void)
     setvbuf(stdout, NULL, _IOLBF, 0);
     struct utsname u;
     uname(&u);
-    printf("# %s %s %s, uid %d, %ld CPUs\n", u.sysname, u.release, u.machine, (int)getuid(), sysconf(_SC_NPROCESSORS_ONLN));
+    uid_t uid = getuid();
+    long cpus = sysconf(_SC_NPROCESSORS_ONLN);
+    printf("# %s %s %s, uid %d, %ld CPUs\n", u.sysname, u.release, u.machine, (int)uid, cpus);
 
     section_decode();
     section_wait_screen();

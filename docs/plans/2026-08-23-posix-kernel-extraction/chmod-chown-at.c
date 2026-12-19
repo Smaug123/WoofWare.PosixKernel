@@ -335,7 +335,13 @@ static void use_body(int mode, int unused) {
     int ar = rc(faccessat(AT_FDCWD, "lf", R_OK, AT_SYMLINK_NOFOLLOW));
     printf("lmode=");
     pmode(lmode("lf"));
-    printf("\tstat=%s\treadlink=%s\topen=%s\twalk=%s\tfaccessat(R_OK,NOFOLLOW)=%s", en(s), en(rl), en(o), en(w), en(ar));
+    const char *stat_name = en(s);
+    const char *readlink_name = en(rl);
+    const char *open_name = en(o);
+    const char *walk_name = en(w);
+    const char *faccessat_name = en(ar);
+    printf("\tstat=%s\treadlink=%s\topen=%s\twalk=%s\tfaccessat(R_OK,NOFOLLOW)=%s", stat_name, readlink_name, open_name, walk_name,
+           faccessat_name);
 }
 
 // ----------------------------------------------------------------- LINKSETID

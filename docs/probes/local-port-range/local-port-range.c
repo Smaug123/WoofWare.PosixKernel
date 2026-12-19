@@ -158,7 +158,9 @@ static void attempt(const char *what, int type, const char *addr, int port, int 
         struct sockaddr_in s = at(addr, port);
         e = bind(fd, (struct sockaddr *)&s, sizeof s) < 0 ? errno : 0;
     }
-    printf("  %s -> %s port=%d\n", what, err_name(e), port_of(fd));
+    const char *answer = err_name(e);
+    int local_port = port_of(fd);
+    printf("  %s -> %s port=%d\n", what, answer, local_port);
     close(fd);
 }
 
@@ -172,8 +174,10 @@ static void handouts(const char *unpriv, const char *range)
     char r[64], u[64];
     read_file(RANGE, r, sizeof r);
     read_file(UNPRIV, u, sizeof u);
+    const char *unpriv_answer = err_name(eu);
+    const char *range_answer = err_name(er);
     printf("B unprivileged_start \"%s\" -> %s, range \"%s\" -> %s | range=%s unprivileged_start=%s\n", unpriv,
-           err_name(eu), range, err_name(er), r, u);
+           unpriv_answer, range, range_answer, r, u);
     int low = atoi(r);
 
     int listener = socket(AF_INET, SOCK_STREAM, 0);

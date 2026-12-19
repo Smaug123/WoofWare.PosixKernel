@@ -113,7 +113,9 @@ static void bounds(void) {
     for (size_t i = 0; i < sizeof probes / sizeof probes[0]; i++) {
         if (write_pid_max(4194304) != 0) { printf("bounds\treset_failed\n"); exit(2); }
         int err = write_pid_max(probes[i]);
-        printf("bounds\t%ld\t%s\tread_back=%ld\n", probes[i], err ? strerror(err) : "ok", read_pid_max());
+        const char *errName = err ? strerror(err) : "ok";
+        long readBack = read_pid_max();
+        printf("bounds\t%ld\t%s\tread_back=%ld\n", probes[i], errName, readBack);
     }
 }
 

@@ -203,7 +203,9 @@ static void row(char how, char arrival, int value, int L)
     printf(" getsockname=%s", name);
     e = set_v6only(fd, value);
     name_of(fd, name, sizeof name);
-    printf(" | IPV6_V6ONLY=%d -> %s, reads %d, getsockname=%s", value, err_name(e), get_v6only(fd), name);
+    const char *set_answer = err_name(e);
+    int reads_after = get_v6only(fd);
+    printf(" | IPV6_V6ONLY=%d -> %s, reads %d, getsockname=%s", value, set_answer, reads_after, name);
     if (e == 0) {
         e = connect6(fd, "::ffff:127.0.0.1", L);
         name_of(fd, name, sizeof name);
@@ -228,7 +230,9 @@ int main(void)
 
     int fd = dual();
     int e = set_v6only(fd, 1);
-    printf("C1 fresh | IPV6_V6ONLY=1 -> %s, reads %d\n", err_name(e), get_v6only(fd));
+    const char *fresh_answer = err_name(e);
+    int fresh_reads = get_v6only(fd);
+    printf("C1 fresh | IPV6_V6ONLY=1 -> %s, reads %d\n", fresh_answer, fresh_reads);
     close(fd);
     fd = dual();
     e = bind6(fd, "::ffff:127.0.0.1", 0);
@@ -236,7 +240,9 @@ int main(void)
     name_of(fd, name, sizeof name);
     printf("C2 bind=%s getsockname=%s", err_name(e), name);
     e = set_v6only(fd, 1);
-    printf(" | IPV6_V6ONLY=1 -> %s, reads %d\n", err_name(e), get_v6only(fd));
+    const char *bound_answer = err_name(e);
+    int bound_reads = get_v6only(fd);
+    printf(" | IPV6_V6ONLY=1 -> %s, reads %d\n", bound_answer, bound_reads);
     close(fd);
 
     const char hows[] = "IZWXY";

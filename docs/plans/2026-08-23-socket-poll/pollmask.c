@@ -160,16 +160,26 @@ int main(void) {
 
     printf("== argument screens ==\n");
     struct pollfd p; p.fd = fresh; p.events = ASK; p.revents = 0;
-    printf("  poll(nfds=0, timeout=0)          rv=%d errno=%d\n", poll(&p, 0, 0), errno);
+    int zerorv = poll(&p, 0, 0);
+    int zeroerr = errno;
+    printf("  poll(nfds=0, timeout=0)          rv=%d errno=%d\n", zerorv, zeroerr);
     errno = 0;
-    printf("  poll(fds=NULL, nfds=0)           rv=%d errno=%d\n", poll(NULL, 0, 0), errno);
+    int nullrv = poll(NULL, 0, 0);
+    int nullerr = errno;
+    printf("  poll(fds=NULL, nfds=0)           rv=%d errno=%d\n", nullrv, nullerr);
     errno = 0;
-    printf("  poll(fds=NULL, nfds=1)           rv=%d errno=%d\n", poll(NULL, 1, 0), errno);
+    int null1rv = poll(NULL, 1, 0);
+    int null1err = errno;
+    printf("  poll(fds=NULL, nfds=1)           rv=%d errno=%d\n", null1rv, null1err);
     errno = 0;
     p.events = 0; p.revents = 0;
-    printf("  poll(events=0 on idle TCP)       rv=%d revents=0x%x\n", poll(&p, 1, 0), (unsigned short)p.revents);
+    int idlerv = poll(&p, 1, 0);
+    unsigned short idlerevents = (unsigned short)p.revents;
+    printf("  poll(events=0 on idle TCP)       rv=%d revents=0x%x\n", idlerv, idlerevents);
     errno = 0;
     p.fd = -3; p.events = ASK; p.revents = 0xff;
-    printf("  poll(fd=-3)                      rv=%d revents=0x%x\n", poll(&p, 1, 0), (unsigned short)p.revents);
+    int badrv = poll(&p, 1, 0);
+    unsigned short badrevents = (unsigned short)p.revents;
+    printf("  poll(fd=-3)                      rv=%d revents=0x%x\n", badrv, badrevents);
     return 0;
 }

@@ -111,8 +111,10 @@ static void sysctl_row(const char *range, const char *value)
     char r[64], u[64];
     read_file(RANGE, r, sizeof r);
     read_file(UNPRIV, u, sizeof u);
+    const char *range_answer = err_name(er);
+    const char *value_answer = err_name(eu);
     printf("S range \"%s\" -> %s, unprivileged_start \"%s\" -> %s | range=%s unprivileged_start=%s\n", range,
-           err_name(er), value, err_name(eu), r, u);
+           range_answer, value, value_answer, r, u);
 }
 
 static int bind_one(int family, int type, const char *addr, int port)

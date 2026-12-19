@@ -629,12 +629,18 @@ static void section_written_more(void)
     int c = connect_to(&addr);
     int a = accept(l, NULL, NULL);
     long r = write(c, "abc", 3);
-    printf("WRITTEN\tsocket write\tcall %s\tafter %s\n", num(r), word(fcntl(c, F_GETFL)));
+    const char *socket_write_call = num(r);
+    const char *socket_write_after = word(fcntl(c, F_GETFL));
+    printf("WRITTEN\tsocket write\tcall %s\tafter %s\n", socket_write_call, socket_write_after);
     r = send(a, "abc", 3, 0);
-    printf("WRITTEN\tsocket send\tcall %s\tafter %s\n", num(r), word(fcntl(a, F_GETFL)));
+    const char *socket_send_call = num(r);
+    const char *socket_send_after = word(fcntl(a, F_GETFL));
+    printf("WRITTEN\tsocket send\tcall %s\tafter %s\n", socket_send_call, socket_send_after);
     int u = socket(AF_INET, SOCK_STREAM, 0);
     r = write(u, "abc", 3);
-    printf("WRITTEN\tunconnected socket write\tcall %s\tafter %s\n", num(r), word(fcntl(u, F_GETFL)));
+    const char *unconnected_write_call = num(r);
+    const char *unconnected_write_after = word(fcntl(u, F_GETFL));
+    printf("WRITTEN\tunconnected socket write\tcall %s\tafter %s\n", unconnected_write_call, unconnected_write_after);
     close(u);
     close(a);
     close(c);
@@ -647,7 +653,9 @@ static void section_written_more(void)
     pipe(p);
     close(p[0]);
     r = write(p[1], "x", 1);
-    printf("WRITTEN\tpipe write EPIPE\tcall %s\tafter %s\n", num(r), word(fcntl(p[1], F_GETFL)));
+    const char *epipe_write_call = num(r);
+    const char *epipe_write_after = word(fcntl(p[1], F_GETFL));
+    printf("WRITTEN\tpipe write EPIPE\tcall %s\tafter %s\n", epipe_write_call, epipe_write_after);
     close(p[1]);
     // A blocking write into an empty pipe larger than it holds, interrupted by
     // a signal once some is in.
@@ -657,8 +665,10 @@ static void section_written_more(void)
     sleep_ms(50);
     pthread_kill(t, SIGUSR1);
     sleep_ms(50);
-    printf("WRITTEN\tblocking pipe write interrupted part way\tcall %s\tafter %s\n",
-           bw.done ? (bw.rv < 0 ? en(bw.err) : num(bw.rv)) : "asleep", word(fcntl(p[1], F_GETFL)));
+    const char *interrupted_call = bw.done ? (bw.rv < 0 ? en(bw.err) : num(bw.rv)) : "asleep";
+    const char *interrupted_after = word(fcntl(p[1], F_GETFL));
+    printf("WRITTEN\tblocking pipe write interrupted part way\tcall %s\tafter %s\n", interrupted_call,
+           interrupted_after);
     fcntl(p[0], F_SETFL, O_NONBLOCK);
     for (int i = 0; i < 200 && !bw.done; i++) {
         read(p[0], buf, sizeof buf);
@@ -678,8 +688,10 @@ static void section_written_more(void)
     printf("WRITTEN\tblocking pipe write asleep part way\tdup's F_GETFL %s\n", word(fcntl(keep_dup, F_GETFL)));
     close(p[1]);
     sleep_ms(50);
-    printf("WRITTEN\tblocking pipe write part way, ended by a close\tcall %s\tdup's F_GETFL %s\n",
-           cw.done ? (cw.rv < 0 ? en(cw.err) : num(cw.rv)) : "asleep", word(fcntl(keep_dup, F_GETFL)));
+    const char *closed_call = cw.done ? (cw.rv < 0 ? en(cw.err) : num(cw.rv)) : "asleep";
+    const char *closed_dup_flags = word(fcntl(keep_dup, F_GETFL));
+    printf("WRITTEN\tblocking pipe write part way, ended by a close\tcall %s\tdup's F_GETFL %s\n", closed_call,
+           closed_dup_flags);
     if (!cw.done) pthread_kill(t, SIGUSR1);
     fcntl(p[0], F_SETFL, O_NONBLOCK);
     for (int i = 0; i < 200 && !cw.done; i++) {
@@ -687,8 +699,10 @@ static void section_written_more(void)
         sleep_ms(5);
     }
     pthread_join(t, NULL);
-    printf("WRITTEN\tblocking pipe write part way, after it returned\tcall %s\tdup's F_GETFL %s\n",
-           cw.rv < 0 ? en(cw.err) : num(cw.rv), word(fcntl(keep_dup, F_GETFL)));
+    const char *returned_call = cw.rv < 0 ? en(cw.err) : num(cw.rv);
+    const char *returned_dup_flags = word(fcntl(keep_dup, F_GETFL));
+    printf("WRITTEN\tblocking pipe write part way, after it returned\tcall %s\tdup's F_GETFL %s\n", returned_call,
+           returned_dup_flags);
     close(keep_dup);
     close(p[0]);
     // A blocking write larger than the pipe, which a reader drains until it
@@ -702,29 +716,38 @@ static void section_written_more(void)
         sleep_ms(1);
     }
     pthread_join(t, NULL);
-    printf("WRITTEN\tblocking pipe write completed after a drain\tcall %s\tafter %s\n",
-           dw.rv < 0 ? en(dw.err) : num(dw.rv), word(fcntl(p[1], F_GETFL)));
+    const char *drained_call = dw.rv < 0 ? en(dw.err) : num(dw.rv);
+    const char *drained_after = word(fcntl(p[1], F_GETFL));
+    printf("WRITTEN\tblocking pipe write completed after a drain\tcall %s\tafter %s\n", drained_call, drained_after);
     close(p[0]);
     close(p[1]);
     // Truncations that fail.
     seed_file("f");
     int fd = open("f", O_RDWR);
     r = ftruncate(fd, -1);
-    printf("WRITTEN\tftruncate -1\tcall %s\tafter %s\n", num(r), word(fcntl(fd, F_GETFL)));
+    const char *truncate_negative_call = num(r);
+    const char *truncate_negative_after = word(fcntl(fd, F_GETFL));
+    printf("WRITTEN\tftruncate -1\tcall %s\tafter %s\n", truncate_negative_call, truncate_negative_after);
     close(fd);
     fd = open("f", O_RDONLY);
     r = ftruncate(fd, 0);
-    printf("WRITTEN\tftruncate through O_RDONLY\tcall %s\tafter %s\n", num(r), word(fcntl(fd, F_GETFL)));
+    const char *truncate_rdonly_call = num(r);
+    const char *truncate_rdonly_after = word(fcntl(fd, F_GETFL));
+    printf("WRITTEN\tftruncate through O_RDONLY\tcall %s\tafter %s\n", truncate_rdonly_call, truncate_rdonly_after);
     close(fd);
     pipe(p);
     r = ftruncate(p[1], 0);
-    printf("WRITTEN\tftruncate of a pipe\tcall %s\tafter %s\n", num(r), word(fcntl(p[1], F_GETFL)));
+    const char *truncate_pipe_call = num(r);
+    const char *truncate_pipe_after = word(fcntl(p[1], F_GETFL));
+    printf("WRITTEN\tftruncate of a pipe\tcall %s\tafter %s\n", truncate_pipe_call, truncate_pipe_after);
     close(p[0]);
     close(p[1]);
     // pwrite at a negative offset (EINVAL).
     fd = open("f", O_RDWR);
     r = pwrite(fd, "x", 1, -1);
-    printf("WRITTEN\tpwrite at -1\tcall %s\tafter %s\n", num(r), word(fcntl(fd, F_GETFL)));
+    const char *pwrite_negative_call = num(r);
+    const char *pwrite_negative_after = word(fcntl(fd, F_GETFL));
+    printf("WRITTEN\tpwrite at -1\tcall %s\tafter %s\n", pwrite_negative_call, pwrite_negative_after);
     close(fd);
     // A blocking flock that waits and is granted, and one that is interrupted.
     int holder = open("f", O_RDONLY);
@@ -735,8 +758,9 @@ static void section_written_more(void)
     sleep_ms(50);
     flock(holder, LOCK_UN);
     pthread_join(t, NULL);
-    printf("WRITTEN\tblocking flock granted after a wait\tcall %s\tafter %s\n", bf.rv < 0 ? en(bf.err) : num(bf.rv),
-           word(fcntl(fd, F_GETFL)));
+    const char *granted_call = bf.rv < 0 ? en(bf.err) : num(bf.rv);
+    const char *granted_after = word(fcntl(fd, F_GETFL));
+    printf("WRITTEN\tblocking flock granted after a wait\tcall %s\tafter %s\n", granted_call, granted_after);
     close(fd);
     flock(holder, LOCK_EX);
     fd = open("f", O_RDONLY);
@@ -745,8 +769,9 @@ static void section_written_more(void)
     sleep_ms(50);
     pthread_kill(t, SIGUSR1);
     sleep_ms(50);
-    printf("WRITTEN\tblocking flock interrupted\tcall %s\tafter %s\n",
-           bi.done ? (bi.rv < 0 ? en(bi.err) : num(bi.rv)) : "asleep", word(fcntl(fd, F_GETFL)));
+    const char *flock_interrupted_call = bi.done ? (bi.rv < 0 ? en(bi.err) : num(bi.rv)) : "asleep";
+    const char *flock_interrupted_after = word(fcntl(fd, F_GETFL));
+    printf("WRITTEN\tblocking flock interrupted\tcall %s\tafter %s\n", flock_interrupted_call, flock_interrupted_after);
     flock(holder, LOCK_UN);
     pthread_join(t, NULL);
     close(fd);
@@ -754,7 +779,9 @@ static void section_written_more(void)
     // flock of a pipe and a socket (Darwin answers ENOTSUP).
     pipe(p);
     r = flock(p[0], LOCK_SH | LOCK_NB);
-    printf("WRITTEN\tflock of a pipe\tcall %s\tafter %s\n", num(r), word(fcntl(p[0], F_GETFL)));
+    const char *pipe_flock_call = num(r);
+    const char *pipe_flock_after = word(fcntl(p[0], F_GETFL));
+    printf("WRITTEN\tflock of a pipe\tcall %s\tafter %s\n", pipe_flock_call, pipe_flock_after);
     close(p[0]);
     close(p[1]);
 }
@@ -776,13 +803,17 @@ static void section_setfd(void)
     seed_file("f");
     int fd = open("f", O_RDWR | O_CLOEXEC);
     int r = fcntl(fd, F_SETFD, 0);
-    printf("SETFD\tclear from O_CLOEXEC\tset %s\tF_GETFD %s\n", word(r), word(fcntl(fd, F_GETFD)));
+    const char *cleared = word(r);
+    const char *cleared_flags = word(fcntl(fd, F_GETFD));
+    printf("SETFD\tclear from O_CLOEXEC\tset %s\tF_GETFD %s\n", cleared, cleared_flags);
     close(fd);
 #ifdef __APPLE__
     fd = open("f", O_RDWR);
     fcntl(fd, F_SETFD, 3);
     r = fcntl(fd, F_SETFD, 1);
-    printf("SETFD\t3 then 1\tset %s\tF_GETFD %s\n", word(r), word(fcntl(fd, F_GETFD)));
+    const char *set_one = word(r);
+    const char *set_one_flags = word(fcntl(fd, F_GETFD));
+    printf("SETFD\t3 then 1\tset %s\tF_GETFD %s\n", set_one, set_one_flags);
     close(fd);
 #endif
 }
@@ -791,7 +822,9 @@ static void section_setfd(void)
 
 static void flags_row(const char *label, int oldfd, int newfd)
 {
-    printf("CLOEXEC\t%s\told %s\tnew %s\n", label, word(fcntl(oldfd, F_GETFD)), word(fcntl(newfd, F_GETFD)));
+    const char *old_flags = word(fcntl(oldfd, F_GETFD));
+    const char *new_flags = word(fcntl(newfd, F_GETFD));
+    printf("CLOEXEC\t%s\told %s\tnew %s\n", label, old_flags, new_flags);
 }
 
 static void section_cloexec(void)
@@ -984,12 +1017,17 @@ static void section_limit(void)
     int bad[] = {-1, BOUND - 1, BOUND, INT_MAX};
     for (size_t i = 0; i < 4; i++) {
         int b = bad[i];
-        printf("LIMIT\tclosed %d\tF_GETFL %s\tF_SETFL %s\tF_GETFD %s\tF_SETFD %s\n", b, word(fcntl(b, F_GETFL)),
-               word(fcntl(b, F_SETFL, 0)), word(fcntl(b, F_GETFD)), word(fcntl(b, F_SETFD, 0)));
+        const char *getfl = word(fcntl(b, F_GETFL));
+        const char *setfl = word(fcntl(b, F_SETFL, 0));
+        const char *getfd = word(fcntl(b, F_GETFD));
+        const char *setfd = word(fcntl(b, F_SETFD, 0));
+        printf("LIMIT\tclosed %d\tF_GETFL %s\tF_SETFL %s\tF_GETFD %s\tF_SETFD %s\n", b, getfl, setfl, getfd, setfd);
     }
     // An unknown command, on an open and a closed descriptor.
     int fd = open("f", O_RDONLY);
-    printf("LIMIT\tcommand 9999\topen %s\tclosed %s\n", num(fcntl(fd, 9999, 0)), num(fcntl(60, 9999, 0)));
+    const char *unknown_open = num(fcntl(fd, 9999, 0));
+    const char *unknown_closed = num(fcntl(60, 9999, 0));
+    printf("LIMIT\tcommand 9999\topen %s\tclosed %s\n", unknown_open, unknown_closed);
     close(fd);
 }
 
@@ -1084,7 +1122,9 @@ static void section_onto(void)
     int y = open("f", O_RDONLY);
     lseek(x, 5, SEEK_SET);
     int r = dup2(x, y);
-    printf("ONTO\toffset\tdup2 %s\ttarget at %lld\n", num(r), (long long)lseek(y, 0, SEEK_CUR));
+    const char *offset_dup2 = num(r);
+    long long target_at = (long long)lseek(y, 0, SEEK_CUR);
+    printf("ONTO\toffset\tdup2 %s\ttarget at %lld\n", offset_dup2, target_at);
     lseek(y, 2, SEEK_SET);
     printf("ONTO\toffset\tsource at %lld after the target moved to 2\n", (long long)lseek(x, 0, SEEK_CUR));
     close(x);
@@ -1097,7 +1137,9 @@ static void section_onto(void)
     char b[4];
     printf("ONTO\tpipe last writer\tread before %s\n", num(read(p[0], b, 4)));
     r = dup2(q[1], p[1]);
-    printf("ONTO\tpipe last writer\tdup2 %s\tread after %s\n", num(r), num(read(p[0], b, 4)));
+    const char *last_writer_dup2 = num(r);
+    const char *last_writer_read = num(read(p[0], b, 4));
+    printf("ONTO\tpipe last writer\tdup2 %s\tread after %s\n", last_writer_dup2, last_writer_read);
     close(p[0]);
     close(p[1]);
     close(q[0]);
@@ -1108,7 +1150,9 @@ static void section_onto(void)
     fcntl(p[0], F_SETFL, O_NONBLOCK);
     int kept = dup(p[1]);
     r = dup2(q[1], p[1]);
-    printf("ONTO\tpipe writer with a dup kept\tdup2 %s\tread after %s\n", num(r), num(read(p[0], b, 4)));
+    const char *kept_dup2 = num(r);
+    const char *kept_read = num(read(p[0], b, 4));
+    printf("ONTO\tpipe writer with a dup kept\tdup2 %s\tread after %s\n", kept_dup2, kept_read);
     close(kept);
     printf("ONTO\tpipe writer with a dup kept\tread after the dup closes %s\n", num(read(p[0], b, 4)));
     close(p[0]);
@@ -1122,7 +1166,9 @@ static void section_onto(void)
     flock(holder, LOCK_EX | LOCK_NB);
     printf("ONTO\tflock\tbefore, other's LOCK_EX|LOCK_NB %s\n", num(flock(other, LOCK_EX | LOCK_NB)));
     r = dup2(source, holder);
-    printf("ONTO\tflock\tdup2 %s\tother's LOCK_EX|LOCK_NB %s\n", num(r), num(flock(other, LOCK_EX | LOCK_NB)));
+    const char *flock_dup2 = num(r);
+    const char *other_lock = num(flock(other, LOCK_EX | LOCK_NB));
+    printf("ONTO\tflock\tdup2 %s\tother's LOCK_EX|LOCK_NB %s\n", flock_dup2, other_lock);
     close(holder);
     close(other);
     close(source);
@@ -1132,7 +1178,9 @@ static void section_onto(void)
     int z = open("f", O_RDONLY);
     lseek(x, 6, SEEK_SET);
     r = dup2(z, y);
-    printf("ONTO\tdup pair\tdup2 %s\tthe other of the pair still at %lld\n", num(r), (long long)lseek(x, 0, SEEK_CUR));
+    const char *pair_dup2 = num(r);
+    long long other_at = (long long)lseek(x, 0, SEEK_CUR);
+    printf("ONTO\tdup pair\tdup2 %s\tthe other of the pair still at %lld\n", pair_dup2, other_at);
     close(x);
     close(y);
     close(z);
@@ -1142,7 +1190,9 @@ static void section_onto(void)
     y = dup(x);
     fcntl(y, F_SETFD, FD_CLOEXEC);
     r = dup2(x, y);
-    printf("ONTO\tsame description\tdup2 %s\ttarget F_GETFD %s\n", num(r), word(fcntl(y, F_GETFD)));
+    const char *same_dup2 = num(r);
+    const char *same_flags = word(fcntl(y, F_GETFD));
+    printf("ONTO\tsame description\tdup2 %s\ttarget F_GETFD %s\n", same_dup2, same_flags);
     close(x);
     close(y);
 }

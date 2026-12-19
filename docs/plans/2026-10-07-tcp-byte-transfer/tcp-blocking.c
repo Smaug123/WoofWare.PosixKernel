@@ -405,8 +405,11 @@ static void section_r(void)
         set_nonblocking(c, 1);
         ssize_t again = read(c, sink, 4096);
         snprintf(s3, sizeof s3, "%zd %s", again, again < 0 ? errname(errno) : "");
+        int sigusr1 = atomic_load(&sigusr1s);
+        int sigpipe = atomic_load(&sigpipes);
+        const char *so_error = errname(getint(c, SOL_SOCKET, SO_ERROR));
         printf("R\t%s\tafter=%s\tthen=%s\tsecond_read=%s\tsigusr1=%d\tsigpipe=%d\tso_error=%s\n", names[variant], s1, s2,
-               s3, atomic_load(&sigusr1s), atomic_load(&sigpipes), errname(getint(c, SOL_SOCKET, SO_ERROR)));
+               s3, sigusr1, sigpipe, so_error);
         close(c);
         if (p >= 0) close(p);
     }
@@ -488,8 +491,10 @@ static void section_w(void)
         long long got = 0;
         long long last_taken = -1;
         int last_unsent = unsent(c);
+        int sndbuf = getint(c, SOL_SOCKET, SO_SNDBUF);
+        int rcvbuf_p = getint(p, SOL_SOCKET, SO_RCVBUF);
         printf("W\tW-resume\t%s\tsndbuf=%d\trcvbuf(p)=%d\n", small ? "sndbuf32768" : "defaults",
-               getint(c, SOL_SOCKET, SO_SNDBUF), getint(p, SOL_SOCKET, SO_RCVBUF));
+               sndbuf, rcvbuf_p);
         int lines = 0;
         while (!atomic_load(&k.done) || nread(p) > 0)
         {
@@ -553,10 +558,12 @@ static void section_w(void)
         state(&k, s2, sizeof s2);
         if (!atomic_load(&k.done)) { printf("W\t%s\twriter still asleep; leaving it\n", names[variant]); pthread_detach(t); }
         else pthread_join(t, NULL);
+        int sigusr1 = atomic_load(&sigusr1s);
+        int sigpipe = atomic_load(&sigpipes);
+        const char *so_error = variant == 6 ? "-" : errname(getint(c, SOL_SOCKET, SO_ERROR));
         printf("W\t%s\tfilled_first=%lld\tpeer_fionread=%d\tunsent=%d\ttaken_by_call_before=%lld\tafter=%s\tdrained=%lld\tthen=%s\tsigusr1=%d\tsigpipe=%d\tso_error=%s\n",
                names[variant], before, queued, out, (long long)queued + out - 1 - before, s1, drained, s2,
-               atomic_load(&sigusr1s), atomic_load(&sigpipes),
-               variant == 6 ? "-" : errname(getint(c, SOL_SOCKET, SO_ERROR)));
+               sigusr1, sigpipe, so_error);
         if (variant != 6) close(c);
         if (p >= 0) close(p);
     }
@@ -593,7 +600,13 @@ static void section_d(void)
                     return;
                 }
                 sleep_ms(write_side ? 200 : 20);
-                long long taken_before = write_side ? (long long)nread(p) + unsent(c) : 0;
+                long long taken_before = 0;
+                if (write_side)
+                {
+                    long long queued_before = (long long)nread(p);
+                    int unsent_before = unsent(c);
+                    taken_before = queued_before + unsent_before;
+                }
                 int hog = pin_fifo(20);
                 if (hog != 0)
                 {

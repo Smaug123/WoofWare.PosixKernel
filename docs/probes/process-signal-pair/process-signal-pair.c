@@ -269,7 +269,9 @@ static void *sender(void *arg)
     int first = 1;
     for (int i = 0; i < n; i++) {
         if (log_sig[i] == WAKE) continue;
-        len += snprintf(line + len, sizeof line - len, "%s%s:%s", first ? "" : ",", log_who[i] == 0 ? "L" : log_who[i] == 1 ? "T" : "U", signame(log_sig[i]));
+        const char *who = log_who[i] == 0 ? "L" : log_who[i] == 1 ? "T" : "U";
+        const char *sig = signame(log_sig[i]);
+        len += snprintf(line + len, sizeof line - len, "%s%s:%s", first ? "" : ",", who, sig);
         first = 0;
     }
     if (first) len += snprintf(line + len, sizeof line - len, "nothing");
@@ -364,15 +366,20 @@ static void run(struct row r)
             tally(line);
         }
     }
-    for (int i = 0; i < nout; i++)
-        printf("leader=%s gap=%s others=%s cpus=%s A=%s B=%s count=%d/%d outcome: %s\n", r.leader, r.gap, r.others, r.cpus, signame(r.a), signame(r.b), counts[i], TRIALS, outcomes[i]);
+    for (int i = 0; i < nout; i++) {
+        const char *nameA = signame(r.a);
+        const char *nameB = signame(r.b);
+        printf("leader=%s gap=%s others=%s cpus=%s A=%s B=%s count=%d/%d outcome: %s\n", r.leader, r.gap, r.others, r.cpus, nameA, nameB, counts[i], TRIALS, outcomes[i]);
+    }
 }
 
 int main(void)
 {
     struct utsname u;
     uname(&u);
-    printf("# %s %s %s, uid %d, %ld cpus online\n", u.sysname, u.release, u.machine, (int)getuid(), sysconf(_SC_NPROCESSORS_ONLN));
+    int uid = (int)getuid();
+    long online = sysconf(_SC_NPROCESSORS_ONLN);
+    printf("# %s %s %s, uid %d, %ld cpus online\n", u.sysname, u.release, u.machine, uid, online);
     printf("# flavour %s USR1=%d USR2=%d W=SIGWINCH=%d", FLAVOUR, SIGUSR1, SIGUSR2, WAKE);
 #ifndef __APPLE__
     printf(" RTMIN=%d", SIGRTMIN);

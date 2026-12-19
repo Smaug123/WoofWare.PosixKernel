@@ -338,8 +338,9 @@ static void report_waiter(const struct waiter *w, int call)
         out(" %c=asleep", w->name);
         return;
     }
-    out(" %c:ret=%ld errno=%s at=%lld", w->name, w->ret[call], errname(w->err[call]),
-        (long long)ms_since_start(w->end[call]));
+    const char *err = errname(w->err[call]);
+    long long at = (long long)ms_since_start(w->end[call]);
+    out(" %c:ret=%ld errno=%s at=%lld", w->name, w->ret[call], err, at);
 }
 
 // ---------------------------------------------------------------- wait-screen
@@ -398,7 +399,9 @@ static void row_wait_screen(const void *arg)
     int64_t start = now_ns();
     long r = futex(addr, FUTEX_WAIT_PRIVATE, (int)val, timeout);
     int e = r < 0 ? errno : 0;
-    out("ret=%ld errno=%s took=%lld", r, errname(e), (long long)((now_ns() - start) / 1000000));
+    const char *err = errname(e);
+    long long took = (long long)((now_ns() - start) / 1000000);
+    out("ret=%ld errno=%s took=%lld", r, err, took);
 }
 
 static void section_wait_screen(void)
@@ -1027,7 +1030,9 @@ int main(void)
     setvbuf(stdout, NULL, _IOLBF, 0);
     struct utsname u;
     uname(&u);
-    printf("# %s %s %s, uid %d, %ld CPUs\n", u.sysname, u.release, u.machine, (int)getuid(), sysconf(_SC_NPROCESSORS_ONLN));
+    int uid = (int)getuid();
+    long cpus = sysconf(_SC_NPROCESSORS_ONLN);
+    printf("# %s %s %s, uid %d, %ld CPUs\n", u.sysname, u.release, u.machine, uid, cpus);
 
     section_wait_screen();
     section_wake_screen();

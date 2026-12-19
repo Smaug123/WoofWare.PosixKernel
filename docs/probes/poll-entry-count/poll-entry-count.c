@@ -263,7 +263,9 @@ static void write_nr_open(const char *value)
         e = errno;
         close(fd);
     }
-    printf("C write fs.nr_open=%s rv=%zd errno=%s now=%ld\n", value, w, w < 0 ? strerror(e) : "-", read_nr_open());
+    const char *e_name = w < 0 ? strerror(e) : "-";
+    long nr_open_now = read_nr_open();
+    printf("C write fs.nr_open=%s rv=%zd errno=%s now=%ld\n", value, w, e_name, nr_open_now);
 }
 
 static void try_limit(const char *label, rlim_t soft, rlim_t hard)
@@ -325,8 +327,10 @@ int main(void)
     getrlimit(RLIMIT_NOFILE, &rl);
 #ifdef __linux__
     rlim_t bound = 1024;
+    int euid = (int)geteuid();
+    long nr_open = read_nr_open();
     printf("# %s %s %s, uid %d, RLIMIT_NOFILE cur=%llu max=%llu, fs.nr_open=%ld\n", u.sysname, u.release, u.machine,
-           (int)geteuid(), (unsigned long long)rl.rlim_cur, (unsigned long long)rl.rlim_max, read_nr_open());
+           euid, (unsigned long long)rl.rlim_cur, (unsigned long long)rl.rlim_max, nr_open);
 #else
     rlim_t bound = 256;
     printf("# %s %s %s, uid %d, RLIMIT_NOFILE cur=%llu max=%llu\n", u.sysname, u.release, u.machine, (int)geteuid(),

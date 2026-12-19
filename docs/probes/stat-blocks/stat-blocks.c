@@ -397,8 +397,9 @@ int main(int argc, char **argv) {
     memset(bytes, 'x', sizeof bytes);
     struct utsname u;
     uname(&u);
-    printf("KERNEL\t%s %s %s\tuid=%d\tpagesize=%ld\tdir=%s\n", u.sysname, u.release, u.machine, (int)getuid(),
-           sysconf(_SC_PAGESIZE), argv[1]);
+    int uid = (int)getuid();
+    long pagesize = sysconf(_SC_PAGESIZE);
+    printf("KERNEL\t%s %s %s\tuid=%d\tpagesize=%ld\tdir=%s\n", u.sysname, u.release, u.machine, uid, pagesize, argv[1]);
     pipes();
     files(argv[1], atoi(argv[2]));
     faults(argv[1]);

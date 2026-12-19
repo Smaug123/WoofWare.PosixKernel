@@ -14,7 +14,8 @@
 
 #define R(label, expr) do { errno = 0; long r = (long)(expr); \
   if (r >= 0) printf("%-46s OK (%ld)\n", label, r); \
-  else printf("%-46s errno=%-3d %s\n", label, errno, strerror(errno)); } while (0)
+  else { int rErrno = errno; const char *rErrName = strerror(rErrno); \
+    printf("%-46s errno=%-3d %s\n", label, rErrno, rErrName); } } while (0)
 
 
 /* Every probe runs inside a fresh mkdtemp directory and removes only that, so

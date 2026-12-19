@@ -162,7 +162,9 @@ static void sectionS(void)
     line("S", "small-count-asleep", "returned=%d", done[0]);
     touch("s/a");
     usleep(100000);
-    line("S", "small-count-woken", "returned=%d result=%s", done[0], done[0] ? (results[0] < 0 ? en(errnos[0]) : "bytes") : "-");
+    int returned = done[0];
+    const char *result = done[0] ? (results[0] < 0 ? en(errnos[0]) : "bytes") : "-";
+    line("S", "small-count-woken", "returned=%d result=%s", returned, result);
     pthread_join(t[0], NULL);
     int avail = -1;
     ioctl(sharedFd, FIONREAD, &avail);

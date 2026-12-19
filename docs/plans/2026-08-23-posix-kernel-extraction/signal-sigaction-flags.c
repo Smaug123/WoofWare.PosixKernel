@@ -61,10 +61,12 @@ static void mask_trial(int flags, int with_usr2)
         sigset_t m; sigemptyset(&m); sigaddset(&m, SIGHUP); sigprocmask(SIG_SETMASK, &m, NULL);
         kill(getpid(), SIGUSR1);
         struct sigaction now; sigaction(SIGUSR1, NULL, &now);
+        int hupAfter = in_mask(SIGHUP);
+        int termAfter = in_mask(SIGTERM);
         printf("mask flags=%-19s sa_mask=%-6s | inside: USR1=%d USR2=%d HUP=%d TERM=%d | after return: HUP=%d TERM=%d disposition=%s\n",
                flags == 0 ? "0" : flags == SA_NODEFER ? "NODEFER" : flags == SA_RESETHAND ? "RESETHAND" : "NODEFER|RESETHAND",
                with_usr2 ? "{USR2}" : "{}", (int)seen_usr1, (int)seen_usr2, (int)seen_hup, (int)seen_term,
-               in_mask(SIGHUP), in_mask(SIGTERM), now.sa_handler == SIG_DFL ? "SIG_DFL" : now.sa_handler == mask_handler ? "handler" : "other");
+               hupAfter, termAfter, now.sa_handler == SIG_DFL ? "SIG_DFL" : now.sa_handler == mask_handler ? "handler" : "other");
         fflush(stdout); _exit(0);
     }
     waitpid(pid, NULL, 0);
@@ -82,7 +84,9 @@ static void resethand_trial(int s)
         sigaction(s, &sa, NULL);
         kill(getpid(), s);
         struct sigaction now; sigaction(s, NULL, &now);
-        printf("resethand %2d %-7s blocked_inside=%d disposition_after=%s\n", s, signame(s), (int)rh_blocked_inside,
+        const char *name = signame(s);
+        int blocked_inside = (int)rh_blocked_inside;
+        printf("resethand %2d %-7s blocked_inside=%d disposition_after=%s\n", s, name, blocked_inside,
                now.sa_handler == SIG_DFL ? "SIG_DFL" : now.sa_handler == rh_handler ? "handler" : "other");
         fflush(stdout); _exit(0);
     }

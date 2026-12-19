@@ -243,15 +243,22 @@ static void accept_row(uid_t listener_uid, uid_t acceptor_uid, uid_t client_uid)
     uid_t binders[] = {listener_uid, acceptor_uid, client_uid, 0};
     for (size_t i = 0; i < sizeof binders / sizeof binders[0]; i++) {
         int err = bind_as(binders[i], port);
+        const char *listenerName = uid_name(listener_uid);
+        const char *acceptorName = uid_name(acceptor_uid);
+        const char *clientName = uid_name(client_uid);
+        const char *binderName = uid_name(binders[i]);
+        const char *outcome = err < 0 ? "FAILED" : en(err);
         printf("ACCEPT\tlistener=%s\tacceptor=%s\tclient=%s\tbinder=%s\tbaddr=0.0.0.0\t(SO_REUSEADDR)\t-> %s\tport=%d\n",
-               uid_name(listener_uid), uid_name(acceptor_uid), uid_name(client_uid), uid_name(binders[i]),
-               err < 0 ? "FAILED" : en(err), port);
+               listenerName, acceptorName, clientName, binderName, outcome, port);
     }
 #else
     long listening = proc_uid(port, 0x0A), accepted = proc_uid(port, 0x01);
     if (listening < 0 || accepted < 0) failures++;
-    printf("ACCEPT\tlistener=%s\tacceptor=%s\tclient=%s\tproc-uid\tlistening=%ld\taccepted=%ld\n", uid_name(listener_uid),
-           uid_name(acceptor_uid), uid_name(client_uid), listening, accepted);
+    const char *listenerName = uid_name(listener_uid);
+    const char *acceptorName = uid_name(acceptor_uid);
+    const char *clientName = uid_name(client_uid);
+    printf("ACCEPT\tlistener=%s\tacceptor=%s\tclient=%s\tproc-uid\tlistening=%ld\taccepted=%ld\n", listenerName,
+           acceptorName, clientName, listening, accepted);
 #endif
 
     if (write_int(from_parent[1], 0) != 0) die("ending the listener");
@@ -272,9 +279,13 @@ static void accept_row(uid_t listener_uid, uid_t acceptor_uid, uid_t client_uid)
     // Every socket of the row is closed: nothing should be in the way now
     // but a closed end, which SO_REUSEADDR passes.
     int err = bind_as(client_uid, port);
+    const char *listenerName = uid_name(listener_uid);
+    const char *acceptorName = uid_name(acceptor_uid);
+    const char *clientName = uid_name(client_uid);
+    const char *binderName = uid_name(client_uid);
+    const char *outcome = err < 0 ? "FAILED" : en(err);
     printf("ACCEPT\tlistener=%s\tacceptor=%s\tclient=%s\tcontrol\tbinder=%s\tbaddr=0.0.0.0\t(SO_REUSEADDR)\t-> %s\tport=%d\n",
-           uid_name(listener_uid), uid_name(acceptor_uid), uid_name(client_uid), uid_name(client_uid),
-           err < 0 ? "FAILED" : en(err), port);
+           listenerName, acceptorName, clientName, binderName, outcome, port);
 #endif
 }
 
@@ -307,7 +318,9 @@ static void create_row(uid_t made, uid_t later) {
     close(pfd[0]);
     int st = 0;
     if (waitpid(pid, &st, 0) != pid || !WIFEXITED(st) || WEXITSTATUS(st) != 0 || uid < 0) failures++;
-    printf("CREATE\tmade=%s\tlater=%s\tproc-uid=%ld\n", uid_name(made), uid_name(later), uid);
+    const char *madeName = uid_name(made);
+    const char *laterName = uid_name(later);
+    printf("CREATE\tmade=%s\tlater=%s\tproc-uid=%ld\n", madeName, laterName, uid);
 }
 #endif
 

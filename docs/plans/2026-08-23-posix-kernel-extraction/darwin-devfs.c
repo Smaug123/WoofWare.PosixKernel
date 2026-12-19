@@ -380,7 +380,9 @@ static void sec_fdsem(void) {
         ssize_t n = read(g, b, 2);
         P(" read2=%s", res(n));
         P(" fd10_offset_after=%s", res(lseek(10, 0, SEEK_CUR)));
-        P(" getfl=0x%x getfd=%d", fcntl(g, F_GETFL), fcntl(g, F_GETFD));
+        int getfl = fcntl(g, F_GETFL);
+        int getfd = fcntl(g, F_GETFD);
+        P(" getfl=0x%x getfd=%d", getfl, getfd);
         P(" write=%s", res(write(g, "W", 1)));
         fstat(g, &s);
         fstat(10, &a);
@@ -395,7 +397,12 @@ static void sec_fdsem(void) {
     lseek(10, 3, SEEK_SET);
     g = open("/dev/fd/10", O_RDONLY | O_CLOEXEC);
     P("FDSEM open(/dev/fd/10, O_RDONLY|O_CLOEXEC) %s", res(g));
-    if (g >= 0) { P(" getfl=0x%x getfd=%d", fcntl(g, F_GETFL), fcntl(g, F_GETFD)); close(g); }
+    if (g >= 0) {
+        int cloexec_getfl = fcntl(g, F_GETFL);
+        int cloexec_getfd = fcntl(g, F_GETFD);
+        P(" getfl=0x%x getfd=%d", cloexec_getfl, cloexec_getfd);
+        close(g);
+    }
     P("\n");
     // status flags set on the original after the fact
     fcntl(10, F_SETFL, fcntl(10, F_GETFL) | O_NONBLOCK);
@@ -458,7 +465,10 @@ static void sec_fdsem(void) {
     P("FDOPEN /dev/fd/11 O_RDONLY %s", res(g));
     if (g >= 0) {
         fstat(g, &s);
-        P(" getfl=0x%x kind=%s ino=%llu offset=%s", fcntl(g, F_GETFL), kind(s.st_mode), (unsigned long long)s.st_ino, res(lseek(g, 0, SEEK_CUR)));
+        int fd11_getfl = fcntl(g, F_GETFL);
+        const char *fd11_kind = kind(s.st_mode);
+        const char *fd11_offset = res(lseek(g, 0, SEEK_CUR));
+        P(" getfl=0x%x kind=%s ino=%llu offset=%s", fd11_getfl, fd11_kind, (unsigned long long)s.st_ino, fd11_offset);
         close(g);
     }
     P("\n");
@@ -468,7 +478,10 @@ static void sec_fdsem(void) {
         write(13, "pq", 2);
         ssize_t n = read(g, b, 1);
         ssize_t n2 = read(12, b + 1, 1);
-        P("FDPIPE via /dev/fd/12 read1=%s then fd12 read1=%s getfl(fd12)=0x%x\n", res(n), res(n2), fcntl(12, F_GETFL));
+        const char *via_read = res(n);
+        const char *fd12_read = res(n2);
+        int fd12_getfl = fcntl(12, F_GETFL);
+        P("FDPIPE via /dev/fd/12 read1=%s then fd12 read1=%s getfl(fd12)=0x%x\n", via_read, fd12_read, fd12_getfl);
         fcntl(12, F_SETFL, fcntl(12, F_GETFL) & ~O_NONBLOCK);
         close(g);
     } else P("FDPIPE open %s\n", res(-1));
@@ -477,7 +490,10 @@ static void sec_fdsem(void) {
     P("FDSTD open(/dev/stdin) %s", res(g));
     if (g >= 0) {
         fstat(g, &s); fstat(0, &a);
-        P(" same_as_fd0=%d getfl=0x%x read=%s", same_id(&s, &a), fcntl(g, F_GETFL), res(read(g, b, 1)));
+        int stdin_same = same_id(&s, &a);
+        int stdin_getfl = fcntl(g, F_GETFL);
+        const char *stdin_read = res(read(g, b, 1));
+        P(" same_as_fd0=%d getfl=0x%x read=%s", stdin_same, stdin_getfl, stdin_read);
         close(g);
     }
     P("\n");
@@ -522,7 +538,9 @@ static void sec_fdsem(void) {
     if (g >= 0) { fstat(g, &s); fstat(0, &a); P(" same_as_fd0=%d", same_id(&s, &a)); close(g); }
     P("\n");
     g = open(l3, O_WRONLY);
-    P("FDLINK open(link -> /dev/null) %s write=%s\n", res(g), g >= 0 ? res(write(g, "x", 1)) : "-");
+    const char *null_link_open = res(g);
+    const char *null_link_write = g >= 0 ? res(write(g, "x", 1)) : "-";
+    P("FDLINK open(link -> /dev/null) %s write=%s\n", null_link_open, null_link_write);
     if (g >= 0) close(g);
     // /dev/fd listing: which numbers it lists
     int extra_fd = dup2(14, 40);
@@ -714,7 +732,10 @@ static void sec_list(void) {
 // /dev/tty with no controlling terminal (a fresh session), and with a pty as
 // the controlling terminal.
 static void sec_tty(void) {
-    P("TTY parent isatty(0,1,2)=%d,%d,%d\n", isatty(0), isatty(1), isatty(2));
+    int tty0 = isatty(0);
+    int tty1 = isatty(1);
+    int tty2 = isatty(2);
+    P("TTY parent isatty(0,1,2)=%d,%d,%d\n", tty0, tty1, tty2);
     fflush(o);
     pid_t pid = fork();
     if (pid == 0) {
@@ -739,7 +760,9 @@ static void sec_tty(void) {
         char *name = ptsname(m);
         int sl = open(name, O_RDWR);
         int sc = ioctl(sl, TIOCSCTTY, 0);
-        P("TTY pty slave=%s open %s TIOCSCTTY %s\n", name, res(sl), res(sc));
+        const char *slave_open = res(sl);
+        const char *slave_ctty = res(sc);
+        P("TTY pty slave=%s open %s TIOCSCTTY %s\n", name, slave_open, slave_ctty);
         struct stat ss, ts_, ns_;
         fstat(sl, &ss);
         P("TTY pty slave fstat:");

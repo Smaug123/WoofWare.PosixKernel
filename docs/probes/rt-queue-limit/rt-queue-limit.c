@@ -152,7 +152,10 @@ static int drain(char *out, size_t n)
         int s = sigtimedwait(&all, &si, &zero);
         if (s < 0) break;
         count++;
-        len += snprintf(out + len, n - len, " %s/%s/pid=%s", signame(s), codename(si.si_code), si.si_pid == getpid() ? "own" : si.si_pid == 0 ? "0" : "other");
+        const char *sig_name = signame(s);
+        const char *code_name = codename(si.si_code);
+        const char *whose = si.si_pid == getpid() ? "own" : si.si_pid == 0 ? "0" : "other";
+        len += snprintf(out + len, n - len, " %s/%s/pid=%s", sig_name, code_name, whose);
     }
     return count;
 }
@@ -270,7 +273,12 @@ static void take_one(int sig, char *out, size_t n)
     int s = sigtimedwait(&one, &si, &zero);
     size_t len = strlen(out);
     if (s < 0) snprintf(out + len, n - len, " took-%s:none", signame(sig));
-    else snprintf(out + len, n - len, " took-%s:%s/pid=%s", signame(s), codename(si.si_code), si.si_pid == getpid() ? "own" : si.si_pid == 0 ? "0" : "other");
+    else {
+        const char *sig_name = signame(s);
+        const char *code_name = codename(si.si_code);
+        const char *whose = si.si_pid == getpid() ? "own" : si.si_pid == 0 ? "0" : "other";
+        snprintf(out + len, n - len, " took-%s:%s/pid=%s", sig_name, code_name, whose);
+    }
 }
 
 static void sigq_into(char *out, size_t n)
@@ -415,7 +423,9 @@ static void other_body(int fd, void *arg)
     errno = 0;
     int r2 = kill(t, SIGRTMIN + 1);
     int e2 = r2 == 0 ? 0 : errno;
-    int len = snprintf(out, sizeof out, "section=other limit=%d target=uid1000-holding-%d%s sender=uid%d sigqueue(RTMIN)=%s", (int)limit, held, held == (int)limit ? "" : "(incomplete)", (int)getuid(), errname(e));
+    uid_t uid = getuid();
+    const char *err_name = errname(e);
+    int len = snprintf(out, sizeof out, "section=other limit=%d target=uid1000-holding-%d%s sender=uid%d sigqueue(RTMIN)=%s", (int)limit, held, held == (int)limit ? "" : "(incomplete)", (int)uid, err_name);
     len += snprintf(out + len, sizeof out - len, " kill(RTMIN+1)=%s", errname(e2));
     write(done[1], &c, 1);
     close(res[1]);
@@ -434,7 +444,9 @@ int main(void)
     printf("# %s %s %s, uid %d\n", u.sysname, u.release, u.machine, (int)getuid());
     printf("# NSIG=%d sigqueue=%s", NSIG, dlsym(RTLD_DEFAULT, "sigqueue") ? "present" : "absent");
 #ifdef SIGRTMIN
-    printf(" SIGRTMIN=%d SIGRTMAX=%d", SIGRTMIN, SIGRTMAX);
+    int rt_min = SIGRTMIN;
+    int rt_max = SIGRTMAX;
+    printf(" SIGRTMIN=%d SIGRTMAX=%d", rt_min, rt_max);
 #else
     printf(" SIGRTMIN=undefined");
 #endif

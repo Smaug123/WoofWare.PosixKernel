@@ -233,7 +233,9 @@ static void high_bits_sweep(void) {
     path(t, hdir, "high_f");
     chmod(t, 0600);
     int e = R(chmod(t, (mode_t)-1));
-    p("HIGH-ALL-ONES\tfile\tchmod((mode_t)-1)\t%s\tafter=%04o\n", en(e), lmode_of(t));
+    const char *eName = en(e);
+    int afterMode = lmode_of(t);
+    p("HIGH-ALL-ONES\tfile\tchmod((mode_t)-1)\t%s\tafter=%04o\n", eName, afterMode);
     chmod(t, 0600);
 }
 
@@ -259,7 +261,11 @@ static void standing_body(const standing_row *row, const char *dir) {
             int want;
             int we = predict(row->privileged, row->owns, row->ingroup, before, mode, &want);
             if (e != we || got != want) {
-                if (mismatches < 8) p("STANDING-MISMATCH\t%s\t%s\tmode=%04o\tgot=%s/%04o\twant=%s/%04o\n", row->label, isdir ? "dir" : "file", mode, en(e), got, en(we), want);
+                if (mismatches < 8) {
+                    const char *eName = en(e);
+                    const char *weName = en(we);
+                    p("STANDING-MISMATCH\t%s\t%s\tmode=%04o\tgot=%s/%04o\twant=%s/%04o\n", row->label, isdir ? "dir" : "file", mode, eName, got, weName, want);
+                }
                 mismatches++;
             }
             // Put the start mode back the way the owner or root would, so every
@@ -287,7 +293,9 @@ static void timestamps_body(const standing_row *row, const char *dir) {
             settle();
             int e = R(chmod(t, (mode_t)target));
             if (lstat(t, &a) != 0) die("lstat after");
-            p("TIMES\t%s\t%s\tchmod(%s %04o)\t%s\tafter=%04o\t%s\n", row->label, isdir ? "dir" : "file", names[i], target, en(e), a.st_mode & 07777, moved(&b, &a));
+            const char *eName = en(e);
+            const char *movedTimes = moved(&b, &a);
+            p("TIMES\t%s\t%s\tchmod(%s %04o)\t%s\tafter=%04o\t%s\n", row->label, isdir ? "dir" : "file", names[i], target, eName, a.st_mode & 07777, movedTimes);
         }
         // And fchmod, through a descriptor, to the same mode.
         int fd = open(t, O_RDONLY);
@@ -297,7 +305,9 @@ static void timestamps_body(const standing_row *row, const char *dir) {
             settle();
             int e = R(fchmod(fd, b.st_mode & 07777));
             fstat(fd, &a);
-            p("TIMES\t%s\t%s\tfchmod(same %04o)\t%s\tafter=%04o\t%s\n", row->label, isdir ? "dir" : "file", b.st_mode & 07777, en(e), a.st_mode & 07777, moved(&b, &a));
+            const char *eName = en(e);
+            const char *movedTimes = moved(&b, &a);
+            p("TIMES\t%s\t%s\tfchmod(same %04o)\t%s\tafter=%04o\t%s\n", row->label, isdir ? "dir" : "file", b.st_mode & 07777, eName, a.st_mode & 07777, movedTimes);
             close(fd);
         } else
             p("TIMES\t%s\t%s\tfchmod: open %s\n", row->label, isdir ? "dir" : "file", en(errno));
@@ -364,7 +374,11 @@ static void pipe_body(const standing_row *row, const char *dir) {
         int we = predict(row->privileged, row->owns, row->ingroup, before, mode, &want);
         int got = r.st_mode & 07777;
         if (e != we || got != want || (int)(w.st_mode & 07777) != got || r.st_ino != w.st_ino) {
-            if (mismatches < 8) p("PIPE-MISMATCH\t%s\tmode=%04o\tgot=%s/%04o (write end %04o)\twant=%s/%04o\n", row->label, mode, en(e), got, w.st_mode & 07777, en(we), want);
+            if (mismatches < 8) {
+                const char *eName = en(e);
+                const char *weName = en(we);
+                p("PIPE-MISMATCH\t%s\tmode=%04o\tgot=%s/%04o (write end %04o)\twant=%s/%04o\n", row->label, mode, eName, got, w.st_mode & 07777, weName, want);
+            }
             mismatches++;
         }
         if (e == 0) fchmod(pipe_fds[0], 0600);
@@ -378,7 +392,10 @@ static void pipe_body(const standing_row *row, const char *dir) {
         int e = R(fchmod(pipe_fds[end], b.st_mode & 07777));
         fstat(pipe_fds[end], &a);
         fstat(pipe_fds[1 - end], &oa);
-        p("PIPE-TIMES\t%s\tfchmod(%s end, same %04o)\t%s\tthat end: %s\tthe other end: %s\n", row->label, end ? "write" : "read", b.st_mode & 07777, en(e), moved(&b, &a), moved(&ob, &oa));
+        const char *eName = en(e);
+        const char *thatEnd = moved(&b, &a);
+        const char *otherEnd = moved(&ob, &oa);
+        p("PIPE-TIMES\t%s\tfchmod(%s end, same %04o)\t%s\tthat end: %s\tthe other end: %s\n", row->label, end ? "write" : "read", b.st_mode & 07777, eName, thatEnd, otherEnd);
     }
 }
 
@@ -478,7 +495,9 @@ static void foreign_row(const char *label, const char *pth) {
     settle();
     int e = R(chmod(pth, b.st_mode & 07777));
     stat(pth, &a);
-    p("FOREIGN\t%s\t%s\tuid=%d gid=%d\tchmod(current %04o)\t%s\t%s\n", label, pth, (int)b.st_uid, (int)b.st_gid, b.st_mode & 07777, en(e), moved(&b, &a));
+    const char *eName = en(e);
+    const char *movedTimes = moved(&b, &a);
+    p("FOREIGN\t%s\t%s\tuid=%d gid=%d\tchmod(current %04o)\t%s\t%s\n", label, pth, (int)b.st_uid, (int)b.st_gid, b.st_mode & 07777, eName, movedTimes);
     int fd = open(pth, O_RDONLY);
     if (fd >= 0) {
         e = R(fchmod(fd, b.st_mode & 07777));

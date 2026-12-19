@@ -63,8 +63,11 @@ int main(void) {
     printf("uname: %s %s %s; sysctl.proc_translated = %d\n", u.sysname, u.release, u.machine,
            sysctl_int("sysctl.proc_translated"));
 
-    printf("getpagesize() = %d, sysconf(_SC_PAGESIZE) = %ld, vm_page_size = %lu, hw.pagesize = %d\n", getpagesize(),
-           sysconf(_SC_PAGESIZE), (unsigned long)vm_page_size, sysctl_int("hw.pagesize"));
+    int pageSize = getpagesize();
+    long scPageSize = sysconf(_SC_PAGESIZE);
+    int hwPageSize = sysctl_int("hw.pagesize");
+    printf("getpagesize() = %d, sysconf(_SC_PAGESIZE) = %ld, vm_page_size = %lu, hw.pagesize = %d\n", pageSize,
+           scPageSize, (unsigned long)vm_page_size, hwPageSize);
 
     printf("sizeof(struct kevent) = %zu, sizeof(struct kevent64_s) = %zu\n", sizeof(struct kevent),
            sizeof(struct kevent64_s));

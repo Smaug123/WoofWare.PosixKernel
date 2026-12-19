@@ -374,10 +374,12 @@ static void section_s4(void)
             int e = errno;
             double took = now_ms() - t0;
             pthread_join(t, NULL); pthread_join(t2, NULL);
+            const char *fill_errno_name = strerror(fill_errno);
+            const char *e_name = r < 0 ? strerror(e) : "-";
             printf("S4 Unix-domain %s, filled with %ld (then %s), blocking send, signal at 100ms, the queue drained at 300ms, "
                    "SA_RESTART=%d: ret=%zd errno=%s handled=%d took_ms=%.0f\n",
-                   connected ? "socketpair" : "sendto a bound socket", filled, strerror(fill_errno), restart, r,
-                   r < 0 ? strerror(e) : "-", (int)handled, took);
+                   connected ? "socketpair" : "sendto a bound socket", filled, fill_errno_name, restart, r,
+                   e_name, (int)handled, took);
             close(sender); close(receiver);
             if (!connected) unlink(addr.sun_path);
         }

@@ -413,7 +413,9 @@ static void run_row(const row *r)
             int64_t t0 = now_ms();
             int rv = close(under);
             int e = rv < 0 ? errno : 0;
-            printf("%s: close answered %d %s in %lld ms\n", r->name, rv, errname(e), (long long)(now_ms() - t0));
+            const char *err = errname(e);
+            long long took = (long long)(now_ms() - t0);
+            printf("%s: close answered %d %s in %lld ms\n", r->name, rv, err, took);
         }
         else if (strcmp(ev, "write") == 0)
         {
@@ -468,7 +470,12 @@ static void run_row(const row *r)
     int queued = r->pipe ? nread(writers ? other : d) : nread(d);
     printf("%s: then %d bytes queued for the %s; dup's F_GETFL 0x%x", r->name, queued,
            writers && r->pipe ? "read end" : "dup", (unsigned)fcntl(d, F_GETFL));
-    if (!r->pipe) printf("; peer holds %d, dup has %d unsent", nread(other), unsent(d));
+    if (!r->pipe)
+    {
+        int peer_holds = nread(other);
+        int dup_unsent = unsent(d);
+        printf("; peer holds %d, dup has %d unsent", peer_holds, dup_unsent);
+    }
     printf("; sigpipe %d\n", atomic_load(&sigpipes) - pipes_before);
     close(d);
     close(other);

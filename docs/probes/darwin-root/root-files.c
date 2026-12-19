@@ -614,9 +614,12 @@ static void sweep(const sweep_t *s, const op *ops, int nops) {
     waitpid(pid, &status, 0);
     if (sh->become_err != 0) {
         if (geteuid() == 0) failures++;
-        for (int i = 0; i < nops; i++)
-            p("%s\t%s\tbecoming %s: %s%s\n", geteuid() == 0 ? "CHILD-FAILED" : "SKIP", lab[i], s->caller->name, en(sh->become_err),
-              geteuid() == 0 ? "" : " (needs root)");
+        for (int i = 0; i < nops; i++) {
+            const char *outcome = geteuid() == 0 ? "CHILD-FAILED" : "SKIP";
+            const char *becomeName = en(sh->become_err);
+            const char *note = geteuid() == 0 ? "" : " (needs root)";
+            p("%s\t%s\tbecoming %s: %s%s\n", outcome, lab[i], s->caller->name, becomeName, note);
+        }
         rmtree(swdir);
         return;
     }
@@ -1154,8 +1157,11 @@ static void sticky_row(const cred *c, int smode, int dmode, enum st_op op, const
     } else {
         char ea[96];
         snprintf(ea, sizeof ea, "%s", exists_text(pa));
-        if (b) p("STICKY\t%s\tS=%04o d=%04o\t%s\t-> %s\tafter: %s=%s %s=%s\n", c->name, smode, dmode, desc, en(sh->res[0][0]), a, ea, b, exists_text(pb));
-        else p("STICKY\t%s\tS=%04o d=%04o\t%s\t-> %s\tafter: %s=%s\n", c->name, smode, dmode, desc, en(sh->res[0][0]), a, ea);
+        if (b) {
+            const char *resName = en(sh->res[0][0]);
+            const char *bText = exists_text(pb);
+            p("STICKY\t%s\tS=%04o d=%04o\t%s\t-> %s\tafter: %s=%s %s=%s\n", c->name, smode, dmode, desc, resName, a, ea, b, bText);
+        } else p("STICKY\t%s\tS=%04o d=%04o\t%s\t-> %s\tafter: %s=%s\n", c->name, smode, dmode, desc, en(sh->res[0][0]), a, ea);
     }
     rmtree(st);
 }
@@ -1360,7 +1366,9 @@ static void realeff_section(void) {
         wait_child(pid, __func__);
         if (sh->become_err != 0) {
             if (geteuid() == 0) failures++;
-            p("REALEFF\t%s\t%s: %s\n", splits[si].name, geteuid() == 0 ? "CHILD-FAILED" : "SKIP", en(sh->become_err));
+            const char *outcome = geteuid() == 0 ? "CHILD-FAILED" : "SKIP";
+            const char *becomeName = en(sh->become_err);
+            p("REALEFF\t%s\t%s: %s\n", splits[si].name, outcome, becomeName);
             continue;
         }
         p("REALEFF\t%s\tthe caller holds uid=%u euid=%u gid=%u egid=%u\n", splits[si].name, (unsigned)sh->uid, (unsigned)sh->euid, (unsigned)sh->gid,

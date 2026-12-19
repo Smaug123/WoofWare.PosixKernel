@@ -48,8 +48,9 @@ static void transfer(const char *label, int fd) {
     int re = r < 0 ? errno : 0;
     ssize_t w = write(fd, b, 1);
     int we = w < 0 ? errno : 0;
-    printf("%-48s read -> %zd %s; write -> %zd %s; SIGPIPE %d\n", label, r, r < 0 ? strerror(re) : "", w,
-           w < 0 ? strerror(we) : "", (int)handled);
+    const char *read_err = r < 0 ? strerror(re) : "";
+    const char *write_err = w < 0 ? strerror(we) : "";
+    printf("%-48s read -> %zd %s; write -> %zd %s; SIGPIPE %d\n", label, r, read_err, w, write_err, (int)handled);
 }
 
 int main(void) {

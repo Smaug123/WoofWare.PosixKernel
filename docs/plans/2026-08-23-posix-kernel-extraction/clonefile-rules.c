@@ -230,7 +230,9 @@ static void meta(const char *base) {
         errno = 0;
         int r = fcopyfile(in, out, NULL, COPYFILE_ALL);
         int ce = r == 0 ? 0 : errno;
-        p("  fcopyfile: r=%d %s errno-after=%s\n", r, en(ce), en(errno));
+        const char *copy_errno = en(ce);
+        const char *errno_after = en(errno);
+        p("  fcopyfile: r=%d %s errno-after=%s\n", r, copy_errno, errno_after);
         off_t ipos = lseek(in, 0, SEEK_CUR), opos = lseek(out, 0, SEEK_CUR);
         p("  offsets after: in=%lld out=%lld\n", (long long)ipos, (long long)opos);
         close(in);

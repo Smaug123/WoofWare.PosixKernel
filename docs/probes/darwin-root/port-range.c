@@ -370,10 +370,12 @@ int main(void) {
             // Empty the listener's queue of the connections just made.
             for (int a; (a = accept(ls, NULL, NULL)) >= 0;) close(a);
             char head[256];
-            if (c->nset)
+            if (c->nset) {
+                const char *e0_name = en(e[0]);
+                const char *e1_name = en(e[1]);
                 snprintf(head, sizeof head, "ALLOC\t%s\t%s (wrote %s=%d %s, %s=%d %s; read back %d, %d)", whos[w] ? "u501" : "root", c->label, names[c->idx[0]] + 22,
-                         c->val[0], en(e[0]), names[c->idx[1]] + 22, c->val[1], en(e[1]), back[0], back[1]);
-            else snprintf(head, sizeof head, "ALLOC\t%s\t%s", whos[w] ? "u501" : "root", c->label);
+                         c->val[0], e0_name, names[c->idx[1]] + 22, c->val[1], e1_name, back[0], back[1]);
+            } else snprintf(head, sizeof head, "ALLOC\t%s\t%s", whos[w] ? "u501" : "root", c->label);
             if (!any_set) {
                 printf("%s\tSKIP: the range could not be written\n", head);
                 if (unrestored) {

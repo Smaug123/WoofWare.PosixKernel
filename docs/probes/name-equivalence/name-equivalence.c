@@ -165,7 +165,10 @@ static void lookup_row(const char *what, const char *first, const char *second) 
     fresh();
     int created = create_excl(first);
     if (created != 0) {
-        printf("L\t%s\t%s\t%s\tcreate-first=%s\n", what, hex(first), hex(second), errno_name(created));
+        const char *first_hex = hex(first);
+        const char *second_hex = hex(second);
+        const char *created_name = errno_name(created);
+        printf("L\t%s\t%s\t%s\tcreate-first=%s\n", what, first_hex, second_hex, created_name);
         return;
     }
     ino_t ino = inode_of(first);
@@ -173,8 +176,12 @@ static void lookup_row(const char *what, const char *first, const char *second) 
     char looked_copy[32];
     snprintf(looked_copy, sizeof looked_copy, "%s", looked);
     int excl = create_excl(second);
-    printf("L\t%s\t%s\t%s\tstat=%s\texcl=%s\tnames=%s\n", what, hex(first), hex(second), looked_copy,
-           errno_name(excl), listing());
+    const char *first_hex = hex(first);
+    const char *second_hex = hex(second);
+    const char *excl_name = errno_name(excl);
+    const char *names = listing();
+    printf("L\t%s\t%s\t%s\tstat=%s\texcl=%s\tnames=%s\n", what, first_hex, second_hex, looked_copy, excl_name,
+           names);
 }
 
 static void interior_row(const char *what, const char *first, const char *second) {
@@ -186,7 +193,10 @@ static void interior_row(const char *what, const char *first, const char *second
         printf("I\t%s\tsetup failed: %s\n", what, errno_name(errno));
         return;
     }
-    printf("I\t%s\t%s\t%s\tstat(second/x)=%s\n", what, hex(first), hex(second), stat_answer(through, inode_of(inner)));
+    const char *first_hex = hex(first);
+    const char *second_hex = hex(second);
+    const char *through_answer = stat_answer(through, inode_of(inner));
+    printf("I\t%s\t%s\t%s\tstat(second/x)=%s\n", what, first_hex, second_hex, through_answer);
 }
 
 enum op { MKDIR, LINK, SYMLINK, UNLINK, RMDIR, RENAME_ONTO, RENAME_SELF, RENAME_FROM, RENAME_DIR_SELF, CHDIR, OPEN_CREAT };
@@ -276,13 +286,18 @@ static void op_row(const char *what, const char *first, const char *second, enum
         strcat(kinds, entries[i]);
         free(entries[i]);
     }
-    printf("O\t%s\t%s\t%s\t%s=%s%s\tnames=%s\n", what, hex(first), hex(second), op_names[op], errno_name(result), extra,
+    const char *first_hex = hex(first);
+    const char *second_hex = hex(second);
+    const char *result_name = errno_name(result);
+    printf("O\t%s\t%s\t%s\t%s=%s%s\tnames=%s\n", what, first_hex, second_hex, op_names[op], result_name, extra,
            count ? kinds : "(empty)");
 }
 
 static void bind_row(const char *what, const char *name) {
     fresh();
-    printf("B\t%s\t%s\tcreate=%s\n", what, hex(name), errno_name(create_excl(name)));
+    const char *name_hex = hex(name);
+    const char *created_name = errno_name(create_excl(name));
+    printf("B\t%s\t%s\tcreate=%s\n", what, name_hex, created_name);
 }
 
 #define NFC_E "\xc3\xa9"

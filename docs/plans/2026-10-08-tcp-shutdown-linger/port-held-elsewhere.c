@@ -580,9 +580,11 @@ static void section_d(void)
     }
     int child_port;
     if (read(up[0], &child_port, sizeof child_port) != sizeof child_port) die("read child port");
+    const char *uid_shown = geteuid() == 0 ? "0" : "other than 0";
+    const char *own_listed = pcb_listed(port_of(l)) ? "listed" : "not listed";
+    const char *child_listed = pcb_listed(child_port) ? "listed" : "not listed";
     printf("D\tpcblist64 as uid %s\tthe probe's own listener %s\ta child process's listener %s\n",
-           geteuid() == 0 ? "0" : "other than 0", pcb_listed(port_of(l)) ? "listed" : "not listed",
-           pcb_listed(child_port) ? "listed" : "not listed");
+           uid_shown, own_listed, child_listed);
     if (write(down[1], "x", 1) != 1) die("write");
     int status;
     waitpid(child, &status, 0);

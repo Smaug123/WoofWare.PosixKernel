@@ -15,7 +15,11 @@ int main(void) {
         int rc = p2(z, flags[k]);
         printf("pipe2(%#x) -> %d errno %d fds %d %d", flags[k], rc, rc < 0 ? errno : 0, z[0], z[1]);
         if (rc == 0) {
-            printf(" F_GETFL %#x %#x F_GETFD %d %d", fcntl(z[0], F_GETFL), fcntl(z[1], F_GETFL), fcntl(z[0], F_GETFD), fcntl(z[1], F_GETFD));
+            int read_fl = fcntl(z[0], F_GETFL);
+            int write_fl = fcntl(z[1], F_GETFL);
+            int read_fd = fcntl(z[0], F_GETFD);
+            int write_fd = fcntl(z[1], F_GETFD);
+            printf(" F_GETFL %#x %#x F_GETFD %d %d", read_fl, write_fl, read_fd, write_fd);
             close(z[0]); close(z[1]);
         }
         printf("\n");

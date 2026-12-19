@@ -251,11 +251,15 @@ int main(void) {
                             for (int bo = 0; bo < 4; bo++) {
                                 uid_t hu = pairs[pi][0], bu = pairs[pi][1];
                                 char lead[256];
+                                const char *holder_uid = uid_name(hu);
+                                const char *holder_opts = opts_name(ho);
+                                const char *binder_uid = uid_name(bu);
+                                const char *binder_opts = opts_name(bo);
                                 snprintf(lead, sizeof lead, "BIND\tproto=%s\tholder=%s\thaddr=%s\thopts=%s\thstate=%s\tbinder=%s\tbaddr=%s\tbopts=%s",
-                                         types[t] == SOCK_STREAM ? "tcp" : "udp", uid_name(hu), addrs[ha], opts_name(ho), types[t] == SOCK_DGRAM ? "bound"
-                                         : listening                                                                         ? "listen"
-                                                                                                                              : "idle",
-                                         uid_name(bu), addrs[ba], opts_name(bo));
+                                         types[t] == SOCK_STREAM ? "tcp" : "udp", holder_uid, addrs[ha], holder_opts, types[t] == SOCK_DGRAM ? "bound"
+                                         : listening                                                                                         ? "listen"
+                                                                                                                                               : "idle",
+                                         binder_uid, addrs[ba], binder_opts);
                                 if (me != 0 && (hu != me || bu != me)) {
                                     printf("%s\t-> SKIP(needs root)\n", lead);
                                     continue;
@@ -272,7 +276,9 @@ int main(void) {
                                 int c = bind_as(bu, 0, types[t], addrs[ba], h.port, bo);
                                 if (r != 0) printf("CHILD-FAILED\tthe holder of the next row did not exit 0\n");
                                 if (failed(e) || failed(c) || r != 0) failures++;
-                                printf("%s\t-> %s\tcontrol=%s\tport=%d\n", lead, result_text(e), result_text(c), h.port);
+                                const char *bound = result_text(e);
+                                const char *control = result_text(c);
+                                printf("%s\t-> %s\tcontrol=%s\tport=%d\n", lead, bound, control, h.port);
                                 fflush(stdout);
                             }
                     }
@@ -314,7 +320,9 @@ int main(void) {
                     int c = bind_as(creds[i].bu, creds[i].bfirst, types[t], addrs[ba], h.port, 1);
                     if (r != 0) printf("CHILD-FAILED\tthe holder of the next row did not exit 0\n");
                     if (failed(e) || failed(c) || r != 0) failures++;
-                    printf("%s\t-> %s\tcontrol=%s\tport=%d\n", lead, result_text(e), result_text(c), h.port);
+                    const char *bound = result_text(e);
+                    const char *control = result_text(c);
+                    printf("%s\t-> %s\tcontrol=%s\tport=%d\n", lead, bound, control, h.port);
                     fflush(stdout);
                 }
     if (failures) printf("FAILURES\t%d rows had a child fail: see SKIP(probe failure), SKIP(become ...) and CHILD-FAILED\n", failures);

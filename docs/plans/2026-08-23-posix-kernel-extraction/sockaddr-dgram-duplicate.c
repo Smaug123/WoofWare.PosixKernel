@@ -77,7 +77,9 @@ int main(void)
     getsockname(b, (struct sockaddr *)&after, &len);
     socklen_t plen = sizeof peerAfter;
     int hasPeer = getpeername(b, (struct sockaddr *)&peerAfter, &plen) == 0;
-    printf("second connect: %s local=%s:%s peer=%s\n", e ? strerror(e) : "OK", inet_ntoa(after.sin_addr),
+    const char *errName = e ? strerror(e) : "OK";
+    char *localAddr = inet_ntoa(after.sin_addr);
+    printf("second connect: %s local=%s:%s peer=%s\n", errName, localAddr,
            after.sin_port == local.sin_port ? "same" : "other", hasPeer ? "yes" : "none");
     return 0;
 }

@@ -33,7 +33,9 @@ int main(void) {
     printf("MP rmdir(/dev/.) %s\n", e(rmdir("/dev/.")));
     printf("MP chdir(/dev) %s", e(chdir("/dev")));
     char cwd[256];
-    printf(" getcwd=%s chdir(..) %s", getcwd(cwd, sizeof cwd) ? cwd : "NULL", e(chdir("..")));
+    char *in_dev = getcwd(cwd, sizeof cwd) ? cwd : "NULL";
+    const char *chdir_up = e(chdir(".."));
+    printf(" getcwd=%s chdir(..) %s", in_dev, chdir_up);
     printf(" getcwd=%s\n", getcwd(cwd, sizeof cwd) ? cwd : "NULL");
     return 0;
 }

@@ -115,8 +115,10 @@ static const char *drain(int fd)
         while (pos + (ssize_t)sizeof(struct inotify_event) <= n) {
             const struct inotify_event *e = (const struct inotify_event *)(buf + pos);
             char l[512];
+            const char *maskText = maskNames(e->mask);
+            const char *cookieText = cookieName(e->cookie);
             snprintf(l, sizeof l, "%swd=%d mask=%s cookie=%s len=%u name=\"%s\"",
-                     rendered[0] ? " | " : "", e->wd, maskNames(e->mask), cookieName(e->cookie), e->len, e->len ? e->name : "");
+                     rendered[0] ? " | " : "", e->wd, maskText, cookieText, e->len, e->len ? e->name : "");
             strcat(rendered, l);
             pos += sizeof(struct inotify_event) + e->len;
         }
@@ -432,8 +434,10 @@ static void tailDrain(const char *section, const char *name, int fd)
         ssize_t pos = 0;
         while (pos + (ssize_t)sizeof(struct inotify_event) <= n) {
             const struct inotify_event *e = (const struct inotify_event *)(buf + pos);
+            const char *maskText = maskNames(e->mask);
+            const char *cookieText = cookieName(e->cookie);
             snprintf(tail[count % 3], sizeof tail[0], "wd=%d mask=%s cookie=%s len=%u name=\"%s\"",
-                     e->wd, maskNames(e->mask), cookieName(e->cookie), e->len, e->len ? e->name : "");
+                     e->wd, maskText, cookieText, e->len, e->len ? e->name : "");
             count++;
             pos += sizeof(struct inotify_event) + e->len;
         }

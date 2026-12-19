@@ -307,7 +307,12 @@ static void sweep(const char *state, int fd)
         int want = predict(&f, fd, ev);
         if (got != want) {
             mismatches++;
-            if (first++ < 4) printf("S\t%s\tMISMATCH events=%s poll=%s predicted=%s\n", state, b(ev), b(got), b(want));
+            if (first++ < 4) {
+                const char *eventsName = b(ev);
+                const char *pollName = b(got);
+                const char *predictedName = b(want);
+                printf("S\t%s\tMISMATCH events=%s poll=%s predicted=%s\n", state, eventsName, pollName, predictedName);
+            }
         }
         int seen = 0;
         for (int i = 0; i < ndistinct; i++) if (distinct[i] == got) { seen = 1; break; }
@@ -323,7 +328,9 @@ static void sweep(const char *state, int fd)
     for (size_t i = 0; i < sizeof show / sizeof show[0]; i++) {
         struct pollfd p = { fd, (short)show[i], 0 };
         int rv = poll(&p, 1, 0);
-        printf(" %s->%s(rv=%d)", b(show[i]), b((unsigned short)p.revents), rv);
+        const char *askedName = b(show[i]);
+        const char *answeredName = b((unsigned short)p.revents);
+        printf(" %s->%s(rv=%d)", askedName, answeredName, rv);
     }
     printf("\n");
 }
@@ -444,7 +451,10 @@ static void socket_states(int family)
     {
         int c, a;
         pair(family, &c, &a);
-        sweep(N("own write side shut down, peer alive"), (shutdown(c, SHUT_WR), settle(), c));
+        const char *shutState = N("own write side shut down, peer alive");
+        shutdown(c, SHUT_WR);
+        settle();
+        sweep(shutState, c);
         close(c);
         close(a);
     }
@@ -1070,8 +1080,9 @@ static void section_n(void)
     errno = 0;
     long long t0 = now_us();
     rv = poll(ro, 1, 100);
-    printf("N\tread-only buffer, fd -1, timeout 100\trv=%d\t%s\tafter %lld ms\n", rv, rv < 0 ? ename(errno) : "-",
-           (now_us() - t0) / 1000);
+    const char *timed_error = rv < 0 ? ename(errno) : "-";
+    long long timed_ms = (now_us() - t0) / 1000;
+    printf("N\tread-only buffer, fd -1, timeout 100\trv=%d\t%s\tafter %lld ms\n", rv, timed_error, timed_ms);
     close(c);
     close(l);
 }

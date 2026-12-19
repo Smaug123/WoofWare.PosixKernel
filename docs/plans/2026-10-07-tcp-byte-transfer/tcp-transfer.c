@@ -314,7 +314,9 @@ static void readiness(int fd, char *out, size_t len)
     close(kq);
     snprintf(extra, sizeof extra, "READ(%s) WRITE(%s)", r, w);
 #endif
-    snprintf(out, len, "poll=0x%x %s fionread=%d", poll_revents(fd), extra, nread(fd));
+    int revents = poll_revents(fd);
+    int queued = nread(fd);
+    snprintf(out, len, "poll=0x%x %s fionread=%d", revents, extra, queued);
 }
 
 static char payload[1 << 20];
@@ -391,11 +393,14 @@ static void section_c(void)
                     int e2;
                     later[w] = fill(c, chunks[k], &c2, &fs2, &e2);
                 }
+                const char *err_name = errname(err);
+                int sndbuf_after = getint(c, SOL_SOCKET, SO_SNDBUF);
+                int rcvbuf_after = getint(s, SOL_SOCKET, SO_RCVBUF);
                 printf("C\t%s\tchunk=%d\ttrial=%d\ttotal=%lld calls=%lld first_short=%lld ended=%s\t"
                        "writer SO_SNDBUF %d->%d, reader SO_RCVBUF %d->%d\treader fionread=%d writer unacked=%d writer poll=0x%x\t"
                        "writer[%s] reader[%s]\tlater(0,10,100,500ms)=%lld,%lld,%lld,%lld\n",
-                       configs[ci].name, chunks[k], trial, total, calls, first_short, errname(err),
-                       sndbuf_before, getint(c, SOL_SOCKET, SO_SNDBUF), rcvbuf_before, getint(s, SOL_SOCKET, SO_RCVBUF),
+                       configs[ci].name, chunks[k], trial, total, calls, first_short, err_name,
+                       sndbuf_before, sndbuf_after, rcvbuf_before, rcvbuf_after,
                        fion, outq, pr, wm, rm, later[0], later[1], later[2], later[3]);
                 fflush(stdout);
                 close(c);
@@ -459,15 +464,19 @@ static void section_w(int step)
         unsigned int edge = ne > 0 ? out.events : 0;
         int nl = epoll_wait(lt, &out, 1, 0);
         unsigned int level = nl > 0 ? out.events : 0;
+        int reader_fionread = nread(s);
+        int writer_unacked = unacked(c);
         printf("W\tstep=%d\tread %lld\twriter poll=0x%x edge=%d(0x%x) level=%d(0x%x)\treader fionread=%d writer unacked=%d\t%s\n", step,
-               readsofar, pr, ne, edge, nl, level, nread(s), unacked(c), wm);
+               readsofar, pr, ne, edge, nl, level, reader_fionread, writer_unacked, wm);
 #else
         int ne = kevent(kq, NULL, 0, &got, 1, &zero);
         long long edata = ne > 0 ? (long long)got.data : -1;
         int nl = kevent(kl, NULL, 0, &got, 1, &zero);
         long long ldata = nl > 0 ? (long long)got.data : -1;
+        int reader_fionread = nread(s);
+        int writer_unacked = unacked(c);
         printf("W\tstep=%d\tread %lld\twriter poll=0x%x clear=%d(data=%lld) level=%d(data=%lld)\treader fionread=%d writer unacked=%d\t%s\n",
-               step, readsofar, pr, ne, edata, nl, ldata, nread(s), unacked(c), wm);
+               step, readsofar, pr, ne, edata, nl, ldata, reader_fionread, writer_unacked, wm);
 #endif
         if (pr & POLLOUT) writable_steps++;
     }

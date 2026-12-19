@@ -217,8 +217,9 @@ static void on_usr1(int s)
     if (g_depth++ == 0) {
         raise(SIGUSR1);
         kill(getpid(), SIGTERM);
-        out(g_fd, " in-handler pending=%llx mask=%llx", (unsigned long long)pending_now(),
-            (unsigned long long)mask_now());
+        unsigned long long in_pending = (unsigned long long)pending_now();
+        unsigned long long in_mask = (unsigned long long)mask_now();
+        out(g_fd, " in-handler pending=%llx mask=%llx", in_pending, in_mask);
     }
 }
 

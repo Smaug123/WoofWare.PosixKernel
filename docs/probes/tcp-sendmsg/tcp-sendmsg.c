@@ -387,7 +387,7 @@ static void t1_row(const int *choice, void *ctx)
     socklen_t namelen = sizeof good;
     void *namep = name;
     if (is(dims, choice, 4, "null")) { namep = NULL; namelen = 0; }
-    else if (is(dims, choice, 4, "other")) good.sin_port = htons(unheld_port());
+    else if (is(dims, choice, 4, "other")) { uint16_t other_port = unheld_port(); good.sin_port = htons(other_port); }
     else if (is(dims, choice, 4, "nulllen16")) namep = NULL;
     else if (is(dims, choice, 4, "len0")) namelen = 0;
     else if (is(dims, choice, 4, "len8")) namelen = 8;
@@ -444,8 +444,10 @@ static void t1_row(const int *choice, void *ctx)
     size_t n = read_all(p, received, RECEIVED, 30);
     int count = is(dims, choice, 1, "1024") ? 1024 : is(dims, choice, 1, "1") ? 1 : 2;
     print_inputs("T1", "state", state, dims, T1DIMS, choice);
-    printf(" answer=%s sigpipe=%d received=%zu/%s error=%d\n", res(got, e), raised, n,
-           is_gathered_prefix(received, n, iovs, count) ? "ok" : "bad", sock_error(s));
+    const char *answer = res(got, e);
+    const char *gathered = is_gathered_prefix(received, n, iovs, count) ? "ok" : "bad";
+    int error = sock_error(s);
+    printf(" answer=%s sigpipe=%d received=%zu/%s error=%d\n", answer, raised, n, gathered, error);
     close(s);
     close(p);
 }

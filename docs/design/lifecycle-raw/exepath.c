@@ -23,7 +23,11 @@ static void report(const char *when) {
 #ifdef __linux__
     ssize_t n = readlink("/proc/self/exe", buf, sizeof buf - 1);
     if (n >= 0) { buf[n] = 0; printf("%s\treadlink(/proc/self/exe)\t\"%s\"\n", when, buf); }
-    else printf("%s\treadlink(/proc/self/exe)\terrno=%d (%s)\n", when, errno, strerror(errno));
+    else {
+        int readlinkErrno = errno;
+        const char *readlinkErrName = strerror(readlinkErrno);
+        printf("%s\treadlink(/proc/self/exe)\terrno=%d (%s)\n", when, readlinkErrno, readlinkErrName);
+    }
     char *r = realpath("/proc/self/exe", NULL);
     printf("%s\trealpath(/proc/self/exe)\t%s%s%s\n", when, r ? "\"" : "", r ? r : strerror(errno), r ? "\"" : "");
     free(r);
@@ -41,7 +45,11 @@ static void report(const char *when) {
 #else
     int n = proc_pidpath(getpid(), buf, sizeof buf);
     if (n > 0) printf("%s\tproc_pidpath\t\"%s\"\n", when, buf);
-    else printf("%s\tproc_pidpath\tret=%d errno=%d (%s)\n", when, n, errno, strerror(errno));
+    else {
+        int pidpathErrno = errno;
+        const char *pidpathErrName = strerror(pidpathErrno);
+        printf("%s\tproc_pidpath\tret=%d errno=%d (%s)\n", when, n, pidpathErrno, pidpathErrName);
+    }
     uint32_t size = sizeof buf;
     if (_NSGetExecutablePath(buf, &size) == 0) {
         printf("%s\t_NSGetExecutablePath\t\"%s\"\n", when, buf);

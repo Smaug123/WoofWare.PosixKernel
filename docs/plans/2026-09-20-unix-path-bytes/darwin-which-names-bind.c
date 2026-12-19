@@ -16,7 +16,11 @@ static void try_create(const char *label, const char *name) {
     errno = 0;
     int fd = open(name, O_CREAT | O_WRONLY | O_EXCL, 0644);
     if (fd >= 0) { printf("%-28s create OK\n", label); close(fd); unlink(name); }
-    else printf("%-28s create FAIL errno=%d (%s)\n", label, errno, strerror(errno));
+    else {
+        int createErrno = errno;
+        const char *createErrName = strerror(createErrno);
+        printf("%-28s create FAIL errno=%d (%s)\n", label, createErrno, createErrName);
+    }
 }
 
 static void try_symlink(const char *label, const char *target) {
@@ -27,7 +31,11 @@ static void try_symlink(const char *label, const char *target) {
         printf("%-28s symlink OK, readlink %zd bytes, roundtrip=%s\n", label, n,
                (n == (ssize_t)strlen(target) && memcmp(buf, target, n) == 0) ? "exact" : "DIFFERENT");
         unlink("probe-link");
-    } else printf("%-28s symlink FAIL errno=%d (%s)\n", label, errno, strerror(errno));
+    } else {
+        int symlinkErrno = errno;
+        const char *symlinkErrName = strerror(symlinkErrno);
+        printf("%-28s symlink FAIL errno=%d (%s)\n", label, symlinkErrno, symlinkErrName);
+    }
 }
 
 

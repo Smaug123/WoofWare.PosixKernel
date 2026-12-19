@@ -495,8 +495,11 @@ static void section_p(void)
         pthread_join(t, NULL);
         int queued = nread(c);
         ssize_t rv = recv(c, sink, 100, 0);
-        printf("P\tP-sleep\tbefore=%s\tpeek=%s\telapsed_ge100=%d\tfionread=%d\trecv=%s\n", s1, state(&k, s2, sizeof s2),
-               k.elapsed >= 100, queued, answer(rv, errno, s3, sizeof s3));
+        const char *peek_state = state(&k, s2, sizeof s2);
+        int elapsed_ge100 = k.elapsed >= 100;
+        const char *recv_answer = answer(rv, errno, s3, sizeof s3);
+        printf("P\tP-sleep\tbefore=%s\tpeek=%s\telapsed_ge100=%d\tfionread=%d\trecv=%s\n", s1, peek_state,
+               elapsed_ge100, queued, recv_answer);
         close(c);
         close(p);
     }
@@ -523,8 +526,10 @@ static void section_p(void)
         state(&k, s2, sizeof s2);
         if (!atomic_load(&k.done)) { close(p); p = -1; sleep_ms(100); }
         pthread_join(t, NULL);
+        const char *final_state = state(&k, s3, sizeof s3);
+        int queued = nread(c);
         printf("P\tP-zero\tflags=%s\tnonblocking=%s\tbefore=%s\tafter_write=%s\tfinally=%s\tfionread=%d\n",
-               flags ? "MSG_PEEK" : "0", s4, s1, s2, state(&k, s3, sizeof s3), nread(c));
+               flags ? "MSG_PEEK" : "0", s4, s1, s2, final_state, queued);
         close(c);
         if (p >= 0) close(p);
     }
@@ -559,8 +564,9 @@ static void section_p(void)
         pthread_join(t, NULL);
         errno = 0;
         ssize_t again = recv(c, sink, 100, MSG_PEEK);
-        printf("P\tP-eof-asleep\tbefore=%s\tpeek=%s\tpeek_again=%s\n", s1, state(&k, s2, sizeof s2),
-               answer(again, errno, s3, sizeof s3));
+        const char *peek_state = state(&k, s2, sizeof s2);
+        const char *peek_again = answer(again, errno, s3, sizeof s3);
+        printf("P\tP-eof-asleep\tbefore=%s\tpeek=%s\tpeek_again=%s\n", s1, peek_state, peek_again);
         close(c);
     }
 
@@ -582,8 +588,11 @@ static void section_p(void)
         set_nonblocking(c, 1);
         errno = 0;
         ssize_t again = recv(c, sink, 100, 0);
-        printf("P\tP-reset\tbefore=%s\tpeek=%s\tso_error_after_peek=%s\trecv_after=%s\n", s1, state(&k, s2, sizeof s2),
-               errname(pending), answer(again, errno, s3, sizeof s3));
+        const char *peek_state = state(&k, s2, sizeof s2);
+        const char *so_error_after_peek = errname(pending);
+        const char *recv_after = answer(again, errno, s3, sizeof s3);
+        printf("P\tP-reset\tbefore=%s\tpeek=%s\tso_error_after_peek=%s\trecv_after=%s\n", s1, peek_state,
+               so_error_after_peek, recv_after);
         close(c);
     }
 
@@ -606,8 +615,10 @@ static void section_p(void)
         state(&k, s2, sizeof s2);
         if (!atomic_load(&k.done)) { close(p); p = -1; sleep_ms(100); }
         pthread_join(t, NULL);
+        int sigusr1_count = atomic_load(&sigusr1s);
+        int queued = nread(c);
         printf("P\tP-eintr\trestart=%d\tafter_signal=%s\tafter_write=%s\tsigusr1=%d\tfionread=%d\n", restart, s1, s2,
-               atomic_load(&sigusr1s), nread(c));
+               sigusr1_count, queued);
         close(c);
         if (p >= 0) close(p);
     }
@@ -629,8 +640,9 @@ static void section_z(void)
     state(&k, s2, sizeof s2);
     if (!atomic_load(&k.done)) { close(p); p = -1; sleep_ms(100); }
     pthread_join(t, NULL);
-    printf("Z\trecv0-blocking\tbefore=%s\tafter_write=%s\tfinally=%s\tfionread=%d\n", s1, s2, state(&k, s3, sizeof s3),
-           nread(c));
+    const char *final_state = state(&k, s3, sizeof s3);
+    int queued = nread(c);
+    printf("Z\trecv0-blocking\tbefore=%s\tafter_write=%s\tfinally=%s\tfionread=%d\n", s1, s2, final_state, queued);
     close(c);
     if (p >= 0) close(p);
 }
@@ -643,10 +655,14 @@ static void section_d(void)
     make_pair(&c, &p);
     errno = 0;
     ssize_t rv = recv(c, sink, 100, MSG_DONTWAIT);
-    printf("D\trecv-idle\t%s\tnonblocking_after=%d\n", answer(rv, errno, s1, sizeof s1), is_nonblocking(c));
+    const char *recv_idle = answer(rv, errno, s1, sizeof s1);
+    int nonblocking_after_recv = is_nonblocking(c);
+    printf("D\trecv-idle\t%s\tnonblocking_after=%d\n", recv_idle, nonblocking_after_recv);
     errno = 0;
     rv = send(c, payload, 65536, MSG_DONTWAIT);
-    printf("D\tsend-idle\t%s\tnonblocking_after=%d\n", answer(rv, errno, s1, sizeof s1), is_nonblocking(c));
+    const char *send_idle = answer(rv, errno, s1, sizeof s1);
+    int nonblocking_after_send = is_nonblocking(c);
+    printf("D\tsend-idle\t%s\tnonblocking_after=%d\n", send_idle, nonblocking_after_send);
     close(c);
     close(p);
 
@@ -672,8 +688,10 @@ static void section_d(void)
             else { idle++; sleep_ms(5); }
         }
         pthread_join(t, NULL);
+        const char *after_drain = state(&k, s2, sizeof s2);
+        int nonblocking_after = is_nonblocking(c);
         printf("D\tsend-full\tfilled=%lld\tafter_200ms=%s\tafter_drain=%s\tdrained=%lld\tnonblocking_after=%d\n", filled,
-               s1, state(&k, s2, sizeof s2), drained, is_nonblocking(c));
+               s1, after_drain, drained, nonblocking_after);
         close(c);
         close(p);
     }
@@ -772,8 +790,11 @@ static void section_n(void)
             // p closes with c's bytes unread: a reset.
             close(p);
             pthread_join(t, NULL);
+            const char *send_state = state(&k, s2, sizeof s2);
+            int sigpipe_count = atomic_load(&sigpipes);
+            const char *so_error_name = errname(so_error(c));
             printf("N\tN-partial\tflags=%s\tbefore=%s\tsend=%s\tsigpipe=%d\tso_error=%s\n", label, s1,
-                   state(&k, s2, sizeof s2), atomic_load(&sigpipes), errname(so_error(c)));
+                   send_state, sigpipe_count, so_error_name);
             close(c);
         }
 
@@ -791,8 +812,11 @@ static void section_n(void)
             state(&k, s1, sizeof s1);
             close(p);
             pthread_join(t, NULL);
+            const char *send_state = state(&k, s2, sizeof s2);
+            int sigpipe_count = atomic_load(&sigpipes);
+            const char *so_error_name = errname(so_error(c));
             printf("N\tN-empty\tflags=%s\tfilled=%lld\tbefore=%s\tsend=%s\tsigpipe=%d\tso_error=%s\n", label, filled, s1,
-                   state(&k, s2, sizeof s2), atomic_load(&sigpipes), errname(so_error(c)));
+                   send_state, sigpipe_count, so_error_name);
             close(c);
         }
     }

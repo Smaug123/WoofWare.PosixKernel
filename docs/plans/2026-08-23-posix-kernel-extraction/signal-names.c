@@ -49,7 +49,9 @@ int main(void)
 #elif defined(__APPLE__)
     printf("# flavour darwin, strict POSIX\n");
 #else
-    printf("# flavour linux NSIG %d SIGRTMIN %d SIGRTMAX %d\n", NSIG, SIGRTMIN, SIGRTMAX);
+    int sigrtmin = SIGRTMIN;
+    int sigrtmax = SIGRTMAX;
+    printf("# flavour linux NSIG %d SIGRTMIN %d SIGRTMAX %d\n", NSIG, sigrtmin, sigrtmax);
 #endif
 
 #ifdef SIGHUP

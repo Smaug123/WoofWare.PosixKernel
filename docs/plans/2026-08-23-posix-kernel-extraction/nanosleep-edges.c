@@ -392,7 +392,9 @@ static void zero_body(void *arg)
         }
     }
     int64_t el = mono_ns() - start;
-    out(" fails=%d voluntary=%ld involuntary=%ld total=%lldus", fails, switches(1) - v0, switches(0) - i0,
+    long voluntary = switches(1) - v0;
+    long involuntary = switches(0) - i0;
+    out(" fails=%d voluntary=%ld involuntary=%ld total=%lldus", fails, voluntary, involuntary,
         (long long)(el / 1000));
 }
 

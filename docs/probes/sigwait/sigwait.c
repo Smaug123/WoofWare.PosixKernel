@@ -95,7 +95,7 @@ static volatile int64_t call_start;
 
 static void record(int s)
 {
-    if (log_len < 16) { log_at[log_len] = now_ms(); log_buf[log_len++] = s; }
+    if (log_len < 16) { int64_t at = now_ms(); log_at[log_len] = at; log_buf[log_len++] = s; }
 }
 
 static void on_signal(int s) { record(s); }
@@ -129,8 +129,11 @@ static void print_log(const char *label, int from, int to)
 {
     printf(" %s=", label);
     if (from >= to) { printf("-"); return; }
-    for (int i = from; i < to; i++)
-        printf("%s%s@%lld", i > from ? "," : "", signame(log_buf[i]), (long long)(log_at[i] - call_start));
+    for (int i = from; i < to; i++) {
+        const char *name = signame(log_buf[i]);
+        long long at = (long long)(log_at[i] - call_start);
+        printf("%s%s@%lld", i > from ? "," : "", name, at);
+    }
 }
 
 static unsigned long pending_word(void)
@@ -327,7 +330,9 @@ static void row_receiver(void)
     call_start = now_ms();
     kill(getpid(), SIGUSR1);
     sleep_ms(200);
-    printf(" worker-sig=%s worker-took=%lld", worker_sig == -77 ? "-77" : signame(worker_sig), (long long)worker_took);
+    const char *worker_sig_name = worker_sig == -77 ? "-77" : signame(worker_sig);
+    long long took = (long long)worker_took;
+    printf(" worker-sig=%s worker-took=%lld", worker_sig_name, took);
     print_log("main-handled", 0, log_len);
     printf(" main-pending=%lx", pending_word());
     if (worker_sig == -77) {
@@ -502,7 +507,9 @@ static void row_mask(void)
     libc_wait(&set);
     sigset_t now;
     pthread_sigmask(SIG_BLOCK, NULL, &now);
-    printf(" after-USR1-blocked=%d after-USR2-blocked=%d", sigismember(&now, SIGUSR1), sigismember(&now, SIGUSR2));
+    int usr1_blocked_after = sigismember(&now, SIGUSR1);
+    int usr2_blocked_after = sigismember(&now, SIGUSR2);
+    printf(" after-USR1-blocked=%d after-USR2-blocked=%d", usr1_blocked_after, usr2_blocked_after);
     pthread_join(t, NULL);
 }
 
@@ -554,7 +561,9 @@ static void row_timed_pending(void)
     struct timespec zero = { 0, 0 };
     memset(&info, 0, sizeof info);
     timed_call("pending,zero", &set, &info, &zero, 8);
-    printf(" si_signo=%d si_code=%d si_pid-is-self=%d pending=%lx", info.si_signo, info.si_code, info.si_pid == getpid(), pending_word());
+    int is_self = info.si_pid == getpid();
+    unsigned long still_pending = pending_word();
+    printf(" si_signo=%d si_code=%d si_pid-is-self=%d pending=%lx", info.si_signo, info.si_code, is_self, still_pending);
 }
 static void row_timed_interrupt(void)
 {
@@ -593,7 +602,9 @@ static void row_info(void)
     int ret = (int)syscall(SYS_rt_sigtimedwait, &set, dest, NULL, 8);
 #endif
     int e = errno;
-    printf(" ret=%d errno=%d took=%lld pending-after=%lx", ret, ret == -1 ? e : 0, (long long)(now_ms() - t0), pending_word());
+    long long took = (long long)(now_ms() - t0);
+    unsigned long pending_after = pending_word();
+    printf(" ret=%d errno=%d took=%lld pending-after=%lx", ret, ret == -1 ? e : 0, took, pending_after);
     if (t) pthread_join(t, NULL);
 }
 

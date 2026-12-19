@@ -327,7 +327,11 @@ static void section_a(void)
         struct sockaddr_in from;
         socklen_t len = sizeof from;
         ssize_t got = recvfrom(r, buf, sizeof buf, 0, (struct sockaddr *)&from, &len);
-        printf("A3 receiver bound 0.0.0.0, sent to 127.0.0.1: sendto=%s recvfrom=%s from=%s:%u\n", res(sent, errno), res(got, errno), inet_ntoa(from.sin_addr), ntohs(from.sin_port));
+        const char *sendtoAnswer = res(sent, errno);
+        const char *recvfromAnswer = res(got, errno);
+        char *fromAddr = inet_ntoa(from.sin_addr);
+        uint16_t fromPort = ntohs(from.sin_port);
+        printf("A3 receiver bound 0.0.0.0, sent to 127.0.0.1: sendto=%s recvfrom=%s from=%s:%u\n", sendtoAnswer, recvfromAnswer, fromAddr, fromPort);
         close(r); close(s);
     }
 }
@@ -345,7 +349,11 @@ static void section_b(void)
     ssize_t b = take(r, buf, 100, 0); int eb = errno;
     ssize_t c = take(r, buf, 100, 0); int ec = errno;
     ssize_t d = take(r, buf, 100, 0); int ed = errno;
-    printf("B1 datagrams of 10, 20, 30; four recvs of 100: %s %s %s %s\n", res(a, ea), res(b, eb), res(c, ec), res(d, ed));
+    const char *answerA = res(a, ea);
+    const char *answerB = res(b, eb);
+    const char *answerC = res(c, ec);
+    const char *answerD = res(d, ed);
+    printf("B1 datagrams of 10, 20, 30; four recvs of 100: %s %s %s %s\n", answerA, answerB, answerC, answerD);
     // read(2) and write(2) are not allowed unconnected (write); read is.
     send_to(s, "abc", 3, portof(r));
     SETTLE();
@@ -354,7 +362,9 @@ static void section_b(void)
     ssize_t e = read(r, buf, 100); int ee = errno;
     ssize_t f = read(r, buf, 100); int ef = errno;
     fcntl(r, F_SETFL, fl);
-    printf("B2 read(2) of an unconnected socket holding one datagram of 3: %s, then %s\n", res(e, ee), res(f, ef));
+    const char *answerE = res(e, ee);
+    const char *answerF = res(f, ef);
+    printf("B2 read(2) of an unconnected socket holding one datagram of 3: %s, then %s\n", answerE, answerF);
     close(r); close(s);
 }
 
@@ -373,19 +383,27 @@ static void section_c(void)
     char first[4];
     memcpy(first, buf, 3); first[3] = 0;
     ssize_t b = take(r, buf, 200, 0); int eb = errno;
-    printf("C1 a datagram of 100 then one of 4; recv of 10, then of 200: %s (first bytes %s), then %s (the next datagram if 4)\n", res(a, ea), first, res(b, eb));
+    const char *shortAnswer = res(a, ea);
+    const char *longAnswer = res(b, eb);
+    printf("C1 a datagram of 100 then one of 4; recv of 10, then of 200: %s (first bytes %s), then %s (the next datagram if 4)\n", shortAnswer, first, longAnswer);
 
     send_to(s, data, 100, p); SETTLE();
     a = take(r, buf, 10, MSG_TRUNC); ea = errno;
-    printf("C2 recv of 10 with MSG_TRUNC, datagram of 100: %s; then %s\n", res(a, ea), drain(r));
+    const char *truncAnswer = res(a, ea);
+    const char *truncQueue = drain(r);
+    printf("C2 recv of 10 with MSG_TRUNC, datagram of 100: %s; then %s\n", truncAnswer, truncQueue);
 
     send_to(s, data, 100, p); SETTLE();
     a = take(r, buf, 0, 0); ea = errno;
-    printf("C3 recv of 0 with a datagram of 100 queued: %s; then the queue holds %s\n", res(a, ea), drain(r));
+    const char *zeroAnswer = res(a, ea);
+    const char *zeroQueue = drain(r);
+    printf("C3 recv of 0 with a datagram of 100 queued: %s; then the queue holds %s\n", zeroAnswer, zeroQueue);
 
     send_to(s, data, 100, p); SETTLE();
     a = take(r, buf, 0, MSG_TRUNC); ea = errno;
-    printf("C4 recv of 0 with MSG_TRUNC, datagram of 100: %s; then %s\n", res(a, ea), drain(r));
+    const char *zeroTruncAnswer = res(a, ea);
+    const char *zeroTruncQueue = drain(r);
+    printf("C4 recv of 0 with MSG_TRUNC, datagram of 100: %s; then %s\n", zeroTruncAnswer, zeroTruncQueue);
 
     send_to(s, data, 100, p); SETTLE();
     {
@@ -394,7 +412,9 @@ static void section_c(void)
         a = read(r, buf, 0); ea = errno;
         fcntl(r, F_SETFL, fl);
     }
-    printf("C5 read(2) of 0 with a datagram of 100 queued: %s; then %s\n", res(a, ea), drain(r));
+    const char *readAnswer = res(a, ea);
+    const char *readQueue = drain(r);
+    printf("C5 read(2) of 0 with a datagram of 100 queued: %s; then %s\n", readAnswer, readQueue);
 
     a = take(r, buf, 0, 0); ea = errno;
     printf("C6 recv of 0 MSG_DONTWAIT on an empty queue: %s\n", res(a, ea));
@@ -404,11 +424,15 @@ static void section_c(void)
 
     send_to(s, data, 100, p); SETTLE();
     a = take(r, (void *)1, 10, 0); ea = errno;
-    printf("C8 recv of 10 into an unmapped buffer, datagram of 100 queued: %s; then %s\n", res(a, ea), drain(r));
+    const char *faultAnswer = res(a, ea);
+    const char *faultQueue = drain(r);
+    printf("C8 recv of 10 into an unmapped buffer, datagram of 100 queued: %s; then %s\n", faultAnswer, faultQueue);
 
     send_to(s, data, 100, p); SETTLE();
     a = take(r, (void *)1, 0, 0); ea = errno;
-    printf("C9 recv of 0 into an unmapped buffer, datagram of 100 queued: %s; then %s\n", res(a, ea), drain(r));
+    const char *zeroFaultAnswer = res(a, ea);
+    const char *zeroFaultQueue = drain(r);
+    printf("C9 recv of 0 into an unmapped buffer, datagram of 100 queued: %s; then %s\n", zeroFaultAnswer, zeroFaultQueue);
 
     // C10: what a faulting receive leaves of the datagram: FIONREAD, and the
     // source a recvfrom then reports, for a take and for a peek.
@@ -425,8 +449,11 @@ static void section_c(void)
         char h[80];
         hex(addr, 16, h);
         int last = fionread(r2);
+        const char *senderName = nameof(s2);
+        const char *takeAnswer = res(f, ef);
+        const char *recvfromAnswer = res(g, eg);
         printf("C10 %s of 10 into an unmapped buffer, a datagram of 100 from %s queued: FIONREAD %d; %s; FIONREAD %d; then recvfrom %s, addrlen %u, address %s; FIONREAD %d\n",
-               peeking ? "recv(MSG_PEEK)" : "recv", nameof(s2), before, res(f, ef), after, res(g, eg), (unsigned)alen, h, last);
+               peeking ? "recv(MSG_PEEK)" : "recv", senderName, before, takeAnswer, after, recvfromAnswer, (unsigned)alen, h, last);
         close(r2); close(s2);
     }
 
@@ -444,7 +471,11 @@ static void section_d(void)
     ssize_t a = take(r, buf, 10, MSG_PEEK); int ea = errno;
     ssize_t b = take(r, buf, 100, MSG_PEEK); int eb = errno;
     ssize_t c = take(r, buf, 10, MSG_PEEK | MSG_TRUNC); int ec = errno;
-    printf("D1 peeks of 10, 100, and 10 with MSG_TRUNC, datagrams of 20 and 3: %s %s %s; then the queue holds %s\n", res(a, ea), res(b, eb), res(c, ec), drain(r));
+    const char *peek10 = res(a, ea);
+    const char *peek100 = res(b, eb);
+    const char *peekTrunc = res(c, ec);
+    const char *queueAfter = drain(r);
+    printf("D1 peeks of 10, 100, and 10 with MSG_TRUNC, datagrams of 20 and 3: %s %s %s; then the queue holds %s\n", peek10, peek100, peekTrunc, queueAfter);
     a = take(r, buf, 10, MSG_PEEK); ea = errno;
     printf("D2 peek of an empty queue: %s\n", res(a, ea));
     close(r); close(s);
@@ -455,28 +486,43 @@ static void section_e(void)
     char buf[100];
     int r = bound(), s = udp();
     uint16_t p = portof(r);
-    printf("E0 empty queue: %s FIONREAD=%d\n", revents(r), fionread(r));
+    const char *emptyRevents = revents(r);
+    int emptyQueued = fionread(r);
+    printf("E0 empty queue: %s FIONREAD=%d\n", emptyRevents, emptyQueued);
     ssize_t a = send_to(s, buf, 0, p); int ea = errno;
     SETTLE();
-    printf("E1 sendto of 0: %s; then %s FIONREAD=%d\n", res(a, ea), revents(r), fionread(r));
+    const char *zeroAnswer = res(a, ea);
+    const char *zeroRevents = revents(r);
+    int zeroQueued = fionread(r);
+    printf("E1 sendto of 0: %s; then %s FIONREAD=%d\n", zeroAnswer, zeroRevents, zeroQueued);
     ssize_t b = take(r, buf, 100, 0); int eb = errno;
     ssize_t c = take(r, buf, 100, 0); int ec = errno;
-    printf("E2 recv of 100, twice: %s %s; then %s\n", res(b, eb), res(c, ec), revents(r));
+    const char *firstRecv = res(b, eb);
+    const char *secondRecv = res(c, ec);
+    const char *afterRevents = revents(r);
+    printf("E2 recv of 100, twice: %s %s; then %s\n", firstRecv, secondRecv, afterRevents);
     a = sendto(s, NULL, 0, 0, NULL, 0); ea = errno;
     printf("E3 sendto of 0 from NULL with no address, unconnected: %s\n", res(a, ea));
     struct sockaddr_in to = lo(p);
     a = sendto(s, NULL, 0, 0, (struct sockaddr *)&to, sizeof to); ea = errno;
     SETTLE();
-    printf("E4 sendto of 0 from NULL: %s; the queue holds %s\n", res(a, ea), drain(r));
+    const char *nullAnswer = res(a, ea);
+    const char *nullQueue = drain(r);
+    printf("E4 sendto of 0 from NULL: %s; the queue holds %s\n", nullAnswer, nullQueue);
     a = sendto(s, (void *)1, 0, 0, (struct sockaddr *)&to, sizeof to); ea = errno;
     SETTLE();
-    printf("E5 sendto of 0 from an unmapped buffer: %s; the queue holds %s\n", res(a, ea), drain(r));
+    const char *unmappedAnswer = res(a, ea);
+    const char *unmappedQueue = drain(r);
+    printf("E5 sendto of 0 from an unmapped buffer: %s; the queue holds %s\n", unmappedAnswer, unmappedQueue);
     // A fresh sender, so that whether the fault binds it shows.
     int s6 = udp();
     const char *before6 = nameof(s6);
     a = sendto(s6, (void *)1, 5, 0, (struct sockaddr *)&to, sizeof to); ea = errno;
     SETTLE();
-    printf("E6 a fresh sender's sendto of 5 from an unmapped buffer: %s; the queue holds %s; the sender was %s and is %s\n", res(a, ea), drain(r), before6, nameof(s6));
+    const char *answer6 = res(a, ea);
+    const char *queue6 = drain(r);
+    const char *after6 = nameof(s6);
+    printf("E6 a fresh sender's sendto of 5 from an unmapped buffer: %s; the queue holds %s; the sender was %s and is %s\n", answer6, queue6, before6, after6);
     close(s6);
     close(r); close(s);
 }
@@ -489,9 +535,13 @@ static void section_f(void)
     uint16_t p = portof(r);
     send_to(s, buf, 10, p); send_to(s, buf, 20, p); send_to(s, buf, 30, p); SETTLE();
 #ifdef __APPLE__
-    printf("F1 datagrams of 10, 20, 30: FIONREAD=%d SO_NREAD=%d\n", fionread(r), intopt(r, SOL_SOCKET, SO_NREAD));
+    int queuedF1 = fionread(r);
+    int nreadF1 = intopt(r, SOL_SOCKET, SO_NREAD);
+    printf("F1 datagrams of 10, 20, 30: FIONREAD=%d SO_NREAD=%d\n", queuedF1, nreadF1);
     take(r, buf, 100, 0);
-    printf("F2 after one recv: FIONREAD=%d SO_NREAD=%d\n", fionread(r), intopt(r, SOL_SOCKET, SO_NREAD));
+    int queuedF2 = fionread(r);
+    int nreadF2 = intopt(r, SOL_SOCKET, SO_NREAD);
+    printf("F2 after one recv: FIONREAD=%d SO_NREAD=%d\n", queuedF2, nreadF2);
 #else
     printf("F1 datagrams of 10, 20, 30: FIONREAD=%d\n", fionread(r));
     take(r, buf, 100, 0);
@@ -500,7 +550,9 @@ static void section_f(void)
     drain(r);
     send_to(s, buf, 0, p); send_to(s, buf, 10, p); SETTLE();
 #ifdef __APPLE__
-    printf("F3 datagrams of 0, 10: FIONREAD=%d SO_NREAD=%d\n", fionread(r), intopt(r, SOL_SOCKET, SO_NREAD));
+    int queuedF3 = fionread(r);
+    int nreadF3 = intopt(r, SOL_SOCKET, SO_NREAD);
+    printf("F3 datagrams of 0, 10: FIONREAD=%d SO_NREAD=%d\n", queuedF3, nreadF3);
 #else
     printf("F3 datagrams of 0, 10: FIONREAD=%d\n", fionread(r));
 #endif
@@ -515,7 +567,9 @@ static void section_f(void)
             if (steps[i] >= 0) { send_to(s, buf, steps[i], portof(r2)); SETTLE(); printf(" +%d", steps[i]); }
             else { take(r2, buf, 100, 0); printf(" -"); }
 #ifdef __APPLE__
-            printf("=%d/%d", fionread(r2), intopt(r2, SOL_SOCKET, SO_NREAD));
+            int queued = fionread(r2);
+            int nread = intopt(r2, SOL_SOCKET, SO_NREAD);
+            printf("=%d/%d", queued, nread);
 #else
             printf("=%d", fionread(r2));
 #endif
@@ -745,7 +799,9 @@ static void section_h(void)
 {
     {
         int s = udp();
-        printf("H0 a fresh socket: SO_SNDBUF=%d SO_RCVBUF=%d\n", intopt(s, SOL_SOCKET, SO_SNDBUF), intopt(s, SOL_SOCKET, SO_RCVBUF));
+        int sndbuf = intopt(s, SOL_SOCKET, SO_SNDBUF);
+        int rcvbuf = intopt(s, SOL_SOCKET, SO_RCVBUF);
+        printf("H0 a fresh socket: SO_SNDBUF=%d SO_RCVBUF=%d\n", sndbuf, rcvbuf);
         close(s);
     }
 #ifdef __APPLE__
@@ -786,7 +842,9 @@ static void section_h(void)
             }
             int ea = errno;
             SETTLE();
-            printf("H1 %s of %zu: %s; the receiver holds %s\n", connected ? "send (connected)" : "sendto", sizes[i], res(a, ea), drain(r));
+            const char *sendAnswer = res(a, ea);
+            const char *receiverHolds = drain(r);
+            printf("H1 %s of %zu: %s; the receiver holds %s\n", connected ? "send (connected)" : "sendto", sizes[i], sendAnswer, receiverHolds);
             close(r); close(s);
         }
     }
@@ -801,7 +859,9 @@ static void section_h(void)
                 connect(c, (struct sockaddr *)&to, sizeof to);
                 ssize_t a = call ? write(c, (void *)1, sz[i]) : send(c, (void *)1, sz[i], 0); int ea = errno;
                 SETTLE();
-                printf("H3 a connected %s of %zu from an unmapped buffer: %s; the receiver holds %s\n", call ? "write" : "send", sz[i], res(a, ea), drain(r));
+                const char *sendAnswer = res(a, ea);
+                const char *receiverHolds = drain(r);
+                printf("H3 a connected %s of %zu from an unmapped buffer: %s; the receiver holds %s\n", call ? "write" : "send", sz[i], sendAnswer, receiverHolds);
                 close(r); close(c);
             }
         }
@@ -887,7 +947,9 @@ static void section_j(void)
     c = connect(r, &un, sizeof un);
     send_to(s2, "after", 5, p);
     SETTLE();
-    printf("J2 r disconnects with AF_UNSPEC (%d) and keeps %s; s2 sends 'after': r receives %s\n", c, nameof(r), drain_text(r));
+    const char *kept = nameof(r);
+    const char *receivedAfter = drain_text(r);
+    printf("J2 r disconnects with AF_UNSPEC (%d) and keeps %s; s2 sends 'after': r receives %s\n", c, kept, receivedAfter);
     // Connected to the wildcard-bound peer's 127.0.0.1 address; the peer is bound to 0.0.0.0.
     int any = bound_any();
     struct sockaddr_in toany = lo(portof(any));
@@ -909,8 +971,15 @@ static void section_k(void)
     ssize_t e = sendto(c, "p", 1, 0, (struct sockaddr *)&to, sizeof to); int ee = errno;
     ssize_t f = sendto(c, "o", 1, 0, (struct sockaddr *)&to2, sizeof to2); int ef = errno;
     SETTLE();
+    const char *writeAnswer = res(a, ea);
+    const char *sendAnswer = res(b, eb);
+    const char *sendtoNullAnswer = res(d, ed);
+    const char *sendtoRAnswer = res(e, ee);
+    const char *sendtoR2Answer = res(f, ef);
+    const char *rReceives = drain_text(r);
+    const char *r2Receives = drain_text(r2);
     printf("K1 connected to r: write=%s send=%s sendto(NULL)=%s sendto(r)=%s sendto(r2)=%s; r receives %s; r2 receives %s\n",
-           res(a, ea), res(b, eb), res(d, ed), res(e, ee), res(f, ef), drain_text(r), drain_text(r2));
+           writeAnswer, sendAnswer, sendtoNullAnswer, sendtoRAnswer, sendtoR2Answer, rReceives, r2Receives);
     // The connected socket's receive through read(2) and recv(2).
     send_to(r, "back", 4, portof(c)); SETTLE();
     char buf[64];
@@ -919,11 +988,15 @@ static void section_k(void)
     a = read(c, buf, sizeof buf); ea = errno;
     b = read(c, buf, sizeof buf); eb = errno;
     fcntl(c, F_SETFL, fl);
-    printf("K2 r sends to c: read=%s then read=%s\n", res(a, ea), res(b, eb));
+    const char *firstRead = res(a, ea);
+    const char *secondRead = res(b, eb);
+    printf("K2 r sends to c: read=%s then read=%s\n", firstRead, secondRead);
     // write(2) of 0 on a connected socket.
     a = write(c, buf, 0); ea = errno;
     SETTLE();
-    printf("K3 write of 0 on a connected socket: %s; r receives %s\n", res(a, ea), drain(r));
+    const char *zeroWriteAnswer = res(a, ea);
+    const char *zeroWriteReceives = drain(r);
+    printf("K3 write of 0 on a connected socket: %s; r receives %s\n", zeroWriteAnswer, zeroWriteReceives);
     close(r); close(r2); close(c);
 }
 
@@ -944,8 +1017,12 @@ static void section_l(void)
         ssize_t b = take(c, buf, sizeof buf, 0); int eb = errno;
         const char *p2 = revents(c);
         ssize_t d = take(c, buf, sizeof buf, 0); int ed = errno;
+        const char *sendAnswer = res(a, ea);
+        const char *firstRecv = res(b, eb);
+        const char *secondRecv = res(d, ed);
+        int soError = sock_error(c);
         printf("L1 connected to an unheld port: send=%s; at once %s; later %s; recv=%s then %s; recv=%s; SO_ERROR=%d\n",
-               res(a, ea), p0, p1, res(b, eb), p2, res(d, ed), sock_error(c));
+               sendAnswer, p0, p1, firstRecv, p2, secondRecv, soError);
         close(c);
     }
     // L2: three sends in a row.
@@ -961,8 +1038,12 @@ static void section_l(void)
         SETTLE();
         int first = sock_error(c);
         int second = sock_error(c);
+        const char *answerA = res(a, ea);
+        const char *answerB = res(b, eb);
+        const char *answerD = res(d, ed);
+        const char *answerE = res(e, ee);
         printf("L2 connected to an unheld port, sends: %s, at once %s, later %s, %s; SO_ERROR=%d then %d\n",
-               res(a, ea), res(b, eb), res(d, ed), res(e, ee), first, second);
+               answerA, answerB, answerD, answerE, first, second);
         close(c);
     }
     // L3: SO_ERROR takes it.
@@ -984,7 +1065,11 @@ static void section_l(void)
         const char *p = revents(u);
         ssize_t b = take(u, buf, sizeof buf, 0); int eb = errno;
         ssize_t d = send_to(u, "x", 1, unheld_port()); int ed = errno;
-        printf("L4 unconnected sendto an unheld port: %s; then %s; recv=%s; sendto again=%s; SO_ERROR=%d\n", res(a, ea), p, res(b, eb), res(d, ed), sock_error(u));
+        const char *sendtoAnswer = res(a, ea);
+        const char *recvAnswer = res(b, eb);
+        const char *againAnswer = res(d, ed);
+        int soError = sock_error(u);
+        printf("L4 unconnected sendto an unheld port: %s; then %s; recv=%s; sendto again=%s; SO_ERROR=%d\n", sendtoAnswer, p, recvAnswer, againAnswer, soError);
         close(u);
     }
     // L5: the error and a datagram both waiting.
@@ -1017,7 +1102,9 @@ static void section_l(void)
         fcntl(c, F_SETFL, fl | O_NONBLOCK);
         ssize_t b = read(c, buf, sizeof buf); int eb = errno;
         fcntl(c, F_SETFL, fl);
-        printf("L6 write then write: %s; read after the second write's error=%s\n", res(a, ea), res(b, eb));
+        const char *secondWrite = res(a, ea);
+        const char *readAnswer = res(b, eb);
+        printf("L6 write then write: %s; read after the second write's error=%s\n", secondWrite, readAnswer);
         close(c);
     }
     // L7: a connect to another address while the error is pending.
@@ -1032,7 +1119,11 @@ static void section_l(void)
         struct sockaddr_in peer;
         socklen_t pl = sizeof peer;
         int gp = getpeername(c, (struct sockaddr *)&peer, &pl);
-        printf("L7 an error pending, then connect elsewhere (to port %u): %s; SO_ERROR=%d; getpeername %d port %u\n", portof(r), res(cc, ec), sock_error(c), gp, ntohs(peer.sin_port));
+        uint16_t elsewhere = portof(r);
+        const char *connectAnswer = res(cc, ec);
+        int soError = sock_error(c);
+        uint16_t peerPort = ntohs(peer.sin_port);
+        printf("L7 an error pending, then connect elsewhere (to port %u): %s; SO_ERROR=%d; getpeername %d port %u\n", elsewhere, connectAnswer, soError, gp, peerPort);
         close(c); close(r);
     }
     // L8: an error pending, then sendto the same unheld port from the connected socket's peer address on Linux; on recv the zero-length buffer.
@@ -1042,7 +1133,9 @@ static void section_l(void)
         connect(c, (struct sockaddr *)&to, sizeof to);
         send(c, "x", 1, 0); SETTLE();
         ssize_t a = take(c, buf, 0, 0); int ea = errno;
-        printf("L8 an error pending, recv of 0: %s; SO_ERROR=%d\n", res(a, ea), sock_error(c));
+        const char *recvAnswer = res(a, ea);
+        int soError = sock_error(c);
+        printf("L8 an error pending, recv of 0: %s; SO_ERROR=%d\n", recvAnswer, soError);
         close(c);
     }
     // L9: a blocking recv on the connected socket, woken by its own send's error.
@@ -1085,7 +1178,9 @@ static void section_l(void)
         struct sockaddr_in tx = lo(portof(x));
         connect(c, (struct sockaddr *)&tx, sizeof tx);
         send(c, "x", 1, 0); SETTLE();
-        printf("L12 connected to a port whose only socket is connected elsewhere, after a send: SO_ERROR=%d; that socket holds %s\n", sock_error(c), drain(x));
+        int soError = sock_error(c);
+        const char *xHolds = drain(x);
+        printf("L12 connected to a port whose only socket is connected elsewhere, after a send: SO_ERROR=%d; that socket holds %s\n", soError, xHolds);
         close(c); close(x); close(other);
     }
     // L13: the receiver's queue is full.
@@ -1135,8 +1230,12 @@ static void section_l(void)
         ssize_t a = send(c, "x", 1, 0); int ea = errno;
         SETTLE();
         int after = sock_error(c);
+        const char *connectAnswer = res(cr, ec);
+        const char *from = nameof(c);
+        const char *sendAnswer = res(a, ea);
+        const char *receiverHolds = held ? drain(r) : "-";
         printf("L15 connected to 127.0.0.2 at a port %s (connect %s, from %s): send %s; SO_ERROR %d; the receiver holds %s\n",
-               held ? "a 0.0.0.0-bound socket holds" : "nobody holds", res(cr, ec), nameof(c), res(a, ea), after, held ? drain(r) : "-");
+               held ? "a 0.0.0.0-bound socket holds" : "nobody holds", connectAnswer, from, sendAnswer, after, receiverHolds);
         close(c);
         if (held) close(r);
     }
@@ -1171,7 +1270,9 @@ static void section_l(void)
         const char *levelB = revents(b);
         int errA = sock_error(a);
         int errB = sock_error(b);
-        printf("L16 %s (A's connect %d; B's bind %s; B's send %s): A %s, B %s; SO_ERROR A %d, B %d\n", names[row], ca, res(bb, eb), res(sent, es), levelA, levelB, errA, errB);
+        const char *bindAnswer = res(bb, eb);
+        const char *sendAnswer = res(sent, es);
+        printf("L16 %s (A's connect %d; B's bind %s; B's send %s): A %s, B %s; SO_ERROR A %d, B %d\n", names[row], ca, bindAnswer, sendAnswer, levelA, levelB, errA, errB);
         close(a); close(b);
         usleep(150000);
     }
@@ -1195,12 +1296,16 @@ static void section_m(void)
     int s = bound();
     ssize_t a = send_to(s, "self", 4, portof(s)); int ea = errno;
     SETTLE();
-    printf("M1 sendto own address: %s; it receives %s\n", res(a, ea), drain_text(s));
+    const char *selfAnswer = res(a, ea);
+    const char *selfReceives = drain_text(s);
+    printf("M1 sendto own address: %s; it receives %s\n", selfAnswer, selfReceives);
     struct sockaddr_in to = lo(portof(s));
     connect(s, (struct sockaddr *)&to, sizeof to);
     a = send(s, "self2", 5, 0); ea = errno;
     SETTLE();
-    printf("M2 connected to itself, send: %s; it receives %s\n", res(a, ea), drain_text(s));
+    const char *connectedAnswer = res(a, ea);
+    const char *connectedReceives = drain_text(s);
+    printf("M2 connected to itself, send: %s; it receives %s\n", connectedAnswer, connectedReceives);
     close(s);
 }
 
@@ -1209,7 +1314,10 @@ static void try_dest(const char *label, const void *addr, socklen_t len, int rec
     int s = udp();
     ssize_t a = sendto(s, "n", 1, 0, (const struct sockaddr *)addr, len); int ea = errno;
     SETTLE();
-    printf("N %s: %s; afterwards getsockname=%s; receiver holds %s\n", label, res(a, ea), nameof(s), receiver >= 0 ? drain(receiver) : "-");
+    const char *answer = res(a, ea);
+    const char *afterwards = nameof(s);
+    const char *receiverHolds = receiver >= 0 ? drain(receiver) : "-";
+    printf("N %s: %s; afterwards getsockname=%s; receiver holds %s\n", label, answer, afterwards, receiverHolds);
     close(s);
 }
 
@@ -1293,9 +1401,12 @@ static void section_n(void)
         sendto(s, "z", 1, 0, (struct sockaddr *)&a, sizeof a);
         SETTLE();
         g = recvfrom(r, buf, sizeof buf, MSG_DONTWAIT, (struct sockaddr *)&from, &len); int eg = errno;
-        if (g >= 0)
-            printf("N source seen for a send to 127.0.0.2 from a 0.0.0.0-bound sender: %s from %s:%u\n", res(g, eg), inet_ntoa(from.sin_addr), ntohs(from.sin_port));
-        else
+        if (g >= 0) {
+            const char *recvfromAnswer = res(g, eg);
+            char *fromAddr = inet_ntoa(from.sin_addr);
+            uint16_t fromPort = ntohs(from.sin_port);
+            printf("N source seen for a send to 127.0.0.2 from a 0.0.0.0-bound sender: %s from %s:%u\n", recvfromAnswer, fromAddr, fromPort);
+        } else
             printf("N source seen for a send to 127.0.0.2 from a 0.0.0.0-bound sender: %s, so no source\n", res(g, eg));
         close(s);
     }
@@ -1307,13 +1418,19 @@ static void section_n(void)
         ssize_t b = sendto(999, "x", 1, 0, (struct sockaddr *)&good, sizeof good); int eb = errno;
         ssize_t c = sendto(999, (void *)1, 1, 0, (struct sockaddr *)&good, sizeof good); int ec = errno;
         ssize_t d = sendto(999, "x", 1, 0, (void *)1, 16); int ed = errno;
-        printf("N sendto a pipe: %s; a closed descriptor: %s; a closed descriptor with an unmapped buffer: %s; with an unmapped address: %s\n", res(a, ea), res(b, eb), res(c, ec), res(d, ed));
+        const char *pipeAnswer = res(a, ea);
+        const char *closedAnswer = res(b, eb);
+        const char *closedUnmappedBufferAnswer = res(c, ec);
+        const char *closedUnmappedAddressAnswer = res(d, ed);
+        printf("N sendto a pipe: %s; a closed descriptor: %s; a closed descriptor with an unmapped buffer: %s; with an unmapped address: %s\n", pipeAnswer, closedAnswer, closedUnmappedBufferAnswer, closedUnmappedAddressAnswer);
         char buf[8];
         struct sockaddr_in from;
         socklen_t len = sizeof from;
         a = recvfrom(pfd[0], buf, sizeof buf, MSG_DONTWAIT, (struct sockaddr *)&from, &len); ea = errno;
         b = recvfrom(999, buf, sizeof buf, MSG_DONTWAIT, (struct sockaddr *)&from, &len); eb = errno;
-        printf("N recvfrom a pipe: %s; a closed descriptor: %s\n", res(a, ea), res(b, eb));
+        const char *pipeRecvfrom = res(a, ea);
+        const char *closedRecvfrom = res(b, eb);
+        printf("N recvfrom a pipe: %s; a closed descriptor: %s\n", pipeRecvfrom, closedRecvfrom);
         close(pfd[0]); close(pfd[1]);
     }
     close(r);
@@ -1353,7 +1470,9 @@ static void section_o(void)
         unsigned char addr[32];
         char buf[16];
         ssize_t a = recvfrom(r, buf, sizeof buf, MSG_DONTWAIT, (struct sockaddr *)addr, NULL); int ea = errno;
-        printf("O3 an address, NULL addrlen: %s; then the queue holds %s\n", res(a, ea), drain(r));
+        const char *recvfromAnswer = res(a, ea);
+        const char *queueHolds = drain(r);
+        printf("O3 an address, NULL addrlen: %s; then the queue holds %s\n", recvfromAnswer, queueHolds);
     }
     {
         send_to(s, "src", 3, portof(r)); SETTLE();
@@ -1361,21 +1480,27 @@ static void section_o(void)
         socklen_t len = (socklen_t)-1;
         char buf[16];
         ssize_t a = recvfrom(r, buf, sizeof buf, MSG_DONTWAIT, (struct sockaddr *)addr, &len); int ea = errno;
-        printf("O4 addrlen 0xffffffff: %s; addrlen out %u; then the queue holds %s\n", res(a, ea), (unsigned)len, drain(r));
+        const char *recvfromAnswer = res(a, ea);
+        const char *queueHolds = drain(r);
+        printf("O4 addrlen 0xffffffff: %s; addrlen out %u; then the queue holds %s\n", recvfromAnswer, (unsigned)len, queueHolds);
     }
     {
         send_to(s, "src", 3, portof(r)); SETTLE();
         socklen_t len = 16;
         char buf[16];
         ssize_t a = recvfrom(r, buf, sizeof buf, MSG_DONTWAIT, (void *)1, &len); int ea = errno;
-        printf("O5 unmapped address, addrlen 16: %s; then the queue holds %s\n", res(a, ea), drain(r));
+        const char *recvfromAnswer = res(a, ea);
+        const char *queueHolds = drain(r);
+        printf("O5 unmapped address, addrlen 16: %s; then the queue holds %s\n", recvfromAnswer, queueHolds);
     }
     {
         send_to(s, "src", 3, portof(r)); SETTLE();
         unsigned char addr[32];
         char buf[16];
         ssize_t a = recvfrom(r, buf, sizeof buf, MSG_DONTWAIT, (struct sockaddr *)addr, (void *)1); int ea = errno;
-        printf("O6 an address, unmapped addrlen: %s; then the queue holds %s\n", res(a, ea), drain(r));
+        const char *recvfromAnswer = res(a, ea);
+        const char *queueHolds = drain(r);
+        printf("O6 an address, unmapped addrlen: %s; then the queue holds %s\n", recvfromAnswer, queueHolds);
     }
     {
         unsigned char addr[32];
@@ -1397,7 +1522,10 @@ static void section_o(void)
         socklen_t len = sizeof from;
         char buf[16];
         ssize_t a = recvfrom(r, buf, sizeof buf, MSG_DONTWAIT, (struct sockaddr *)&from, &len); int ea = errno;
-        printf("O8 a connected receiver: %s from %s:%u len %u\n", res(a, ea), inet_ntoa(from.sin_addr), ntohs(from.sin_port), (unsigned)len);
+        const char *recvfromAnswer = res(a, ea);
+        char *fromAddr = inet_ntoa(from.sin_addr);
+        uint16_t fromPort = ntohs(from.sin_port);
+        printf("O8 a connected receiver: %s from %s:%u len %u\n", recvfromAnswer, fromAddr, fromPort, (unsigned)len);
     }
     close(r); close(s);
 }
@@ -1456,7 +1584,9 @@ static void section_p(void)
         memset(&m, 0, sizeof m);
         m.msg_iov = &iov; m.msg_iovlen = 1;
         got = recvmsg(r, &m, MSG_PEEK); e = errno;
-        printf("P3c recvmsg with MSG_PEEK (0x%x), datagram of 5: %s; flags 0x%x; then %s\n", MSG_PEEK, res(got, e), m.msg_flags, drain(r));
+        const char *peekAnswer = res(got, e);
+        const char *queueAfter = drain(r);
+        printf("P3c recvmsg with MSG_PEEK (0x%x), datagram of 5: %s; flags 0x%x; then %s\n", MSG_PEEK, peekAnswer, m.msg_flags, queueAfter);
     }
     // P4: no iovecs.
     {
@@ -1464,7 +1594,9 @@ static void section_p(void)
         struct msghdr m;
         memset(&m, 0, sizeof m);
         ssize_t got = recvmsg(r, &m, 0); int e = errno;
-        printf("P4 recvmsg with no iovecs, datagram of 100: %s; flags 0x%x; then the queue holds %s\n", res(got, e), m.msg_flags, drain(r));
+        const char *recvmsgAnswer = res(got, e);
+        const char *queueHolds = drain(r);
+        printf("P4 recvmsg with no iovecs, datagram of 100: %s; flags 0x%x; then the queue holds %s\n", recvmsgAnswer, m.msg_flags, queueHolds);
     }
     // P5: msg_name NULL with a nonzero namelen.
     {
@@ -1488,7 +1620,9 @@ static void section_p(void)
         m.msg_iov = iov; m.msg_iovlen = 3;
         ssize_t got = sendmsg(s, &m, 0); int e = errno;
         SETTLE();
-        printf("P6 sendmsg of iovecs 'ab', '', 'cde': %s; the receiver gets %s\n", res(got, e), drain_text(r));
+        const char *sendmsgAnswer = res(got, e);
+        const char *receiverGets = drain_text(r);
+        printf("P6 sendmsg of iovecs 'ab', '', 'cde': %s; the receiver gets %s\n", sendmsgAnswer, receiverGets);
     }
     // P7: sendmsg with no name on an unconnected socket, and with no iovecs.
     {
@@ -1503,7 +1637,10 @@ static void section_p(void)
         m2.msg_name = &to; m2.msg_namelen = sizeof to;
         ssize_t got2 = sendmsg(s, &m2, 0); int e2 = errno;
         SETTLE();
-        printf("P7 sendmsg with no name: %s; with no iovecs: %s; the receiver holds %s\n", res(got, e), res(got2, e2), drain(r));
+        const char *noNameAnswer = res(got, e);
+        const char *noIovecsAnswer = res(got2, e2);
+        const char *receiverHolds = drain(r);
+        printf("P7 sendmsg with no name: %s; with no iovecs: %s; the receiver holds %s\n", noNameAnswer, noIovecsAnswer, receiverHolds);
     }
     // P8: an empty control buffer with a nonzero length on send.
     {
@@ -1518,7 +1655,9 @@ static void section_p(void)
         m.msg_control = ctl; m.msg_controllen = sizeof ctl;
         ssize_t got = sendmsg(s, &m, 0); int e = errno;
         SETTLE();
-        printf("P8 sendmsg with 16 zero bytes of control: %s; the receiver holds %s\n", res(got, e), drain(r));
+        const char *sendmsgAnswer = res(got, e);
+        const char *receiverHolds = drain(r);
+        printf("P8 sendmsg with 16 zero bytes of control: %s; the receiver holds %s\n", sendmsgAnswer, receiverHolds);
     }
     close(r); close(s);
 }
@@ -1591,7 +1730,9 @@ static void section_q(void)
         connect(a, (struct sockaddr *)&ts, sizeof ts);
         for (int k = 0; k < 4; k++) { send_to(s, "s", 1, portof(a)); send_to(t, "t", 1, portof(a)); }
         SETTLE();
-        printf("Q4 a (first bound, connected to s) and b (unconnected) share a port; s and t each send 4: a got %s; b got %s\n", drain_text(a), drain_text(b));
+        const char *aGot = drain_text(a);
+        const char *bGot = drain_text(b);
+        printf("Q4 a (first bound, connected to s) and b (unconnected) share a port; s and t each send 4: a got %s; b got %s\n", aGot, bGot);
         close(a); close(b); close(s); close(t);
     }
 }
@@ -1613,7 +1754,10 @@ static void section_q5(void)
     int bb = bind(b, (struct sockaddr *)&lb, sizeof lb); int eb = errno;
     for (int k = 0; k < 4; k++) { send_to(s, "s", 1, portof(a)); send_to(t, "t", 1, portof(a)); }
     SETTLE();
-    printf("Q5 a (connected to s) holds the port; b binds it after (%s); s and t each send 4: a got %s; b got %s\n", res(bb, eb), drain_text(a), drain_text(b));
+    const char *bindAnswer = res(bb, eb);
+    const char *aGot = drain_text(a);
+    const char *bGot = drain_text(b);
+    printf("Q5 a (connected to s) holds the port; b binds it after (%s); s and t each send 4: a got %s; b got %s\n", bindAnswer, aGot, bGot);
     close(a); close(b); close(s); close(t);
 }
 
@@ -1653,8 +1797,11 @@ static void section_s(void)
     int after_two = done_count();
     for (int i = 0; i < 3; i++) pthread_kill(th[i], SIGUSR1);
     for (int i = 0; i < 3; i++) pthread_join(th[i], NULL);
+    const char *answer0 = res(sl[0].ret, sl[0].err);
+    const char *answer1 = res(sl[1].ret, sl[1].err);
+    const char *answer2 = res(sl[2].ret, sl[2].err);
     printf("S1 three threads asleep in recv on one socket: after one datagram %d returned, after two %d; answers %s %s %s\n",
-           after_one, after_two, res(sl[0].ret, sl[0].err), res(sl[1].ret, sl[1].err), res(sl[2].ret, sl[2].err));
+           after_one, after_two, answer0, answer1, answer2);
     // A sleeper with a buffer of 0, woken by a datagram.
     {
         struct sleeper z;
@@ -1852,7 +1999,9 @@ static void section_x(void)
         ssize_t a2 = send(s2, "x", 1, 0); int e2 = errno;
         usleep(30000);
         int second = sock_error(s2);
-        printf("X6 %s: the first raised %d; the second send %s, then SO_ERROR %d; the socket is %s\n", names[row], first, res(a2, e2), second, nameof(s2));
+        const char *secondSend = res(a2, e2);
+        const char *socketName = nameof(s2);
+        printf("X6 %s: the first raised %d; the second send %s, then SO_ERROR %d; the socket is %s\n", names[row], first, secondSend, second, socketName);
         close(s2);
         if (row == 4) close(c);
     }
@@ -1890,7 +2039,10 @@ static void section_x(void)
         };
         for (unsigned row = 0; row < sizeof rows / sizeof *rows; row++) {
             usleep(300000);
-            uint16_t ports[3] = { unheld_port(), unheld_port(), unheld_port() };
+            uint16_t port0 = unheld_port();
+            uint16_t port1 = unheld_port();
+            uint16_t port2 = unheld_port();
+            uint16_t ports[3] = { port0, port1, port2 };
             int socks[3] = { -1, -1, -1 };
             int nsock = 0;
             for (int k = 0; k < rows[row].steps; k++) if (rows[row].who[k] + 1 > nsock) nsock = rows[row].who[k] + 1;
@@ -1934,25 +2086,37 @@ static void section_w(void)
     struct sockaddr_in to = lo(p);
     ssize_t a = sendto(s, "o", 1, MSG_OOB, (struct sockaddr *)&to, sizeof to); int ea = errno;
     SETTLE();
-    printf("W1 sendto with MSG_OOB: %s; the receiver holds %s\n", res(a, ea), drain(r));
+    const char *oobSend = res(a, ea);
+    const char *oobHolds = drain(r);
+    printf("W1 sendto with MSG_OOB: %s; the receiver holds %s\n", oobSend, oobHolds);
     send_to(s, "o", 1, p); SETTLE();
     a = take(r, buf, sizeof buf, MSG_OOB); ea = errno;
-    printf("W2 recv with MSG_OOB, a datagram queued: %s; then the queue holds %s\n", res(a, ea), drain(r));
+    const char *oobRecv = res(a, ea);
+    const char *oobQueue = drain(r);
+    printf("W2 recv with MSG_OOB, a datagram queued: %s; then the queue holds %s\n", oobRecv, oobQueue);
     send_to(s, "hello", 5, p); SETTLE();
     a = recv(r, buf, sizeof buf, MSG_WAITALL); ea = errno;
     printf("W3 recv of 64 with MSG_WAITALL, a datagram of 5 queued: %s\n", res(a, ea));
     a = sendto(s, "n", 1, MSG_NOSIGNAL, (struct sockaddr *)&to, sizeof to); ea = errno;
     SETTLE();
-    printf("W4 sendto with MSG_NOSIGNAL: %s; the receiver holds %s\n", res(a, ea), drain(r));
+    const char *noSignalSend = res(a, ea);
+    const char *noSignalHolds = drain(r);
+    printf("W4 sendto with MSG_NOSIGNAL: %s; the receiver holds %s\n", noSignalSend, noSignalHolds);
     a = sendto(s, "d", 1, MSG_DONTROUTE, (struct sockaddr *)&to, sizeof to); ea = errno;
     SETTLE();
-    printf("W5 sendto with MSG_DONTROUTE: %s; the receiver holds %s\n", res(a, ea), drain(r));
+    const char *dontRouteSend = res(a, ea);
+    const char *dontRouteHolds = drain(r);
+    printf("W5 sendto with MSG_DONTROUTE: %s; the receiver holds %s\n", dontRouteSend, dontRouteHolds);
     a = sendto(s, "d", 1, 0x40000000, (struct sockaddr *)&to, sizeof to); ea = errno;
     SETTLE();
-    printf("W6 sendto with flag 0x40000000: %s; the receiver holds %s\n", res(a, ea), drain(r));
+    const char *unknownFlagSend = res(a, ea);
+    const char *unknownFlagHolds = drain(r);
+    printf("W6 sendto with flag 0x40000000: %s; the receiver holds %s\n", unknownFlagSend, unknownFlagHolds);
     send_to(s, "x", 1, p); SETTLE();
     a = take(r, buf, sizeof buf, 0x40000000); ea = errno;
-    printf("W7 recv with flag 0x40000000, a datagram queued: %s; then the queue holds %s\n", res(a, ea), drain(r));
+    const char *unknownFlagRecv = res(a, ea);
+    const char *unknownFlagQueue = drain(r);
+    printf("W7 recv with flag 0x40000000, a datagram queued: %s; then the queue holds %s\n", unknownFlagRecv, unknownFlagQueue);
     // A blocking socket with MSG_DONTWAIT, empty.
     a = recv(r, buf, sizeof buf, MSG_DONTWAIT); ea = errno;
     printf("W8 recv MSG_DONTWAIT on an empty blocking socket: %s\n", res(a, ea));

@@ -110,8 +110,10 @@ static const char *drain(int fd)
         while (pos + (ssize_t)sizeof(struct inotify_event) <= n) {
             const struct inotify_event *e = (const struct inotify_event *)(buf + pos);
             char line[512];
+            const char *maskText = maskNames(e->mask);
+            const char *cookieText = cookieName(e->cookie);
             snprintf(line, sizeof line, "%swd=%d mask=%s cookie=%s len=%u name=\"%s\"",
-                     rendered[0] ? " | " : "", e->wd, maskNames(e->mask), cookieName(e->cookie), e->len, e->len ? e->name : "");
+                     rendered[0] ? " | " : "", e->wd, maskText, cookieText, e->len, e->len ? e->name : "");
             strcat(rendered, line);
             pos += sizeof(struct inotify_event) + e->len;
         }
@@ -192,7 +194,9 @@ static void accessRow(const char *name, int flags, int act)
     char opened[1 << 12];
     snprintf(opened, sizeof opened, "%s", drain(fd));
     check("close", close(f));
-    line("A", name, "a=%d f=%d act=%ld size=%ld; opened: %s; closed: %s", wa, wf, r, (long)sizeOf("a/f"), opened, drain(fd));
+    off_t size = sizeOf("a/f");
+    const char *closed = drain(fd);
+    line("A", name, "a=%d f=%d act=%ld size=%ld; opened: %s; closed: %s", wa, wf, r, (long)size, opened, closed);
     close(fd);
 }
 
@@ -522,10 +526,14 @@ static void sectionL(void)
     sleepMs(150);
     int r = close(lockFd);
     sleepMs(50);
-    line("L", "close-under-flock", "l=%d close=%d flock returned=%d: %s", w, r, lockReturned, drain(fd));
+    int returnedUnderFlock = lockReturned;
+    const char *underFlock = drain(fd);
+    line("L", "close-under-flock", "l=%d close=%d flock returned=%d: %s", w, r, returnedUnderFlock, underFlock);
     check("unlock", flock(holder, LOCK_UN));
     pthread_join(t, NULL);
-    line("L", "flock-returns", "flock=%d: %s", lockReturned, drain(fd));
+    int returnedAfterUnlock = lockReturned;
+    const char *afterUnlock = drain(fd);
+    line("L", "flock-returns", "flock=%d: %s", returnedAfterUnlock, afterUnlock);
     check("close", close(holder));
     line("L", "holder-close", "%s", drain(fd));
     close(fd);

@@ -88,8 +88,9 @@ static void row(const char *call, const char *args, long slot, int slot_errno, l
         differ++;
     if (same && !print_agreeing)
         return;
-    printf("%s\t%s\t%ld %s\t%ld %s%s\n", call, args, slot, errno_name(slot_errno), max, errno_name(max_errno),
-           same ? "" : "\tDIFFER");
+    const char *slot_name = errno_name(slot_errno);
+    const char *max_name = errno_name(max_errno);
+    printf("%s\t%s\t%ld %s\t%ld %s%s\n", call, args, slot, slot_name, max, max_name, same ? "" : "\tDIFFER");
 }
 
 static void *faulting;

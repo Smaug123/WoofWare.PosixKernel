@@ -97,7 +97,9 @@ int main(int argc, char **argv) {
         long long cur = lseek(fd, 0, SEEK_CUR);
         printf("LAYOUT after_first_call seek_cur=%lld\n", cur);
         n = rawgetdents(fd, big, sizeof big, &base);
-        printf("LAYOUT second_call ret=%ld errno=%d base=%lld seek_cur=%lld\n", n, n < 0 ? errno : 0, base, (long long)lseek(fd, 0, SEEK_CUR));
+        int second_errno = n < 0 ? errno : 0;
+        long long second_seek_cur = (long long)lseek(fd, 0, SEEK_CUR);
+        printf("LAYOUT second_call ret=%ld errno=%d base=%lld seek_cur=%lld\n", n, second_errno, base, second_seek_cur);
         n = rawgetdents(fd, big, sizeof big, &base);
         printf("LAYOUT third_call ret=%ld errno=%d base=%lld\n", n, n < 0 ? errno : 0, base);
         close(fd);
@@ -252,7 +254,9 @@ int main(int argc, char **argv) {
         close(ff);
         int fd = opendirfd();
         errno = 0; n = rawgetdents(fd, NULL, 4096, NULL);
-        printf("ERRORS null_buffer ret=%ld errno=%d seek_cur=%lld\n", n, errno, (long long)lseek(fd, 0, SEEK_CUR));
+        int null_buffer_errno = errno;
+        long long null_buffer_seek_cur = (long long)lseek(fd, 0, SEEK_CUR);
+        printf("ERRORS null_buffer ret=%ld errno=%d seek_cur=%lld\n", n, null_buffer_errno, null_buffer_seek_cur);
         errno = 0; n = rawgetdents(fd, (void *)8, 4096, NULL);
         printf("ERRORS wild_buffer ret=%ld errno=%d\n", n, errno);
         close(fd);
@@ -296,9 +300,13 @@ int main(int argc, char **argv) {
     {
         DIR *d = opendir(dir);
         int fd = dirfd(d);
-        printf("LIBC dirfd=%d fd_flags=0x%x fl_flags=0x%x O_NONBLOCK=0x%x O_DIRECTORY=0x%x O_CLOEXEC=0x%x FD_CLOEXEC=%d\n", fd, fcntl(fd, F_GETFD),
-               fcntl(fd, F_GETFL), O_NONBLOCK, O_DIRECTORY, O_CLOEXEC, FD_CLOEXEC);
-        printf("LIBC before_readdir telldir=%ld seek_cur=%lld\n", telldir(d), (long long)lseek(fd, 0, SEEK_CUR));
+        int fd_flags = fcntl(fd, F_GETFD);
+        int fl_flags = fcntl(fd, F_GETFL);
+        printf("LIBC dirfd=%d fd_flags=0x%x fl_flags=0x%x O_NONBLOCK=0x%x O_DIRECTORY=0x%x O_CLOEXEC=0x%x FD_CLOEXEC=%d\n", fd, fd_flags,
+               fl_flags, O_NONBLOCK, O_DIRECTORY, O_CLOEXEC, FD_CLOEXEC);
+        long before_tell = telldir(d);
+        long long before_seek_cur = (long long)lseek(fd, 0, SEEK_CUR);
+        printf("LIBC before_readdir telldir=%ld seek_cur=%lld\n", before_tell, before_seek_cur);
         long tells[64]; char names[64][300]; int i = 0;
         struct dirent *e;
         while ((e = readdir(d)) != NULL && i < 64) {
@@ -322,7 +330,9 @@ int main(int argc, char **argv) {
         printf("LIBC rewinddir first=%s seek_cur=%lld\n", e ? e->d_name : "(null)", (long long)lseek(fd, 0, SEEK_CUR));
         closedir(d);
         errno = 0;
-        printf("LIBC after_closedir fcntl=%d errno=%d\n", fcntl(fd, F_GETFD), errno);
+        int after_closedir_fcntl = fcntl(fd, F_GETFD);
+        int after_closedir_errno = errno;
+        printf("LIBC after_closedir fcntl=%d errno=%d\n", after_closedir_fcntl, after_closedir_errno);
         // readdir on an rmdir'd directory through libc
         char rd[4096]; snprintf(rd, sizeof rd, "%s/gone2", root); mkdir(rd, 0755);
         d = opendir(rd);

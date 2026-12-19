@@ -467,11 +467,15 @@ static void two_openers(const char *tag, int flags, int partner)
     start(&o, flags);
     start(&o2, flags);
     sleep_ms(100);
-    printf("%s openers 100 ms in: %s, %s\n", tag, st(&o), st(&o2));
+    const char *o_in = st(&o);
+    const char *o2_in = st(&o2);
+    printf("%s openers 100 ms in: %s, %s\n", tag, o_in, o2_in);
     int fd = OPEN(fifo, partner);
     printf("%s main's partner open: %s\n", tag, rvs(fd, errno));
     sleep_ms(100);
-    printf("%s openers 100 ms later: %s, %s\n", tag, st(&o), st(&o2));
+    const char *o_later = st(&o);
+    const char *o2_later = st(&o2);
+    printf("%s openers 100 ms later: %s, %s\n", tag, o_later, o2_later);
 }
 
 // A blocked opener; main opens `other` and keeps it.
@@ -540,12 +544,18 @@ static void C1(void)
     int r = OPEN(fifo, O_RDONLY | O_NONBLOCK);
     printf("C1 open(O_RDONLY|O_NONBLOCK), no writer: %s\n", rvs(r, errno));
     if (r < 0) return;
-    printf("C1 no writer yet: %s; %s\n", readstr(r, 1), pollstr(r));
+    const char *emptyRead = readstr(r, 1);
+    const char *emptyPoll = pollstr(r);
+    printf("C1 no writer yet: %s; %s\n", emptyRead, emptyPoll);
     int w = OPEN(fifo, O_WRONLY | O_NONBLOCK);
-    printf("C1 a writer opens O_WRONLY|O_NONBLOCK: %s; reader's %s\n", rvs(w, errno), pollstr(r));
+    const char *writerOpen = rvs(w, errno);
+    const char *readerPoll = pollstr(r);
+    printf("C1 a writer opens O_WRONLY|O_NONBLOCK: %s; reader's %s\n", writerOpen, readerPoll);
     printf("C1 writer open: reader's %s\n", readstr(r, 1));
     close(w);
-    printf("C1 writer closed: reader's %s; %s\n", pollstr(r), readstr(r, 1));
+    const char *closedPoll = pollstr(r);
+    const char *closedRead = readstr(r, 1);
+    printf("C1 writer closed: reader's %s; %s\n", closedPoll, closedRead);
 }
 
 static void C2(void)
@@ -558,9 +568,13 @@ static void C3(void)
 {
     int r = OPEN(fifo, O_RDONLY | O_NONBLOCK);
     int w = OPEN(fifo, O_WRONLY | O_NONBLOCK);
-    printf("C3 open(O_WRONLY|O_NONBLOCK) with a reader: %s; write end's %s\n", rvs(w, errno), pollstr(w));
+    const char *writerOpen = rvs(w, errno);
+    const char *writerPoll = pollstr(w);
+    printf("C3 open(O_WRONLY|O_NONBLOCK) with a reader: %s; write end's %s\n", writerOpen, writerPoll);
     close(r);
-    printf("C3 reader closed: write end's %s; %s\n", pollstr(w), writestr(w, 1));
+    const char *closedPoll = pollstr(w);
+    const char *closedWrite = writestr(w, 1);
+    printf("C3 reader closed: write end's %s; %s\n", closedPoll, closedWrite);
 }
 
 static void C4(void)
@@ -570,7 +584,10 @@ static void C4(void)
     sleep_ms(100);
     printf("C4 open(O_RDWR), nobody else, 100 ms in: %s\n", st(&o));
     if (!atomic_load(&o.done) || o.rv < 0) return;
-    printf("C4 through it: %s, %s; %s\n", writestr(o.rv, 3), readstr(o.rv, 8), pollstr(o.rv));
+    const char *written = writestr(o.rv, 3);
+    const char *readBack = readstr(o.rv, 8);
+    const char *polled = pollstr(o.rv);
+    printf("C4 through it: %s, %s; %s\n", written, readBack, polled);
 }
 
 static void C5(void)
@@ -596,7 +613,9 @@ static void D_reader(const char *tag, int restart)
     printf("%s reader 100 ms in: %s\n", tag, st(&o));
     pthread_kill(o.t, SIGUSR1);
     sleep_ms(100);
-    printf("%s 100 ms after SIGUSR1 (handler ran %d times): reader %s\n", tag, atomic_load(&handled), st(&o));
+    int handler_runs = atomic_load(&handled);
+    const char *reader_state = st(&o);
+    printf("%s 100 ms after SIGUSR1 (handler ran %d times): reader %s\n", tag, handler_runs, reader_state);
     int w = OPEN(fifo, O_WRONLY | O_NONBLOCK);
     printf("%s then main's open(O_WRONLY|O_NONBLOCK): %s\n", tag, rvs(w, errno));
     sleep_ms(100);
@@ -612,7 +631,9 @@ static void D_writer(const char *tag, int restart)
     printf("%s writer 100 ms in: %s\n", tag, st(&o));
     pthread_kill(o.t, SIGUSR1);
     sleep_ms(100);
-    printf("%s 100 ms after SIGUSR1 (handler ran %d times): writer %s\n", tag, atomic_load(&handled), st(&o));
+    int handler_runs = atomic_load(&handled);
+    const char *writer_state = st(&o);
+    printf("%s 100 ms after SIGUSR1 (handler ran %d times): writer %s\n", tag, handler_runs, writer_state);
     if (!restart) {
         start(&o2, O_RDONLY);
         sleep_ms(100);
@@ -646,8 +667,10 @@ static void D5(void)
     sleep_ms(100);
     pthread_kill(t, SIGUSR1);
     sleep_ms(100);
+    int handler_runs = atomic_load(&handled);
+    const char *reader_state = atomic_load((atomic_int *)&fds[3]) ? en(-fds[2]) : "asleep";
     printf("D5 (control) blocking pipe read, SA_RESTART, 100 ms after SIGUSR1 (handler ran %d times): %s\n",
-           atomic_load(&handled), atomic_load((atomic_int *)&fds[3]) ? en(-fds[2]) : "asleep");
+           handler_runs, reader_state);
 }
 
 static void D1(void) { D_reader("D1", 0); }
@@ -742,7 +765,9 @@ static void F2(void)
     printf("F2 %s; close the writer\n", writestr(w, 3));
     close(w);
     w = OPEN(fifo, O_WRONLY | O_NONBLOCK);
-    printf("F2 a second writer opens: %s; the reader's %s\n", rvs(w, errno), readstr(r, 8));
+    const char *secondOpen = rvs(w, errno);
+    const char *readerRead = readstr(r, 8);
+    printf("F2 a second writer opens: %s; the reader's %s\n", secondOpen, readerRead);
 }
 
 // ---------------------------------------------------------------- G
@@ -774,8 +799,9 @@ static void G(void)
     fd = OPEN(fifo, O_CREAT | O_RDONLY | O_NONBLOCK, 0600);
     struct stat s;
     if (fd >= 0) fstat(fd, &s);
-    printf("G7 open(O_CREAT|O_RDONLY|O_NONBLOCK) of the FIFO: %s%s%s\n", rvs(fd, errno), fd >= 0 ? "; " : "",
-           fd >= 0 ? statstr(&s) : "");
+    const char *opened = rvs(fd, errno);
+    const char *stat_text = fd >= 0 ? statstr(&s) : "";
+    printf("G7 open(O_CREAT|O_RDONLY|O_NONBLOCK) of the FIFO: %s%s%s\n", opened, fd >= 0 ? "; " : "", stat_text);
     if (fd >= 0) close(fd);
     fd = OPEN(fifo, O_CREAT | O_WRONLY | O_NONBLOCK, 0600);
     printf("G8 open(O_CREAT|O_WRONLY|O_NONBLOCK), no reader: %s\n", rvs(fd, errno));
@@ -875,7 +901,9 @@ static void I(void)
     else printf("I4 dup2(%d, 3), 100 ms in: asleep\n", n);
     int w = OPEN(fifo, O_WRONLY | O_NONBLOCK);
     sleep_ms(100);
-    printf("I5 a writer opens (%s); reader 100 ms later: %s\n", rvs(w, errno), st(&o));
+    const char *writer_open = rvs(w, errno);
+    const char *reader_state = st(&o);
+    printf("I5 a writer opens (%s); reader 100 ms later: %s\n", writer_open, reader_state);
     if (atomic_load(&dup2_done)) printf("I5 the dup2: %s\n", dup2_rv < 0 ? en(dup2_err) : "OK");
     else printf("I5 the dup2: asleep\n");
     struct stat s;

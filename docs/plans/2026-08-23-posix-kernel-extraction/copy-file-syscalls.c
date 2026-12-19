@@ -567,7 +567,9 @@ static void futimens_rows(void) {
         struct timespec ts[2] = { { 1000000000, 1 }, { 900000000, 2 } };
         errno = 0;
         int r = futimens(fd, ts);
-        p("  uid %u, root's /etc/hosts opened O_RDONLY: %s\n", geteuid(), r < 0 ? en(errno) : "ok");
+        uid_t euid = geteuid();
+        const char *answer = r < 0 ? en(errno) : "ok";
+        p("  uid %u, root's /etc/hosts opened O_RDONLY: %s\n", euid, answer);
         close(fd);
         mkfile("t", "hello", 0444);
         fd = openat_base("t", O_RDONLY);
