@@ -15,14 +15,21 @@
 //   closed-unlink then unlink the name
 //   linked-unlink bind, link a second name, unlink the first while open
 //   linked-close  then close the socket (the second name still linked)
+//   bound-first-unlink-s, -unlink-t, -close
+//                 bind s, link t, unlink s (the bound name), then t (no
+//                 link left), then close: if the socket holds only the name
+//                 it was bound to, t's going ends the watch on a kernel where
+//                 a file goes with any name (LinuxFileGoesForInotify); if it
+//                 held the inode, the close would
+//   other-first-unlink-t, -unlink-s, -close
+//                 the same, t unlinked before s
 //
 // Linux only: Darwin has no inotify. The output beside this file is Linux
 // 6.18.5 aarch64's. The model has no pathname sockets yet; the comment on
 // InotifyDelivery's `goesWithName` cites this probe.
 //
 // Build and run, from this directory, as root, in Apple's container:
-//   container run --rm -v "$PWD":/probe gcc:14 sh -c 'gcc -Wall -O0 -o /tmp/p
-//     /probe/inotify-bound-socket.c && mkdir /tmp/run && cd /tmp/run && /tmp/p'
+//   container run --rm -v "$PWD":/probe gcc:14 sh -c 'gcc -Wall -O0 -o /tmp/p /probe/inotify-bound-socket.c && mkdir /tmp/run && cd /tmp/run && /tmp/p'
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -124,6 +131,27 @@ static void heldThenClosed(const char *d, int listening, const char *unlinkRow, 
     close(fd);
 }
 
+// Socket d/s, also named d/t; unlink `first`, then `second`, then close the
+// socket, printing each step's records as rows `<d>-unlink-<name>` and
+// `<d>-close`.
+static void twoNames(const char *d, const char *first, const char *second)
+{
+    int s;
+    int fd = setup(d, 0, &s);
+    char path[64], other[64];
+    snprintf(path, sizeof path, "%s/s", d);
+    snprintf(other, sizeof other, "%s/t", d);
+    check("link", link(path, other) == 0);
+    drain(fd);
+    check("unlink", unlink(first) == 0);
+    printf("%s-unlink-%s\t%s\n", d, strrchr(first, '/') + 1, drain(fd));
+    check("unlink", unlink(second) == 0);
+    printf("%s-unlink-%s\t%s\n", d, strrchr(second, '/') + 1, drain(fd));
+    check("close", close(s) == 0);
+    printf("%s-close\t%s\n", d, drain(fd));
+    close(fd);
+}
+
 int main(void)
 {
     struct utsname u;
@@ -154,5 +182,8 @@ int main(void)
         printf("linked-close\t%s\n", drain(fd));
         close(fd);
     }
+
+    twoNames("bound-first", "bound-first/s", "bound-first/t");
+    twoNames("other-first", "other-first/t", "other-first/s");
     return 0;
 }

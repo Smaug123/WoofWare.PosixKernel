@@ -7,3 +7,9 @@ closed-close	(none)
 closed-unlink	wd=2 ATTRIB | wd=2 DELETE_SELF | wd=2 IGNORED | wd=1 DELETE s
 linked-unlink	wd=2 ATTRIB | wd=1 DELETE s
 linked-close	(none)
+bound-first-unlink-s	wd=2 ATTRIB | wd=1 DELETE s
+bound-first-unlink-t	wd=2 ATTRIB | wd=2 DELETE_SELF | wd=2 IGNORED | wd=1 DELETE t
+bound-first-close	(none)
+other-first-unlink-t	wd=2 ATTRIB | wd=1 DELETE t
+other-first-unlink-s	wd=2 ATTRIB | wd=1 DELETE s
+other-first-close	wd=2 DELETE_SELF | wd=2 IGNORED
