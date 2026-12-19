@@ -47,7 +47,10 @@ module TestRenameAncestorTrap =
                     Minor = minor
                     Patch = patch
                 },
-                LinuxKernelBuild.SmallBuffer832
+                {
+                    DatagramCharge = LinuxDatagramCharge.SmallBuffer832
+                    FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                }
             ))
             architecture
             SimulatedPageSize.FourKiB

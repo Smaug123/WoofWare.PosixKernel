@@ -17,7 +17,10 @@ module HashedValues =
                     Minor = 18u
                     Patch = 5u
                 },
-                LinuxKernelBuild.SmallBuffer832
+                {
+                    DatagramCharge = LinuxDatagramCharge.SmallBuffer832
+                    FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                }
             ))
             SimulatedUnixArchitecture.Arm64
             SimulatedPageSize.FourKiB

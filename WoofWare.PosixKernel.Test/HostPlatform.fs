@@ -157,11 +157,12 @@ module HostPlatform =
 
         Encoding.ASCII.GetString (field.Slice (0, length))
 
-    /// How this Linux host's kernel was built, read as
+    /// What this Linux host's kernel charges for the smallest buffer a
+    /// datagram arrives in, read as
     /// `docs/plans/2026-10-18-udp-data-path/udp-truesize.c` reads it: what an
     /// empty datagram over loopback charges its receiver, through
     /// `SO_MEMINFO`.
-    let private linuxBuild () : LinuxKernelBuild =
+    let private linuxDatagramCharge () : LinuxDatagramCharge =
         let check (what : string) (result : int) : unit =
             if result < 0 then
                 failwith $"%s{what} failed with errno %d{Marshal.GetLastPInvokeError ()}"
@@ -221,14 +222,62 @@ module HostPlatform =
                 | charged -> charged
 
             match settled () with
-            | 832u -> LinuxKernelBuild.SmallBuffer832
-            | 960u -> LinuxKernelBuild.SmallBuffer960
+            | 832u -> LinuxDatagramCharge.SmallBuffer832
+            | 960u -> LinuxDatagramCharge.SmallBuffer960
             | charged ->
                 failwith
-                    $"this host charges %d{charged} for an empty datagram, which no measured Linux build does (LinuxKernelBuild)"
+                    $"this host charges %d{charged} for an empty datagram, which no measured Linux build does (LinuxDatagramCharge)"
         finally
             HostCalls.close receiver |> ignore<int>
             HostCalls.close sender |> ignore<int>
+
+    /// When a file with no link left goes for inotify on this Linux host,
+    /// read as `inotify-self-probe.c` (docs/plans/2026-10-11-inotify) section
+    /// N's row one-unlink-last-name reads it: a watched file with two names,
+    /// opened through one, both unlinked, the held name first. Unlinking the
+    /// other, which nothing holds, raises `IN_DELETE_SELF` at once where the
+    /// file goes with any name, and nothing where it goes with its last.
+    /// The unlink is the decision, made in this thread, so a descriptor
+    /// another thread's fork copies meanwhile cannot delay it.
+    let private linuxFileGoesForInotify () : LinuxFileGoesForInotify =
+        let check (what : string) (result : int) : unit =
+            if result < 0 then
+                failwith $"%s{what} failed with errno %d{Marshal.GetLastPInvokeError ()}"
+
+        let directory = IO.Directory.CreateTempSubdirectory "file-goes-for-inotify"
+        let held = IO.Path.Combine (directory.FullName, "held")
+        let other = IO.Path.Combine (directory.FullName, "other")
+        let path (text : string) : byte[] = Encoding.UTF8.GetBytes (text + "\000")
+        // IN_NONBLOCK, and IN_DELETE_SELF.
+        let instance = HostCalls.inotifyInit1 0x800
+
+        try
+            check "inotify_init1" instance
+            IO.File.WriteAllBytes (held, [||])
+            check "link" (HostCalls.link (held, other))
+            check "inotify_add_watch" (HostCalls.inotifyAddWatch (instance, path held, 0x400u))
+            // O_RDONLY.
+            let descriptor = HostCalls.openFile (held, 0, 0)
+            check "open" descriptor
+
+            try
+                check "unlink" (HostCalls.unlink held)
+                check "unlink" (HostCalls.unlink other)
+                let buffer = Array.zeroCreate<byte> 256
+                let read = HostCalls.read (instance, buffer, unativeint buffer.Length)
+
+                if read > 0n then
+                    LinuxFileGoesForInotify.WithAnyName
+                elif Marshal.GetLastPInvokeError () = 11 then
+                    // EAGAIN: nothing queued.
+                    LinuxFileGoesForInotify.WithLastName
+                else
+                    failwith $"reading the inotify instance failed with errno %d{Marshal.GetLastPInvokeError ()}"
+            finally
+                HostCalls.close descriptor |> ignore<int>
+        finally
+            HostCalls.close instance |> ignore<int>
+            directory.Delete true
 
     /// `preset`, which must be of this host's flavour, running this host's own
     /// kernel version and reporting its own release, and on Linux built as this
@@ -243,7 +292,14 @@ module HostPlatform =
             | SimulatedUnixFlavour.Linux ->
                 match LinuxRelease.version release with
                 | None -> failwith $"this host's release %s{release} does not begin with a Linux version"
-                | Some version -> SimulatedUnixKernel.Linux (version, linuxBuild ())
+                | Some version ->
+                    SimulatedUnixKernel.Linux (
+                        version,
+                        {
+                            DatagramCharge = linuxDatagramCharge ()
+                            FileGoesForInotify = linuxFileGoesForInotify ()
+                        }
+                    )
             | SimulatedUnixFlavour.Darwin ->
                 match DarwinRelease.version release with
                 | None -> failwith $"this host's release %s{release} is not a Darwin version"

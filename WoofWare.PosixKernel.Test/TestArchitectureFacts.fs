@@ -115,7 +115,16 @@ module TestArchitectureFacts =
                 let! minor = ArbMap.defaults |> ArbMap.generate<uint32>
                 let! patch = ArbMap.defaults |> ArbMap.generate<uint32>
 
-                let! build = Gen.elements [ LinuxKernelBuild.SmallBuffer832 ; LinuxKernelBuild.SmallBuffer960 ]
+                let! charge = Gen.elements [ LinuxDatagramCharge.SmallBuffer832 ; LinuxDatagramCharge.SmallBuffer960 ]
+
+                let! fileGoes =
+                    Gen.elements [ LinuxFileGoesForInotify.WithAnyName ; LinuxFileGoesForInotify.WithLastName ]
+
+                let build =
+                    {
+                        DatagramCharge = charge
+                        FileGoesForInotify = fileGoes
+                    }
 
                 return
                     SimulatedUnixKernel.Linux (
@@ -145,7 +154,10 @@ module TestArchitectureFacts =
                     Minor = 18u
                     Patch = 5u
                 },
-                LinuxKernelBuild.SmallBuffer832
+                {
+                    DatagramCharge = LinuxDatagramCharge.SmallBuffer832
+                    FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                }
             )
 
     let private combinationGen : Gen<SimulatedUnixKernel * SimulatedUnixArchitecture * SimulatedPageSize * string> =
@@ -228,7 +240,10 @@ module TestArchitectureFacts =
                     Minor = 17u
                     Patch = 0u
                 },
-                LinuxKernelBuild.SmallBuffer960
+                {
+                    DatagramCharge = LinuxDatagramCharge.SmallBuffer960
+                    FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                }
             )
         )
 
@@ -240,7 +255,10 @@ module TestArchitectureFacts =
                     Minor = 18u
                     Patch = 5u
                 },
-                LinuxKernelBuild.SmallBuffer832
+                {
+                    DatagramCharge = LinuxDatagramCharge.SmallBuffer832
+                    FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                }
             )
         )
 

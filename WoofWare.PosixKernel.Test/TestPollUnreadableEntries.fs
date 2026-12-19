@@ -63,13 +63,25 @@ module TestPollUnreadableEntries =
 
     /// Linux 6.18.5 on arm64, as Apple's `container` runs it.
     let private linuxArm64_6_18_5 : SimulatedUnixPlatform =
-        linuxAt SimulatedUnixArchitecture.Arm64 LinuxKernelBuild.SmallBuffer832 (6u, 18u, 5u)
+        linuxAt
+            SimulatedUnixArchitecture.Arm64
+            {
+                DatagramCharge = LinuxDatagramCharge.SmallBuffer832
+                FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+            }
+            (6u, 18u, 5u)
 
     /// Linux on x86-64, as Debian builds it. Its UDP charge for the probe's
     /// 1000-byte datagrams is measured (section S) to be what the model gives
     /// for this build.
     let private linuxX64At (version : uint32 * uint32 * uint32) : SimulatedUnixPlatform =
-        linuxAt SimulatedUnixArchitecture.X64 LinuxKernelBuild.SmallBuffer960 version
+        linuxAt
+            SimulatedUnixArchitecture.X64
+            {
+                DatagramCharge = LinuxDatagramCharge.SmallBuffer960
+                FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+            }
+            version
 
     /// One run of the probe: the platform it measured, the machine's user
     /// address limit where the run set one apart from the platform's default,
@@ -960,8 +972,20 @@ module TestPollUnreadableEntries =
     let ``a zero-entry poll past the address limit is refused where unmeasured`` () : unit =
         let unmeasured =
             [
-                linuxAt SimulatedUnixArchitecture.Arm64 LinuxKernelBuild.SmallBuffer960 (6u, 17u, 0u)
-                linuxAt SimulatedUnixArchitecture.Arm64 LinuxKernelBuild.SmallBuffer832 (6u, 18u, 6u)
+                linuxAt
+                    SimulatedUnixArchitecture.Arm64
+                    {
+                        DatagramCharge = LinuxDatagramCharge.SmallBuffer960
+                        FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                    }
+                    (6u, 17u, 0u)
+                linuxAt
+                    SimulatedUnixArchitecture.Arm64
+                    {
+                        DatagramCharge = LinuxDatagramCharge.SmallBuffer832
+                        FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                    }
+                    (6u, 18u, 6u)
                 linuxX64At (6u, 17u, 0u)
                 linuxX64At (6u, 18u, 6u)
             ]

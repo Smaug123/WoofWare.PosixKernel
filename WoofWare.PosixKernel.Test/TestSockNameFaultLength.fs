@@ -76,7 +76,13 @@ module TestSockNameFaultLength =
             SimulatedUnixPlatform.createOrFail
                 resource
                 // The build reaches no rule getsockname follows.
-                (SimulatedUnixKernel.Linux (version, LinuxKernelBuild.SmallBuffer832))
+                (SimulatedUnixKernel.Linux (
+                    version,
+                    {
+                        DatagramCharge = LinuxDatagramCharge.SmallBuffer832
+                        FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                    }
+                ))
                 architecture
                 SimulatedPageSize.FourKiB
                 release
@@ -262,7 +268,10 @@ module TestSockNameFaultLength =
                         Minor = minor
                         Patch = patch
                     },
-                    LinuxKernelBuild.SmallBuffer832
+                    {
+                        DatagramCharge = LinuxDatagramCharge.SmallBuffer832
+                        FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                    }
                 ))
                 SimulatedUnixArchitecture.X64
                 SimulatedPageSize.FourKiB

@@ -130,7 +130,9 @@ type internal InotifyEffect =
     /// instance queueing `IN_DELETE_SELF` if the watch asks for it, then
     /// `IN_IGNORED`. Linux's `fsnotify_inoderemove`, which a name of an inode
     /// raises as it dies while the inode has no link left (Linux's dentry
-    /// going), not the inode's going (measured, `inotify-self-probe.c`).
+    /// going), not the inode's going: on some builds as any name of it dies,
+    /// on others as its last does (`LinuxFileGoesForInotify`, measured,
+    /// `inotify-self-probe.c`).
     | WatchesEnd of inode : InodeNumber
 
 /// The records a filesystem change queues on the inotify instances watching
@@ -239,11 +241,17 @@ module internal InotifyDelivery =
     /// was opened through that name (it holds the name); the release of the
     /// last description holding a name since unlinked
     /// (`ChangeNotice.NameReleased`); and the inode's forgetting, which for a
-    /// directory, having one name, is when that name dies. The going of an
-    /// inode whose name the change removed comes before that removal's
-    /// `IN_DELETE`, and after a rename's `IN_MOVE_SELF` (sections U, R, and
-    /// `inotify-probe.c` row D rmdir-watched-dir).
+    /// directory, having one name, is when that name dies. Where a file goes
+    /// with its last name (`fileGoes`, `LinuxFileGoesForInotify.WithLastName`),
+    /// the first two end it only if no description holds it through another
+    /// name. The going of an inode whose name the change removed comes before
+    /// that removal's `IN_DELETE`, and after a rename's `IN_MOVE_SELF`
+    /// (sections U, R, and `inotify-probe.c` row D rmdir-watched-dir).
+    ///
+    /// Where `fileGoes` is `None`, a kernel with no inotify, nothing can be
+    /// watching, and the change raises nothing.
     let notifications
+        (fileGoes : LinuxFileGoesForInotify option)
         (notice : ChangeNotice)
         (mutation : VfsMutation)
         (openFiles : OpenFileTable)
@@ -268,6 +276,21 @@ module internal InotifyDelivery =
         let notified (notifications : InotifyNotification list) : InotifyEffect list =
             notifications |> List.map InotifyEffect.Notify
 
+        match fileGoes with
+        | None -> [], nextCookie
+        | Some fileGoes ->
+
+        // Whether the file `inode`, with no link left, goes for inotify as a
+        // name of it goes: with any name, or with its last, once no
+        // description holds it through another. Every description onto a
+        // file holds the name it was opened through, and nothing else in this
+        // model holds a file's name (Linux's bound AF_UNIX socket holds its
+        // path's, which the model does not).
+        let goesWithName (inode : InodeNumber) : bool =
+            match fileGoes with
+            | LinuxFileGoesForInotify.WithAnyName -> true
+            | LinuxFileGoesForInotify.WithLastName -> not (OpenFileTable.holdsInode inode openFiles)
+
         match notice with
         | ChangeNotice.Names ->
             let forgotten =
@@ -290,6 +313,7 @@ module internal InotifyDelivery =
                 || not (isDirectory inode)
                    && VirtualFileSystem.bindingCount inode after = 0
                    && not (OpenFileTable.holdsLinkedName directory name inode openFiles)
+                   && goesWithName inode
 
             let reversed, cookie, _ =
                 (([], nextCookie, Set.empty), changes)
@@ -377,7 +401,7 @@ module internal InotifyDelivery =
             | Some (InodeContent.Socket _)
             | Some (InodeContent.Fifo _) ->
 
-            if VirtualFileSystem.bindingCount inode after = 0 then
+            if VirtualFileSystem.bindingCount inode after = 0 && goesWithName inode then
                 [ InotifyEffect.WatchesEnd inode ], nextCookie
             else
                 [], nextCookie

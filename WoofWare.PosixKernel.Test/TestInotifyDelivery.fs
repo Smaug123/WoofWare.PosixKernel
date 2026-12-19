@@ -121,6 +121,9 @@ module TestInotifyDelivery =
         /// A watched file's going while a descriptor still holds it, through
         /// another name.
         | GoneWhileOpen
+        /// A file with no link left kept for inotify as a name of it goes,
+        /// because a descriptor still holds it through another name.
+        | KeptForLastName
         /// A watch added with `IN_DONT_FOLLOW` on a symbolic link itself.
         | WatchesLink
 
@@ -201,10 +204,13 @@ module TestInotifyDelivery =
             /// Each directory removed while something held it, by its node's
             /// identity: the directory it was last named in.
             Orphans : Map<int, int>
+            /// When a file with no link left goes for inotify.
+            FileGoes : LinuxFileGoesForInotify
         }
 
-    /// The reference's view of `seed`.
-    let private initialReference : Reference =
+    /// The reference's view of `seed`, on a kernel where a file with no link
+    /// left goes as `fileGoes` says.
+    let private initialReference (fileGoes : LinuxFileGoesForInotify) : Reference =
         let tree =
             [
                 "/", Node.Directory 0
@@ -226,6 +232,7 @@ module TestInotifyDelivery =
             Kept = []
             NextDentry = 0
             Orphans = Map.empty
+            FileGoes = fileGoes
         }
 
     /// Where `path` resolves to: the path, with every symbolic link the walk
@@ -375,6 +382,20 @@ module TestInotifyDelivery =
                 }
         )
 
+    /// Whether the file `inode`, with no link left, goes for inotify as a name
+    /// of it that no kept descriptor holds goes: always, where a file goes
+    /// with any of its names, and where it goes with its last, only if no
+    /// kept descriptor holds it through another.
+    let private fileGoesWithName (cover : Label -> unit) (inode : int) (reference : Reference) : bool =
+        match reference.FileGoes with
+        | LinuxFileGoesForInotify.WithAnyName -> true
+        | LinuxFileGoesForInotify.WithLastName ->
+            if reference.Kept |> List.exists (fun kept -> idOf kept.Node = inode) then
+                cover Label.KeptForLastName
+                false
+            else
+                true
+
     /// How many names the tree binds to `inode`.
     let private links (inode : int) (reference : Reference) : int =
         reference.Tree |> Map.filter (fun _ node -> idOf node = inode) |> Map.count
@@ -443,7 +464,7 @@ module TestInotifyDelivery =
                 gone cover id reference
         | Node.File id
         | Node.Symlink (_, id) ->
-            if links id reference = 0 && not held then
+            if links id reference = 0 && not held && fileGoesWithName cover id reference then
                 gone cover id reference
             else
                 reference
@@ -820,7 +841,8 @@ module TestInotifyDelivery =
                     }
 
                 // The last descriptor holding a name since unlinked lets go of
-                // it: a file with no link left goes. A removed directory
+                // it: a file with no link left goes, if it goes with that
+                // name (`fileGoesWithName`). A removed directory
                 // onto it or holding that name goes once nothing holds it.
                 let reference =
                     match closed.Node, closed.Through with
@@ -835,6 +857,7 @@ module TestInotifyDelivery =
                                 | None -> false
                             )
                         )
+                        && fileGoesWithName cover id reference
                         ->
                         gone cover id reference
                     | _ -> reference
@@ -865,8 +888,15 @@ module TestInotifyDelivery =
     /// Who owns the tree `boot` makes: the owner a `Chown` gives a path to.
     let private treeOwner : InodeOwner = owner 0u
 
-    let private run (cover : Label -> unit) (ops : Op list) : unit =
-        let system = boot root seed
+    /// A platform on which a file with no link left goes as `fileGoes` says:
+    /// the kernel each was measured on.
+    let private platformWhere (fileGoes : LinuxFileGoesForInotify) : SimulatedUnixPlatform =
+        match fileGoes with
+        | LinuxFileGoesForInotify.WithAnyName -> SimulatedUnixPlatform.linuxArm64
+        | LinuxFileGoesForInotify.WithLastName -> linux700Runner "7.0.0-1024-azure" fileGoes
+
+    let private run (fileGoes : LinuxFileGoesForInotify) (cover : Label -> unit) (ops : Op list) : unit =
+        let system = bootOn (platformWhere fileGoes) root seed
         let first, system = init1 nonblock system
         let second, system = init1 nonblock system
         let fds = [ first ; second ]
@@ -877,7 +907,7 @@ module TestInotifyDelivery =
             records
             |> List.map (fun (wd, mask, cookie, entry) -> wd, mask, cookies.Ordinal cookie, entry)
 
-        ((system, initialReference, []), List.indexed ops)
+        ((system, initialReference fileGoes, []), List.indexed ops)
         ||> List.fold (fun (system, reference, kept) (step, op) ->
             cover Label.Call
 
@@ -1009,10 +1039,14 @@ module TestInotifyDelivery =
         )
         |> ignore
 
-    [<Test>]
-    let ``each path syscall queues on each watching instance the records the reference states`` () : unit =
+    /// The coverage `run` reached, under `fileGoes`, of every label but those
+    /// of a file's going while held, which differ by `fileGoes`, checked.
+    let private checkedCoverage (fileGoes : LinuxFileGoesForInotify) : Coverage<Label> =
         let coverage =
-            CoverageSample.check (Config.QuickThrowOnFailure.WithMaxTest 300) (Arb.fromGen (caseGen targets)) run
+            CoverageSample.check
+                (Config.QuickThrowOnFailure.WithMaxTest 300)
+                (Arb.fromGen (caseGen targets))
+                (run fileGoes)
 
         coverage.Count (Label.Record RecordLabel.Create) |> shouldBeGreaterThan 100
         coverage.Count (Label.Record RecordLabel.Delete) |> shouldBeGreaterThan 100
@@ -1030,9 +1064,28 @@ module TestInotifyDelivery =
         coverage.Count (Label.Record RecordLabel.DeleteSelf) |> shouldBeGreaterThan 20
         coverage.Count (Label.Record RecordLabel.MoveSelf) |> shouldBeGreaterThan 20
         coverage.Count Label.Gone |> shouldBeGreaterThan 50
-        coverage.Count Label.GoneWhileOpen |> shouldBeGreaterThan 5
         coverage.Count Label.WatchesLink |> shouldBeGreaterThan 20
         coverage.Count (Label.Record RecordLabel.CloseWrite) |> shouldBeGreaterThan 100
         coverage.Count (Label.Record RecordLabel.CloseNoWrite) |> shouldBeGreaterThan 50
         coverage.Count Label.ClosedThroughUnlinked |> shouldBeGreaterThan 30
         coverage.Count Label.ExcludedClose |> shouldBeGreaterThan 10
+        coverage
+
+    [<Test>]
+    let ``each path syscall queues on each watching instance the records the reference states, a file going with any name``
+        ()
+        : unit
+        =
+        let coverage = checkedCoverage LinuxFileGoesForInotify.WithAnyName
+        coverage.Count Label.GoneWhileOpen |> shouldBeGreaterThan 5
+        coverage.Count Label.KeptForLastName |> shouldEqual 0
+
+    [<Test>]
+    let ``each path syscall queues on each watching instance the records the reference states, a file going with its last name``
+        ()
+        : unit
+        =
+        let coverage = checkedCoverage LinuxFileGoesForInotify.WithLastName
+        coverage.Count Label.KeptForLastName |> shouldBeGreaterThan 5
+        // No file goes while a descriptor holds it.
+        coverage.Count Label.GoneWhileOpen |> shouldEqual 0

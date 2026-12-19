@@ -44,7 +44,10 @@ module TestDatagramSendToProbe =
                                 Minor = minor
                                 Patch = 0u
                             },
-                            LinuxKernelBuild.SmallBuffer960
+                            {
+                                DatagramCharge = LinuxDatagramCharge.SmallBuffer960
+                                FileGoesForInotify = LinuxFileGoesForInotify.WithAnyName
+                            }
                         ))
                         architecture
                         SimulatedPageSize.FourKiB

@@ -238,12 +238,22 @@ host-equality test of such a fact models the host's *own* version
 its rows should come from kernels on both sides of the change.
 
 A fact can also follow how the kernel was **built**, which neither the version
-nor the architecture says: the Linux case's `LinuxKernelBuild`. A UDP
-datagram's charge (its `truesize`) is the first such fact. It is 960 bytes for
-the smallest buffer on every Azure kernel GitHub's runners ran (6.17 and 7.0,
-x86-64 and arm64) and 832 on Apple's container kernel 6.18.5.
-`HostPlatform.runningHostKernel` measures the host's build, as it reads the
-host's version.
+nor the architecture says: the Linux case's `LinuxKernelBuild`, a record of
+such facts. A UDP datagram's charge (its `truesize`, `LinuxDatagramCharge`) is
+the first. It is 960 bytes for the smallest buffer on every Azure kernel
+GitHub's runners ran (6.17 and 7.0, x86-64 and arm64) and 832 on Apple's
+container kernel 6.18.5. The second is a distribution's backport:
+`LinuxFileGoesForInotify`, whether a file with no link left goes for inotify
+with any of its names or only with its last. Upstream's "fs: make sure to call
+fsnotify_inoderemove() only once when inode is dead" (October 2026) is in
+Ubuntu's 7.0.0-1024 Azure and 7.0.0-1021 AWS kernels and not its 7.0.0-1020
+Azure one, and all three say they are 7.0.14 (`/proc/version_signature`), so
+no version number can tell them apart. CI caught it as a host comparison that failed on every run of a
+new runner image and passed on the old (`inotify-self-probe.c` section N,
+recorded on both). `HostPlatform.runningHostKernel` measures the host's build,
+as it reads the host's version. When a host test starts failing on CI and
+nothing it touches changed, tabulate its failures by the job log's runner
+image version before suspecting a race.
 
 GitHub's runners also configure what a stock kernel defaults: their
 `net.core.rmem_default` is 1048576, not 212992. Such a setting is boot

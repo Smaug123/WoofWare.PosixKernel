@@ -6,25 +6,56 @@ open WoofWare.PosixKernel
 open WoofWare.PosixKernel.Test.InotifyReplay
 
 /// When a watched inode's own going and moving are reported, replayed
-/// against what Linux 6.18.5 aarch64 answered in docs/plans/2026-10-11-inotify:
-/// `inotify-probe.c` section F, and `inotify-self-probe.c` sections U, N, R,
-/// D, W and Q. Each test makes the probe's calls on the model, renders each
-/// row as the probe printed it, and compares the rows with the recorded ones.
+/// against what Linux answered in docs/plans/2026-10-11-inotify:
+/// `inotify-probe.c` section F on 6.18.5 aarch64, and `inotify-self-probe.c`
+/// sections U, N, R, D, W, Q and X on each kernel it was run on, the model
+/// running a platform built as that kernel was. Each test makes the probe's
+/// calls on the model, renders each row as the probe printed it, and compares
+/// the rows with the recorded ones.
 ///
 /// Linux queues `IN_DELETE_SELF` and `IN_IGNORED`, and drops the watch, when
-/// a name of the inode dies while the inode has no link left: at an unlink of
-/// a name nothing holds, or at the release of the last descriptor opened
-/// through a name since unlinked. A watch the probe gave `IN_ALL_EVENTS` asks
-/// here for the events the model raises, and the rows lose the records of the
-/// events it does not (`withoutUnmodelled`).
+/// a file with no link left goes, which is with any of its names on some
+/// builds and with its last on others (`LinuxFileGoesForInotify`): a name goes
+/// at an unlink while nothing holds it, or at the release of the last
+/// descriptor opened through it since it was unlinked. A watch the probe gave
+/// `IN_ALL_EVENTS` asks here for the events the model raises, and the rows
+/// lose the records of the events it does not (`withoutUnmodelled`).
 [<TestFixture>]
 [<Parallelizable(ParallelScope.All)>]
 module TestInotifySelfMeasured =
 
     let private probe = lazy recorded "WoofWare.PosixKernel.Test.inotify.linux.txt"
 
-    let private selfProbe =
-        lazy recorded "WoofWare.PosixKernel.Test.inotifySelf.linux.txt"
+    /// A run of `inotify-self-probe.c`: what it recorded, and a platform built
+    /// as the kernel it ran on was.
+    type private SelfRecording =
+        {
+            Rows : Lazy<(string * string * string) list>
+            Platform : SimulatedUnixPlatform
+        }
+
+    let private selfRecordings : Map<string, SelfRecording> =
+        Map.ofList
+            [
+                "6.18.5 container",
+                {
+                    Rows = lazy recorded "WoofWare.PosixKernel.Test.inotifySelf.linux.txt"
+                    Platform = SimulatedUnixPlatform.linuxArm64
+                }
+                "7.0.0-1020-azure runner",
+                {
+                    Rows = lazy recorded "WoofWare.PosixKernel.Test.inotifySelf.linux-7.0.0-1020.txt"
+                    Platform = linux700Runner "7.0.0-1020-azure" LinuxFileGoesForInotify.WithAnyName
+                }
+                "7.0.0-1024-azure runner",
+                {
+                    Rows = lazy recorded "WoofWare.PosixKernel.Test.inotifySelf.linux-7.0.0-1024.txt"
+                    Platform = linux700Runner "7.0.0-1024-azure" LinuxFileGoesForInotify.WithLastName
+                }
+            ]
+
+    let private selfRecordingNames : string list =
+        selfRecordings |> Map.keys |> List.ofSeq
 
     /// The rows `section` of `file` recorded, with the records of unmodelled
     /// events dropped and cookies numbered by first appearance.
@@ -92,12 +123,15 @@ module TestInotifySelfMeasured =
 
     // -------------------------------------------------- inotify-self-probe.c
 
-    [<Test>]
+    [<TestCaseSource(nameof selfRecordingNames)>]
     let ``self section U: an unlink of a watched file's last name reports its going before the directory's DELETE``
-        ()
+        (which : string)
         : unit
         =
-        let system = boot root [ "u", directory 0o755 [ "f", file "x" ; "g", file "x" ] ]
+        let recording = selfRecordings.[which]
+
+        let system =
+            bootOn recording.Platform root [ "u", directory 0o755 [ "f", file "x" ; "g", file "x" ] ]
 
         let fd, system = init1 nonblock system
         let wu, system = watch fd "u" graphEvents system
@@ -115,25 +149,30 @@ module TestInotifySelfMeasured =
         let again, system = watch fd "u/f" graphEvents system
         let drained, _ = drain fd system
         produced.Add ("rewatch", $"wd=%d{again}: %s{drained}")
-        actual produced |> shouldEqual (expected selfProbe "U")
+        actual produced |> shouldEqual (expected recording.Rows "U")
 
     /// The probe's `namesSetup`: `n/a`, also named `n/b`, and an instance
     /// watching `n` and then the file.
-    let private namesSetup () : int * int * UnixSystem<int, string, unit> =
+    let private namesSetup (platform : SimulatedUnixPlatform) : int * int * UnixSystem<int, string, unit> =
         let system =
-            boot root [ "n", directory 0o755 [ "a", file "x" ] ] |> link "n/a" "n/b"
+            bootOn platform root [ "n", directory 0o755 [ "a", file "x" ] ]
+            |> link "n/a" "n/b"
 
         let instance, system = init1 nonblock system
         let _, system = watch instance "n" graphEvents system
         let wf, system = watch instance "n/a" graphEvents system
         instance, wf, system
 
-    [<Test>]
-    let ``self section N: a file goes for inotify when a name of it dies with no link left`` () : unit =
+    [<TestCaseSource(nameof selfRecordingNames)>]
+    let ``self section N: a file with no link left goes for inotify with any name or with its last, as its build says``
+        (which : string)
+        : unit
+        =
+        let recording = selfRecordings.[which]
         let produced = ResizeArray<string * string> ()
 
         // Opened through a, a unlinked, then b.
-        let instance, wf, system = namesSetup ()
+        let instance, wf, system = namesSetup recording.Platform
         let row = recorder produced instance
         let fa, system = openFd writeOnly "n/a" 0 system
         produced.Add ("one-wds", $"dir=1 file=%d{wf}")
@@ -145,7 +184,7 @@ module TestInotifySelfMeasured =
         produced.Add ("one-rm-after", rcErrno answer)
 
         // Opened through a and through b, both unlinked, then closed in turn.
-        let instance, _, system = namesSetup ()
+        let instance, _, system = namesSetup recording.Platform
         let row = recorder produced instance
         let fa, system = openFd writeOnly "n/a" 0 system
         let fb, system = openFd writeOnly "n/b" 0 system
@@ -155,7 +194,7 @@ module TestInotifySelfMeasured =
         system |> close fb |> row "two-close-b" |> ignore<UnixSystem<int, string, unit>>
 
         // Opened through a twice: one name, two descriptions.
-        let instance, _, system = namesSetup ()
+        let instance, _, system = namesSetup recording.Platform
         let row = recorder produced instance
         let fa, system = openFd writeOnly "n/a" 0 system
         let fa2, system = openFd writeOnly "n/a" 0 system
@@ -169,7 +208,7 @@ module TestInotifySelfMeasured =
         |> ignore<UnixSystem<int, string, unit>>
 
         // Opened through b, b unlinked and linked again, and opened again.
-        let instance, _, system = namesSetup ()
+        let instance, _, system = namesSetup recording.Platform
         let row = recorder produced instance
         let old, system = openFd writeOnly "n/b" 0 system
         let system = system |> unlink "n/b" |> link "n/a" "n/b"
@@ -184,7 +223,7 @@ module TestInotifySelfMeasured =
         |> ignore<UnixSystem<int, string, unit>>
 
         // Opened through a, a unlinked, and the last name b renamed over.
-        let instance, _, system = namesSetup ()
+        let instance, _, system = namesSetup recording.Platform
         let row = recorder produced instance
         let system = writeFile "n/x" "x" system
         let fa, system = openFd writeOnly "n/a" 0 system
@@ -196,13 +235,14 @@ module TestInotifySelfMeasured =
         |> row "rename-over-close"
         |> ignore<UnixSystem<int, string, unit>>
 
-        actual produced |> shouldEqual (expected selfProbe "N")
+        actual produced |> shouldEqual (expected recording.Rows "N")
 
-    [<Test>]
+    [<TestCaseSource(nameof selfRecordingNames)>]
     let ``self section R: a rename reports the moved inode's IN_MOVE_SELF, then the displaced inode's going``
-        ()
+        (which : string)
         : unit
         =
+        let recording = selfRecordings.[which]
         let produced = ResizeArray<string * string> ()
 
         // One machine for the three, as the probe's, so that the renames'
@@ -244,14 +284,15 @@ module TestInotifySelfMeasured =
         let drained, _ = system |> rename "rs/s" "rs/s2" |> drain fd
         produced.Add ("no-move-self-asked", $"wd=%d{ws}: %s{drained}")
 
-        actual produced |> shouldEqual (expected selfProbe "R")
+        actual produced |> shouldEqual (expected recording.Rows "R")
 
-    [<Test>]
-    let ``self section D: a watched directory goes when the last thing holding it lets go`` () : unit =
+    [<TestCaseSource(nameof selfRecordingNames)>]
+    let ``self section D: a watched directory goes when the last thing holding it lets go`` (which : string) : unit =
+        let recording = selfRecordings.[which]
         let produced = ResizeArray<string * string> ()
 
         let fresh () =
-            boot root [ "d", directory 0o755 [ "sub", directory 0o755 [] ] ]
+            bootOn recording.Platform root [ "d", directory 0o755 [ "sub", directory 0o755 [] ] ]
 
         let fd, system = init1 nonblock (fresh ())
         let row = recorder produced fd
@@ -290,7 +331,7 @@ module TestInotifySelfMeasured =
         system |> chdir "/" |> row "cwd-leave" |> ignore<UnixSystem<int, string, unit>>
 
         let system =
-            boot root [ "d", directory 0o755 [ "a", directory 0o755 [ "b", directory 0o755 [] ] ] ]
+            bootOn recording.Platform root [ "d", directory 0o755 [ "a", directory 0o755 [ "b", directory 0o755 [] ] ] ]
 
         let fd, system = init1 nonblock system
         let row = recorder produced fd
@@ -306,11 +347,15 @@ module TestInotifySelfMeasured =
         |> row "chain-leave"
         |> ignore<UnixSystem<int, string, unit>>
 
-        actual produced |> shouldEqual (expected selfProbe "D")
+        actual produced |> shouldEqual (expected recording.Rows "D")
 
-    [<Test>]
-    let ``self section W: two instances each hear of a file's going`` () : unit =
-        let system = boot root [ "w", directory 0o755 [ "f", file "x" ] ]
+    [<TestCaseSource(nameof selfRecordingNames)>]
+    let ``self section W: two instances each hear of a file's going`` (which : string) : unit =
+        let recording = selfRecordings.[which]
+
+        let system =
+            bootOn recording.Platform root [ "w", directory 0o755 [ "f", file "x" ] ]
+
         let one, system = init1 nonblock system
         let _, system = watch one "w/f" selfEvents system
         let two, system = init1 nonblock system
@@ -321,15 +366,22 @@ module TestInotifySelfMeasured =
         let second, _ = drain two system
 
         actual [ "first", first ; "second", second ]
-        |> shouldEqual (expected selfProbe "W")
+        |> shouldEqual (expected recording.Rows "W")
 
-    [<Test>]
-    let ``self section Q: a going at a queue one short of full overflows, and the watch goes all the same`` () : unit =
+    [<TestCaseSource(nameof selfRecordingNames)>]
+    let ``self section Q: a going at a queue one short of full overflows, and the watch goes all the same``
+        (which : string)
+        : unit
+        =
+        let recording = selfRecordings.[which]
         let produced = ResizeArray<string * string> ()
 
         for shortBy in 1..2 do
             let system =
-                boot root [ "q", directory 0o755 [ "x", file "x" ; "y", file "y" ; "f", file "f" ] ]
+                bootOn
+                    recording.Platform
+                    root
+                    [ "q", directory 0o755 [ "x", file "x" ; "y", file "y" ; "f", file "f" ] ]
 
             let fd, system = init1 nonblock system
             let _, system = watch fd "q/x" attrib system
@@ -352,14 +404,18 @@ module TestInotifySelfMeasured =
             let answer, _ = rmWatch fd wf system
             produced.Add ($"short-by-%d{shortBy}-rm-after", rcErrno answer)
 
-        actual produced |> shouldEqual (expected selfProbe "Q")
+        actual produced |> shouldEqual (expected recording.Rows "Q")
 
-    [<Test>]
-    let ``self section X: files another process holds go at its exit in the order its descriptors let go`` () : unit =
+    [<TestCaseSource(nameof selfRecordingNames)>]
+    let ``self section X: files another process holds go at its exit in the order its descriptors let go``
+        (which : string)
+        : unit
+        =
+        let recording = selfRecordings.[which]
         let produced = ResizeArray<string * string> ()
 
         for name, order in [ "open-a-b-a", "aba" ; "open-a-b", "ab" ; "open-b-a", "ba" ] do
-            let pids, machine = Machines.withThreads SimulatedUnixPlatform.linuxArm64 2 1
+            let pids, machine = Machines.withThreads recording.Platform 2 1
             let child, parent = pids.[0], pids.[1]
 
             let machine =
@@ -405,4 +461,4 @@ module TestInotifySelfMeasured =
             let drained, _ = Machines.inProcess parent (drain instance) machine
             produced.Add (name, $"a=%d{wa} b=%d{wb} status=0: %s{drained}")
 
-        actual produced |> shouldEqual (expected selfProbe "X")
+        actual produced |> shouldEqual (expected recording.Rows "X")

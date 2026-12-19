@@ -358,7 +358,9 @@ module ObjectLifetime =
             // The description may have been the last holding a name of a file
             // since unlinked, which goes as it does (Linux's dentry): an
             // inotify watch on the file, if it has no link left, hears of its
-            // going now, whatever else still holds it (measured,
+            // going now, on a build where a file goes with any name whatever
+            // else still holds it, and on one where it goes with its last if
+            // nothing does (`LinuxFileGoesForInotify`, measured,
             // `inotify-self-probe.c` section N). A directory goes, for
             // inotify, when the graph forgets it.
             let system =

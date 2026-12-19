@@ -612,9 +612,10 @@ A file unlinked while open holds the directory it was named in, as Linux's does,
 A record repeating the newest queued is dropped, and a full queue takes one `IN_Q_OVERFLOW` record; `inotify_rm_watch` queues `IN_IGNORED`.
 A rename is `IN_MOVE_SELF` at the moved inode's own watch, after the other records of the rename.
 A watched inode goes, for inotify, when a name of it goes while it has no link left, as Linux's dentry does, rather than when the inode itself does:
-an unlink, `rmdir` or rename over a name no description was opened through, or the close of the last description opened through a name since unlinked (a name linked again is another name).
+a name goes at an unlink, `rmdir` or rename over it while no description was opened through it, or at the close of the last description opened through it since it was unlinked (a name linked again is another name).
+Which of its names a file goes with depends on how the kernel was built (`LinuxFileGoesForInotify`): with any of them (`WithAnyName`), or with its last, once no description holds it through another (`WithLastName`).
 Its watches then queue `IN_DELETE_SELF` if they ask for it, and `IN_IGNORED`, and end, before the `IN_DELETE` of the name at its directory; afterwards `inotify_rm_watch` of one answers `EINVAL`.
-So a file opened through one name and unlinked through another goes at that unlink, though the descriptor still reads it; a directory, having one name, goes when nothing holds it, a process standing in it included.
+So a file opened through one name and unlinked through another goes at that unlink with any name, though the descriptor still reads it, and at the descriptor's close with its last; a directory, having one name, goes when nothing holds it, a process standing in it included.
 A change to a directory whose last name has gone (by `rmdir`, or a rename over it), reached by "." or ".." (from the current directory, say) or through a descriptor opened that way, is reported as one through a name since unlinked: at the watch on the directory it was last named in, under the name it had when that name went, and then at its own.
 A watch asking for an event this kernel does not raise, `IN_ACCESS`, `IN_OPEN` or `IN_UNMOUNT`, or carrying `IN_ONESHOT`, is refused.
 Darwin has no inotify, and every call throws `PlatformNotSupportedException`.
@@ -1449,8 +1450,9 @@ WoofWare.PosixKernel's behaviour does not depend on the host platform; indeed, i
 However, POSIX is extremely underspecified (and implementations frequently diverge from their documentation!),
 and I only have easy access to a few flavours.
 
-A `SimulatedUnixPlatform` names the kernel being simulated: its flavour (Linux or Darwin) and the version of the source it was built from (`LinuxKernelVersion` or `DarwinKernelVersion`), its architecture, its page size and its release.
+A `SimulatedUnixPlatform` names the kernel being simulated: its flavour (Linux or Darwin) and the version of the source it was built from (`LinuxKernelVersion` or `DarwinKernelVersion`), for Linux how it was built (`LinuxKernelBuild`), its architecture, its page size and its release.
 The release is only what `uname` reports; where a kernel's behaviour changed between versions, the platform's version decides which answer applies.
+Two Linux kernels of one version can still differ, in what their configuration decides or in a change a distribution made to the source without changing its version, and the build says which answer applies there: what a datagram is charged for its buffer (`LinuxDatagramCharge`), and when a file with no link left goes for inotify (`LinuxFileGoesForInotify`).
 Only the combinations that have been measured can be built: Linux on x86-64 and on aarch64 with 4 KiB pages, and Darwin on arm64 with 16 KiB pages.
 `SimulatedUnixPlatform.linuxX64`, `SimulatedUnixPlatform.linuxArm64` and `SimulatedUnixPlatform.macOsArm64` are the presets.
 Where the flavours disagree, the platform says which answer applies, down to whose numbering an errno or a signal is reported in.
