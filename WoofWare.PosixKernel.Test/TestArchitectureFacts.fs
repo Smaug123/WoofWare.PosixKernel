@@ -212,6 +212,19 @@ module TestArchitectureFacts =
 
         Check.One (config, Prop.forAll (Arb.fromGen combinationGen) property)
 
+    /// A recorded host corpus names the platform in a `#` header line, so the
+    /// description must not break that line.
+    [<Test>]
+    let ``every admitted platform describes itself in one printable line`` () : unit =
+        let property (kernel, architecture, pageSize, release) : unit =
+            match SimulatedUnixPlatform.create kernel architecture pageSize release with
+            | Ok platform ->
+                let description = platform.ToString ()
+                description |> Seq.forall (fun c -> c >= ' ' && c <= '~') |> shouldEqual true
+            | Error _ -> ()
+
+        Check.One (config, Prop.forAll (Arb.fromGen combinationGen) property)
+
     [<Test>]
     let ``each preset is a measured kernel`` () : unit =
         let describe (platform : SimulatedUnixPlatform) =

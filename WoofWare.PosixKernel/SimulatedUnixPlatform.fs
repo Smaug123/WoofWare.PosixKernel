@@ -93,6 +93,9 @@ type LinuxKernelBuild =
         FileGoesForInotify : LinuxFileGoesForInotify
     }
 
+    override this.ToString () : string =
+        $"%O{this.DatagramCharge}, %O{this.FileGoesForInotify}"
+
 /// Which kernel a `SimulatedUnixPlatform` runs, and the version of the source
 /// it was built from, which the facts this library derives from that source
 /// may vary over.
