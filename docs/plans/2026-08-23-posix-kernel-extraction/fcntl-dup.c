@@ -440,14 +440,18 @@ static void section_kind(void)
         int fd = make((enum kind)k);
         if (fd == -2) continue;
         if (fd < 0) {
-            printf("KIND\t%s\tmake %s\n", kind_names[k], en(errno));
+            const char *kind_names1 = kind_names[k];
+            const char *en1 = en(errno);
+            printf("KIND\t%s\tmake %s\n", kind_names1, en1);
             release();
             continue;
         }
         int fl = fcntl(fd, F_GETFL);
         const char *getfl = word(fl);
         int fdfl = fcntl(fd, F_GETFD);
-        printf("KIND\t%s\tF_GETFL %s\tF_GETFD %s\n", kind_names[k], getfl, word(fdfl));
+        const char *kind_names2 = kind_names[k];
+        const char *word1 = word(fdfl);
+        printf("KIND\t%s\tF_GETFL %s\tF_GETFD %s\n", kind_names2, getfl, word1);
         close(fd);
         release();
     }
@@ -465,7 +469,9 @@ static void setfl_row(enum kind k, const char *label, int requested, int relativ
     int fd = make(k);
     if (fd == -2) return;
     if (fd < 0) {
-        printf("SETFL\t%s\t%s\tmake %s\n", kind_names[k], label, en(errno));
+        const char *kind_names3 = kind_names[k];
+        const char *en2 = en(errno);
+        printf("SETFL\t%s\t%s\tmake %s\n", kind_names3, label, en2);
         release();
         return;
     }
@@ -478,8 +484,10 @@ static void setfl_row(enum kind k, const char *label, int requested, int relativ
     int clear = fcntl(fd, F_SETFL, before);
     const char *clearr = word(clear);
     int after2 = fcntl(fd, F_GETFL);
-    printf("SETFL\t%s\t%s\tbefore 0x%x\tset 0x%x %s\tafter %s\tclear %s\tafter %s\n", kind_names[k], label,
-           (unsigned)before, (unsigned)w, setr, afterr, clearr, word(after2));
+    const char *kind_names4 = kind_names[k];
+    const char *word2 = word(after2);
+    printf("SETFL\t%s\t%s\tbefore 0x%x\tset 0x%x %s\tafter %s\tclear %s\tafter %s\n", kind_names4, label,
+           (unsigned)before, (unsigned)w, setr, afterr, clearr, word2);
     close(fd);
     release();
 }
@@ -940,10 +948,14 @@ static void section_limit(void)
             printf("LIMIT\t%s\tfrom 3\targ %d\t%s\n", cmd_names[c], a, rr);
             if (r >= 0) close(r);
             r = fcntl(30, cmds[c], a);
-            printf("LIMIT\t%s\tfrom closed 30\targ %d\t%s\n", cmd_names[c], a, num(r));
+            const char *cmd_names1 = cmd_names[c];
+            const char *num1 = num(r);
+            printf("LIMIT\t%s\tfrom closed 30\targ %d\t%s\n", cmd_names1, a, num1);
             if (r >= 0) close(r);
             r = fcntl(-1, cmds[c], a);
-            printf("LIMIT\t%s\tfrom -1\targ %d\t%s\n", cmd_names[c], a, num(r));
+            const char *cmd_names2 = cmd_names[c];
+            const char *num2 = num(r);
+            printf("LIMIT\t%s\tfrom -1\targ %d\t%s\n", cmd_names2, a, num2);
             if (r >= 0) close(r);
         }
     }
@@ -1303,10 +1315,16 @@ static void sleep_case(enum sleep_kind kind, int keep_dup)
     sleep_ms(100);
     char label[64];
     snprintf(label, sizeof label, "%s%s", sleep_names[kind], keep_dup ? ", dup kept" : "");
-    if (j.done) printf("SLEEP\t%s\tdup2 %s in %lld ms", label, j.rv < 0 ? en(j.err) : "ok", (long long)j.took);
+    if (j.done) {
+        const char *rv1 = j.rv < 0 ? en(j.err) : "ok";
+        printf("SLEEP\t%s\tdup2 %s in %lld ms", label, rv1, (long long)j.took);
+    }
     else printf("SLEEP\t%s\tdup2 still blocked at 100 ms", label);
     if (s.done) {
-        if (kind == S_POLL) printf("\tsleeper %s revents 0x%x\n", s.rv < 0 ? en(s.err) : "ok", (unsigned)s.revents);
+        if (kind == S_POLL) {
+            const char *rv2 = s.rv < 0 ? en(s.err) : "ok";
+            printf("\tsleeper %s revents 0x%x\n", rv2, (unsigned)s.revents);
+        }
         else printf("\tsleeper %s\n", s.rv < 0 ? en(s.err) : num(s.rv));
     } else {
         printf("\tsleeper asleep\n");

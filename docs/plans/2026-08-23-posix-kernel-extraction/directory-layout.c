@@ -122,8 +122,10 @@ int main(int argc, char **argv) {
                 int k = parse(big, n, recs, 4096);
                 for (int j = 0; j < k; j++) snprintf(names + strlen(names), sizeof names - strlen(names), "%s ", recs[j].name);
             }
-            printf("BUFSWEEP size=%zu ret=%ld errno=%d seek_cur=%lld names=%s\n", sizes[i], n, n < 0 ? e : 0,
-                   (long long)lseek(fd, 0, SEEK_CUR), names);
+            size_t sizes1 = sizes[i];
+            long long lseek1 = (long long)lseek(fd, 0, SEEK_CUR);
+            printf("BUFSWEEP size=%zu ret=%ld errno=%d seek_cur=%lld names=%s\n", sizes1, n, n < 0 ? e : 0,
+                   lseek1, names);
             close(fd);
         }
     }
@@ -169,8 +171,10 @@ int main(int argc, char **argv) {
         printf("CURSOR smallest_nonempty=%zu\n", small);
         long n = rawgetdents(fd1, big, small, NULL);
         int k = parse(big, n, recs, 4096);
-        printf("CURSOR fd1_first names=%s count=%d off_last=%lld seek_cur_fd1=%lld\n", recs[0].name, k, (long long)recs[k - 1].off,
-               (long long)lseek(fd1, 0, SEEK_CUR));
+        long long off1 = (long long)recs[k - 1].off;
+        long long lseek2 = (long long)lseek(fd1, 0, SEEK_CUR);
+        printf("CURSOR fd1_first names=%s count=%d off_last=%lld seek_cur_fd1=%lld\n", recs[0].name, k, off1,
+               lseek2);
         int fd2 = dup(fd1);
         printf("CURSOR dup seek_cur_fd2=%lld\n", (long long)lseek(fd2, 0, SEEK_CUR));
         char out[8192];
@@ -317,7 +321,9 @@ int main(int argc, char **argv) {
 #endif
             tells[i] = telldir(d);
             snprintf(names[i], 300, "%s", e->d_name);
-            printf("LIBC readdir i=%d name=%s d_off=%lld telldir_after=%ld seek_cur=%lld\n", i, e->d_name, o, tells[i], (long long)lseek(fd, 0, SEEK_CUR));
+            long tells1 = tells[i];
+            long long lseek3 = (long long)lseek(fd, 0, SEEK_CUR);
+            printf("LIBC readdir i=%d name=%s d_off=%lld telldir_after=%ld seek_cur=%lld\n", i, e->d_name, o, tells1, lseek3);
             i++;
         }
         for (int j = 0; j < i; j++) {

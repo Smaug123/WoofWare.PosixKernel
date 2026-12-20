@@ -119,7 +119,8 @@ static ssize_t receive(int call, int s, char *buf, size_t n)
 
 static void report(const char *row, ssize_t r, int e, double took)
 {
-    printf("%s: ret=%zd errno=%s handled=%d took_ms=%.0f\n", row, r, r < 0 ? strerror(e) : "-", (int)handled, took);
+    char *r1 = r < 0 ? strerror(e) : "-";
+    printf("%s: ret=%zd errno=%s handled=%d took_ms=%.0f\n", row, r, r1, (int)handled, took);
 }
 
 static void section_r(void)
@@ -277,8 +278,9 @@ static void fill(const char *row, int s, const struct sockaddr *to, socklen_t to
     }
     double took = now_ms() - t0;
     pthread_join(t, NULL);
+    char *r2 = r < 0 ? strerror(e) : "-";
     printf("%s: sent=%ld last_ret=%zd errno=%s blocked_until_watchdog=%d took_ms=%.0f\n", row, sent, r,
-           r < 0 ? strerror(e) : "-", r < 0 && e == EINTR && watchdog_fired, took);
+           r2, r < 0 && e == EINTR && watchdog_fired, took);
 }
 
 static void section_s(void)

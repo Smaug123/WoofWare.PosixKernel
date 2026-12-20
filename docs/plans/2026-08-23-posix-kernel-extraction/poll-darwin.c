@@ -437,15 +437,20 @@ static void socket_states(int family)
     {
         int c, a;
         pair(family, &c, &a);
-        sweep(N("connected client"), c);
-        sweep(N("accepted"), a);
+        const char *builtin___snprintf_chk1 = N("connected client");
+        sweep(builtin___snprintf_chk1, c);
+        const char *builtin___snprintf_chk2 = N("accepted");
+        sweep(builtin___snprintf_chk2, a);
         shutdown(a, SHUT_WR);
         settle();
-        sweep(N("peer shut down writing"), c);
-        sweep(N("own write side shut down"), a);
+        const char *builtin___snprintf_chk3 = N("peer shut down writing");
+        sweep(builtin___snprintf_chk3, c);
+        const char *builtin___snprintf_chk4 = N("own write side shut down");
+        sweep(builtin___snprintf_chk4, a);
         close(a);
         settle();
-        sweep(N("peer closed"), c);
+        const char *builtin___snprintf_chk5 = N("peer closed");
+        sweep(builtin___snprintf_chk5, c);
         close(c);
     }
     {
@@ -463,7 +468,8 @@ static void socket_states(int family)
         pair(family, &c, &a);
         write(a, "hello", 5);
         settle();
-        sweep(N("data waiting"), c);
+        const char *builtin___snprintf_chk6 = N("data waiting");
+        sweep(builtin___snprintf_chk6, c);
         close(c);
         close(a);
     }
@@ -474,7 +480,8 @@ static void socket_states(int family)
         setsockopt(a, SOL_SOCKET, SO_LINGER, &lg, sizeof lg);
         close(a);
         settle();
-        sweep(N("reset by peer"), c);
+        const char *builtin___snprintf_chk7 = N("reset by peer");
+        sweep(builtin___snprintf_chk7, c);
         close(c);
     }
     {
@@ -1051,8 +1058,11 @@ static void section_n(void)
                 errno = 0;
                 int rv = poll(buffer ? many : NULL, counts[k], 0);
                 int e = errno;
-                printf("N\tlimit=%llu nfds=%u buffer=%s\trv=%d\t%s\n", (unsigned long long)limits[li], counts[k],
-                       buffer ? "70000 entries" : "NULL", rv, rv < 0 ? ename(e) : "-");
+                unsigned long long limits1 = (unsigned long long)limits[li];
+                unsigned int counts1 = counts[k];
+                const char *rv1 = rv < 0 ? ename(e) : "-";
+                printf("N\tlimit=%llu nfds=%u buffer=%s\trv=%d\t%s\n", limits1, counts1,
+                       buffer ? "70000 entries" : "NULL", rv, rv1);
             }
         }
     }

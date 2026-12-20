@@ -195,7 +195,9 @@ int main(void)
                 for (int to = DFL; to <= H2; to++) {
                     int args[] = { sigs[i], thread, from, to };
                     char label[64];
-                    snprintf(label, sizeof label, "tr %2d %-6s %-3s->%-3s", sigs[i], shape(thread), dispname[from], dispname[to]);
+                    int sigs1 = sigs[i];
+                    const char *shape1 = shape(thread);
+                    snprintf(label, sizeof label, "tr %2d %-6s %-3s->%-3s", sigs1, shape1, dispname[from], dispname[to]);
                     in_child(label, transition, args);
                 }
 

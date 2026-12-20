@@ -176,9 +176,14 @@ static void linksrc_body(const void *v) {
     stat(".", &dir1);
     lstat("f", &f1);
     const char *what = (had && n.st_ino == src0.st_ino) ? "the-name-itself" : (n.st_ino == f0.st_ino ? "f" : "other");
-    printf("(n=%s:%s nlink=%ld srcctime=%s dirmtime=%s fctime=%s)", kind("n"), what, (long)src1.st_nlink,
-           newer(CTIM(src1), CTIM(src0)) ? "moved" : "same", newer(MTIM(dir1), MTIM(dir0)) ? "moved" : "same",
-           newer(CTIM(f1), CTIM(f0)) ? "moved" : "same");
+    const char *kind1 = kind("n");
+    long st_nlink1 = (long)src1.st_nlink;
+    char *newer1 = newer(CTIM(src1), CTIM(src0)) ? "moved" : "same";
+    char *newer2 = newer(MTIM(dir1), MTIM(dir0)) ? "moved" : "same";
+    char *newer3 = newer(CTIM(f1), CTIM(f0)) ? "moved" : "same";
+    printf("(n=%s:%s nlink=%ld srcctime=%s dirmtime=%s fctime=%s)", kind1, what, st_nlink1,
+           newer1, newer2,
+           newer3);
 }
 
 // ------------------------------------------------------------------ LINKDST
@@ -339,7 +344,8 @@ static void symmode_body(const void *v) {
     int r = rc(symlink("t", "n"));
     struct stat s;
     lstat("n", &s);
-    printf("%s mode=0%o", en(r), (unsigned)(s.st_mode & 07777));
+    const char *en1 = en(r);
+    printf("%s mode=0%o", en1, (unsigned)(s.st_mode & 07777));
 }
 
 // ------------------------------------------------------------------ SYMGROUP

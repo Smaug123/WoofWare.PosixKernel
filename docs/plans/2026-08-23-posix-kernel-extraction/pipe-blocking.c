@@ -238,7 +238,8 @@ static atomic_int sigpipe_main, sigpipe_other;
 static void on_sigpipe(int sig)
 {
     (void)sig;
-    if (pthread_equal(pthread_self(), main_thread)) atomic_fetch_add(&sigpipe_main, 1);
+    pthread_t pthread_self1 = pthread_self();
+    if (pthread_equal(pthread_self1, main_thread)) atomic_fetch_add(&sigpipe_main, 1);
     else atomic_fetch_add(&sigpipe_other, 1);
 }
 
@@ -308,7 +309,11 @@ static void *reader_main(void *p)
         errno = 0;
         r->rv = read(r->fd, b, (size_t)r->count);
         r->error = errno;
-        if (r->log) r->log[atomic_fetch_add(r->order, 1)] = r->id;
+        if (r->log) {
+            int id1 = r->id;
+            int slot1 = atomic_fetch_add(r->order, 1);
+            r->log[slot1] = id1;
+        }
         atomic_fetch_add(&r->returned, 1);
         if (r->rv <= 0) break;
     }
@@ -462,7 +467,11 @@ static void *writer_main(void *p)
     errno = 0;
     w->rv = write(w->fd, w->buf, w->count);
     w->error = errno;
-    if (w->log) w->log[atomic_fetch_add(w->order, 1)] = w->id;
+    if (w->log) {
+        int id2 = w->id;
+        int slot2 = atomic_fetch_add(w->order, 1);
+        w->log[slot2] = id2;
+    }
     atomic_store(&w->returned, 1);
     return NULL;
 }
@@ -639,8 +648,11 @@ static void section_d(void)
                 if (atomic_load(&w.returned))
                 {
                     pthread_join(t, NULL);
-                    printf("D %s prefill=%s n=%zu: completed before the signal rv=%zd held=%d\n", mode, pre, sizes[s],
-                           w.rv, held(fds[0]));
+                    size_t sizes1 = sizes[s];
+                    ssize_t rv1 = w.rv;
+                    int held1 = held(fds[0]);
+                    printf("D %s prefill=%s n=%zu: completed before the signal rv=%zd held=%d\n", mode, pre, sizes1,
+                           rv1, held1);
                     close(fds[0]);
                     close(fds[1]);
                     continue;
@@ -965,8 +977,11 @@ static void section_g(void)
             close(fds[1]);
         }
         pthread_join(t, NULL);
+        ssize_t rv2 = g.rv;
+        int error1 = g.error;
+        int held2 = held(fds[0]);
         printf("G1 read into (void*)1: asleep=%d returned-on-data=%d rv=%zd errno=%d held=%d\n", asleep, returned,
-               g.rv, g.error, held(fds[0]));
+               rv2, error1, held2);
         close(fds[0]);
         if (returned) close(fds[1]);
     }
@@ -989,9 +1004,12 @@ static void section_g(void)
         int returned = atomic_load(&w.returned);
         if (!returned) close(fds[0]);
         pthread_join(t, NULL);
+        ssize_t rv3 = w.rv;
+        int error2 = w.error;
+        int returned1 = returned ? held(fds[0]) : -1;
         printf("G2 100-byte write from (void*)1 into a full pipe (%d): asleep=%d returned-on-room=%d rv=%zd errno=%d "
                "held=%d (after the room was made %d)\n",
-               before, asleep, returned, w.rv, w.error, returned ? held(fds[0]) : -1, after_room);
+               before, asleep, returned, rv3, error2, returned1, after_room);
         if (returned) close(fds[0]);
         close(fds[1]);
     }
@@ -1266,9 +1284,14 @@ static void section_l(void)
         pthread_join(t, NULL);
         struct stat after;
         fstat(fds[1], &after);
+        ssize_t rv4 = w.rv;
+        double ts_ms1 = ts_ms(before.MTIM, base);
+        double ts_ms2 = ts_ms(after.MTIM, base);
+        double ts_ms3 = ts_ms(before.CTIM, base);
+        double ts_ms4 = ts_ms(after.CTIM, base);
         printf("L writer (asleep at ~200 ms, room at ~1200 ms): rv=%zd mtime %.0f -> %.0f ms, ctime %.0f -> %.0f ms\n",
-               w.rv, ts_ms(before.MTIM, base), ts_ms(after.MTIM, base), ts_ms(before.CTIM, base),
-               ts_ms(after.CTIM, base));
+               rv4, ts_ms1, ts_ms2, ts_ms3,
+               ts_ms4);
         close(fds[0]);
         close(fds[1]);
     }
@@ -1290,8 +1313,11 @@ static void section_l(void)
         pthread_join(t, NULL);
         struct stat after;
         fstat(fds[0], &after);
-        printf("L reader (asleep at ~200 ms, data at ~1200 ms): rv=%zd atime %.0f -> %.0f ms\n", r.rv,
-               ts_ms(before.ATIM, base), ts_ms(after.ATIM, base));
+        ssize_t rv5 = r.rv;
+        double ts_ms5 = ts_ms(before.ATIM, base);
+        double ts_ms6 = ts_ms(after.ATIM, base);
+        printf("L reader (asleep at ~200 ms, data at ~1200 ms): rv=%zd atime %.0f -> %.0f ms\n", rv5,
+               ts_ms5, ts_ms6);
         close(fds[0]);
         close(fds[1]);
     }
@@ -1342,10 +1368,22 @@ static void section_l(void)
         else pthread_kill(t, SIGUSR1);
         pthread_join(t, NULL);
         fstat(fd, &st2);
+        const char *shapes1 = shapes[shape];
+        ssize_t writing1 = writing ? w.rv : r.rv;
+        int writing2 = writing ? w.error : r.error;
+        double ts_ms7 = ts_ms(st0.ATIM, base);
+        double ts_ms8 = ts_ms(st1.ATIM, base);
+        double ts_ms9 = ts_ms(st2.ATIM, base);
+        double ts_ms10 = ts_ms(st0.MTIM, base);
+        double ts_ms11 = ts_ms(st1.MTIM, base);
+        double ts_ms12 = ts_ms(st2.MTIM, base);
+        double ts_ms13 = ts_ms(st0.CTIM, base);
+        double ts_ms14 = ts_ms(st1.CTIM, base);
+        double ts_ms15 = ts_ms(st2.CTIM, base);
         printf("L2 %s (asleep ~200, fstat ~700, ended ~1200): rv=%zd errno=%d atime %.0f/%.0f/%.0f mtime %.0f/%.0f/%.0f ctime %.0f/%.0f/%.0f\n",
-               shapes[shape], writing ? w.rv : r.rv, writing ? w.error : r.error, ts_ms(st0.ATIM, base),
-               ts_ms(st1.ATIM, base), ts_ms(st2.ATIM, base), ts_ms(st0.MTIM, base), ts_ms(st1.MTIM, base),
-               ts_ms(st2.MTIM, base), ts_ms(st0.CTIM, base), ts_ms(st1.CTIM, base), ts_ms(st2.CTIM, base));
+               shapes1, writing1, writing2, ts_ms7,
+               ts_ms8, ts_ms9, ts_ms10, ts_ms11,
+               ts_ms12, ts_ms13, ts_ms14, ts_ms15);
         if (shape != 3 && shape != 5) close(fds[0]);
         if (shape != 4) close(fds[1]);
     }
@@ -1372,8 +1410,11 @@ static void section_l(void)
         write(fds[1], "abc", 3);
         pthread_join(t, NULL);
         fstat(fds[0], &st2);
+        ssize_t rv6 = r.rv;
+        double ts_ms16 = ts_ms(st1.ATIM, base);
+        double ts_ms17 = ts_ms(st2.ATIM, base);
         printf("L3 read restarted (asleep ~200, signalled ~1200, fstat ~1450, data ~1700): rv=%zd atime %.0f/%.0f\n",
-               r.rv, ts_ms(st1.ATIM, base), ts_ms(st2.ATIM, base));
+               rv6, ts_ms16, ts_ms17);
         close(fds[0]);
         close(fds[1]);
     }
@@ -1400,8 +1441,11 @@ static void section_l(void)
         make_room(fds[0], 1);
         pthread_join(t, NULL);
         fstat(fds[1], &st2);
+        ssize_t rv7 = w.rv;
+        double ts_ms18 = ts_ms(st1.MTIM, base);
+        double ts_ms19 = ts_ms(st2.MTIM, base);
         printf("L3 write restarted (asleep ~200, signalled ~1200, fstat ~1450, room ~1700): rv=%zd mtime %.0f/%.0f\n",
-               w.rv, ts_ms(st1.MTIM, base), ts_ms(st2.MTIM, base));
+               rv7, ts_ms18, ts_ms19);
         close(fds[0]);
         close(fds[1]);
     }

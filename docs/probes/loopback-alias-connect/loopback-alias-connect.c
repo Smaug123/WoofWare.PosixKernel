@@ -108,7 +108,7 @@ static int P;
 
 static void must(int ok, const char *what)
 {
-    if (!ok) { fprintf(stderr, "%s: %s\n", what, strerror(errno)); exit(2); }
+    if (!ok) { FILE *stderrp1 = stderr; char *strerror1 = strerror(errno); fprintf(stderrp1, "%s: %s\n", what, strerror1); exit(2); }
 }
 
 static const char *endpoint(struct sockaddr_in *s)

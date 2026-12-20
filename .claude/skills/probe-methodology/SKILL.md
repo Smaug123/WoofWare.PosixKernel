@@ -106,3 +106,18 @@ storage, so two of its results printed together both show whichever call ran
 last, in whatever order; giving each call its own statement does not change
 that. Hold two results at once only from a formatter that rotates through
 several buffers.
+
+`scripts/check-probe-sequencing.py` reports each place a C probe under `docs/`
+leaves the order of its effects to the compiler (not the shared buffer). It is
+coarse on purpose: it also rejects places where the order cannot change an
+answer, and the fix is the same, one statement per effect. It models only the C
+the probes are written in, its `DIALECT`, and reports anything else, such as a
+block or a vector: write the probe without it, or teach the check the construct
+and what it evaluates, with a case in its contract. It guards against mistakes,
+not a probe written to get past it. Clang parses a probe
+only with its own platform's headers, so each platform checks the probes it
+builds. `scripts/probe-builds.json` lists the probes only one platform builds,
+and each build of a probe that defines a macro, such as `-DINTERPOSE`: list a
+new one there, or the check does not see the code it guards. `nix flake check`
+runs it; CI runs it only on Linux, so run it on a Mac after changing a probe's
+Darwin code.

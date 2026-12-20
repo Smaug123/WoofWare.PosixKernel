@@ -219,7 +219,9 @@ static int connection(int l, int lport, int rc, int port, int by_bind, int *serv
     else aim(c, port);
     int e = connect_to(c, "127.0.0.1", lport);
     if (e != 0 || port_of(c) != port) {
-        printf("connection to %d from %d: %s, from port %d\n", lport, port, err_name(e), port_of(c));
+        const char *err_name1 = err_name(e);
+        int port_of1 = port_of(c);
+        printf("connection to %d from %d: %s, from port %d\n", lport, port, err_name1, port_of1);
         exit(1);
     }
     *server = accept(l, NULL, NULL);
@@ -260,7 +262,9 @@ static void binds(const char *row, int port)
         for (int reuse = 0; reuse < 2; reuse++) {
             int fd = tcp(reuse);
             int e = bind_at(fd, addrs[a], port);
-            printf("%s bind %s:T reuse=%d -> %s", row, addrs[a], reuse, err_name(e));
+            const char *addrs1 = addrs[a];
+            const char *err_name2 = err_name(e);
+            printf("%s bind %s:T reuse=%d -> %s", row, addrs1, reuse, err_name2);
             if (e == 0) printf("; listen -> %s", err_name(listen(fd, 8) < 0 ? errno : 0));
             printf("\n");
             close(fd);

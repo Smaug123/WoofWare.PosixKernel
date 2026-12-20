@@ -264,7 +264,8 @@ static void faults(const char *dir) {
                 for (int b = 0; b < 2; b++) {
                     int fd = fresh(dir, "fault");
                     if (shapes[s].dense) {
-                        if (write(fd, bytes, (size_t)shapes[s].size) != (ssize_t)shapes[s].size)
+                        ssize_t write1 = write(fd, bytes, (size_t)shapes[s].size);
+                        if (write1 != (ssize_t)shapes[s].size)
                             perror("write");
                     } else if (shapes[s].size && ftruncate(fd, shapes[s].size) != 0)
                         perror("ftruncate");
@@ -401,7 +402,9 @@ int main(int argc, char **argv) {
     long pagesize = sysconf(_SC_PAGESIZE);
     printf("KERNEL\t%s %s %s\tuid=%d\tpagesize=%ld\tdir=%s\n", u.sysname, u.release, u.machine, uid, pagesize, argv[1]);
     pipes();
-    files(argv[1], atoi(argv[2]));
+    const char *argv1 = argv[1];
+    int atoi1 = atoi(argv[2]);
+    files(argv1, atoi1);
     faults(argv[1]);
     fault_histories(argv[1]);
     appends(argv[1]);

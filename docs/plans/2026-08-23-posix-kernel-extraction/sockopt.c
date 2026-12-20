@@ -162,7 +162,9 @@ static void setThenRead(const char *label, int fd, int before, const void *val, 
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &before, sizeof before);
     int e = sso(fd, SOL_SOCKET, SO_REUSEADDR, val, len);
     int r = readback(fd);
-    printf("%s (from %d) -> %s readback=%d\n", label, before, en(e), r);
+    int before1 = before;
+    const char *en1 = en(e);
+    printf("%s (from %d) -> %s readback=%d\n", label, before1, en1, r);
 }
 
 // Whether an accepted socket carries the listener's SO_REUSEADDR as it was
@@ -184,8 +186,11 @@ static void inheritRow(int listenerBefore, int listenerAfter, int changeBeforeCo
     int x = accept(l, NULL, NULL);
     int listenerNow = readback(l);
     int accepted = readback(x);
-    printf("listener %d -> %d %s connect: connect=%s listener now=%d accepted=%d\n", listenerBefore, listenerAfter,
-           changeBeforeConnect ? "before" : "after", en(ce), listenerNow, accepted);
+    int listenerBefore1 = listenerBefore;
+    int listenerAfter1 = listenerAfter;
+    const char *en2 = en(ce);
+    printf("listener %d -> %d %s connect: connect=%s listener now=%d accepted=%d\n", listenerBefore1, listenerAfter1,
+           changeBeforeConnect ? "before" : "after", en2, listenerNow, accepted);
     close(x);
     close(c);
     close(l);
@@ -255,7 +260,10 @@ int main(void) {
     for (unsigned i = 0; i < sizeof vals / sizeof vals[0]; i++) {
         int v = vals[i];
         int e = sso(s, SOL_SOCKET, SO_REUSEADDR, &v, 4);
-        printf("set %-12d -> %-6s readback=%d\n", v, en(e), readback(s));
+        int v1 = v;
+        const char *en3 = en(e);
+        int readback1 = readback(s);
+        printf("set %-12d -> %-6s readback=%d\n", v1, en3, readback1);
     }
     // Each row below first sets the opposite value through real storage, so
     // that a readback which merely repeats the previous state cannot pass.
@@ -308,7 +316,8 @@ int main(void) {
         len = 16;
         errno = 0;
         int r = getsockopt(s, SOL_SOCKET, SO_REUSEADDR, b16, &len);
-        printf("%-52s %-10s len=%u bytes=", "G sock len16", en(r == 0 ? 0 : errno), len);
+        const char *en4 = en(r == 0 ? 0 : errno);
+        printf("%-52s %-10s len=%u bytes=", "G sock len16", en4, len);
         for (int i = 0; i < 16; i++) printf("%02x", (unsigned char)b16[i]);
         printf("\n");
     }
@@ -338,8 +347,12 @@ int main(void) {
             int f = socket(kinds[i][0], kinds[i][1], 0);
             int before = readback(f);
             int e = sso(f, SOL_SOCKET, SO_REUSEADDR, &one, 4);
-            printf("domain %d type %d: fresh=%d set->%s readback=%d\n", kinds[i][0], kinds[i][1], before, en(e),
-                   readback(f));
+            int kinds1 = kinds[i][0];
+            int kinds2 = kinds[i][1];
+            const char *en5 = en(e);
+            int readback2 = readback(f);
+            printf("domain %d type %d: fresh=%d set->%s readback=%d\n", kinds1, kinds2, before, en5,
+                   readback2);
             close(f);
         }
     }
@@ -356,8 +369,13 @@ int main(void) {
         int g3 = readback(fd);                                                                                         \
         int short1 = sso(fd, SOL_SOCKET, SO_REUSEADDR, &one, 2);                                                       \
         int null1 = sso(fd, SOL_SOCKET, SO_REUSEADDR, NULL, 4);                                                        \
-        printf("%-28s get=%d set1=%s get=%d set0=%s get=%d set1=%s get=%d short=%s null=%s\n", label, g0, en(e1), g1,   \
-               en(e0), g2, en(e1b), g3, en(short1), en(null1));                                                        \
+        const char *e1Name = en(e1);                                                                                   \
+        const char *e0Name = en(e0);                                                                                   \
+        const char *e1bName = en(e1b);                                                                                 \
+        const char *short1Name = en(short1);                                                                           \
+        const char *null1Name = en(null1);                                                                             \
+        printf("%-28s get=%d set1=%s get=%d set0=%s get=%d set1=%s get=%d short=%s null=%s\n", label, g0, e1Name, g1,  \
+               e0Name, g2, e1bName, g3, short1Name, null1Name);                                                        \
     } while (0)
 
     {

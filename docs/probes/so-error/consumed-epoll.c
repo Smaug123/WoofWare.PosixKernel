@@ -40,7 +40,8 @@ static int soerr(int fd) { int v = -7; socklen_t l = sizeof v; getsockopt(fd, SO
 static void name(int fd, const char *label) {
     struct sockaddr_in a; socklen_t l = sizeof a; memset(&a, 0, sizeof a);
     getsockname(fd, (struct sockaddr *)&a, &l);
-    printf("  getsockname %-36s %s:%u\n", label, inet_ntoa(a.sin_addr), ntohs(a.sin_port));
+    char *inet_ntoa1 = inet_ntoa(a.sin_addr);
+    printf("  getsockname %-36s %s:%u\n", label, inet_ntoa1, ntohs(a.sin_port));
 }
 static int refused(int bindaddr) {
     int c = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP); nb(c);

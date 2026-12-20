@@ -551,7 +551,9 @@ static void run_row(struct row *row)
     printf(" returned-before-release=%d", returned);
     if (!returned) release(row, s);
     pthread_join(s, NULL);
-    printf(" ret=%d errno=%s h1=%d h2=%d release-handler=%d", s_ret, s_ret < 0 ? strerror(s_errno) : "-",
+    int s_ret1 = s_ret;
+    char *s_ret2 = s_ret < 0 ? strerror(s_errno) : "-";
+    printf(" ret=%d errno=%s h1=%d h2=%d release-handler=%d", s_ret1, s_ret2,
            (int)h1_runs, (int)h2_runs, (int)release_runs);
 #ifdef __linux__
     if (row->call == CALL_INOTIFY) rmdir(scratch_dir);

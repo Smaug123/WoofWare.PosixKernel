@@ -104,8 +104,9 @@ static void ask_screens(void) {
     if (count >= 2) {
         errno = 0;
         r = getgroups(count, edge);
+        const char *r1 = r < 0 ? en(errno) : "";
         printf("  %-34s -> %d %s | first element %s\n", "size count, straddling PROT_NONE", r,
-               r < 0 ? en(errno) : "", *edge == SENTINEL ? "untouched" : "written");
+               r1, *edge == SENTINEL ? "untouched" : "written");
     }
     // A read-only buffer.
     if (mprotect(two, (size_t)page, PROT_READ) != 0) { perror("mprotect ro"); return; }

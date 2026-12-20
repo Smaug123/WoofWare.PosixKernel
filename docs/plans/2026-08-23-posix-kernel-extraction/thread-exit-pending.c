@@ -46,7 +46,8 @@ static volatile sig_atomic_t g_delivered_on_main;
 static void on_sig(int s) {
     (void)s;
     g_delivered++;
-    if (pthread_equal(pthread_self(), g_main)) g_delivered_on_main++;
+    pthread_t pthread_self1 = pthread_self();
+    if (pthread_equal(pthread_self1, g_main)) g_delivered_on_main++;
 }
 
 static void msleep(int ms) {
@@ -70,7 +71,8 @@ static void *worker(void *p) {
     if (a->process_directed) {
         kill(getpid(), a->sig);
     } else {
-        pthread_kill(pthread_self(), a->sig);
+        pthread_t pthread_self2 = pthread_self();
+        pthread_kill(pthread_self2, a->sig);
     }
     sigset_t pend;
     sigemptyset(&pend);

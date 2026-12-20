@@ -229,7 +229,11 @@ static const char *rvs(int rv, int err)
     static int i = 0;
     i = (i + 1) % 4;
     if (rv >= 0) snprintf(b[i], sizeof b[i], "OK(%d)", rv);
-    else snprintf(b[i], sizeof b[i], "%s", en(err));
+    else {
+        char *b1 = b[i];
+        const char *en1 = en(err);
+        snprintf(b1, sizeof b[i], "%s", en1);
+    }
     return b[i];
 }
 
@@ -267,7 +271,9 @@ static const char *st(struct opener *o)
     static int i = 0;
     i = (i + 1) % 4;
     if (!atomic_load(&o->done)) return "asleep";
-    snprintf(b[i], sizeof b[i], "returned %s", rvs(o->rv, o->err));
+    char *b2 = b[i];
+    const char *rvs1 = rvs(o->rv, o->err);
+    snprintf(b2, sizeof b[i], "returned %s", rvs1);
     return b[i];
 }
 
@@ -291,7 +297,7 @@ static const char *pollstr(int fd)
     i = (i + 1) % 4;
     struct pollfd p = { fd, POLLIN | POLLOUT, 0 };
     int rv = poll(&p, 1, 0);
-    if (rv < 0) { snprintf(b[i], sizeof b[i], "poll %s", en(errno)); return b[i]; }
+    if (rv < 0) { char *b3 = b[i]; const char *en2 = en(errno); snprintf(b3, sizeof b[i], "poll %s", en2); return b[i]; }
     snprintf(b[i], sizeof b[i], "poll rv=%d revents=%s%s%s%s%s(0x%x)", rv,
              p.revents & POLLIN ? "IN|" : "", p.revents & POLLOUT ? "OUT|" : "",
              p.revents & POLLHUP ? "HUP|" : "", p.revents & POLLERR ? "ERR|" : "",
@@ -306,7 +312,11 @@ static const char *readstr(int fd, int n)
     i = (i + 1) % 4;
     char buf[64];
     ssize_t r = read(fd, buf, (size_t)n);
-    if (r < 0) snprintf(b[i], sizeof b[i], "read %s", en(errno));
+    if (r < 0) {
+        char *b4 = b[i];
+        const char *en3 = en(errno);
+        snprintf(b4, sizeof b[i], "read %s", en3);
+    }
     else snprintf(b[i], sizeof b[i], "read %zd", r);
     return b[i];
 }
@@ -317,7 +327,11 @@ static const char *writestr(int fd, int n)
     static int i = 0;
     i = (i + 1) % 4;
     ssize_t r = write(fd, "abcdefgh", (size_t)n);
-    if (r < 0) snprintf(b[i], sizeof b[i], "write %s", en(errno));
+    if (r < 0) {
+        char *b5 = b[i];
+        const char *en4 = en(errno);
+        snprintf(b5, sizeof b[i], "write %s", en4);
+    }
     else snprintf(b[i], sizeof b[i], "write %zd", r);
     return b[i];
 }
@@ -685,11 +699,13 @@ static void E(void)
     struct stat p, d, f;
     stat(fifo, &p);
     stat(dir, &d);
-    printf("E1 stat(path): %s; dev is the directory's: %d\n", statstr(&p), p.st_dev == d.st_dev);
+    const char *statstr1 = statstr(&p);
+    printf("E1 stat(path): %s; dev is the directory's: %d\n", statstr1, p.st_dev == d.st_dev);
 
     int rw = OPEN(fifo, O_RDWR);
     fstat(rw, &f);
-    printf("E2 fstat(O_RDWR): %s; ino is the path's: %d; dev is the path's: %d\n", statstr(&f),
+    const char *statstr2 = statstr(&f);
+    printf("E2 fstat(O_RDWR): %s; ino is the path's: %d; dev is the path's: %d\n", statstr2,
            f.st_ino == p.st_ino, f.st_dev == p.st_dev);
     struct stat before = f, after;
     sleep_ms(10);
@@ -697,19 +713,29 @@ static void E(void)
     fstat(rw, &after);
     int n = -1;
     if (ioctl(rw, FIONREAD, &n) < 0) n = -errno;
+    const char *statstr3 = statstr(&after);
+    int n1 = n;
+    int moved1 = moved(MTIM(before), MTIM(after));
+    int moved2 = moved(CTIM(before), CTIM(after));
+    int moved3 = moved(ATIM(before), ATIM(after));
     printf("E2 after the write: %s; FIONREAD=%d; mtime moved: %d; ctime moved: %d; atime moved: %d\n",
-           statstr(&after), n, moved(MTIM(before), MTIM(after)), moved(CTIM(before), CTIM(after)),
-           moved(ATIM(before), ATIM(after)));
+           statstr3, n1, moved1, moved2,
+           moved3);
     struct stat path_after;
     stat(fifo, &path_after);
-    printf("E2 stat(path) after the write: size=%lld; mtime moved: %d\n", (long long)path_after.st_size,
-           moved(MTIM(p), MTIM(path_after)));
+    long long st_size1 = (long long)path_after.st_size;
+    int moved4 = moved(MTIM(p), MTIM(path_after));
+    printf("E2 stat(path) after the write: size=%lld; mtime moved: %d\n", st_size1,
+           moved4);
     before = after;
     sleep_ms(10);
     printf("E2 %s\n", readstr(rw, 1));
     fstat(rw, &after);
-    printf("E2 after the read: size=%lld; atime moved: %d; mtime moved: %d\n", (long long)after.st_size,
-           moved(ATIM(before), ATIM(after)), moved(MTIM(before), MTIM(after)));
+    long long st_size2 = (long long)after.st_size;
+    int moved5 = moved(ATIM(before), ATIM(after));
+    int moved6 = moved(MTIM(before), MTIM(after));
+    printf("E2 after the read: size=%lld; atime moved: %d; mtime moved: %d\n", st_size2,
+           moved5, moved6);
 
     printf("E4 lseek(SEEK_CUR): ");
     off_t o = lseek(rw, 0, SEEK_CUR);
@@ -720,7 +746,8 @@ static void E(void)
 
     int fc = fchmod(rw, 0640);
     stat(fifo, &path_after);
-    printf("E5 fchmod(0640) through the descriptor: %s; stat(path) perm=%04o\n", fc < 0 ? en(errno) : "OK",
+    const char *fc1 = fc < 0 ? en(errno) : "OK";
+    printf("E5 fchmod(0640) through the descriptor: %s; stat(path) perm=%04o\n", fc1,
            (unsigned)(path_after.st_mode & 07777));
     close(rw);
 }
@@ -736,15 +763,19 @@ static void E3(void)
     fstat(w, &w_st);
     struct stat q;
     stat(fifo, &q);
-    printf("E3 read end:  %s; ino is the path's: %d\n", statstr(&r_st), r_st.st_ino == p.st_ino);
-    printf("E3 write end: %s; ino is the path's: %d\n", statstr(&w_st), w_st.st_ino == p.st_ino);
+    const char *statstr4 = statstr(&r_st);
+    printf("E3 read end:  %s; ino is the path's: %d\n", statstr4, r_st.st_ino == p.st_ino);
+    const char *statstr5 = statstr(&w_st);
+    printf("E3 write end: %s; ino is the path's: %d\n", statstr5, w_st.st_ino == p.st_ino);
     printf("E3 stat(path): size=%lld\n", (long long)q.st_size);
     int n = -1;
     int e = ioctl(w, FIONREAD, &n);
-    printf("E3 FIONREAD on the write end: %s %d\n", e < 0 ? en(errno) : "OK", n);
+    const char *e1 = e < 0 ? en(errno) : "OK";
+    printf("E3 FIONREAD on the write end: %s %d\n", e1, n);
     n = -1;
     e = ioctl(r, FIONREAD, &n);
-    printf("E3 FIONREAD on the read end: %s %d\n", e < 0 ? en(errno) : "OK", n);
+    const char *e2 = e < 0 ? en(errno) : "OK";
+    printf("E3 FIONREAD on the read end: %s %d\n", e2, n);
 }
 
 // ---------------------------------------------------------------- F

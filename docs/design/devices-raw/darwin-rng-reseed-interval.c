@@ -24,7 +24,9 @@ int main(int argc, char **argv) {
     for (unsigned i = 0; i < sizeof ms / sizeof *ms; i++) {
         force();
         usleep(ms[i] * 1000);
-        printf("%s: draw %d ms after a reseed: getentropy calls=%d\n", who, ms[i], draw());
+        int ms1 = ms[i];
+        int draw1 = draw();
+        printf("%s: draw %d ms after a reseed: getentropy calls=%d\n", who, ms1, draw1);
     }
     // Draws every 1 s after a reseed: does each draw restart the clock?
     force();

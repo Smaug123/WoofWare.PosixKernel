@@ -66,9 +66,11 @@ static void drain(int kq, const char *label)
     printf("%s\t", label);
     if (n < 0) { printf("kevent: %s\n", strerror(errno)); return; }
     if (n == 0) printf("nothing");
-    for (int i = 0; i < n; i++)
-        printf("%s%s:%s%s data=%lld", i ? "; " : "", who(out[i].ident), out[i].filter == EVFILT_READ ? "READ" : "WRITE",
+    for (int i = 0; i < n; i++) {
+        const char *who1 = who(out[i].ident);
+        printf("%s%s:%s%s data=%lld", i ? "; " : "", who1, out[i].filter == EVFILT_READ ? "READ" : "WRITE",
                (out[i].flags & EV_EOF) ? "+EOF" : "", (long long)out[i].data);
+    }
     printf("\n");
 }
 
@@ -77,7 +79,11 @@ static void reg(int kq, int fd)
     struct kevent ch[2];
     EV_SET(&ch[0], fd, EVFILT_READ, EV_ADD | EV_CLEAR, 0, 0, NULL);
     EV_SET(&ch[1], fd, EVFILT_WRITE, EV_ADD | EV_CLEAR, 0, 0, NULL);
-    if (kevent(kq, ch, 2, NULL, 0, NULL) != 0) printf("#\treg %s: %s\n", who((uintptr_t)fd), strerror(errno));
+    if (kevent(kq, ch, 2, NULL, 0, NULL) != 0) {
+        const char *who2 = who((uintptr_t)fd);
+        char *strerror1 = strerror(errno);
+        printf("#\treg %s: %s\n", who2, strerror1);
+    }
 }
 
 static char block[70000];
@@ -171,8 +177,10 @@ static void row(enum start s, enum op o, const char *op_name)
     case READ_EAGAIN_PROBE: rv = read(rd, buf, 1); break;
     }
     e = rv < 0 ? errno : 0;
-    snprintf(label, sizeof label, "%s\t%s\tafter (rv=%zd%s%s)", start_name(s), op_name, rv, e ? " " : "",
-             e ? strerror(e) : "");
+    const char *start_name1 = start_name(s);
+    char *e1 = e ? strerror(e) : "";
+    snprintf(label, sizeof label, "%s\t%s\tafter (rv=%zd%s%s)", start_name1, op_name, rv, e ? " " : "",
+             e1);
     drain(kq, label);
     close(kq);
     if (rd >= 0) close(rd);

@@ -46,6 +46,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -74,7 +75,14 @@
 #endif
 
 static FILE *o;
-#define P(...) fprintf(o, __VA_ARGS__)
+// A function rather than a macro, so that reading `o` is not an operand beside a row's calls.
+__attribute__((format(printf, 1, 2))) static void P(const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    vfprintf(o, format, args);
+    va_end(args);
+}
 
 static char scratch[] = "/tmp/darwin-devfsXXXXXX";
 static char filepath[256];
@@ -151,8 +159,9 @@ static const char *kind(mode_t m) {
 static void ts(const char *label, struct timespec t) { P(" %s=%lld.%09ld", label, (long long)t.tv_sec, t.tv_nsec); }
 
 static void pstat(const struct stat *s, int times) {
+    const char *kind1 = kind(s->st_mode);
     P(" %s mode=0%o dev=%u,%u(raw 0x%llx) ino=%llu nlink=%llu uid=%u gid=%u rdev=%u,%u(raw 0x%llx) size=%lld blksize=%ld blocks=%lld",
-      kind(s->st_mode), (unsigned)s->st_mode, (unsigned)major(s->st_dev), (unsigned)minor(s->st_dev),
+      kind1, (unsigned)s->st_mode, (unsigned)major(s->st_dev), (unsigned)minor(s->st_dev),
       (unsigned long long)(uint32_t)s->st_dev, (unsigned long long)s->st_ino, (unsigned long long)s->st_nlink,
       (unsigned)s->st_uid, (unsigned)s->st_gid, (unsigned)major(s->st_rdev), (unsigned)minor(s->st_rdev),
       (unsigned long long)(uint32_t)s->st_rdev, (long long)s->st_size, (long)s->st_blksize, (long long)s->st_blocks);
@@ -223,7 +232,9 @@ static void sec_stat(void) {
     for (size_t i = 0; i < sizeof links / sizeof *links; i++) {
         ssize_t n = readlink(links[i], b, sizeof b - 1);
         if (n >= 0) b[n] = 0;
-        P("READLINK %s %s%s%s\n", links[i], res(n), n >= 0 ? " -> " : "", n >= 0 ? b : "");
+        const char *links1 = links[i];
+        const char *res1 = res(n);
+        P("READLINK %s %s%s%s\n", links1, res1, n >= 0 ? " -> " : "", n >= 0 ? b : "");
     }
     const char *acc[] = {"/dev", "/dev/null", "/dev/tty", "/dev/stdin", "/dev/fd", "/dev/fd/10", "/dev/fd/15", "/dev/fd/16", "/dev/fd/99"};
     for (size_t i = 0; i < sizeof acc / sizeof *acc; i++) {
@@ -259,7 +270,11 @@ static void sec_statfs(void) {
     for (size_t i = 0; i < sizeof paths / sizeof *paths; i++) {
         struct statfs f;
         if (statfs(paths[i], &f) == 0) pstatfs(paths[i], &f);
-        else P("STATFS %s %s\n", paths[i], res(-1));
+        else {
+            const char *paths1 = paths[i];
+            const char *res2 = res(-1);
+            P("STATFS %s %s\n", paths1, res2);
+        }
     }
     const int fds[] = {10, 14, 12};
     for (size_t i = 0; i < sizeof fds / sizeof *fds; i++) {
@@ -291,10 +306,16 @@ static void sec_walk(void) {
     for (size_t i = 0; i < sizeof paths / sizeof *paths; i++) {
         struct stat s, l;
         P("WALK %s stat", paths[i]);
-        if (stat(paths[i], &s) == 0) P(" %s dev=0x%llx ino=%llu", kind(s.st_mode), (unsigned long long)(uint32_t)s.st_dev, (unsigned long long)s.st_ino);
+        if (stat(paths[i], &s) == 0) {
+            const char *kind2 = kind(s.st_mode);
+            P(" %s dev=0x%llx ino=%llu", kind2, (unsigned long long)(uint32_t)s.st_dev, (unsigned long long)s.st_ino);
+        }
         else P(" %s", res(-1));
         P(" | lstat");
-        if (lstat(paths[i], &l) == 0) P(" %s dev=0x%llx ino=%llu", kind(l.st_mode), (unsigned long long)(uint32_t)l.st_dev, (unsigned long long)l.st_ino);
+        if (lstat(paths[i], &l) == 0) {
+            const char *kind3 = kind(l.st_mode);
+            P(" %s dev=0x%llx ino=%llu", kind3, (unsigned long long)(uint32_t)l.st_dev, (unsigned long long)l.st_ino);
+        }
         else P(" %s", res(-1));
         P("\n");
     }
@@ -304,7 +325,9 @@ static void sec_walk(void) {
     const char *dirs[] = {"/dev", "..", "/dev/fd", "..", "/dev/fd/11", "/dev/fd/10", "/dev/stdin", "/dev/null"};
     for (size_t i = 0; i < sizeof dirs / sizeof *dirs; i++) {
         int r = chdir(dirs[i]);
-        P("CHDIR %s %s", dirs[i], res(r));
+        const char *dirs1 = dirs[i];
+        const char *res3 = res(r);
+        P("CHDIR %s %s", dirs1, res3);
         char *c = getcwd(cwd, sizeof cwd);
         P(" getcwd=%s\n", c ? c : en(errno));
     }
@@ -320,7 +343,10 @@ static void sec_walk(void) {
         P(" getcwd=%s", getcwd(cwd, sizeof cwd) ? cwd : en(errno));
         struct stat s;
         P(" fstatat(fd,\"10\")");
-        if (fstatat(d, "10", &s, 0) == 0) P(" %s ino=%llu", kind(s.st_mode), (unsigned long long)s.st_ino);
+        if (fstatat(d, "10", &s, 0) == 0) {
+            const char *kind4 = kind(s.st_mode);
+            P(" %s ino=%llu", kind4, (unsigned long long)s.st_ino);
+        }
         else P(" %s", res(-1));
         int g = openat(d, "10", O_RDONLY);
         P(" openat(fd,\"10\") %s", res(g));
@@ -428,7 +454,10 @@ static void sec_fdsem(void) {
             char path[32];
             snprintf(path, sizeof path, "/dev/fd/%d", origs[i].fd);
             g = open(path, modes[m]);
-            P("FDMODE orig=%s open %s %s", origs[i].fdname, mn[m], res(g));
+            const char *fdname1 = origs[i].fdname;
+            const char *mn1 = mn[m];
+            const char *res4 = res(g);
+            P("FDMODE orig=%s open %s %s", fdname1, mn1, res4);
             if (g >= 0) { P(" getfl=0x%x", fcntl(g, F_GETFL)); close(g); }
             P("\n");
         }
@@ -442,7 +471,9 @@ static void sec_fdsem(void) {
     for (size_t i = 0; i < sizeof extra / sizeof *extra; i++) {
         fstat(10, &a);
         g = open("/dev/fd/10", extra[i].flags, 0600);
-        P("FDFLAGS /dev/fd/10 %s %s", extra[i].name, res(g));
+        const char *name1 = extra[i].name;
+        const char *res5 = res(g);
+        P("FDFLAGS /dev/fd/10 %s %s", name1, res5);
         if (g >= 0) close(g);
         fstat(10, &s);
         P(" file_size_before=%lld after=%lld\n", (long long)a.st_size, (long long)s.st_size);
@@ -452,10 +483,15 @@ static void sec_fdsem(void) {
     for (size_t i = 0; i < sizeof others / sizeof *others; i++) {
         for (int m = 0; m < 3; m++) {
             g = open(others[i], modes[m] | (i == 0 && m == 0 ? O_DIRECTORY : 0));
-            P("FDOPEN %s %s%s %s", others[i], mn[m], i == 0 && m == 0 ? "|O_DIRECTORY" : "", res(g));
+            const char *others1 = others[i];
+            const char *mn2 = mn[m];
+            const char *res6 = res(g);
+            P("FDOPEN %s %s%s %s", others1, mn2, i == 0 && m == 0 ? "|O_DIRECTORY" : "", res6);
             if (g >= 0) {
                 fstat(g, &s);
-                P(" getfl=0x%x kind=%s ino=%llu", fcntl(g, F_GETFL), kind(s.st_mode), (unsigned long long)s.st_ino);
+                int fcntl1 = fcntl(g, F_GETFL);
+                const char *kind5 = kind(s.st_mode);
+                P(" getfl=0x%x kind=%s ino=%llu", fcntl1, kind5, (unsigned long long)s.st_ino);
                 close(g);
             }
             P("\n");
@@ -566,7 +602,9 @@ static void node_ops(const char *path) {
                         "O_RDONLY|O_NOFOLLOW", "O_WRONLY|O_TRUNC", "O_RDONLY|O_NONBLOCK"};
     for (int m = 0; m < 9; m++) {
         int fd = open(path, modes[m], 0600);
-        P("OPEN %s %s %s", path, mn[m], res(fd));
+        const char *mn3 = mn[m];
+        const char *res7 = res(fd);
+        P("OPEN %s %s %s", path, mn3, res7);
         if (fd >= 0) {
             struct stat s;
             fstat(fd, &s);
@@ -775,7 +813,10 @@ static void sec_tty(void) {
             stat("/dev/tty", &ns_);
             P(" fstat:");
             pstat(&ts_, 0);
-            P(" | same_as_slave=%d same_as_node=%d isatty=%d", same_id(&ts_, &ss), same_id(&ts_, &ns_), isatty(fd));
+            int same_id1 = same_id(&ts_, &ss);
+            int same_id2 = same_id(&ts_, &ns_);
+            int isatty1 = isatty(fd);
+            P(" | same_as_slave=%d same_as_node=%d isatty=%d", same_id1, same_id2, isatty1);
             int avail = -1;
             const char *fionread = res(ioctl(fd, FIONREAD, &avail));
             P(" FIONREAD=%s(%d)", fionread, avail);

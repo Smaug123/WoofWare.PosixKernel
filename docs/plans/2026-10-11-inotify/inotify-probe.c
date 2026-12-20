@@ -87,7 +87,11 @@ static const char *rc(long result)
     static char b[8][48];
     static int k = 0;
     k = (k + 1) % 8;
-    if (result < 0) snprintf(b[k], sizeof b[k], "-1 %s", en(errno));
+    if (result < 0) {
+        char *b1 = b[k];
+        const char *en1 = en(errno);
+        snprintf(b1, sizeof b[k], "-1 %s", en1);
+    }
     else snprintf(b[k], sizeof b[k], "%ld", result);
     return b[k];
 }
@@ -168,11 +172,12 @@ static const char *drain(int fd)
         ssize_t n = read(fd, buf, sizeof buf);
         if (n < 0) {
             if (errno == EAGAIN) break;
-            char line[64]; snprintf(line, sizeof line, "%sREAD %s", rendered[0] ? " | " : "", en(errno)); strcat(rendered, line);
+            char line[64]; char *rendered1 = rendered[0] ? " | " : ""; const char *en2 = en(errno); snprintf(line, sizeof line, "%sREAD %s", rendered1, en2); strcat(rendered, line);
             break;
         }
         if (n == 0) { strcat(rendered, rendered[0] ? " | READ 0" : "READ 0"); break; }
-        drainCount += renderEvents(buf, n);
+        int renderEvents1 = renderEvents(buf, n);
+        drainCount += renderEvents1;
     }
     if (!rendered[0]) strcpy(rendered, "(none)");
     return rendered;
@@ -237,7 +242,9 @@ static void sectionI(void)
     int pr = poll(&p, 1, 0);
     int avail = -1;
     int ir = ioctl(a, FIONREAD, &avail);
-    line("I", "empty", "poll(IN|OUT|PRI|RDHUP, 0)=%d revents=0x%x; FIONREAD=%s avail=%d", pr, p.revents, rc(ir), avail);
+    int revents1 = p.revents;
+    const char *rc1 = rc(ir);
+    line("I", "empty", "poll(IN|OUT|PRI|RDHUP, 0)=%d revents=0x%x; FIONREAD=%s avail=%d", pr, revents1, rc1, avail);
     char buf[64];
     line("I", "read-nonblocking-empty", "read(64)=%s", rc(read(b, buf, sizeof buf)));
     line("I", "write", "write(inotify, 1 byte)=%s", rc(write(a, "x", 1)));
@@ -662,11 +669,13 @@ static void sectionK(void)
     const struct inotify_event *e1 = (const struct inotify_event *)buf;
     const struct inotify_event *e2 = (const struct inotify_event *)(buf + sizeof *e1 + e1->len);
     const struct inotify_event *e3 = (const struct inotify_event *)(buf + 2 * (sizeof *e1 + e1->len));
-    line("K", "adjacent-renames", "events=%d cookie1=cookie2:%d cookie3-cookie1=%d", renderEvents(buf, n), e1->cookie == e2->cookie, (int)(e3->cookie - e1->cookie));
+    int renderEvents2 = renderEvents(buf, n);
+    line("K", "adjacent-renames", "events=%d cookie1=cookie2:%d cookie3-cookie1=%d", renderEvents2, e1->cookie == e2->cookie, (int)(e3->cookie - e1->cookie));
     line("K", "first-cookie", "%u ~boot", e1->cookie);
     ssize_t n2 = read(fd2, buf, sizeof buf);
     const struct inotify_event *o1 = (const struct inotify_event *)buf;
-    line("K", "second-instance", "events=%d same cookie as first instance=%d", renderEvents(buf, n2), o1->cookie == e1->cookie);
+    int renderEvents3 = renderEvents(buf, n2);
+    line("K", "second-instance", "events=%d same cookie as first instance=%d", renderEvents3, o1->cookie == e1->cookie);
     close(fd); close(fd2);
 }
 
@@ -731,7 +740,9 @@ static void sectionO(void)
             const struct inotify_event *e = (const struct inotify_event *)(buf + pos);
             if (e->mask & IN_Q_OVERFLOW) {
                 overflowAt = total;
-                snprintf(overflowRecord, sizeof overflowRecord, "wd=%d mask=%s cookie=%u len=%u", e->wd, maskNames(e->mask), e->cookie, e->len);
+                int wd3 = e->wd;
+                const char *maskNames1 = maskNames(e->mask);
+                snprintf(overflowRecord, sizeof overflowRecord, "wd=%d mask=%s cookie=%u len=%u", wd3, maskNames1, e->cookie, e->len);
             } else if (overflowAt >= 0) afterOverflow++;
             total++;
             pos += sizeof *e + e->len;

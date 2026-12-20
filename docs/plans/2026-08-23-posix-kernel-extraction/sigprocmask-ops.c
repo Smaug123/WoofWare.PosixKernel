@@ -208,9 +208,13 @@ struct how_row { enum route r; int how; int with_set; };
 static void how_body(int fd, void *arg)
 {
     struct how_row *row = arg;
-    set_current(bit(SIGHUP) | bit(SIGINT));
+    uint64_t bit1 = bit(SIGHUP);
+    uint64_t bit2 = bit(SIGINT);
+    set_current(bit1 | bit2);
     sigset_t set, old;
-    set_bits(&set, bit(SIGINT) | bit(SIGTERM));
+    uint64_t bit3 = bit(SIGINT);
+    uint64_t bit4 = bit(SIGTERM);
+    set_bits(&set, bit3 | bit4);
     memset(&old, 0xA5, sizeof old);
     int ret = call(row->r, row->how, row->with_set ? &set : NULL, &old);
     report(fd, ret, errno, &old);
@@ -222,9 +226,13 @@ struct size_row { size_t size; int with_set; int how; };
 static void size_body(int fd, void *arg)
 {
     struct size_row *row = arg;
-    set_current(bit(SIGHUP) | bit(SIGINT));
+    uint64_t bit18 = bit(SIGHUP);
+    uint64_t bit19 = bit(SIGINT);
+    set_current(bit18 | bit19);
     sigset_t set, old;
-    set_bits(&set, bit(SIGINT) | bit(SIGTERM));
+    uint64_t bit20 = bit(SIGINT);
+    uint64_t bit21 = bit(SIGTERM);
+    set_bits(&set, bit20 | bit21);
     memset(&old, 0xA5, sizeof old);
     errno = 0;
     int ret = (int)syscall(SYS_rt_sigprocmask, row->how, row->with_set ? &set : NULL, &old, row->size);
@@ -235,7 +243,11 @@ static void rt_body(int fd, void *arg)
 {
     (void)arg;
     sigset_t set, old;
-    set_bits(&set, bit(32) | bit(33) | bit(SIGHUP));
+    uint64_t bit28 = bit(32);
+    uint64_t bit29 = bit(33);
+    uint64_t bit22 = bit28 | bit29;
+    uint64_t bit23 = bit(SIGHUP);
+    set_bits(&set, bit22 | bit23);
     errno = 0;
     int ret = (int)syscall(SYS_rt_sigprocmask, SIG_BLOCK, &set, NULL, (size_t)8);
     out(fd, " raw-block ret=%d errno=%d", ret, ret == 0 ? 0 : errno);
@@ -254,9 +266,15 @@ static void rt_body(int fd, void *arg)
     out(fd, " libc-setmask-hup ret=%d raw-now=%llx", ret, (unsigned long long)current());
     // And SIG_UNBLOCK of a set holding 32 and 33 through glibc, from a mask
     // holding them.
-    set_current(bit(32) | bit(33) | bit(SIGHUP));
+    uint64_t bit30 = bit(32);
+    uint64_t bit31 = bit(33);
+    uint64_t bit24 = bit30 | bit31;
+    uint64_t bit25 = bit(SIGHUP);
+    set_current(bit24 | bit25);
     sigset_t rt_set;
-    set_bits(&rt_set, bit(32) | bit(33));
+    uint64_t bit26 = bit(32);
+    uint64_t bit27 = bit(33);
+    set_bits(&rt_set, bit26 | bit27);
     ret = sigprocmask(SIG_UNBLOCK, &rt_set, NULL);
     out(fd, " libc-unblock-rt ret=%d raw-now=%llx", ret, (unsigned long long)current());
 }
@@ -403,7 +421,10 @@ static void unblock_body(int fd, void *arg)
     }
     set_current(all);
     for (int i = 0; i < 3; i++) {
-        if (thread_directed) pthread_kill(pthread_self(), sigs[i]);
+        if (thread_directed) {
+            pthread_t pthread_self1 = pthread_self();
+            pthread_kill(pthread_self1, sigs[i]);
+        }
         else kill(getpid(), sigs[i]);
     }
     int before = g_count;
@@ -423,8 +444,14 @@ int main(void)
     printf("# %s %s %s, uid %d\n", u.sysname, u.release, u.machine, (int)getuid());
     printf("# flavour %s SIG_BLOCK %d SIG_UNBLOCK %d SIG_SETMASK %d sizeof(sigset_t) %zu\n", FLAVOUR, SIG_BLOCK,
            SIG_UNBLOCK, SIG_SETMASK, sizeof(sigset_t));
-    printf("# start mask HUP|INT = %llx, set INT|TERM = %llx\n", (unsigned long long)(bit(SIGHUP) | bit(SIGINT)),
-           (unsigned long long)(bit(SIGINT) | bit(SIGTERM)));
+    uint64_t bit12 = bit(SIGHUP);
+    uint64_t bit13 = bit(SIGINT);
+    unsigned long long bit5 = (unsigned long long)(bit12 | bit13);
+    uint64_t bit14 = bit(SIGINT);
+    uint64_t bit15 = bit(SIGTERM);
+    unsigned long long bit6 = (unsigned long long)(bit14 | bit15);
+    printf("# start mask HUP|INT = %llx, set INT|TERM = %llx\n", bit5,
+           bit6);
 
     int hows[] = { SIG_BLOCK, SIG_UNBLOCK, SIG_SETMASK, -1, 0, 1, 2, 3, 4, 5, 100, INT_MAX, INT_MIN };
     char tag[128];
@@ -491,18 +518,28 @@ int main(void)
         in_child(tag, threads_body, &route);
     }
 
+    uint64_t bit7 = bit(SIGTERM);
+    uint64_t bit16 = bit(SIGHUP);
+    uint64_t bit17 = bit(SIGINT);
+    uint64_t bit8 = bit16 | bit17;
+    uint64_t bit9 = bit(SIGTERM);
     struct { int how; uint64_t set; } spreads[] = {
-        { SIG_BLOCK, bit(SIGTERM) },
-        { SIG_UNBLOCK, bit(SIGHUP) | bit(SIGINT) },
-        { SIG_SETMASK, bit(SIGTERM) },
+        { SIG_BLOCK, bit7 },
+        { SIG_UNBLOCK, bit8 },
+        { SIG_SETMASK, bit9 },
     };
     for (int r = LIBC; r <= RAW_PTHREAD; r++) {
         if (!route_exists((enum route)r)) continue;
         for (size_t i = 0; i < sizeof spreads / sizeof spreads[0]; i++) {
             struct spread_row row = { (enum route)r, spreads[i].how, spreads[i].set };
-            snprintf(tag, sizeof tag, "spread %s how=%d set=%llx (main %llx, second %llx)", route_name[r],
-                     spreads[i].how, (unsigned long long)spreads[i].set, (unsigned long long)bit(SIGHUP),
-                     (unsigned long long)bit(SIGINT));
+            const char *route_name1 = route_name[r];
+            int how1 = spreads[i].how;
+            unsigned long long set1 = (unsigned long long)spreads[i].set;
+            unsigned long long bit10 = (unsigned long long)bit(SIGHUP);
+            unsigned long long bit11 = (unsigned long long)bit(SIGINT);
+            snprintf(tag, sizeof tag, "spread %s how=%d set=%llx (main %llx, second %llx)", route_name1,
+                     how1, set1, bit10,
+                     bit11);
             in_child(tag, spread_body, &row);
         }
     }

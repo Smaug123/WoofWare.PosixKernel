@@ -226,9 +226,15 @@ static void section_b(void)
         arm(0);
         // "slept": cut short by the timer, or took at least 15 ms.
         int slept = (err == EINTR && alarms > 0) || elapsed >= 15000;
+        const char *name1 = changes[c].name;
+        const char *name2 = fds[f].name;
+        int nevents1 = nevents[n];
+        const char *name3 = events[e].name;
+        const char *name4 = timeouts[t].name;
+        const char *ename1 = ename(err);
         printf("B\t%s\t%s\t%d\t%s\t%s\trv=%d\t%s\tslept=%d\t%lld\n",
-               changes[c].name, fds[f].name, nevents[n], events[e].name, timeouts[t].name,
-               rv, ename(err), slept, (long long)elapsed);
+               name1, name2, nevents1, name3, name4,
+               rv, ename1, slept, (long long)elapsed);
     }
 
     close(kqdup); close(kq); close(sock); close(pipefd[0]); close(pipefd[1]); close(file);
@@ -273,7 +279,9 @@ static void section_c(void)
         int err = rv < 0 ? errno : 0;
         int64_t elapsed = now_us() - start;
         arm(0);
-        printf("C\t%s\trv=%d\t%s\telapsed=%lld\n", longs[i].name, rv, ename(err), (long long)elapsed);
+        const char *name5 = longs[i].name;
+        const char *ename2 = ename(err);
+        printf("C\t%s\trv=%d\t%s\telapsed=%lld\n", name5, rv, ename2, (long long)elapsed);
     }
     close(kq);
 }
@@ -296,8 +304,9 @@ static void section_d(void)
         int err = rv < 0 ? errno : 0;
         int64_t elapsed = now_us() - start;
         arm(0);
+        const char *ename3 = ename(err);
         printf("D\tSA_RESTART=%d timeout=%s\trv=%d\t%s\telapsed=%lld\talarms=%d\n", restart, timed ? "2s" : "NULL", rv,
-               ename(err), (long long)elapsed, (int)alarms);
+               ename3, (long long)elapsed, (int)alarms);
     }
     close(kq);
 }
@@ -380,12 +389,22 @@ static void section_e(void)
         if (row == 5) pthread_join(t2, NULL);
         pthread_join(tc, NULL);
 
-        printf("E%d\ttrial=%d\tsleeper1(fd %d) rv=%d %s %lldus%s", row, trial, s1.fd, s1.rv, ename(s1.err),
+        int fd1 = s1.fd;
+        int rv2 = s1.rv;
+        const char *ename4 = ename(s1.err);
+        printf("E%d\ttrial=%d\tsleeper1(fd %d) rv=%d %s %lldus%s", row, trial, fd1, rv2, ename4,
                (long long)s1.elapsed, rescued1 ? " (rescued)" : "");
-        if (row == 5)
-            printf("\tsleeper2(fd %d) rv=%d %s %lldus%s", s2.fd, s2.rv, ename(s2.err), (long long)s2.elapsed,
+        if (row == 5) {
+            int fd2 = s2.fd;
+            int rv3 = s2.rv;
+            const char *ename5 = ename(s2.err);
+            printf("\tsleeper2(fd %d) rv=%d %s %lldus%s", fd2, rv3, ename5, (long long)s2.elapsed,
                    rescued2 ? " (rescued)" : "");
-        printf("\tclose(%d) rv=%d %s %lldus\tnext-open=%d", c.victim, c.rv, ename(c.err), (long long)c.duration,
+        }
+        int victim1 = c.victim;
+        int rv4 = c.rv;
+        const char *ename6 = ename(c.err);
+        printf("\tclose(%d) rv=%d %s %lldus\tnext-open=%d", victim1, rv4, ename6, (long long)c.duration,
                c.reused);
         if (row == 8) {
             struct kevent out[1];
@@ -426,7 +445,10 @@ static void section_f(void)
     sleep_ms(50);
     close(k);
     pthread_join(t1, NULL);
-    printf("F\tsleeper(fd %d) rv=%d %s\n", s1.fd, s1.rv, ename(s1.err));
+    int fd3 = s1.fd;
+    int rv5 = s1.rv;
+    const char *ename7 = ename(s1.err);
+    printf("F\tsleeper(fd %d) rv=%d %s\n", fd3, rv5, ename7);
 
     struct { const char *name; int n; const struct kevent *list; } changes[] = {
         { "0/NULL", 0, NULL }, { "1/unreadable", 1, (const struct kevent *)8 }, { "-1/NULL", -1, NULL },
@@ -450,7 +472,11 @@ static void section_f(void)
         int64_t elapsed = now_us() - start;
         arm(0);
         int slept = (err == EINTR && alarms > 0) || elapsed >= 15000;
-        printf("F\t%s\t%d\t%s\trv=%d\t%s\tslept=%d\n", changes[c].name, nevents[n], timeouts[t].name, rv, ename(err),
+        const char *name6 = changes[c].name;
+        int nevents2 = nevents[n];
+        const char *name7 = timeouts[t].name;
+        const char *ename8 = ename(err);
+        printf("F\t%s\t%d\t%s\trv=%d\t%s\tslept=%d\n", name6, nevents2, name7, rv, ename8,
                slept);
     }
     errno = 0;

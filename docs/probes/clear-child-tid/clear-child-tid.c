@@ -176,7 +176,8 @@ static void *waiter_main(void *arg) {
     errno = 0;
     w->ret = futex_wait(w->word, w->op);
     w->err = w->ret < 0 ? errno : 0;
-    w->took = now_ms() - w->started;
+    long now_ms1 = now_ms();
+    w->took = now_ms1 - w->started;
     return NULL;
 }
 
@@ -203,7 +204,9 @@ static const char *ename(int e) {
 }
 
 static void print_waiter(const struct waiter *w) {
-    printf("ret=%ld errno=%s took=%ld", w->ret, ename(w->err), w->took);
+    long ret1 = w->ret;
+    const char *ename1 = ename(w->err);
+    printf("ret=%ld errno=%s took=%ld", ret1, ename1, w->took);
 }
 
 static void print_cell(const struct cell *c) {

@@ -78,7 +78,10 @@ int main(void) {
         setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
         int flags = 0;
         if (mode == 1) flags = MSG_DONTWAIT;
-        if (mode == 2) fcntl(s, F_SETFL, fcntl(s, F_GETFL) | O_NONBLOCK);
+        if (mode == 2) {
+            int fileFlags = fcntl(s, F_GETFL);
+            fcntl(s, F_SETFL, fileFlags | O_NONBLOCK);
+        }
         struct iovec iov[1] = { { payload + 10, lens[i] } };
         struct msghdr m = { .msg_iov = iov, .msg_iovlen = 1 };
         errno = 0;
@@ -86,7 +89,9 @@ int main(void) {
         ssize_t r = sendmsg(s, &m, flags);
         int e = errno;
         double took = now_ms() - start;
-        printf("shut=%d mode=%s len=%#zx: sendmsg=%zd %s slept=%s\n", shut, mode == 0 ? "blocking" : mode == 1 ? "dontwait" : "nonblock", lens[i], r, r < 0 ? strerror(e) : "", took >= 100 ? "yes" : "no");
+        size_t lens1 = lens[i];
+        char *r1 = r < 0 ? strerror(e) : "";
+        printf("shut=%d mode=%s len=%#zx: sendmsg=%zd %s slept=%s\n", shut, mode == 0 ? "blocking" : mode == 1 ? "dontwait" : "nonblock", lens1, r, r1, took >= 100 ? "yes" : "no");
         close(s);
         close(p);
     }

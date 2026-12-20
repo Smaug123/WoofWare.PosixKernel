@@ -117,7 +117,9 @@ static void path(char *out, const char *name) {
 }
 
 static void die(const char *what) {
-  fprintf(stderr, "FATAL %s: %s\n", what, strerror(errno));
+  FILE *stderrp1 = stderr;
+  char *strerror1 = strerror(errno);
+  fprintf(stderrp1, "FATAL %s: %s\n", what, strerror1);
   exit(2);
 }
 
@@ -635,10 +637,12 @@ static void row(const char *state, const char *op) {
   }
   if (held_fd >= 0)
     close(held_fd);
+  int atimeMoved = !same(ATIM(before), ATIM(after));
+  int mtimeMoved = !same(MTIM(before), MTIM(after));
+  int ctimeMoved = !same(CTIM(before), CTIM(after));
   printf("%s %s %s ret=%ld atime=%lld.%09ld->%lld.%09ld moved=%d mtime=%d ctime=%d events=%s\n", label,
          state, op, r, (long long)ATIM(before).tv_sec, ATIM(before).tv_nsec,
-         (long long)ATIM(after).tv_sec, ATIM(after).tv_nsec, !same(ATIM(before), ATIM(after)),
-         !same(MTIM(before), MTIM(after)), !same(CTIM(before), CTIM(after)), ev);
+         (long long)ATIM(after).tv_sec, ATIM(after).tv_nsec, atimeMoved, mtimeMoved, ctimeMoved, ev);
   fflush(stdout);
 }
 
@@ -671,11 +675,13 @@ static void clock_rows(void) {
       long r = do_op(ops[i]);
       if (stat_target(t, &after) != 0)
         die("stat after");
+      int atimeMoved = !same(ATIM(before), ATIM(after));
+      int mtimeMoved = !same(MTIM(before), MTIM(after));
+      int ctimeMoved = !same(CTIM(before), CTIM(after));
       printf("%s clock+%lds %s ret=%ld atime=%lld.%09ld->%lld.%09ld moved=%d mtime=%d ctime=%d "
              "atime-after-mtime=%d atime-after-ctime=%d\n",
              label, offsets[j], ops[i], r, (long long)ATIM(before).tv_sec, ATIM(before).tv_nsec,
-             (long long)ATIM(after).tv_sec, ATIM(after).tv_nsec, !same(ATIM(before), ATIM(after)),
-             !same(MTIM(before), MTIM(after)), !same(CTIM(before), CTIM(after)),
+             (long long)ATIM(after).tv_sec, ATIM(after).tv_nsec, atimeMoved, mtimeMoved, ctimeMoved,
              ATIM(before).tv_sec > MTIM(before).tv_sec ||
                  (ATIM(before).tv_sec == MTIM(before).tv_sec &&
                   ATIM(before).tv_nsec > MTIM(before).tv_nsec),

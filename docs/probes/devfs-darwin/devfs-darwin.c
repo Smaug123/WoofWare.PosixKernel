@@ -103,9 +103,10 @@ static void stat_row(const char *path) {
     printf("STAT\t%s\t-> %s\n", path, errname(errno));
     return;
   }
+  const char *typeof_mode1 = typeof_mode(s.st_mode);
   printf("STAT\t%s\ttype=%s mode=0%o uid=%u gid=%u ino=%llu nlink=%u size=%lld blksize=%d blocks=%lld "
          "rdev=%d,%d dev=0x%x atime=%ld.%09ld mtime=%ld.%09ld ctime=%ld.%09ld birth=%ld.%09ld\n",
-         path, typeof_mode(s.st_mode), s.st_mode & 07777, s.st_uid, s.st_gid, (unsigned long long)s.st_ino,
+         path, typeof_mode1, s.st_mode & 07777, s.st_uid, s.st_gid, (unsigned long long)s.st_ino,
          s.st_nlink, (long long)s.st_size, s.st_blksize, (long long)s.st_blocks, major(s.st_rdev),
          minor(s.st_rdev), (unsigned)s.st_dev, s.st_atimespec.tv_sec, s.st_atimespec.tv_nsec,
          s.st_mtimespec.tv_sec, s.st_mtimespec.tv_nsec, s.st_ctimespec.tv_sec, s.st_ctimespec.tv_nsec,
@@ -620,18 +621,23 @@ int main(void) {
       int e = errno;
       struct stat t;
       lstat("/dev/console", &t);
+      const char *r1 = r == 0 ? "ok" : errname(e);
       printf("CONSOLE\tchmod(same mode 0%o)\t-> %s clock=%.9f mode=0%o ctime=%ld.%09ld\n", mode,
-             r == 0 ? "ok" : errname(e), c, t.st_mode & 07777, t.st_ctimespec.tv_sec, t.st_ctimespec.tv_nsec);
+             r1, c, t.st_mode & 07777, t.st_ctimespec.tv_sec, t.st_ctimespec.tv_nsec);
       r = chown("/dev/console", s.st_uid, s.st_gid);
       e = errno;
-      printf("CONSOLE\tchown(same owner %u:%u)\t-> %s\n", s.st_uid, s.st_gid, r == 0 ? "ok" : errname(e));
+      uid_t st_uid1 = s.st_uid;
+      gid_t st_gid1 = s.st_gid;
+      const char *r2 = r == 0 ? "ok" : errname(e);
+      printf("CONSOLE\tchown(same owner %u:%u)\t-> %s\n", st_uid1, st_gid1, r2);
       struct timespec ts[2] = {{1000000000, 123456789}, {1000000001, 987654321}};
       r = utimensat(AT_FDCWD, "/dev/console", ts, 0);
       e = errno;
       lstat("/dev/console", &t);
+      const char *r3 = r == 0 ? "ok" : errname(e);
       printf("CONSOLE\tutimensat(1000000000.123456789, 1000000001.987654321)\t-> %s atime=%ld.%09ld "
              "mtime=%ld.%09ld\n",
-             r == 0 ? "ok" : errname(e), t.st_atimespec.tv_sec, t.st_atimespec.tv_nsec, t.st_mtimespec.tv_sec,
+             r3, t.st_atimespec.tv_sec, t.st_atimespec.tv_nsec, t.st_mtimespec.tv_sec,
              t.st_mtimespec.tv_nsec);
       // Explicit times at the edges: what devfs stores for each, through
       // utimensat (atime, mtime) and the birth time it then reports.
@@ -657,16 +663,20 @@ int main(void) {
         r = utimensat(AT_FDCWD, "/dev/console", e2, 0);
         e = errno;
         lstat("/dev/console", &t);
+        long long sec1 = edges[i].sec;
+        long nsec1 = edges[i].nsec;
+        const char *r4 = r == 0 ? "ok" : errname(e);
         printf("CONSOLE\tutimensat(%lld.%ld both)\t-> %s atime=%ld.%09ld mtime=%ld.%09ld ctime=%ld.%09ld "
                "birth=%ld.%09ld clock=%.9f\n",
-               edges[i].sec, edges[i].nsec, r == 0 ? "ok" : errname(e), t.st_atimespec.tv_sec,
+               sec1, nsec1, r4, t.st_atimespec.tv_sec,
                t.st_atimespec.tv_nsec, t.st_mtimespec.tv_sec, t.st_mtimespec.tv_nsec, t.st_ctimespec.tv_sec,
                t.st_ctimespec.tv_nsec, t.st_birthtimespec.tv_sec, t.st_birthtimespec.tv_nsec, c2);
       }
       r = utimensat(AT_FDCWD, "/dev/console", orig, 0);
       e = errno;
       lstat("/dev/console", &t);
-      printf("CONSOLE\trestore times\t-> %s atime=%ld.%09ld mtime=%ld.%09ld\n", r == 0 ? "ok" : errname(e),
+      const char *r5 = r == 0 ? "ok" : errname(e);
+      printf("CONSOLE\trestore times\t-> %s atime=%ld.%09ld mtime=%ld.%09ld\n", r5,
              t.st_atimespec.tv_sec, t.st_atimespec.tv_nsec, t.st_mtimespec.tv_sec, t.st_mtimespec.tv_nsec);
     } else {
       printf("CONSOLE\tskipped: /dev/console is not the caller's\n");

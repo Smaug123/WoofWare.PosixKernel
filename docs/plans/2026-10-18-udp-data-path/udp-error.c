@@ -133,7 +133,10 @@ static const char *peer(int s)
     struct sockaddr_in a;
     socklen_t len = sizeof a;
     if (getpeername(s, (struct sockaddr *)&a, &len) != 0) snprintf(b, 64, "getpeername %s", ename(errno));
-    else snprintf(b, 64, "peer %s:%u", inet_ntoa(a.sin_addr), ntohs(a.sin_port));
+    else {
+        char *inet_ntoa1 = inet_ntoa(a.sin_addr);
+        snprintf(b, 64, "peer %s:%u", inet_ntoa1, ntohs(a.sin_port));
+    }
     return b;
 }
 
@@ -145,7 +148,10 @@ static const char *self(int s)
     struct sockaddr_in a;
     socklen_t len = sizeof a;
     if (getsockname(s, (struct sockaddr *)&a, &len) != 0) snprintf(b, 64, "getsockname %s", ename(errno));
-    else snprintf(b, 64, "self %s:%u", inet_ntoa(a.sin_addr), ntohs(a.sin_port));
+    else {
+        char *inet_ntoa2 = inet_ntoa(a.sin_addr);
+        snprintf(b, 64, "self %s:%u", inet_ntoa2, ntohs(a.sin_port));
+    }
     return b;
 }
 
@@ -191,7 +197,11 @@ int main(void)
         const char *names[] = { "net.inet.udp.port_unreach_rlc_enable", "net.inet.udp.port_unreach_rlc_bucket_ms", "net.inet.udp.port_unreach_rlc_use_ts", "net.inet.udp.blackhole", "net.inet.icmp.suppress_icmp_port_unreach" };
         for (unsigned i = 0; i < sizeof names / sizeof *names; i++) {
             int v = -1; size_t len = sizeof v;
-            if (sysctlbyname(names[i], &v, &len, NULL, 0) != 0) printf("Y0 %s: %s\n", names[i], ename(errno));
+            if (sysctlbyname(names[i], &v, &len, NULL, 0) != 0) {
+                const char *names1 = names[i];
+                const char *ename1 = ename(errno);
+                printf("Y0 %s: %s\n", names1, ename1);
+            }
             else printf("Y0 %s=%d\n", names[i], v);
         }
     }
@@ -417,7 +427,9 @@ int main(void)
             }
             int e = errno;
             int n3 = epoll_wait(ep, &got, 1, 0); unsigned e3 = n3 > 0 ? got.events : 0;
-            printf("Y8 epoll IN|OUT|ET registered with the error pending: %d:0x%x, again %d; %s: %s; then %d:0x%x\n", n1, e1, n2, calls[i], res(r, e), n3, e3);
+            const char *calls1 = calls[i];
+            const char *res1 = res(r, e);
+            printf("Y8 epoll IN|OUT|ET registered with the error pending: %d:0x%x, again %d; %s: %s; then %d:0x%x\n", n1, e1, n2, calls1, res1, n3, e3);
             close(ep); close(c);
         }
         int c = bound();

@@ -81,7 +81,8 @@ static int64_t row_start;
 
 static int64_t ms_since_start(void)
 {
-    return (now_ns() - row_start) / 1000000;
+    int64_t now_ns1 = now_ns();
+    return (now_ns1 - row_start) / 1000000;
 }
 
 static void sleep_ms(int ms)
@@ -219,7 +220,9 @@ static void *waiter(void *unused)
 
 static void report_call(void)
 {
-    out(" ret=%ld errno=%s at=%lld", call_ret, errname(call_errno), (long long)call_at);
+    long call_ret1 = call_ret;
+    const char *errname1 = errname(call_errno);
+    out(" ret=%ld errno=%s at=%lld", call_ret1, errname1, (long long)call_at);
 }
 
 static void wake_it(void)
@@ -429,7 +432,9 @@ int main(void)
         close(outs[i]);
         int status;
         waitpid(pids[i], &status, 0);
-        printf("%s ender=%s timeout=%s%s", call_name(rows[i].call), ender_name(rows[i].ender), rows[i].label, buf);
+        const char *call_name1 = call_name(rows[i].call);
+        const char *ender_name1 = ender_name(rows[i].ender);
+        printf("%s ender=%s timeout=%s%s", call_name1, ender_name1, rows[i].label, buf);
         if (WIFSIGNALED(status))
             printf(" end=signal%d", WTERMSIG(status));
         printf("\n");

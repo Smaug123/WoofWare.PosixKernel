@@ -75,7 +75,8 @@ static pthread_t start_later(int ms, int signal_it, int fd_to_close, int fd_to_w
 
 static void show_tv(const char *row, int r, int e, struct timeval *tv, double took)
 {
-    printf("%s: ret=%d errno=%s tv_after=%ld.%06ld took_ms=%.0f\n", row, r, r < 0 ? strerror(e) : "-",
+    char *r1 = r < 0 ? strerror(e) : "-";
+    printf("%s: ret=%d errno=%s tv_after=%ld.%06ld took_ms=%.0f\n", row, r, r1,
            (long)tv->tv_sec, (long)tv->tv_usec, took);
 }
 

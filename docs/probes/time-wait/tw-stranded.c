@@ -134,8 +134,11 @@ static void row(const char *name, int z, int fill)
     getsockopt(c, SOL_SOCKET, SO_ERROR, &so_error, &el);
     close(c);
     int bt = bind_free(t), bz = bind_free(z);
+    const char *err_name1 = err_name(so_error);
+    const char *err_name2 = err_name(bt);
+    const char *err_name3 = err_name(bz);
     printf("%s wrote %s; client SO_ERROR after the server's close -> %s; then bind T -> %s, Z -> %s", name,
-           fill ? "until EAGAIN" : "nothing", err_name(so_error), err_name(bt), err_name(bz));
+           fill ? "until EAGAIN" : "nothing", err_name1, err_name2, err_name3);
     if (fill && (bt != 0 || bz != 0)) {
         // Who holds the port: this connection's ends, or another process.
         char cmd[128];

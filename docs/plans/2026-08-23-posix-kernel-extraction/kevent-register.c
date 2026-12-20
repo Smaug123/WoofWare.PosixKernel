@@ -231,8 +231,10 @@ static void print_events(const struct kevent *ev, int n)
 {
     printf("[");
     for (int i = 0; i < n; i++) {
-        printf("%s%s:%s flags=0x%x fflags=%u data=%lld udata=0x%llx", i ? "; " : "", ident_name(ev[i].ident),
-               fname(ev[i].filter), ev[i].flags, ev[i].fflags, (long long)ev[i].data,
+        const char *ident_name1 = ident_name(ev[i].ident);
+        const char *fname1 = fname(ev[i].filter);
+        printf("%s%s:%s flags=0x%x fflags=%u data=%lld udata=0x%llx", i ? "; " : "", ident_name1,
+               fname1, ev[i].flags, ev[i].fflags, (long long)ev[i].data,
                (unsigned long long)(uintptr_t)ev[i].udata);
     }
     printf("]");
@@ -727,21 +729,27 @@ static void section_r(void)
 
     {
         struct scene s = scene_new();
-        struct kevent ch[2] = { change(s.l, EVFILT_READ, AC | R, 1), change(s.c, EVFILT_WRITE, AC | R, 2) };
+        struct kevent change1 = change(s.l, EVFILT_READ, AC | R, 1);
+        struct kevent change2 = change(s.c, EVFILT_WRITE, AC | R, 2);
+        struct kevent ch[2] = { change1, change2 };
         apply("R\tR1 two receipts, room for 8", s.kq, ch, 2, 8);
         show("R\tR1 poll", s.kq);
         scene_free(s);
     }
     {
         struct scene s = scene_new();
-        struct kevent ch[2] = { change(s.l, EVFILT_READ, AC | R, 1), change(s.c, EVFILT_WRITE, AC | R, 2) };
+        struct kevent change3 = change(s.l, EVFILT_READ, AC | R, 1);
+        struct kevent change4 = change(s.c, EVFILT_WRITE, AC | R, 2);
+        struct kevent ch[2] = { change3, change4 };
         apply("R\tR2 two receipts, room for 1", s.kq, ch, 2, 1);
         show("R\tR2 poll", s.kq);
         scene_free(s);
     }
     {
         struct scene s = scene_new();
-        struct kevent ch[2] = { change(s.l, EVFILT_READ, AC | R, 1), change(s.c, EVFILT_WRITE, AC | R, 2) };
+        struct kevent change5 = change(s.l, EVFILT_READ, AC | R, 1);
+        struct kevent change6 = change(s.c, EVFILT_WRITE, AC | R, 2);
+        struct kevent ch[2] = { change5, change6 };
         apply("R\tR3 two receipts, room for 0", s.kq, ch, 2, 0);
         show("R\tR3 poll", s.kq);
         scene_free(s);
@@ -758,21 +766,27 @@ static void section_r(void)
     }
     {
         struct scene s = scene_new();
-        struct kevent ch[2] = { change(s.c, EVFILT_READ, EV_DELETE | R, 3), change(s.l, EVFILT_READ, AC | R, 1) };
+        struct kevent change7 = change(s.c, EVFILT_READ, EV_DELETE | R, 3);
+        struct kevent change8 = change(s.l, EVFILT_READ, AC | R, 1);
+        struct kevent ch[2] = { change7, change8 };
         apply("R\tR5 [DELETE of nothing, ADD] with receipts, room for 0", s.kq, ch, 2, 0);
         show("R\tR5 poll", s.kq);
         scene_free(s);
     }
     {
         struct scene s = scene_new();
-        struct kevent ch[2] = { change(s.c, EVFILT_READ, EV_DELETE, 3), change(s.l, EVFILT_READ, AC, 1) };
+        struct kevent change9 = change(s.c, EVFILT_READ, EV_DELETE, 3);
+        struct kevent change10 = change(s.l, EVFILT_READ, AC, 1);
+        struct kevent ch[2] = { change9, change10 };
         apply("R\tR6 [DELETE of nothing, ADD], room for 8", s.kq, ch, 2, 8);
         show("R\tR6 poll", s.kq);
         scene_free(s);
     }
     {
         struct scene s = scene_new();
-        struct kevent ch[2] = { change(s.c, EVFILT_READ, EV_DELETE, 3), change(s.l, EVFILT_READ, AC, 1) };
+        struct kevent change11 = change(s.c, EVFILT_READ, EV_DELETE, 3);
+        struct kevent change12 = change(s.l, EVFILT_READ, AC, 1);
+        struct kevent ch[2] = { change11, change12 };
         apply("R\tR7 [DELETE of nothing, ADD], room for 0", s.kq, ch, 2, 0);
         show("R\tR7 poll", s.kq);
         scene_free(s);
@@ -832,8 +846,11 @@ static void section_r(void)
     }
     {
         struct scene s = scene_new();
-        struct kevent ch[3] = { change(s.l, EVFILT_READ, AC | R, 1), change(s.c, EVFILT_READ, EV_DELETE | R, 3),
-                                change(s.c, EVFILT_WRITE, AC | R, 2) };
+        struct kevent change13 = change(s.l, EVFILT_READ, AC | R, 1);
+        struct kevent change14 = change(s.c, EVFILT_READ, EV_DELETE | R, 3);
+        struct kevent change15 = change(s.c, EVFILT_WRITE, AC | R, 2);
+        struct kevent ch[3] = { change13, change14,
+                                change15 };
         apply("R\tR12 [ADD, DELETE of nothing, ADD] with receipts, room for 2", s.kq, ch, 3, 2);
         show("R\tR12 poll", s.kq);
         scene_free(s);
@@ -843,14 +860,18 @@ static void section_r(void)
         int closed = dup(s.c);
         close(closed);
         name_fd(closed, "closed");
-        struct kevent ch[2] = { change(closed, EVFILT_READ, AC, 4), change(s.l, EVFILT_READ, AC, 1) };
+        struct kevent change16 = change(closed, EVFILT_READ, AC, 4);
+        struct kevent change17 = change(s.l, EVFILT_READ, AC, 1);
+        struct kevent ch[2] = { change16, change17 };
         apply("R\tR13 [ADD closed, ADD], room for 1", s.kq, ch, 2, 1);
         show("R\tR13 poll", s.kq);
         scene_free(s);
     }
     {
         struct scene s = scene_new();
-        struct kevent ch[2] = { change(s.l, EVFILT_READ, AC, 1), change(s.c, EVFILT_WRITE, AC, 2) };
+        struct kevent change18 = change(s.l, EVFILT_READ, AC, 1);
+        struct kevent change19 = change(s.c, EVFILT_WRITE, AC, 2);
+        struct kevent ch[2] = { change18, change19 };
         apply("R\tR14 two ADDs of ready registrations without receipts, room for 1", s.kq, ch, 2, 1);
         show("R\tR14 poll", s.kq);
         scene_free(s);
@@ -863,10 +884,12 @@ static void section_r(void)
         errno = 0;
         int rv = kevent(s.kq, ch, 1, out, 4, &zero);
         printf("R\tR15 receipt entry, every field\trv=%d\t%s\t", rv, ename(rv < 0 ? errno : 0));
-        if (rv > 0)
-            printf("ident=%s filter=%d flags=0x%x fflags=%u data=%lld udata=0x%llx", ident_name(out[0].ident),
+        if (rv > 0) {
+            const char *ident_name2 = ident_name(out[0].ident);
+            printf("ident=%s filter=%d flags=0x%x fflags=%u data=%lld udata=0x%llx", ident_name2,
                    out[0].filter, out[0].flags, out[0].fflags, (long long)out[0].data,
                    (unsigned long long)(uintptr_t)out[0].udata);
+        }
         printf("\n");
         scene_free(s);
     }
@@ -1121,11 +1144,15 @@ static void section_d(void)
     }
     {
         struct scene s = scene_new();
-        struct kevent ch[2] = { change(s.l, EVFILT_READ, AC | EV_RECEIPT, 1), change(s.l, EVFILT_READ, AC | EV_RECEIPT, 2) };
+        struct kevent change20 = change(s.l, EVFILT_READ, AC | EV_RECEIPT, 1);
+        struct kevent change21 = change(s.l, EVFILT_READ, AC | EV_RECEIPT, 2);
+        struct kevent ch[2] = { change20, change21 };
         apply("D\tD8 the same ADD twice in one changelist, room for 8", s.kq, ch, 2, 8);
         show("D\tD8 poll", s.kq);
-        struct kevent ch2[2] = { change(s.l, EVFILT_READ, EV_DELETE | EV_RECEIPT, 0),
-                                 change(s.l, EVFILT_READ, EV_DELETE | EV_RECEIPT, 0) };
+        struct kevent change22 = change(s.l, EVFILT_READ, EV_DELETE | EV_RECEIPT, 0);
+        struct kevent change23 = change(s.l, EVFILT_READ, EV_DELETE | EV_RECEIPT, 0);
+        struct kevent ch2[2] = { change22,
+                                 change23 };
         apply("D\tD8 the same DELETE twice in one changelist, room for 8", s.kq, ch2, 2, 8);
         scene_free(s);
     }
@@ -1161,9 +1188,13 @@ static void section_f(void)
             int kq = kqueue();
             struct kevent k = change(targets[i].fd, filter, EV_ADD | EV_CLEAR | EV_RECEIPT, 0xf0 + i);
             char label[96];
-            snprintf(label, sizeof label, "F\t%s %s ADD with receipt", targets[i].name, fname(filter));
+            const char *name1 = targets[i].name;
+            const char *fname2 = fname(filter);
+            snprintf(label, sizeof label, "F\t%s %s ADD with receipt", name1, fname2);
             apply(label, kq, &k, 1, 8);
-            snprintf(label, sizeof label, "F\t%s %s poll", targets[i].name, fname(filter));
+            const char *name2 = targets[i].name;
+            const char *fname3 = fname(filter);
+            snprintf(label, sizeof label, "F\t%s %s poll", name2, fname3);
             show(label, kq);
             close(kq);
         }
@@ -1289,7 +1320,8 @@ static void section_x(void)
         int lowat = 0;
         socklen_t len = sizeof lowat;
         getsockopt(fresh, SOL_SOCKET, SO_SNDLOWAT, &lowat, &len);
-        printf("X\tX1 fresh TCP SO_SNDBUF=%d SO_SNDLOWAT=%d\n", sndbuf(fresh), lowat);
+        int sndbuf1 = sndbuf(fresh);
+        printf("X\tX1 fresh TCP SO_SNDBUF=%d SO_SNDLOWAT=%d\n", sndbuf1, lowat);
         int port = closed_port();
         set_nonblock(fresh);
         connect_to(fresh, port);
@@ -1326,8 +1358,11 @@ static void section_x(void)
                 struct timespec zero = { 0, 0 };
                 errno = 0;
                 int rv = kevent(kq, &k, 1, out, 2, &zero);
+                unsigned long long highs1 = (unsigned long long)highs[h];
+                const char *lname1 = lname[i];
+                const char *ename1 = ename(rv < 0 ? errno : 0);
                 printf("X\tX2 %s high=0x%llx low=%s\trv=%d\t%s\tdata=%lld\n", del ? "DELETE" : "ADD",
-                       (unsigned long long)highs[h], lname[i], rv, ename(rv < 0 ? errno : 0),
+                       highs1, lname1, rv, ename1,
                        rv > 0 ? (long long)out[0].data : -1LL);
                 if (!del && rv > 0 && out[0].data == 0) {
                     // Registered: take it out again, through the same ident.
@@ -1373,22 +1408,29 @@ static void section_x(void)
     // A failing change after the receipts have filled the eventlist.
     {
         struct scene s = scene_new();
-        struct kevent ch[2] = { change(s.l, EVFILT_READ, AC | R, 1), change(s.c, EVFILT_READ, EV_DELETE | R, 3) };
+        struct kevent change24 = change(s.l, EVFILT_READ, AC | R, 1);
+        struct kevent change25 = change(s.c, EVFILT_READ, EV_DELETE | R, 3);
+        struct kevent ch[2] = { change24, change25 };
         apply("X\tX4 [ADD, DELETE of nothing] with receipts, room for 1", s.kq, ch, 2, 1);
         show("X\tX4 poll", s.kq);
         scene_free(s);
     }
     {
         struct scene s = scene_new();
-        struct kevent ch[3] = { change(s.l, EVFILT_READ, AC | R, 1), change(s.c, EVFILT_READ, EV_DELETE, 3),
-                                change(s.c, EVFILT_WRITE, AC, 2) };
+        struct kevent change26 = change(s.l, EVFILT_READ, AC | R, 1);
+        struct kevent change27 = change(s.c, EVFILT_READ, EV_DELETE, 3);
+        struct kevent change28 = change(s.c, EVFILT_WRITE, AC, 2);
+        struct kevent ch[3] = { change26, change27,
+                                change28 };
         apply("X\tX4 [ADD rcpt, DELETE of nothing, ADD] room for 1", s.kq, ch, 3, 1);
         show("X\tX4 poll", s.kq);
         scene_free(s);
     }
     {
         struct scene s = scene_new();
-        struct kevent ch[2] = { change(s.l, EVFILT_READ, AC, 1), change(s.c, EVFILT_READ, EV_DELETE, 3) };
+        struct kevent change29 = change(s.l, EVFILT_READ, AC, 1);
+        struct kevent change30 = change(s.c, EVFILT_READ, EV_DELETE, 3);
+        struct kevent ch[2] = { change29, change30 };
         apply("X\tX4 [ADD of ready, DELETE of nothing] no receipts, room for 1", s.kq, ch, 2, 1);
         show("X\tX4 poll", s.kq);
         scene_free(s);
@@ -1489,7 +1531,9 @@ static void section_y(void)
         sleep_ms(50);
         close(k);
         pthread_join(t, NULL);
-        printf("Y\tY1 trial %d: sleeper through K, K closed\trv=%d\t%s\n", trial, sleeper_rv, ename(sleeper_errno));
+        int sleeper_rv1 = sleeper_rv;
+        const char *ename2 = ename(sleeper_errno);
+        printf("Y\tY1 trial %d: sleeper through K, K closed\trv=%d\t%s\n", trial, sleeper_rv1, ename2);
         int c = client(port);
         settle();
         show("Y\tY1 then L ready; a {0,0} wait through D", d);
@@ -1520,8 +1564,10 @@ static void section_y(void)
         int after = sleeper_rv;
         if (after == -2) { close(c); c = client(port); }
         pthread_join(t, NULL);
+        int sleeper_rv2 = sleeper_rv;
+        const char *ename3 = ename(sleeper_errno);
         printf("Y\tY2 trial %d: asleep before the ADD %d; returned after it %d\trv=%d\t%s\n", trial, before == -2,
-               after != -2, sleeper_rv, ename(sleeper_errno));
+               after != -2, sleeper_rv2, ename3);
         close(c); close(l); close(k);
     }
 
@@ -1531,8 +1577,11 @@ static void section_y(void)
         struct scene s = scene_new();
         int closed = dup(s.c);
         close(closed);
-        struct kevent ch[3] = { change(s.l, EVFILT_READ, AC | EV_RECEIPT, 1), change(s.c, EVFILT_WRITE, AC | EV_RECEIPT, 2),
-                                change(closed, EVFILT_READ, AC, 4) };
+        struct kevent change31 = change(s.l, EVFILT_READ, AC | EV_RECEIPT, 1);
+        struct kevent change32 = change(s.c, EVFILT_WRITE, AC | EV_RECEIPT, 2);
+        struct kevent change33 = change(closed, EVFILT_READ, AC, 4);
+        struct kevent ch[3] = { change31, change32,
+                                change33 };
         for (int room = 1; room <= 2; room++) {
             struct kevent out[4];
             memset(out, 0xAA, sizeof out);
@@ -1543,8 +1592,12 @@ static void section_y(void)
             for (int i = 0; i < 3; i++) {
                 int untouched = out[i].flags == 0xAAAA;
                 if (untouched) printf("%s[%d] untouched", i ? "; " : "", i);
-                else printf("%s[%d] ident=%s filter=%s flags=0x%x data=%lld udata=0x%llx", i ? "; " : "", i, ident_name(out[i].ident),
-                            fname(out[i].filter), out[i].flags, (long long)out[i].data, (unsigned long long)(uintptr_t)out[i].udata);
+                else {
+                    const char *ident_name3 = ident_name(out[i].ident);
+                    const char *fname4 = fname(out[i].filter);
+                    printf("%s[%d] ident=%s filter=%s flags=0x%x data=%lld udata=0x%llx", i ? "; " : "", i, ident_name3,
+                                fname4, out[i].flags, (long long)out[i].data, (unsigned long long)(uintptr_t)out[i].udata);
+                }
             }
             printf("\n");
             show("Y\tY4 poll", s.kq);
@@ -1554,7 +1607,9 @@ static void section_y(void)
         long page = sysconf(_SC_PAGESIZE);
         char *mem = mmap(NULL, page, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0);
         s = scene_new();
-        struct kevent ch2[2] = { change(s.l, EVFILT_READ, AC | EV_RECEIPT, 1), change(s.c, EVFILT_WRITE, AC, 2) };
+        struct kevent change34 = change(s.l, EVFILT_READ, AC | EV_RECEIPT, 1);
+        struct kevent change35 = change(s.c, EVFILT_WRITE, AC, 2);
+        struct kevent ch2[2] = { change34, change35 };
         struct timespec zero = { 0, 0 };
         errno = 0;
         int rv = kevent(s.kq, ch2, 2, (struct kevent *)mem, 4, &zero);

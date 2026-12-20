@@ -115,8 +115,9 @@ static const char *kind(mode_t m) {
 }
 
 static void row(const char *label, const struct stat *st) {
+    const char *kind1 = kind(st->st_mode);
     printf("ROW\t%s\tkind=%s\tnlink=%lu\trdev=%llu\tsize=%lld\tblksize=%ld\tblocks=%lld",
-           label, kind(st->st_mode), (unsigned long)st->st_nlink, (unsigned long long)st->st_rdev,
+           label, kind1, (unsigned long)st->st_nlink, (unsigned long long)st->st_rdev,
            (long long)st->st_size, (long)st->st_blksize, (long long)st->st_blocks);
 #ifdef __APPLE__
     printf("\tflags=0x%x", (unsigned)st->st_flags);
@@ -427,7 +428,10 @@ static void directoryShapes(void) {
 static void freshRoot(const char *root) {
     int names, subdirs;
     census(root, &names, &subdirs);
-    printf("ROOT\tinitial\tnames=%d\tsubdirs=%d\tnlink=%lu\n", names, subdirs, nlinkOf(root));
+    int names1 = names;
+    int subdirs1 = subdirs;
+    unsigned long nlinkOf1 = nlinkOf(root);
+    printf("ROOT\tinitial\tnames=%d\tsubdirs=%d\tnlink=%lu\n", names1, subdirs1, nlinkOf1);
     char p[PATH_MAX];
     for (int i = 0; i < 3; i++) {
         char n[32];
@@ -435,7 +439,10 @@ static void freshRoot(const char *root) {
         at(p, root, n);
         mkdir(p, 0777);
         census(root, &names, &subdirs);
-        printf("ROOT\t+dir\tnames=%d\tsubdirs=%d\tnlink=%lu\n", names, subdirs, nlinkOf(root));
+        int names2 = names;
+        int subdirs2 = subdirs;
+        unsigned long nlinkOf2 = nlinkOf(root);
+        printf("ROOT\t+dir\tnames=%d\tsubdirs=%d\tnlink=%lu\n", names2, subdirs2, nlinkOf2);
     }
     for (int i = 0; i < 3; i++) {
         char n[32];
@@ -443,7 +450,10 @@ static void freshRoot(const char *root) {
         at(p, root, n);
         close(open(p, O_CREAT | O_WRONLY, 0644));
         census(root, &names, &subdirs);
-        printf("ROOT\t+file\tnames=%d\tsubdirs=%d\tnlink=%lu\n", names, subdirs, nlinkOf(root));
+        int names3 = names;
+        int subdirs3 = subdirs;
+        unsigned long nlinkOf3 = nlinkOf(root);
+        printf("ROOT\t+file\tnames=%d\tsubdirs=%d\tnlink=%lu\n", names3, subdirs3, nlinkOf3);
     }
     lrow("root", root);
 }
@@ -585,7 +595,7 @@ static void blocksOfSizes(void) {
         target[lens[i]] = 0;
         snprintf(p, sizeof p, "%s/l%d", d, lens[i]);
         char label[64];
-        if (symlink(target, p) != 0) { printf("ROW\tlnk_target_%d\tsymlink=%s\n", lens[i], strerror(errno)); continue; }
+        if (symlink(target, p) != 0) { int lens1 = lens[i]; char *strerror1 = strerror(errno); printf("ROW\tlnk_target_%d\tsymlink=%s\n", lens1, strerror1); continue; }
         snprintf(label, sizeof label, "lnk_target_%d", lens[i]);
         lrow(label, p);
     }

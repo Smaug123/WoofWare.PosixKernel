@@ -501,7 +501,9 @@ static void exitCase(const char *name, const char *order)
     }
     int status;
     check("waitpid", waitpid(child, &status, 0));
-    line("X", name, "a=%d b=%d status=%d: %s", wa, wb, status, drain(in));
+    int status1 = status;
+    const char *drain1 = drain(in);
+    line("X", name, "a=%d b=%d status=%d: %s", wa, wb, status1, drain1);
     close(in);
 }
 

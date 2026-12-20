@@ -75,7 +75,8 @@ static void mkfile(const char *dir, const char *name, const char *content) {
     unlink(pth);
     int fd = open(pth, O_CREAT | O_EXCL | O_WRONLY, 0644);
     if (fd < 0) die(pth);
-    if (write(fd, content, strlen(content)) != (ssize_t)strlen(content)) die("write");
+    ssize_t write1 = write(fd, content, strlen(content));
+    if (write1 != (ssize_t)strlen(content)) die("write");
     close(fd);
 }
 

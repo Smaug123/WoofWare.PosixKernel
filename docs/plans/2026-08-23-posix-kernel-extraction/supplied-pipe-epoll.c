@@ -80,7 +80,9 @@ static void run(const char *name, int blocked, int size, unsigned interest, cons
     for (int i = 0; i < nreads; i++) {
         ssize_t r = read(p[0], buf, reads[i]);
         settle();
-        printf("%s %d | read %d -> %zd | 0x%x\n", name, size, reads[i], r, waitEvents(ep));
+        int reads1 = reads[i];
+        unsigned int waitEvents1 = waitEvents(ep);
+        printf("%s %d | read %d -> %zd | 0x%x\n", name, size, reads1, r, waitEvents1);
     }
     printf("%s %d | idle -> 0 | 0x%x\n", name, size, waitEvents(ep));
     close(ep);

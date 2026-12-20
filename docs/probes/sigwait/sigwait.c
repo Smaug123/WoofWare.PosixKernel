@@ -190,7 +190,9 @@ static void *sender(void *arg)
     struct script *sc = arg;
     block_all_in_thread();
     for (int i = 0; i < sc->n; i++) {
-        int64_t wait = sc->start + sc->steps[i].at - now_ms();
+        int64_t start1 = sc->start + sc->steps[i].at;
+        int64_t now_ms1 = now_ms();
+        int64_t wait = start1 - now_ms1;
         if (wait > 0) sleep_ms((int)wait);
         if (sc->steps[i].to_process) kill(getpid(), sc->steps[i].sig);
         else pthread_kill(waiter, sc->steps[i].sig);

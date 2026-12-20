@@ -216,8 +216,12 @@ static void linux_rows(void)
             int e = search(searches[s], fd, x_port, y_port);
             char name[64];
             name_of(fd, name, sizeof name);
-            printf("%s/%s L=%d holder %s; %s -> %s getsockname=%s\n", holders[h], searches[s], port, held, searches[s],
-                   err_name(e), name);
+            const char *holders1 = holders[h];
+            const char *searches2 = searches[s];
+            const char *searches3 = searches[s];
+            const char *err_name2 = err_name(e);
+            printf("%s/%s L=%d holder %s; %s -> %s getsockname=%s\n", holders1, searches2, port, held, searches3,
+                   err_name2, name);
             close(fd);
             if (hfd >= 0) close(hfd);
             // Drain the listeners' queues, so that neither fills.
@@ -283,8 +287,11 @@ static void darwin_rows(void)
     close(control);
     printf("filled %d of %d ports at 127.0.0.1 with SO_REUSEADDR; %d held by other sockets, %d other errors\n", filled,
            count, taken, other);
-    for (int s = 0; s < 7; s++)
-        printf("exhausted/%s -> %s getsockname=%s\n", searches[s], err_name(results[s]), names[s]);
+    for (int s = 0; s < 7; s++) {
+        const char *searches1 = searches[s];
+        const char *err_name1 = err_name(results[s]);
+        printf("exhausted/%s -> %s getsockname=%s\n", searches1, err_name1, names[s]);
+    }
     printf("released/W -> %s\n", err_name(ec));
     close(lx);
 }

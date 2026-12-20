@@ -93,7 +93,9 @@ static long k_fstatfs(int fd, void *b) { return fstatfs(fd, b); }
 #define SETUP(expr)                                                         \
     do {                                                                    \
         if ((long)(expr) < 0) {                                             \
-            fprintf(stderr, "setup failed: %s: %s\n", #expr, strerror(errno)); \
+            FILE *to_ = stderr;                                             \
+            const char *why_ = strerror(errno);                             \
+            fprintf(to_, "setup failed: %s: %s\n", #expr, why_);            \
             exit(1);                                                        \
         }                                                                   \
     } while (0)
@@ -126,8 +128,10 @@ static void *dest(int d) {
             errno = 0;                                                               \
             long r_ = (expr);                                                        \
             int e_ = r_ == 0 ? 0 : errno;                                            \
-            printf("%-8s %-22s dest=%-8s: r=%ld errno=%s\n", call, label, dname[d_], \
-                   r_, en(e_));                                                      \
+            const char *destName_ = dname[d_];                                       \
+            const char *errnoName_ = en(e_);                                         \
+            printf("%-8s %-22s dest=%-8s: r=%ld errno=%s\n", call, label, destName_, \
+                   r_, errnoName_);                                                  \
         }                                                                            \
         {                                                                            \
             memset(straddle, 0xAA, 8);                                               \
@@ -168,7 +172,9 @@ int main(int argc, char **argv) {
     protNone = mmap(NULL, (size_t)page, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
     unsigned char *two = mmap(NULL, 2 * (size_t)page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
     if (protNone == MAP_FAILED || two == MAP_FAILED) {
-        fprintf(stderr, "setup failed: mmap: %s\n", strerror(errno));
+        FILE *stderrp1 = stderr;
+        char *strerror1 = strerror(errno);
+        fprintf(stderrp1, "setup failed: mmap: %s\n", strerror1);
         return 1;
     }
     SETUP(mprotect(two + page, (size_t)page, PROT_NONE));

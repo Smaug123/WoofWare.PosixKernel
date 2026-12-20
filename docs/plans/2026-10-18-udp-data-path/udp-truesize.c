@@ -113,7 +113,9 @@ int main(void)
         struct pair p = fresh();
         socklen_t l = sizeof rcv;
         getsockopt(p.r, SOL_SOCKET, SO_RCVBUF, &rcv, &l);
-        printf("SO_RCVBUF %d; an empty receiver's charge %ld\n", rcv, rmem(p.r));
+        int rcv1 = rcv;
+        long rmem1 = rmem(p.r);
+        printf("SO_RCVBUF %d; an empty receiver's charge %ld\n", rcv1, rmem1);
         done(p);
     }
     // Additivity: the charge after each datagram of a fill with one size, and
@@ -139,8 +141,10 @@ int main(void)
             }
             before = after;
         }
+        int sizes1 = sizes[i];
+        int queued1 = queued(p.r);
         printf("fill %d: charge each %ld; admitted %d (drained %d); charges that differ %d; admissions against the rule %d; final charge %ld\n",
-               sizes[i], one, admitted, queued(p.r), nonadditive, ruleBroken, before);
+               sizes1, one, admitted, queued1, nonadditive, ruleBroken, before);
         done(p);
     }
 

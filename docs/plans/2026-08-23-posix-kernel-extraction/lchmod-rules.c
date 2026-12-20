@@ -336,7 +336,10 @@ static void modes_body(int subject, int in_group) {
     }
     printf("group=%d", (int)st.st_gid);
     for (int e = 0; e < 256; e++)
-        if (counts[e]) printf("\t%s=%d", en(e), counts[e]);
+        if (counts[e]) {
+            const char *en1 = en(e);
+            printf("\t%s=%d", en1, counts[e]);
+        }
     printf("\tdiffers=%d\tunexpected=%d\tkept-suid=%d\tkept-sgid=%d\tkept-svtx=%d", differs, unexpected, kept_suid,
            kept_sgid, kept_svtx);
 }
@@ -361,8 +364,11 @@ static void print_times(const char *what, int ok, struct stat *b, struct stat *a
         printf("\t%s -", what);
         return;
     }
-    printf("\t%s atime=%s mtime=%s ctime=%s", what, same_ts(b->ATIM, a->ATIM) ? "kept" : "moved",
-           same_ts(b->MTIM, a->MTIM) ? "kept" : "moved", same_ts(b->CTIM, a->CTIM) ? "kept" : "moved");
+    char *same_ts1 = same_ts(b->ATIM, a->ATIM) ? "kept" : "moved";
+    char *same_ts2 = same_ts(b->MTIM, a->MTIM) ? "kept" : "moved";
+    char *same_ts3 = same_ts(b->CTIM, a->CTIM) ? "kept" : "moved";
+    printf("\t%s atime=%s mtime=%s ctime=%s", what, same_ts1,
+           same_ts2, same_ts3);
 }
 
 static void times_body(int row, int call) {

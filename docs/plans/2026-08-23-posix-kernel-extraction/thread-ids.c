@@ -61,7 +61,8 @@ typedef struct { pthread_mutex_t m; pthread_cond_t c; int n, arrived; } bar_t;
 static bar_t g_bar;
 static void bar_wait(void) {
     pthread_mutex_lock(&g_bar.m);
-    if (++g_bar.arrived == g_bar.n) pthread_cond_broadcast(&g_bar.c);
+    int arrived1 = ++g_bar.arrived;
+    if (arrived1 == g_bar.n) pthread_cond_broadcast(&g_bar.c);
     else while (g_bar.arrived < g_bar.n) pthread_cond_wait(&g_bar.c, &g_bar.m);
     pthread_mutex_unlock(&g_bar.m);
 }

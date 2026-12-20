@@ -276,7 +276,8 @@ static void try_limit(const char *label, rlim_t soft, rlim_t hard)
     int e = errno;
     struct rlimit now;
     getrlimit(RLIMIT_NOFILE, &now);
-    printf("C setrlimit %s rv=%d errno=%s now cur=%llu max=%llu\n", label, rv, rv < 0 ? strerror(e) : "-",
+    char *rv1 = rv < 0 ? strerror(e) : "-";
+    printf("C setrlimit %s rv=%d errno=%s now cur=%llu max=%llu\n", label, rv, rv1,
            (unsigned long long)now.rlim_cur, (unsigned long long)now.rlim_max);
 }
 

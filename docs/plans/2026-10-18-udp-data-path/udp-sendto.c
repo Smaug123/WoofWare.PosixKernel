@@ -138,7 +138,10 @@ static const char *self(int s)
     socklen_t len = sizeof a;
     memset(&a, 0, sizeof a);
     if (getsockname(s, (struct sockaddr *)&a, &len) != 0) snprintf(b, sizeof b, "getsockname-%s", ename(errno));
-    else snprintf(b, sizeof b, "%s:%s", inet_ntoa(a.sin_addr), a.sin_port == 0 ? "0" : "*");
+    else {
+        char *inet_ntoa1 = inet_ntoa(a.sin_addr);
+        snprintf(b, sizeof b, "%s:%s", inet_ntoa1, a.sin_port == 0 ? "0" : "*");
+    }
     return b;
 }
 
@@ -486,7 +489,8 @@ static void z3_row(const char *variant)
     // each in its own statement (see Z1's).
     int error = sock_error(a);
     const char *left = drain(a);
-    printf("Z3 variant=%s:%s unspec=%s fionread=%d error=%d left=%s\n", variant, seen, res(c, ec), available, error,
+    const char *res1 = res(c, ec);
+    printf("Z3 variant=%s:%s unspec=%s fionread=%d error=%d left=%s\n", variant, seen, res1, available, error,
            left);
     close(t);
     close(a);
@@ -561,8 +565,10 @@ static void z5(void)
             ssize_t got = recvfrom(targets[i].fd, data, sizeof data, MSG_DONTWAIT,
                                    null_address ? NULL : (struct sockaddr *)addr, unmapped);
             int e = errno;
-            printf("Z5 fd=%s address=%s cell=unmapped: answer=%s\n", targets[i].name, null_address ? "null" : "mapped",
-                   res(got, e));
+            const char *name1 = targets[i].name;
+            const char *res2 = res(got, e);
+            printf("Z5 fd=%s address=%s cell=unmapped: answer=%s\n", name1, null_address ? "null" : "mapped",
+                   res2);
         }
     close(fds[0]);
     close(fds[1]);
@@ -596,8 +602,11 @@ static void z6(void)
                 char data[32], ad[64] = "-";
                 hex(data, sizeof data, buf, sizeof buf, 0);
                 if (!strcmp(sources[a], "mapped")) hex(ad, sizeof ad, addr, 20, portof(t));
-                printf("Z6 address=%s start=%x flags=%s: answer=%s buffer=%s addr=%s\n", sources[a], starts[l],
-                       peek ? "peek" : "0", res(got, e), data, ad);
+                const char *sources1 = sources[a];
+                unsigned int starts1 = starts[l];
+                const char *res3 = res(got, e);
+                printf("Z6 address=%s start=%x flags=%s: answer=%s buffer=%s addr=%s\n", sources1, starts1,
+                       peek ? "peek" : "0", res3, data, ad);
                 close(t);
                 close(r);
             }

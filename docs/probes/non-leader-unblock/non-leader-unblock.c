@@ -124,7 +124,8 @@ static void advance(int stage)
 static void on_signal(int s)
 {
     (void)s;
-    out(" handler-on=%s", pthread_equal(pthread_self(), g_main) ? "main" : "second");
+    pthread_t self = pthread_self();
+    out(" handler-on=%s", pthread_equal(self, g_main) ? "main" : "second");
 }
 
 static void unblock(void)

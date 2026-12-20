@@ -108,7 +108,9 @@ static void setgroups_rows(const list *l) {
         alarm(10);
         int e = setgroups(l->size, l->size ? l->g : NULL) == 0 ? 0 : errno;
         state_text(s, sizeof s);
-        printf("SETGROUPS\t%s\t-> %s\t%s\n", l->label, en(e), s);
+        const char *label1 = l->label;
+        const char *en1 = en(e);
+        printf("SETGROUPS\t%s\t-> %s\t%s\n", label1, en1, s);
         fflush(stdout);
         _exit(0);
     }
@@ -121,14 +123,20 @@ static void setgroups_rows(const list *l) {
         if (pid == 0) {
             alarm(10);
             if (setgroups(l->size, l->size ? l->g : NULL) != 0) {
-                printf("THEN\t%s\t%s\tSKIP: setgroups: %s\n", l->label, steps[k], en(errno));
+                const char *label2 = l->label;
+                const char *steps1 = steps[k];
+                const char *en2 = en(errno);
+                printf("THEN\t%s\t%s\tSKIP: setgroups: %s\n", label2, steps1, en2);
                 fflush(stdout);
                 _exit(0); // the SETGROUPS row reports this refusal
             }
             int r = k == 0 ? setgid(9) : k == 1 ? setegid(9) : setregid(9, 10);
             int e = r == 0 ? 0 : errno;
             state_text(s, sizeof s);
-            printf("THEN\t%s\t%s\t-> %s\t%s\n", l->label, steps[k], en(e), s);
+            const char *label3 = l->label;
+            const char *steps2 = steps[k];
+            const char *en3 = en(e);
+            printf("THEN\t%s\t%s\t-> %s\t%s\n", label3, steps2, en3, s);
             fflush(stdout);
             _exit(0);
         }
@@ -140,12 +148,16 @@ static void setgroups_rows(const list *l) {
     if (pid == 0) {
         alarm(10);
         if (setgroups(l->size, l->size ? l->g : NULL) != 0) {
-            printf("MEMBER\t%s\tSKIP: setgroups: %s\n", l->label, en(errno));
+            const char *label4 = l->label;
+            const char *en4 = en(errno);
+            printf("MEMBER\t%s\tSKIP: setgroups: %s\n", label4, en4);
             fflush(stdout);
             _exit(0); // the SETGROUPS row reports this refusal
         }
         if (setuid(502) != 0) {
-            printf("MEMBER\t%s\tSKIP: setuid(502): %s\n", l->label, en(errno));
+            const char *label5 = l->label;
+            const char *en5 = en(errno);
+            printf("MEMBER\t%s\tSKIP: setuid(502): %s\n", label5, en5);
             fflush(stdout);
             _exit(1);
         }
@@ -154,7 +166,9 @@ static void setgroups_rows(const list *l) {
         snprintf(c, sizeof c, "%s/" CONTROL, base);
         int cfd = open(c, O_RDONLY);
         if (cfd < 0) {
-            printf("MEMBER\t%s\tINVALID: the control file, mode 0444, cannot be opened: %s\n", l->label, en(errno));
+            const char *label6 = l->label;
+            const char *en6 = en(errno);
+            printf("MEMBER\t%s\tINVALID: the control file, mode 0444, cannot be opened: %s\n", label6, en6);
             fflush(stdout);
             _exit(1);
         }
@@ -164,7 +178,9 @@ static void setgroups_rows(const list *l) {
             char f[PATH_MAX];
             snprintf(f, sizeof f, "%s/g%u", base, (unsigned)member_probe[i]);
             int fd = open(f, O_RDONLY);
-            printf(" member=%u:%s", (unsigned)member_probe[i], fd >= 0 ? "ok" : en(errno));
+            unsigned int member_probe1 = (unsigned)member_probe[i];
+            const char *fd1 = fd >= 0 ? "ok" : en(errno);
+            printf(" member=%u:%s", member_probe1, fd1);
             if (fd >= 0) close(fd);
         }
         printf("\n");
@@ -258,7 +274,9 @@ int main(int argc, char **argv) {
             alarm(10);
             int r = splits[i].e == 0 ? setreuid(splits[i].r, 0) : seteuid(splits[i].e);
             if (r != 0) {
-                printf("SPLIT\t%s\tSKIP: %s\n", splits[i].who, en(errno));
+                const char *who1 = splits[i].who;
+                const char *en7 = en(errno);
+                printf("SPLIT\t%s\tSKIP: %s\n", who1, en7);
                 fflush(stdout);
                 _exit(1);
             }

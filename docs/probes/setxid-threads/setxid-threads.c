@@ -537,7 +537,9 @@ static void interrupt_row(enum kind k, enum action act, int as_uid1000, struct t
         if (shared->took < groups[g].lo) groups[g].lo = shared->took;
         if (shared->took > groups[g].hi) groups[g].hi = shared->took;
     }
-    printf("interrupt call=%s action=%s as=%s trials=%d", kind_name(k), action_name(act), as_uid1000 ? "uid1000" : "self",
+    const char *kind_name1 = kind_name(k);
+    const char *action_name1 = action_name(act);
+    printf("interrupt call=%s action=%s as=%s trials=%d", kind_name1, action_name1, as_uid1000 ? "uid1000" : "self",
            TRIALS);
 #ifdef __linux__
     printf(" asleep-in=%ld%s", asleep, asleep_varies ? "(varies)" : "");
@@ -546,9 +548,13 @@ static void interrupt_row(enum kind k, enum action act, int as_uid1000, struct t
 #endif
     printf(" action-ret=%ld/%s%s", action_ret, en(action_err), action_varies ? "(varies)" : "");
     printf(" outcomes=");
-    for (int g = 0; g < ngroups; g++)
-        printf("%s%s:ret=%ld:errno=%s*%d:took=%ld..%ld", g ? "," : "", groups[g].before ? "before-release" : "after-release",
-               groups[g].ret, en(groups[g].err), groups[g].count, groups[g].lo, groups[g].hi);
+    for (int g = 0; g < ngroups; g++) {
+        char *before1 = groups[g].before ? "before-release" : "after-release";
+        long ret1 = groups[g].ret;
+        const char *en1 = en(groups[g].err);
+        printf("%s%s:ret=%ld:errno=%s*%d:took=%ld..%ld", g ? "," : "", before1,
+               ret1, en1, groups[g].count, groups[g].lo, groups[g].hi);
+    }
     if (failed) printf(" failed=%d", failed);
     printf("\n");
     fflush(stdout);
@@ -797,7 +803,8 @@ static void running_child(void *p)
     int e = r == -1 ? errno : 0;
     spin_stop = 1;
     pthread_join(th, NULL);
-    printf("call=libc-setresuid(1000,1000,1000) ret=%ld errno=%s spinner-getresuid=%u/%u/%u", r, en(e), reps[1].r,
+    const char *en2 = en(e);
+    printf("call=libc-setresuid(1000,1000,1000) ret=%ld errno=%s spinner-getresuid=%u/%u/%u", r, en2, reps[1].r,
            reps[1].e, reps[1].s);
 }
 

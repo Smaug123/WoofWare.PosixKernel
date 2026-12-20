@@ -105,7 +105,8 @@ static void one(long n, unsigned seed, int settle_ms) {
         _exit(0);
     }
     close(fds[1]);
-    fcntl(fds[0], F_SETFL, fcntl(fds[0], F_GETFL) | O_NONBLOCK);
+    int fileFlags = fcntl(fds[0], F_GETFL);
+    fcntl(fds[0], F_SETFL, fileFlags | O_NONBLOCK);
     rng = 0x9E3779B97F4A7C15ULL ^ ((unsigned long long)seed * 0x100000001B3ULL) ^ (unsigned long long)n;
     for (int i = 0; i < 4; i++) rnd();
     settle(settle_ms < 100 ? 100 : settle_ms);
@@ -118,8 +119,11 @@ static void one(long n, unsigned seed, int settle_ms) {
         ssize_t r = read(fds[0], rbuf, (size_t)count);
         int e = r < 0 ? errno : 0;
         if (r > 0) {
-            for (ssize_t i = 0; i < r; i++)
-                if (rbuf[i] != pattern(pos + i)) { printf("MISMATCH at %ld\n", pos + i); exit(4); }
+            for (ssize_t i = 0; i < r; i++) {
+                int rbuf1 = rbuf[i];
+                int pattern1 = pattern(pos + i);
+                if (rbuf1 != pattern1) { printf("MISMATCH at %ld\n", pos + i); exit(4); }
+            }
             pos += r;
         }
         settle(settle_ms);

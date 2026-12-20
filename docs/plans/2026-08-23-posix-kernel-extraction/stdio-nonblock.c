@@ -139,7 +139,8 @@ static void child(void) {
         int n = sizes[i];
         int p[2];
         if (pipe(p) != 0) { fprintf(out, "pipe failed\n"); break; }
-        fcntl(p[1], F_SETFL, fcntl(p[1], F_GETFL) | O_NONBLOCK);
+        int fileFlags = fcntl(p[1], F_GETFL);
+        fcntl(p[1], F_SETFL, fileFlags | O_NONBLOCK);
         ssize_t w = write(p[1], payload, n);
         fprintf(out, "fresh idle pipe: write(%d) -> %zd errno %d\n", n, w, w < 0 ? errno : 0);
         close(p[0]);

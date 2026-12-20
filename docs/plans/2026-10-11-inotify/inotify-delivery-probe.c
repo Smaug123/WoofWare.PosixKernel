@@ -257,7 +257,10 @@ static void sectionZ(void)
                     line("Z", name, "records=%ld overflows=%ld (filled %ld)", drainCount, drainOverflows, max - 1);
                 } else {
                     snprintf(name, sizeof name, "%s", ops[o]);
-                    line("Z", name, "mode %o -> %o: %s", (unsigned)(st.st_mode & 07777), (unsigned)(after.st_mode & 07777), drain(fd));
+                    unsigned int st_mode1 = (unsigned)(st.st_mode & 07777);
+                    unsigned int st_mode2 = (unsigned)(after.st_mode & 07777);
+                    const char *drain1 = drain(fd);
+                    line("Z", name, "mode %o -> %o: %s", st_mode1, st_mode2, drain1);
                 }
                 close(fd);
             }
@@ -288,7 +291,9 @@ static void sectionZ(void)
             t = open("z/d/f", O_WRONLY | O_TRUNC);
             check("open", t);
             close(t);
-            line("Z", single[i].name, "%s", drain(fd));
+            const char *name1 = single[i].name;
+            const char *drain2 = drain(fd);
+            line("Z", name1, "%s", drain2);
             close(fd);
         }
         // A write through a name since unlinked, clearing set-ID bits, under a
@@ -327,7 +332,9 @@ static void sectionZ(void)
             drain(fd);
             line("Z", "chown-at-one-short", "records=%ld overflows=%ld (filled %ld)", drainCount, drainOverflows, max - 1);
         } else {
-            line("Z", "chown", "mode 6755 -> %o: %s", (unsigned)(after.st_mode & 07777), drain(fd));
+            unsigned int st_mode3 = (unsigned)(after.st_mode & 07777);
+            const char *drain3 = drain(fd);
+            line("Z", "chown", "mode 6755 -> %o: %s", st_mode3, drain3);
         }
         close(fd);
     }

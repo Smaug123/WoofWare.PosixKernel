@@ -113,7 +113,10 @@ static int collect(const char *p, const struct stat *st, int flag, struct FTW *f
     (void)st;
     (void)flag;
     (void)ftw;
-    if (nseen < MAXSEEN && strlen(p) > celllen) snprintf(seen[nseen++], PATH_MAX, "%s", p + celllen + 1);
+    if (nseen < MAXSEEN && strlen(p) > celllen) {
+        char *seen1 = seen[nseen++];
+        snprintf(seen1, PATH_MAX, "%s", p + celllen + 1);
+    }
     return 0;
 }
 
@@ -302,7 +305,8 @@ int main(int argc, char **argv) {
         }
         for (size_t i = 0; i < sizeof self / sizeof self[0]; i++) {
             int flags = strcmp(self[i][1], "rmdir") == 0 ? AT_REMOVEDIR : 0;
-            printf("SELF\tcaller=%d\tthen=%s\t%s\tat=", caller_id(), self[i][1], self[i][0]);
+            int caller_id1 = caller_id();
+            printf("SELF\tcaller=%d\tthen=%s\t%s\tat=", caller_id1, self[i][1], self[i][0]);
             in_child(self_body, self[i][0], flags, 0);
             printf("\tplain=");
             in_child(self_body, self[i][0], flags, 1);

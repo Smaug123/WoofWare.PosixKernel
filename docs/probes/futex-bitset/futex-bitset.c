@@ -562,8 +562,12 @@ static void section_wait_screen(void)
                         continue;
                     struct screen s = { ops[o], a, t, masks[m] };
                     char label[160];
-                    snprintf(label, sizeof label, "wait-screen op=%s addr=%s timeout=%s mask=%s", opname(ops[o]),
-                             addr_names[a], timeout_names[t], maskname(masks[m]));
+                    const char *opname1 = opname(ops[o]);
+                    const char *addr_names1 = addr_names[a];
+                    const char *timeout_names1 = timeout_names[t];
+                    const char *maskname1 = maskname(masks[m]);
+                    snprintf(label, sizeof label, "wait-screen op=%s addr=%s timeout=%s mask=%s", opname1,
+                             addr_names1, timeout_names1, maskname1);
                     run_row(label, row_wait_screen, &s, 2);
                 }
 }
@@ -589,8 +593,10 @@ static void section_wake_screen(void)
         for (int m = 0; m < 3; m++) {
             struct screen s = { FUTEX_WAKE_BITSET_PRIVATE, kinds[i], T_NULL, masks[m] };
             char label[128];
+            const char *kinds1 = kinds[i] == A_MATCH ? "aligned-no-waiters" : addr_names[kinds[i]];
+            const char *maskname2 = maskname(masks[m]);
             snprintf(label, sizeof label, "wake-screen addr=%s mask=%s n=1",
-                     kinds[i] == A_MATCH ? "aligned-no-waiters" : addr_names[kinds[i]], maskname(masks[m]));
+                     kinds1, maskname2);
             run_row(label, row_wake_screen, &s, 2);
         }
 }
@@ -632,7 +638,8 @@ static void row_switches(const void *arg)
         codes[e == ETIMEDOUT ? 0 : e == EAGAIN ? 1 : e == 0 ? 2 : 3]++;
     }
     int64_t took_us = (now_ns() - start) / 1000;
-    out("switches=%ld ETIMEDOUT=%d EAGAIN=%d ok=%d other=%d took-us=%lld", voluntary_switches() - before, codes[0],
+    long voluntary_switches1 = voluntary_switches() - before;
+    out("switches=%ld ETIMEDOUT=%d EAGAIN=%d ok=%d other=%d took-us=%lld", voluntary_switches1, codes[0],
         codes[1], codes[2], codes[3], (long long)took_us);
 }
 
@@ -934,8 +941,12 @@ static void row_stop(const void *arg)
     waitpid(child, &status, 0);
     if (sh->ret == -99)
         out(" woke=%ld W=asleep", sh->woke);
-    else
-        out(" woke=%ld W:ret=%ld errno=%s at=%lld", sh->woke, sh->ret, errname(sh->err), sh->at);
+    else {
+        long woke1 = sh->woke;
+        long ret1 = sh->ret;
+        const char *errname1 = errname(sh->err);
+        out(" woke=%ld W:ret=%ld errno=%s at=%lld", woke1, ret1, errname1, sh->at);
+    }
 }
 
 static void section_stop(void)
@@ -953,7 +964,8 @@ static void section_stop(void)
         };
         for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
             char label[128];
-            snprintf(label, sizeof label, "stop op=%s %s", opname(ops[o]), rows[i].label);
+            const char *opname2 = opname(ops[o]);
+            snprintf(label, sizeof label, "stop op=%s %s", opname2, rows[i].label);
             run_row(label, row_stop, &rows[i].row, 4);
         }
     }
@@ -1023,7 +1035,8 @@ static void section_race(void)
             for (int trial = 0; trial < 3; trial++) {
                 struct race_row r = { ops[o], (enum race_kind)k };
                 char label[160];
-                snprintf(label, sizeof label, "race op=%s %s flags=SA_RESTART trial=%d", opname(ops[o]), kinds[k], trial);
+                const char *opname3 = opname(ops[o]);
+                snprintf(label, sizeof label, "race op=%s %s flags=SA_RESTART trial=%d", opname3, kinds[k], trial);
                 run_row(label, row_race, &r, 4);
             }
 }
@@ -1050,7 +1063,8 @@ int main(void)
         for (int i = 0; i < 3; i++) {
             struct huge_row h = { huge_ops[o], huge[i] };
             char label[128];
-            snprintf(label, sizeof label, "huge op=%s tv_sec=%lld", opname(huge_ops[o]), (long long)huge[i]);
+            const char *opname4 = opname(huge_ops[o]);
+            snprintf(label, sizeof label, "huge op=%s tv_sec=%lld", opname4, (long long)huge[i]);
             run_row(label, row_huge, &h, 3);
         }
 

@@ -428,7 +428,8 @@ static void section_w(int step)
     if (epoll_ctl(lt, EPOLL_CTL_ADD, c, &ev) < 0) die("epoll_ctl lt");
     struct epoll_event out;
     int n0 = epoll_wait(et, &out, 1, 0);
-    printf("W\tstep=%d\tfilled %lld bytes (%s); edge registration at ADD: %d event(s) 0x%x\n", step, total, errname(err), n0,
+    const char *errname2 = errname(err);
+    printf("W\tstep=%d\tfilled %lld bytes (%s); edge registration at ADD: %d event(s) 0x%x\n", step, total, errname2, n0,
            n0 > 0 ? out.events : 0);
 #else
     int kq = kqueue();
@@ -441,7 +442,8 @@ static void section_w(int step)
     if (kevent(kl, &ev, 1, NULL, 0, NULL) < 0) die("kevent add");
     struct kevent got;
     int n0 = kevent(kq, NULL, 0, &got, 1, &zero);
-    printf("W\tstep=%d\tfilled %lld bytes (%s); EV_CLEAR registration at ADD: %d event(s) data=%lld\n", step, total, errname(err), n0,
+    const char *errname1 = errname(err);
+    printf("W\tstep=%d\tfilled %lld bytes (%s); EV_CLEAR registration at ADD: %d event(s) data=%lld\n", step, total, errname1, n0,
            n0 > 0 ? (long long)got.data : 0LL);
 #endif
     char *buf = malloc(step > 0 ? step : 1);

@@ -50,7 +50,9 @@ static void peer_len(const char *label, int fd, int cell) {
     printf("%-58s cell=%-4d -> %s", label, cell, en(e));
     if (r == 0) {
         struct sockaddr_in *a = (struct sockaddr_in *)buf;
-        printf(" family=%d %s:%u len=%d", a->sin_family, inet_ntoa(a->sin_addr), ntohs(a->sin_port), c);
+        int sin_family1 = a->sin_family;
+        char *inet_ntoa1 = inet_ntoa(a->sin_addr);
+        printf(" family=%d %s:%u len=%d", sin_family1, inet_ntoa1, ntohs(a->sin_port), c);
     } else {
         printf(" cell-after=%d", c);
     }

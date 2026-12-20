@@ -241,7 +241,9 @@ static void sectionU(void)
     r = chmod("..", 0700);
     struct stat st;
     check("stat ..", stat("..", &st));
-    line("U", "parent-chmod-by-dotdot", "chmod=%d mode=%o: %s", r, st.st_mode & 07777, drain(fd));
+    mode_t st_mode1 = st.st_mode & 07777;
+    const char *drain1 = drain(fd);
+    line("U", "parent-chmod-by-dotdot", "chmod=%d mode=%o: %s", r, st_mode1, drain1);
     goHome();
     line("U", "after-leaving", "%s", drain(fd));
     close(fd);
@@ -299,7 +301,9 @@ static void sectionF(void)
     r = fchmod(byAt, 0755);
     struct stat st;
     check("fstat", fstat(byAt, &st));
-    line("F", "fchmod-by-openat-dot", "fchmod=%d mode=%o: %s", r, st.st_mode & 07777, drain(fd));
+    mode_t st_mode2 = st.st_mode & 07777;
+    const char *drain2 = drain(fd);
+    line("F", "fchmod-by-openat-dot", "fchmod=%d mode=%o: %s", r, st_mode2, drain2);
     r = utimensat(byName, ".", NULL, 0);
     line("F", "utimensat-at-dot", "utimensat=%d: %s", r, drain(fd));
     close(byAt);

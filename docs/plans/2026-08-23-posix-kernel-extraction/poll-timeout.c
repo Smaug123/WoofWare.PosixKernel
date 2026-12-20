@@ -186,8 +186,10 @@ static void section_b(void)
         e = errno;
         dt = now_us() - t0;
         disarm_timer();
-        printf("B ready timeout=%d rv=%d revents=0x%x errno=%d(%s) elapsed_us=%lld\n", t, rv, ready.revents,
-               rv < 0 ? e : 0, rv < 0 ? strerror(e) : "-", (long long)dt);
+        int revents1 = ready.revents;
+        char *rv1 = rv < 0 ? strerror(e) : "-";
+        printf("B ready timeout=%d rv=%d revents=0x%x errno=%d(%s) elapsed_us=%lld\n", t, rv, revents1,
+               rv < 0 ? e : 0, rv1, (long long)dt);
 
         arm_timer_ms(250);
         t0 = now_us();
@@ -263,8 +265,10 @@ static void wait_with(const char *label, int action, int timeout_ms, int dup_fir
     int e = errno;
     int64_t dt = now_us() - t0;
     pthread_join(th, NULL);
-    printf("%s rv=%d revents=0x%x errno=%d(%s) elapsed_us=%lld polled_fd=%d new_fd=%d\n", label, rv, p.revents,
-           rv < 0 ? e : 0, rv < 0 ? strerror(e) : "-", (long long)dt, p.fd, l.new_fd);
+    int revents2 = p.revents;
+    char *rv2 = rv < 0 ? strerror(e) : "-";
+    printf("%s rv=%d revents=0x%x errno=%d(%s) elapsed_us=%lld polled_fd=%d new_fd=%d\n", label, rv, revents2,
+           rv < 0 ? e : 0, rv2, (long long)dt, p.fd, l.new_fd);
 
     if (action == 0) close(l.fd);
     if (l.new_fd >= 0) close(l.new_fd);
@@ -303,7 +307,9 @@ static void section_d(void)
         int rv = poll(buf, cases[k].n, cases[k].timeout);
         int e = errno;
         disarm_timer();
-        printf("D %s rv=%d errno=%d(%s)\n", cases[k].label, rv, rv < 0 ? e : 0, rv < 0 ? strerror(e) : "-");
+        const char *label1 = cases[k].label;
+        char *rv3 = rv < 0 ? strerror(e) : "-";
+        printf("D %s rv=%d errno=%d(%s)\n", label1, rv, rv < 0 ? e : 0, rv3);
     }
     setrlimit(RLIMIT_NOFILE, &rl);
 }

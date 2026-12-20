@@ -265,33 +265,53 @@ static void s_body(void *arg) {
     struct stat st;
     char buf[PATH_MAX];
     snprintf(pth, sizeof pth, "%s/lf", ps->s);
-    results[S_STAT] = R(stat(pth, &st));
-    results[S_LSTAT] = R(lstat(pth, &st));
-    results[S_OPEN] = Rclose(open(pth, O_RDONLY));
-    results[S_OPEN_NOFOL] = Rclose(open(pth, O_RDONLY | O_NOFOLLOW));
-    results[S_READLINK] = R((int)readlink(pth, buf, sizeof buf));
-    results[S_ACCESS] = R(access(pth, R_OK));
-    results[S_ACCESS_NOFOL] = R(faccessat(AT_FDCWD, pth, F_OK, AT_SYMLINK_NOFOLLOW));
-    results[S_CHOWN] = R(chown(pth, (uid_t)-1, (gid_t)-1));
-    results[S_LCHOWN] = R(lchown(pth, (uid_t)-1, (gid_t)-1));
+    int R1 = R(stat(pth, &st));
+    results[S_STAT] = R1;
+    int R2 = R(lstat(pth, &st));
+    results[S_LSTAT] = R2;
+    int Rclose1 = Rclose(open(pth, O_RDONLY));
+    results[S_OPEN] = Rclose1;
+    int Rclose2 = Rclose(open(pth, O_RDONLY | O_NOFOLLOW));
+    results[S_OPEN_NOFOL] = Rclose2;
+    int R3 = R((int)readlink(pth, buf, sizeof buf));
+    results[S_READLINK] = R3;
+    int R4 = R(access(pth, R_OK));
+    results[S_ACCESS] = R4;
+    int R5 = R(faccessat(AT_FDCWD, pth, F_OK, AT_SYMLINK_NOFOLLOW));
+    results[S_ACCESS_NOFOL] = R5;
+    int R6 = R(chown(pth, (uid_t)-1, (gid_t)-1));
+    results[S_CHOWN] = R6;
+    int R7 = R(lchown(pth, (uid_t)-1, (gid_t)-1));
+    results[S_LCHOWN] = R7;
     snprintf(pth, sizeof pth, "%s/ld/", ps->s);
-    results[S_DIR_SLASH] = R(stat(pth, &st));
+    int R8 = R(stat(pth, &st));
+    results[S_DIR_SLASH] = R8;
     snprintf(pth, sizeof pth, "%s/ld/.", ps->s);
-    results[S_DIR_DOT] = R(stat(pth, &st));
+    int R9 = R(stat(pth, &st));
+    results[S_DIR_DOT] = R9;
     snprintf(pth, sizeof pth, "%s/ld/x", ps->s);
-    results[S_DIR_CHILD] = R(stat(pth, &st));
+    int R10 = R(stat(pth, &st));
+    results[S_DIR_CHILD] = R10;
     snprintf(pth, sizeof pth, "%s/ld", ps->s);
-    results[S_CHDIR] = R(chdir(pth));
-    results[S_OPENDIR] = Rclose(open(pth, O_RDONLY | O_DIRECTORY));
+    int R11 = R(chdir(pth));
+    results[S_CHDIR] = R11;
+    int Rclose3 = Rclose(open(pth, O_RDONLY | O_DIRECTORY));
+    results[S_OPENDIR] = Rclose3;
     snprintf(pth, sizeof pth, "%s/ldang", ps->s);
-    results[S_DANG_STAT] = R(stat(pth, &st));
-    results[S_DANG_CREAT] = Rclose(open(pth, O_CREAT | O_WRONLY, 0644));
-    results[S_DANG_CREATED] = lstat(ps->dangtarget, &st) == 0 ? EEXIST : 0;
+    int R12 = R(stat(pth, &st));
+    results[S_DANG_STAT] = R12;
+    int Rclose4 = Rclose(open(pth, O_CREAT | O_WRONLY, 0644));
+    results[S_DANG_CREAT] = Rclose4;
+    int lstat1 = lstat(ps->dangtarget, &st) == 0 ? EEXIST : 0;
+    results[S_DANG_CREATED] = lstat1;
     snprintf(pth, sizeof pth, "%s/lcyc", ps->s);
-    results[S_CYC_STAT] = R(stat(pth, &st));
-    results[S_VIA] = R(stat(ps->v, &st));
+    int R13 = R(stat(pth, &st));
+    results[S_CYC_STAT] = R13;
+    int R14 = R(stat(ps->v, &st));
+    results[S_VIA] = R14;
     snprintf(pth, sizeof pth, "%s/lf", ps->s);
-    results[S_UNLINK] = R(unlink(pth));
+    int R15 = R(unlink(pth));
+    results[S_UNLINK] = R15;
 }
 
 static int s_follows(int op) {
@@ -383,7 +403,9 @@ static int part_symlinks(void) {
                         int bad = 0;
                         for (int op = 0; op < S_NOPS; op++) {
                             int want = predict_s(knob, mode, d, l, f, op);
-                            p("\t%s=%s", s_names[op], en(results[op]));
+                            const char *s_names1 = s_names[op];
+                            const char *en1 = en(results[op]);
+                            p("\t%s=%s", s_names1, en1);
                             if (results[op] != want) bad++;
                         }
                         p("%s\n", bad ? "\tMISMATCH" : "");
@@ -419,9 +441,12 @@ static int part_access_ids(void) {
             ensure(setresgid(GROUP, GROUP, GROUP), "setresgid");
             ensure(setresuid(real, eff, eff), "setresuid");
             struct stat st;
-            results[0] = R(access(lf, R_OK));
-            results[1] = R(faccessat(AT_FDCWD, lf, R_OK, AT_EACCESS));
-            results[2] = R(stat(lf, &st));
+            int R16 = R(access(lf, R_OK));
+            results[0] = R16;
+            int R17 = R(faccessat(AT_FDCWD, lf, R_OK, AT_EACCESS));
+            results[1] = R17;
+            int R18 = R(stat(lf, &st));
+            results[2] = R18;
             _exit(0);
         }
         int status;
@@ -502,7 +527,8 @@ static int part_order(void) {
             if (pid == 0) {
                 become(f);
                 struct stat st;
-                results[0] = R(stat(link, &st));
+                int R19 = R(stat(link, &st));
+                results[0] = R19;
                 _exit(0);
             }
             int status;
@@ -528,7 +554,9 @@ static int part_order(void) {
             } else
                 want = EACCES;
             int bad = either ? (results[0] != EACCES && results[0] != ELOOP) : results[0] != want;
-            p("ORDER\tchain=%d\tcaches=%s\tcaller=%u\tstat=%s%s\n", n, caches[ci], f, en(results[0]), bad ? "\tMISMATCH" : "");
+            const char *caches1 = caches[ci];
+            const char *en2 = en(results[0]);
+            p("ORDER\tchain=%d\tcaches=%s\tcaller=%u\tstat=%s%s\n", n, caches1, f, en2, bad ? "\tMISMATCH" : "");
             mismatches += bad;
             rows++;
         }
@@ -569,19 +597,28 @@ static void r_body(void *arg) {
     snprintf(o, sizeof o, "%s/o", ps->s);
     // A FIFO opened for reading alone would wait for a writer.
     int rd = ps->fifo ? O_RDONLY | O_NONBLOCK : O_RDONLY;
-    results[R_OPEN] = Rclose(open(o, rd));
-    results[R_CREAT] = Rclose(open(o, O_CREAT | rd, 0644));
-    results[R_CREAT_RDWR] = Rclose(open(o, O_CREAT | O_RDWR, 0644));
+    int Rclose5 = Rclose(open(o, rd));
+    results[R_OPEN] = Rclose5;
+    int Rclose6 = Rclose(open(o, O_CREAT | rd, 0644));
+    results[R_CREAT] = Rclose6;
+    int Rclose7 = Rclose(open(o, O_CREAT | O_RDWR, 0644));
+    results[R_CREAT_RDWR] = Rclose7;
     if (!ps->fifo) {
-        results[R_CREAT_TRUNC] = Rclose(open(o, O_CREAT | O_WRONLY | O_TRUNC, 0644));
-        results[R_TRUNCATED] = size_of(o) == 0 ? EEXIST : 0;
+        int Rclose8 = Rclose(open(o, O_CREAT | O_WRONLY | O_TRUNC, 0644));
+        results[R_CREAT_TRUNC] = Rclose8;
+        int size_of1 = size_of(o) == 0 ? EEXIST : 0;
+        results[R_TRUNCATED] = size_of1;
     }
-    results[R_EXCL] = Rclose(open(o, O_CREAT | O_EXCL | rd, 0644));
-    results[R_VIA] = Rclose(open(ps->v, O_CREAT | rd, 0644));
+    int Rclose9 = Rclose(open(o, O_CREAT | O_EXCL | rd, 0644));
+    results[R_EXCL] = Rclose9;
+    int Rclose10 = Rclose(open(ps->v, O_CREAT | rd, 0644));
+    results[R_VIA] = Rclose10;
     snprintf(pth, sizeof pth, "%s/l", ps->s);
-    results[R_LINK_NOFOL] = Rclose(open(pth, O_CREAT | O_NOFOLLOW | O_RDONLY, 0644));
+    int Rclose11 = Rclose(open(pth, O_CREAT | O_NOFOLLOW | O_RDONLY, 0644));
+    results[R_LINK_NOFOL] = Rclose11;
     snprintf(pth, sizeof pth, "%s/sub", ps->s);
-    results[R_DIR] = Rclose(open(pth, O_CREAT | O_RDONLY, 0644));
+    int Rclose12 = Rclose(open(pth, O_CREAT | O_RDONLY, 0644));
+    results[R_DIR] = Rclose12;
 }
 
 // The rule modelled, for an existing object whose kind the knob governs: an
@@ -659,7 +696,9 @@ static int part_create(int fifo) {
                         int bad = 0;
                         for (int op = 0; op < R_NOPS; op++) {
                             int want = predict_r(knob, mode, d, i, c, fifo, op);
-                            p("\t%s=%s", r_names[op], en(results[op]));
+                            const char *r_names1 = r_names[op];
+                            const char *en3 = en(results[op]);
+                            p("\t%s=%s", r_names1, en3);
                             if (results[op] != want) bad++;
                         }
                         p("%s\n", bad ? "\tMISMATCH" : "");
@@ -705,7 +744,9 @@ int main(int argc, char **argv) {
         p("ADMITS\t%s", knobs[i]);
         for (int j = 0; j < 5; j++) {
             int e = write_knob(knobs[i], candidates[j]);
-            p("\t%s=%s", candidates[j], e == 0 ? "ok" : en(e));
+            const char *candidates1 = candidates[j];
+            const char *e1 = e == 0 ? "ok" : en(e);
+            p("\t%s=%s", candidates1, e1);
         }
         p("\n");
         set_knob(knobs[i], 0);

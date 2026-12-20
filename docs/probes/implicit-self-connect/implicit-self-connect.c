@@ -149,8 +149,11 @@ static void explicit_rows(int port)
         int fd = socket(AF_INET, SOCK_STREAM, 0);
         int eb = bind_at(fd, addresses[i], port + i);
         int e = connect_to(fd, "127.0.0.1", port + i);
-        printf("%s bind %s:%d -> %s; connect 127.0.0.1:%d -> %s\n", row, addresses[i], port + i, err_name(eb), port + i,
-               err_name(e));
+        const char *addresses1 = addresses[i];
+        const char *err_name1 = err_name(eb);
+        const char *err_name2 = err_name(e);
+        printf("%s bind %s:%d -> %s; connect 127.0.0.1:%d -> %s\n", row, addresses1, port + i, err_name1, port + i,
+               err_name2);
         describe(row, fd);
         close(fd);
     }
@@ -247,8 +250,11 @@ static int hit(int target, int nonblocking, int *answer)
             return fd;
         }
         tally[e == 0 ? 0 : e == ECONNREFUSED ? 1 : e == EINPROGRESS ? 2 : 3]++;
-        if (e != 0 && e != ECONNREFUSED && e != EINPROGRESS && tally[3] <= 3)
-            printf("  attempt %ld at port %d: %s\n", attempts, port_of(fd), err_name(e));
+        if (e != 0 && e != ECONNREFUSED && e != EINPROGRESS && tally[3] <= 3) {
+            int port_of1 = port_of(fd);
+            const char *err_name3 = err_name(e);
+            printf("  attempt %ld at port %d: %s\n", attempts, port_of1, err_name3);
+        }
         close(fd);
         if (attempts > 100000) {
             printf("  no hit in %ld attempts\n", attempts);

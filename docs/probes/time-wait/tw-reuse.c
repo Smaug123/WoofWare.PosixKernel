@@ -201,7 +201,9 @@ static int client_time_wait(int l, int lport, int tw, double *ended)
     aim(c, p);
     int e = connect_to(c, "127.0.0.1", lport);
     if (e != 0 || port_of(c) != p) {
-        printf("connection from %d: %s, from %d\n", p, err_name(e), port_of(c));
+        const char *err_name1 = err_name(e);
+        int port_of1 = port_of(c);
+        printf("connection from %d: %s, from %d\n", p, err_name1, port_of1);
         exit(1);
     }
     int s = accept(l, NULL, NULL);
@@ -228,7 +230,9 @@ static int server_time_wait(int l, int lport, double *ended)
     aim(c, p);
     int e = connect_to(c, "127.0.0.1", lport);
     if (e != 0 || port_of(c) != p) {
-        printf("connection from %d: %s, from %d\n", p, err_name(e), port_of(c));
+        const char *err_name2 = err_name(e);
+        int port_of2 = port_of(c);
+        printf("connection from %d: %s, from %d\n", p, err_name2, port_of2);
         exit(1);
     }
     int s = accept(l, NULL, NULL);
@@ -285,10 +289,14 @@ int main(void)
                 pause_for(delays[i]);
                 int fd = tcp(sr);
                 aim(fd, p);
-                double t = now() - ended;
+                double now1 = now();
+                double t = now1 - ended;
                 int e = connect_to(fd, "127.0.0.1", x);
-                printf("R%d%d@%.2f connect to X after %.2f s -> %s from %s\n", tw, sr, delays[i], t, err_name(e),
-                       port_of(fd) == p ? "T" : "none");
+                double delays2 = delays[i];
+                const char *err_name10 = err_name(e);
+                char *port_of6 = port_of(fd) == p ? "T" : "none";
+                printf("R%d%d@%.2f connect to X after %.2f s -> %s from %s\n", tw, sr, delays2, t, err_name10,
+                       port_of6);
                 if (e == 0) {
                     int s = accept(l, NULL, NULL);
                     close(fd);
@@ -310,14 +318,17 @@ int main(void)
                 pause_for(edelays[i]);
                 int fd = tcp(sr);
                 int eb = bind_at(fd, "127.0.0.1", p);
-                printf("E%d%d@%.1f bind 127.0.0.1:T -> %s", tw, sr, edelays[i], err_name(eb));
+                double edelays1 = edelays[i];
+                const char *err_name3 = err_name(eb);
+                printf("E%d%d@%.1f bind 127.0.0.1:T -> %s", tw, sr, edelays1, err_name3);
                 if (eb == 0) {
                     int e = connect_to(fd, "127.0.0.1", x);
                     struct sockaddr_in me, peer;
                     socklen_t ml = sizeof me, pl = sizeof peer;
                     getsockname(fd, (struct sockaddr *)&me, &ml);
                     int ep = getpeername(fd, (struct sockaddr *)&peer, &pl) < 0 ? errno : 0;
-                    printf("; connect to X -> %s; then getsockname port %s, getpeername %s", err_name(e),
+                    const char *err_name4 = err_name(e);
+                    printf("; connect to X -> %s; then getsockname port %s, getpeername %s", err_name4,
                            ntohs(me.sin_port) == p ? "T" : "other", ep == 0 ? "X" : ep == ENOTCONN ? "ENOTCONN" : "other");
                     if (e == 0) {
                         int s = accept(l, NULL, NULL);
@@ -345,7 +356,8 @@ int main(void)
             getsockname(fd, (struct sockaddr *)&me, &ml);
             char a[INET_ADDRSTRLEN];
             inet_ntop(AF_INET, &me.sin_addr, a, sizeof a);
-            printf("; connect to X -> %s; then getsockname %s:%s", err_name(e), a, ntohs(me.sin_port) == p ? "T" : "other");
+            const char *err_name5 = err_name(e);
+            printf("; connect to X -> %s; then getsockname %s:%s", err_name5, a, ntohs(me.sin_port) == p ? "T" : "other");
             if (e == 0) {
                 int s = accept(l, NULL, NULL);
                 if (s >= 0) close(s);
@@ -382,7 +394,11 @@ int main(void)
                 printf("Z%ds search aimed at T", tw);
                 e = connect_to(fd, "127.0.0.1", z);
             }
-            if (e >= 0) printf("; connect to Z -> %s from %s", err_name(e), port_of(fd) == p ? "T" : "other");
+            if (e >= 0) {
+                const char *err_name6 = err_name(e);
+                char *port_of3 = port_of(fd) == p ? "T" : "other";
+                printf("; connect to Z -> %s from %s", err_name6, port_of3);
+            }
             close(fd);
             int b = tcp(0);
             printf("; then bind 127.0.0.1:T reuse=0 -> %s\n", err_name(bind_at(b, "127.0.0.1", p)));
@@ -403,7 +419,9 @@ int main(void)
             int e = -1;
             if (explicit_bind) {
                 int eb = bind_at(fd, "127.0.0.1", p);
-                printf("Q%c@%.1f bind 127.0.0.1:T reuse=1 -> %s", 'e', delays[i], err_name(eb));
+                double delays1 = delays[i];
+                const char *err_name7 = err_name(eb);
+                printf("Q%c@%.1f bind 127.0.0.1:T reuse=1 -> %s", 'e', delays1, err_name7);
                 if (eb == 0) e = connect_to(fd, "127.0.0.1", x);
             } else {
                 aim(fd, p);
@@ -412,7 +430,11 @@ int main(void)
             }
             int a = -1;
             if (e == 0) a = accept(l, NULL, NULL);
-            if (e >= 0) printf("; connect to X -> %s from %s", err_name(e), port_of(fd) == p ? "T" : "other");
+            if (e >= 0) {
+                const char *err_name8 = err_name(e);
+                char *port_of4 = port_of(fd) == p ? "T" : "other";
+                printf("; connect to X -> %s from %s", err_name8, port_of4);
+            }
             if (e == 0) printf("; accept -> %s", a >= 0 ? "OK" : err_name(errno));
             printf("\n");
             close(fd);
@@ -443,7 +465,11 @@ int main(void)
             printf("Y%c search aimed at T", 's');
             e = connect_to(fd, "127.0.0.1", z);
         }
-        if (e >= 0) printf("; connect to Z -> %s from %s", err_name(e), port_of(fd) == p ? "T" : "other");
+        if (e >= 0) {
+            const char *err_name9 = err_name(e);
+            char *port_of5 = port_of(fd) == p ? "T" : "other";
+            printf("; connect to Z -> %s from %s", err_name9, port_of5);
+        }
         close(fd);
         int b = tcp(0);
         printf("; then bind 127.0.0.1:Z reuse=0 -> %s\n", err_name(bind_at(b, "127.0.0.1", z)));

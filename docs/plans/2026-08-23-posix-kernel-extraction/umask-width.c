@@ -170,7 +170,9 @@ int main(void) {
                 libc_umask(0);
                 struct stat st;
                 if (rc != 0 || lstat(p, &st) != 0) {
-                    printf("APPLY-FAIL\t%s\tu=%04o\tmode=%04o\t%s\n", sname, u, modes[mi], strerror(err));
+                    unsigned int modes1 = modes[mi];
+                    char *strerror1 = strerror(err);
+                    printf("APPLY-FAIL\t%s\tu=%04o\tmode=%04o\t%s\n", sname, u, modes1, strerror1);
                     return 1;
                 }
                 unsigned got = st.st_mode & 07777u;

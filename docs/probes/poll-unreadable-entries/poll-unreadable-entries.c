@@ -390,8 +390,11 @@ static void section_h(void)
             errno = 0;
             int rv = poll(bufs[b], counts[k], 0);
             int e = errno;
-            printf("H %s nfds=%llu timeout=0 rv=%d errno=%s\n", labels[b], (unsigned long long)counts[k], rv,
-                   rv < 0 ? strerror(e) : "-");
+            const char *labels1 = labels[b];
+            unsigned long long counts1 = (unsigned long long)counts[k];
+            char *rv1 = rv < 0 ? strerror(e) : "-";
+            printf("H %s nfds=%llu timeout=0 rv=%d errno=%s\n", labels1, counts1, rv,
+                   rv1);
         }
     }
 }

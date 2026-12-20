@@ -419,7 +419,10 @@ static void sectionU(void)
     check("rename", rename("a/f", "a/g"));
     drain(fd);
     check("close", close(f));
-    line("U", "renamed", "a=%d f=%d: %s", wa, wf, drain(fd));
+    int wa1 = wa;
+    int wf1 = wf;
+    const char *drain1 = drain(fd);
+    line("U", "renamed", "a=%d f=%d: %s", wa1, wf1, drain1);
     close(fd);
 
     // Moved to another, watched, directory while open.

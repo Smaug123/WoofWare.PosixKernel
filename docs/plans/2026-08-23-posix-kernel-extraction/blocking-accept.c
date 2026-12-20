@@ -223,7 +223,9 @@ static void describe(const char *label, struct waiter *w)
         printf("%s still_blocked\n", label);
         return;
     }
-    printf("%s rv=%s errno=%s after=%lldms", label, w->rv >= 0 ? "fd" : "-1", errname(w->err),
+    char *rv1 = w->rv >= 0 ? "fd" : "-1";
+    const char *errname1 = errname(w->err);
+    printf("%s rv=%s errno=%s after=%lldms", label, rv1, errname1,
            (long long)(w->finished - w->started));
     if (w->rv >= 0) printf(" nonblock=%d", w->nonblock);
     printf("\n");
@@ -440,7 +442,9 @@ static void section_d(void)
         struct sockaddr_in addr;
         int l = listener(&addr);
         int rv = shutdown(l, hows[h]);
-        printf("D0 %s no_waiter shutdown rv=%d errno=%s\n", names[h], rv, errname(rv < 0 ? errno : 0));
+        const char *names1 = names[h];
+        const char *errname2 = errname(rv < 0 ? errno : 0);
+        printf("D0 %s no_waiter shutdown rv=%d errno=%s\n", names1, rv, errname2);
         close(l);
     }
     for (int h = 0; h < 3; h++) {
@@ -450,14 +454,18 @@ static void section_d(void)
         start(&w, l, 0);
         sleep_ms(50);
         int rv = shutdown(l, hows[h]);
-        printf("D %s shutdown rv=%d errno=%s\n", names[h], rv, errname(rv < 0 ? errno : 0));
+        const char *names2 = names[h];
+        const char *errname3 = errname(rv < 0 ? errno : 0);
+        printf("D %s shutdown rv=%d errno=%s\n", names2, rv, errname3);
         sleep_ms(300);
         char buf[64];
         snprintf(buf, sizeof buf, "D %s after_shutdown", names[h]);
         describe(buf, &w);
         int err;
         int c = connect_to(&addr, &err);
-        printf("D %s connect rv=%s errno=%s\n", names[h], c >= 0 ? "0" : "-1", errname(err));
+        const char *names3 = names[h];
+        const char *errname4 = errname(err);
+        printf("D %s connect rv=%s errno=%s\n", names3, c >= 0 ? "0" : "-1", errname4);
         sleep_ms(300);
         snprintf(buf, sizeof buf, "D %s after_connect", names[h]);
         describe(buf, &w);
@@ -465,8 +473,10 @@ static void section_d(void)
         if (w.rv >= 0) close(w.rv);
         fcntl(l, F_SETFL, fcntl(l, F_GETFL) | O_NONBLOCK);
         int a = accept(l, NULL, NULL);
-        printf("D %s later_nonblocking_accept rv=%s errno=%s\n", names[h], a >= 0 ? "fd" : "-1",
-               errname(a < 0 ? errno : 0));
+        const char *names4 = names[h];
+        const char *errname5 = errname(a < 0 ? errno : 0);
+        printf("D %s later_nonblocking_accept rv=%s errno=%s\n", names4, a >= 0 ? "fd" : "-1",
+               errname5);
         if (a >= 0) close(a);
         if (c >= 0) close(c);
         close(l);
@@ -563,8 +573,10 @@ static void section_g(socklen_t rewritten)
     finish(&w);
     int written = 0;
     for (int i = 0; i < 16; i++) if (w.buf[i] != 0xAA) written = i + 1;
+    char *rv2 = w.rv >= 0 ? "fd" : "-1";
+    const char *errname6 = errname(w.err);
     printf("G 16_to_%d rv=%s errno=%s reported_len=%d bytes_written_upto=%d\n", (int)rewritten,
-           w.rv >= 0 ? "fd" : "-1", errname(w.err), (int)w.len, written);
+           rv2, errname6, (int)w.len, written);
     if (w.rv >= 0) close(w.rv);
     if (c >= 0) close(c);
     close(l);

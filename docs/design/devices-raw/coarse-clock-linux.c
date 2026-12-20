@@ -31,18 +31,32 @@ int main(void) {
         int64_t maxLag = 0;
         struct timespec start, now;
         clock_gettime(CLOCK_MONOTONIC, &start);
+        int64_t elapsed;
         do {
             struct timespec f0, c, f1;
             clock_gettime(pairs[p][0], &f0);
             clock_gettime(pairs[p][1], &c);
             clock_gettime(pairs[p][0], &f1);
             n++;
-            if (ns(c) > ns(f1)) ahead++;
-            if (ns(f0) - ns(c) >= tick) staleByTick++;
-            if (ns(f0) - ns(c) > maxLag) maxLag = ns(f0) - ns(c);
+            int64_t ns1 = ns(c);
+            int64_t ns2 = ns(f1);
+            if (ns1 > ns2) ahead++;
+            int64_t ns3 = ns(f0);
+            int64_t ns4 = ns(c);
+            if (ns3 - ns4 >= tick) staleByTick++;
+            int64_t ns5 = ns(f0);
+            int64_t ns6 = ns(c);
+            if (ns5 - ns6 > maxLag) {
+                int64_t ns9 = ns(f0);
+                int64_t ns10 = ns(c);
+                maxLag = ns9 - ns10;
+            }
             if (c.tv_nsec % 1000 != 0) subMicro++;
             clock_gettime(CLOCK_MONOTONIC, &now);
-        } while (ns(now) - ns(start) < 1000000000LL);
+            int64_t nowNs = ns(now);
+            int64_t startNs = ns(start);
+            elapsed = nowNs - startNs;
+        } while (elapsed < 1000000000LL);
         printf("PAIR fine=%d coarse=%d readings=%ld coarse_ahead_of_later_fine=%ld lag_at_least_a_tick=%ld max_lag=%lld ns coarse_with_submicrosecond_digits=%ld\n",
                pairs[p][0], pairs[p][1], n, ahead, staleByTick, (long long)maxLag, subMicro);
     }
@@ -57,10 +71,17 @@ int main(void) {
         clock_gettime(CLOCK_REALTIME, &r1);
         // Skip any sample across which the realtime-monotonic offset moved (NTP
         // slew), or across which a tick may have fallen between the coarse reads.
-        int64_t off0 = ns(r0) - ns(m0), off1 = ns(r1) - ns(m1);
+        int64_t r0Ns = ns(r0);
+        int64_t m0Ns = ns(m0);
+        int64_t off0 = r0Ns - m0Ns;
+        int64_t r1Ns = ns(r1);
+        int64_t m1Ns = ns(m1);
+        int64_t off1 = r1Ns - m1Ns;
         if (off0 / 1000 != off1 / 1000) continue;
         n++;
-        int64_t coarseOff = ns(rc) - ns(mc);
+        int64_t ns7 = ns(rc);
+        int64_t ns8 = ns(mc);
+        int64_t coarseOff = ns7 - ns8;
         if (coarseOff / 1000 != off0 / 1000) mismatched++;
     }
     printf("OFFSET samples=%ld coarse_offset_differs_from_fine_offset_at_microseconds=%ld\n", n, mismatched);

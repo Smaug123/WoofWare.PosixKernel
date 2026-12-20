@@ -57,7 +57,9 @@ static void shutdowns(const char *row, int fd) {
     static const char *names[] = { "RD", "WR", "RDWR", "how=3", "how=-1" };
     for (int h = 0; h < 5; h++) {
         errno = 0;
-        answer(row, names[h], shutdown(fd, hows[h]));
+        const char *names1 = names[h];
+        int shutdown1 = shutdown(fd, hows[h]);
+        answer(row, names1, shutdown1);
     }
 }
 

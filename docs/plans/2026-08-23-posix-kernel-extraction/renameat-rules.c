@@ -311,7 +311,8 @@ static void row_body(const void *v, int how) {
 static int caller_id(void) { return (int)(started_as_root ? caller : geteuid()); }
 
 static void row(const struct row *r) {
-    printf("ROW\tcaller=%d\t%s\tofd=%s\told=", caller_id(), r->section, r->ofd);
+    int caller_id1 = caller_id();
+    printf("ROW\tcaller=%d\t%s\tofd=%s\told=", caller_id1, r->section, r->ofd);
     put(r->old);
     printf("\tnfd=%s\tnew=", r->nfd);
     put(r->new_);
@@ -511,7 +512,8 @@ int main(int argc, char **argv) {
         for (size_t i = 0; i < sizeof nest / sizeof nest[0]; i++)
             from_w("NEST", nest[i][0], nest[i][1], nest[i][2], nest[i][3]);
         for (size_t i = 0; i < sizeof self / sizeof self[0]; i++) {
-            printf("SELF\tcaller=%d\tfirst=%s\told=%s\tnew=%s\tat=", caller_id(), self[i].first, self[i].old,
+            int caller_id2 = caller_id();
+            printf("SELF\tcaller=%d\tfirst=%s\told=%s\tnew=%s\tat=", caller_id2, self[i].first, self[i].old,
                    self[i].new_);
             in_child(self_body, &self[i], 0);
             printf("\tplain=");
@@ -519,7 +521,8 @@ int main(int argc, char **argv) {
             printf("\n");
         }
         for (int o = 0; o < K_COUNT; o++) {
-            printf("ORDER\tcaller=%d\told=%s", caller_id(), kname[o]);
+            int caller_id3 = caller_id();
+            printf("ORDER\tcaller=%d\told=%s", caller_id3, kname[o]);
             for (int n = 0; n < K_COUNT; n++) {
                 int kinds[2] = {o, n};
                 printf("\tnew:%s=", kname[n]);
@@ -532,7 +535,8 @@ int main(int argc, char **argv) {
                                 {"cwd", "f", "dev", "x"},    {"cwd", "f", "dev", "null"},
                                 {"cwd", "nx", "dev", "x"}};
         for (size_t i = 0; i < sizeof dev / sizeof dev[0]; i++) {
-            printf("DEV\tcaller=%d\tofd=%s\told=%s\tnfd=%s\tnew=%s\tat=", caller_id(), dev[i][0], dev[i][1],
+            int caller_id4 = caller_id();
+            printf("DEV\tcaller=%d\tofd=%s\told=%s\tnfd=%s\tnew=%s\tat=", caller_id4, dev[i][0], dev[i][1],
                    dev[i][2], dev[i][3]);
             in_child(dev_body, dev[i], 0);
             printf("\n");

@@ -78,7 +78,8 @@ int main(int argc, char **argv) {
         for (int i = 0; i < ops; i++) {
             // Bias towards writing while the pipe is small, reading while it is big.
             int avail = 0; ioctl(p[0], FIONREAD, &avail);
-            int doWrite = (int)(rnd() % 65536) + bias >= avail;
+            int rnd1 = (int)(rnd() % 65536) + bias;
+            int doWrite = rnd1 >= avail;
             int n = size_of();
             ssize_t r; int e = 0;
             if (doWrite) {

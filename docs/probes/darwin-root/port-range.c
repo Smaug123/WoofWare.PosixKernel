@@ -286,7 +286,9 @@ int main(void) {
     for (int i = 0; i < NNAMES; i++) {
         int e = get(names[i], &orig[i]);
         if (e != 0) {
-            printf("READ\t%s\t%s\n", names[i], en(e));
+            const char *names1 = names[i];
+            const char *en1 = en(e);
+            printf("READ\t%s\t%s\n", names1, en1);
             return 2;
         }
         printf("READ\t%s = %d\n", names[i], orig[i]);
@@ -296,7 +298,11 @@ int main(void) {
         int v;
         int e = get(others[i], &v);
         if (e == 0) printf("READ\t%s = %d\n", others[i], v);
-        else printf("READ\t%s\t%s\n", others[i], en(e));
+        else {
+            const char *others1 = others[i];
+            const char *en2 = en(e);
+            printf("READ\t%s\t%s\n", others1, en2);
+        }
     }
     fflush(stdout);
     have_orig = 1;
@@ -315,7 +321,10 @@ int main(void) {
             int unrestored = restore();
             int after = -1;
             get(names[i], &after);
-            printf("SET\t%s\t%d\t-> %s\treadback=%d%s", names[i], values[v], en(e), back, ge ? " (read failed)" : "");
+            const char *names2 = names[i];
+            int values1 = values[v];
+            const char *en3 = en(e);
+            printf("SET\t%s\t%d\t-> %s\treadback=%d%s", names2, values1, en3, back, ge ? " (read failed)" : "");
             if (unrestored) printf("\tRESTORE-FAILED now=%d", after);
             printf("\n");
             fflush(stdout);

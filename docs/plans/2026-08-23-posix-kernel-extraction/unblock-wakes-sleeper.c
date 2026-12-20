@@ -164,7 +164,8 @@ static void on_s(int sig)
     (void)sig;
     int i = atomic_fetch_add(&handled_count, 1);
     if (i < MAX_HANDLED) {
-        atomic_store(&handled_at[i], now_ms() - t0);
+        long now_ms1 = now_ms();
+        atomic_store(&handled_at[i], now_ms1 - t0);
         atomic_store(&handled_role[i], role_of_self());
     }
 }
@@ -313,7 +314,8 @@ static void generate(void)
 
 static void at(long ms)
 {
-    long now = now_ms() - t0;
+    long now_ms2 = now_ms();
+    long now = now_ms2 - t0;
     if (now < ms) sleep_ms((int)(ms - now));
 }
 
@@ -423,7 +425,9 @@ static void park_now(void)
     case P_SPIN:
         // Running rather than asleep: user code, with a cheap system call
         // (and so a return to user mode) about every 100 us, until T_END.
-        while (now_ms() - t0 < T_END) {
+        for (;;) {
+            long now_ms4 = now_ms();
+            if (now_ms4 - t0 >= T_END) break;
             for (volatile int i = 0; i < 10000; i++) {}
             (void)getppid();
         }
@@ -431,7 +435,8 @@ static void park_now(void)
     case P_COUNT: break;
     }
     int err = errno;
-    long returned = now_ms() - t0;
+    long now_ms3 = now_ms();
+    long returned = now_ms3 - t0;
     uint64_t after = mask_word();
     // Let anything delivered late land before reporting.
     sleep_ms(80);

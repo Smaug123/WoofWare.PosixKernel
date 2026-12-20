@@ -32,9 +32,12 @@ int main(void){
         errno=0; int ok = mkdir(name,0755)==0; int e=errno;
         int pred = !isnonchar(cps[i]);          /* predicted accept */
         if(ok!=pred) mismatch=1;
-        printf("U+%-6X %-9s actual=%-14s predicted=%s%s\n", cps[i],
-               isnonchar(cps[i])?"noncharX":"ordinary",
-               ok?"OK":strerror(e), pred?"OK":"EILSEQ", ok==pred?"":"   <-- MISMATCH");
+        unsigned int cps1 = cps[i];
+        char *isnonchar1 = isnonchar(cps[i])?"noncharX":"ordinary";
+        char *ok1 = ok?"OK":strerror(e);
+        printf("U+%-6X %-9s actual=%-14s predicted=%s%s\n", cps1,
+               isnonchar1,
+               ok1, pred?"OK":"EILSEQ", ok==pred?"":"   <-- MISMATCH");
     }
     printf("\n\"APFS accepts iff not a Unicode noncharacter\": %s\n", mismatch?"REFUTED":"holds for all 17 probed");
     chdir("/tmp"); { char c[256]; snprintf(c,sizeof c,"rm -rf '%s'",dir); system(c);} return 0;

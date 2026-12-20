@@ -193,7 +193,10 @@ static void send_body(int fd, void *arg)
     block_all();
     set_limit(r->limit);
     char out[2048];
-    int len = snprintf(out, sizeof out, "section=send limit=%d method=%s sig=%s answers:", (int)r->limit, r->method, signame(r->sig));
+    int limit1 = (int)r->limit;
+    const char *method1 = r->method;
+    const char *signame1 = signame(r->sig);
+    int len = snprintf(out, sizeof out, "section=send limit=%d method=%s sig=%s answers:", limit1, method1, signame1);
     for (int i = 0; i < 8; i++) len += snprintf(out + len, sizeof out - len, " %s", errname(send_by(r->method, r->sig)));
     char q[64];
     sigq(q, sizeof q);
@@ -212,7 +215,11 @@ static void mixed_body(int fd, void *arg)
     block_all();
     set_limit(r->limit);
     char out[2048];
-    int len = snprintf(out, sizeof out, "section=mixed limit=%d fill=sigqueue(RTMIN)x%d then method=%s sig=%s fill-answers:", (int)r->limit, (int)r->limit, r->method, signame(r->sig));
+    int limit2 = (int)r->limit;
+    int limit3 = (int)r->limit;
+    const char *method2 = r->method;
+    const char *signame2 = signame(r->sig);
+    int len = snprintf(out, sizeof out, "section=mixed limit=%d fill=sigqueue(RTMIN)x%d then method=%s sig=%s fill-answers:", limit2, limit3, method2, signame2);
     for (rlim_t i = 0; i < r->limit; i++) len += snprintf(out + len, sizeof out - len, " %s", errname(send_by("sigqueue", SIGRTMIN)));
     len += snprintf(out + len, sizeof out - len, " answer=%s", errname(send_by(r->method, r->sig)));
     char q[64];
@@ -494,7 +501,9 @@ int main(void)
     rlim_t limits[] = { 4, 0 };
     for (int l = 0; l < 2; l++)
         for (int m = 0; m < 3; m++) {
-            struct send_row rt = { methods[m], SIGRTMIN, limits[l] };
+            const char *methods1 = methods[m];
+            int libc_current_sigrtmin1 = SIGRTMIN;
+            struct send_row rt = { methods1, libc_current_sigrtmin1, limits[l] };
             in_child(send_body, &rt);
             struct send_row std = { methods[m], SIGUSR1, limits[l] };
             in_child(send_body, &std);
@@ -502,7 +511,8 @@ int main(void)
     for (int m = 0; m < 3; m++) {
         struct mixed_row a = { methods[m], SIGUSR1, 4 };
         in_child(mixed_body, &a);
-        struct mixed_row b = { methods[m], SIGRTMIN + 1, 4 };
+        int rtmin = SIGRTMIN;
+        struct mixed_row b = { methods[m], rtmin + 1, 4 };
         in_child(mixed_body, &b);
     }
     for (int m = 0; m < 3; m++) in_child(user_body, (void *)methods[m]);

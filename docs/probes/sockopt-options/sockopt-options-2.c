@@ -31,7 +31,8 @@ static int sso(int fd, int l, int n, const void *v, socklen_t len) { errno = 0; 
 static void gl(const char *label, int fd, int name) {
     struct linger g = { 77, 77 }; socklen_t l = sizeof g;
     int r = getsockopt(fd, SOL_SOCKET, name, &g, &l);
-    printf("  %-50s -> %s {%d,%d}\n", label, r == 0 ? "OK" : en(errno), g.l_onoff, g.l_linger);
+    const char *r1 = r == 0 ? "OK" : en(errno);
+    printf("  %-50s -> %s {%d,%d}\n", label, r1, g.l_onoff, g.l_linger);
 }
 static uint16_t port4(int fd) { struct sockaddr_in a; socklen_t l = sizeof a; getsockname(fd, (struct sockaddr *)&a, &l); return ntohs(a.sin_port); }
 static struct sockaddr_in lo4(uint16_t port) {
@@ -49,7 +50,7 @@ int main(void) {
     for (int i = 0; i < 5; i++) {
         int fd = socket(AF_INET, SOCK_STREAM, 0);
         struct linger g = { 0, ws[i] };
-        char label[80]; snprintf(label, sizeof label, "SO_LINGER set {0,%d}: %s, read SO_LINGER", ws[i], en(sso(fd, SOL_SOCKET, SO_LINGER, &g, sizeof g)));
+        char label[80]; int ws1 = ws[i]; const char *en1 = en(sso(fd, SOL_SOCKET, SO_LINGER, &g, sizeof g)); snprintf(label, sizeof label, "SO_LINGER set {0,%d}: %s, read SO_LINGER", ws1, en1);
         gl(label, fd, SO_LINGER);
 #ifdef SO_LINGER_SEC
         gl("  read SO_LINGER_SEC", fd, SO_LINGER_SEC);
@@ -61,7 +62,7 @@ int main(void) {
     for (int i = 0; i < 6; i++) {
         int fd = socket(AF_INET, SOCK_STREAM, 0);
         struct linger g = { 0, ss[i] };
-        char label[80]; snprintf(label, sizeof label, "SO_LINGER_SEC set {0,%d}: %s, read SO_LINGER", ss[i], en(sso(fd, SOL_SOCKET, SO_LINGER_SEC, &g, sizeof g)));
+        char label[80]; int ss1 = ss[i]; const char *en2 = en(sso(fd, SOL_SOCKET, SO_LINGER_SEC, &g, sizeof g)); snprintf(label, sizeof label, "SO_LINGER_SEC set {0,%d}: %s, read SO_LINGER", ss1, en2);
         gl(label, fd, SO_LINGER);
         gl("  read SO_LINGER_SEC", fd, SO_LINGER_SEC);
         close(fd);
@@ -97,17 +98,33 @@ int main(void) {
         int fd = socket(ks[i].domain, ks[i].type, 0);
         int v = 1; socklen_t c; int r;
         c = 4; errno = 0; r = getsockopt(fd, ks[i].level, ks[i].opt, NULL, &c);
-        printf("  %-34s get null value, cell 4        -> %s cell=%u\n", ks[i].name, r == 0 ? "OK" : en(errno), c);
+        const char *name1 = ks[i].name;
+        const char *r2 = r == 0 ? "OK" : en(errno);
+        printf("  %-34s get null value, cell 4        -> %s cell=%u\n", name1, r2, c);
         errno = 0; r = getsockopt(fd, ks[i].level, ks[i].opt, NULL, NULL);
-        printf("  %-34s get null value, null cell     -> %s\n", ks[i].name, r == 0 ? "OK" : en(errno));
+        const char *name2 = ks[i].name;
+        const char *r3 = r == 0 ? "OK" : en(errno);
+        printf("  %-34s get null value, null cell     -> %s\n", name2, r3);
         c = 0x80000000u; errno = 0; r = getsockopt(fd, ks[i].level, ks[i].opt, &v, &c);
-        printf("  %-34s get len 0x80000000           -> %s cell=%u\n", ks[i].name, r == 0 ? "OK" : en(errno), c);
+        const char *name3 = ks[i].name;
+        const char *r4 = r == 0 ? "OK" : en(errno);
+        printf("  %-34s get len 0x80000000           -> %s cell=%u\n", name3, r4, c);
         c = 0xffffffffu; errno = 0; r = getsockopt(fd, ks[i].level, ks[i].opt, &v, &c);
-        printf("  %-34s get len 0xffffffff           -> %s cell=%u\n", ks[i].name, r == 0 ? "OK" : en(errno), c);
-        printf("  %-34s set len 0x80000000           -> %s\n", ks[i].name, en(sso(fd, ks[i].level, ks[i].opt, &v, 0x80000000u)));
-        printf("  %-34s set null, len 0x80000000     -> %s\n", ks[i].name, en(sso(fd, ks[i].level, ks[i].opt, NULL, 0x80000000u)));
-        printf("  %-34s set null, len 4              -> %s\n", ks[i].name, en(sso(fd, ks[i].level, ks[i].opt, NULL, 4)));
-        printf("  %-34s set null, len 0              -> %s\n", ks[i].name, en(sso(fd, ks[i].level, ks[i].opt, NULL, 0)));
+        const char *name4 = ks[i].name;
+        const char *r5 = r == 0 ? "OK" : en(errno);
+        printf("  %-34s get len 0xffffffff           -> %s cell=%u\n", name4, r5, c);
+        const char *name5 = ks[i].name;
+        const char *en3 = en(sso(fd, ks[i].level, ks[i].opt, &v, 0x80000000u));
+        printf("  %-34s set len 0x80000000           -> %s\n", name5, en3);
+        const char *name6 = ks[i].name;
+        const char *en4 = en(sso(fd, ks[i].level, ks[i].opt, NULL, 0x80000000u));
+        printf("  %-34s set null, len 0x80000000     -> %s\n", name6, en4);
+        const char *name7 = ks[i].name;
+        const char *en5 = en(sso(fd, ks[i].level, ks[i].opt, NULL, 4));
+        printf("  %-34s set null, len 4              -> %s\n", name7, en5);
+        const char *name8 = ks[i].name;
+        const char *en6 = en(sso(fd, ks[i].level, ks[i].opt, NULL, 0));
+        printf("  %-34s set null, len 0              -> %s\n", name8, en6);
         close(fd);
     }
 

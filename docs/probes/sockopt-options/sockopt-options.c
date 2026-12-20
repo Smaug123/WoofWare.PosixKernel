@@ -124,8 +124,8 @@ int main(void) {
         for (int i = 0; i < nopts; i++) {
             int fd = socket(kinds[k].domain, kinds[k].type, 0);
             getv(kinds[k].name, fd, opts[i]);
-            if (opts[i].size == 4) { printf("  %-44s %-14s set 1 -> %s\n", kinds[k].name, opts[i].name, en(seti(fd, opts[i], 1))); }
-            else { struct linger lg = { 1, 5 }; printf("  %-44s %-14s set {1,5} -> %s\n", kinds[k].name, opts[i].name, en(sso(fd, opts[i], &lg, sizeof lg))); }
+            if (opts[i].size == 4) { const char *name1 = kinds[k].name; const char *name2 = opts[i].name; const char *en1 = en(seti(fd, opts[i], 1)); printf("  %-44s %-14s set 1 -> %s\n", name1, name2, en1); }
+            else { struct linger lg = { 1, 5 }; const char *name3 = kinds[k].name; const char *name4 = opts[i].name; const char *en2 = en(sso(fd, opts[i], &lg, sizeof lg)); printf("  %-44s %-14s set {1,5} -> %s\n", name3, name4, en2); }
             getv(kinds[k].name, fd, opts[i]);
             close(fd);
         }
@@ -140,7 +140,9 @@ int main(void) {
             int fd = socket(intdomains[i], SOCK_STREAM, 0);
             if (intopts[i].optname == IPV6_V6ONLY) fd = (close(fd), socket(AF_INET6, SOCK_STREAM, 0));
             char label[64]; snprintf(label, sizeof label, "set %d (0x%x)", values[v], values[v]);
-            printf("  %-44s %-14s -> %s\n", label, intopts[i].name, en(seti(fd, intopts[i], values[v])));
+            const char *name5 = intopts[i].name;
+            const char *en3 = en(seti(fd, intopts[i], values[v]));
+            printf("  %-44s %-14s -> %s\n", label, name5, en3);
             getv(label, fd, intopts[i]);
             // and back to 0
             seti(fd, intopts[i], 0);
@@ -157,7 +159,9 @@ int main(void) {
         for (int v = 0; v < nl; v++) {
             int fd = socket(AF_INET, SOCK_STREAM, 0);
             char label[64]; snprintf(label, sizeof label, "set {%d,%d}", lvals[v].l_onoff, lvals[v].l_linger);
-            printf("  %-44s %-14s -> %s\n", label, opts[i].name, en(sso(fd, opts[i], &lvals[v], sizeof lvals[v])));
+            const char *name6 = opts[i].name;
+            const char *en4 = en(sso(fd, opts[i], &lvals[v], sizeof lvals[v]));
+            printf("  %-44s %-14s -> %s\n", label, name6, en4);
             for (int j = 0; j < nopts; j++) if (opts[j].size == 8) getv(label, fd, opts[j]);
             close(fd);
         }
@@ -180,7 +184,9 @@ int main(void) {
                 int fd = socket(opts[i].optname == IPV6_V6ONLY && opts[i].level == IPPROTO_IPV6 ? AF_INET6 : AF_INET, SOCK_STREAM, 0);
                 char label[64]; snprintf(label, sizeof label, "len %u", lens[l]);
                 int e = sso(fd, opts[i], big, lens[l]);
-                printf("  %-44s %-14s set -> %s\n", label, opts[i].name, en(e));
+                const char *name7 = opts[i].name;
+                const char *en5 = en(e);
+                printf("  %-44s %-14s set -> %s\n", label, name7, en5);
                 getv("  read back", fd, opts[i]);
                 close(fd);
             }
@@ -190,27 +196,65 @@ int main(void) {
     printf("N. null and faulting value buffers on set\n");
     for (int i = 0; i < nopts; i++) {
         int fd = socket(opts[i].level == IPPROTO_IPV6 ? AF_INET6 : AF_INET, SOCK_STREAM, 0);
-        printf("  %-44s %-14s -> %s\n", "null, len 0", opts[i].name, en(sso(fd, opts[i], NULL, 0)));
-        printf("  %-44s %-14s -> %s\n", "null, len size", opts[i].name, en(sso(fd, opts[i], NULL, opts[i].size)));
-        printf("  %-44s %-14s -> %s\n", "null, len 1", opts[i].name, en(sso(fd, opts[i], NULL, 1)));
-        printf("  %-44s %-14s -> %s\n", "unmapped, len size", opts[i].name, en(sso(fd, opts[i], unmapped, opts[i].size)));
-        printf("  %-44s %-14s -> %s\n", "unmapped, len 1", opts[i].name, en(sso(fd, opts[i], unmapped, 1)));
-        printf("  %-44s %-14s -> %s\n", "unmapped, len 0", opts[i].name, en(sso(fd, opts[i], unmapped, 0)));
-        printf("  %-44s %-14s -> %s\n", "closed fd, null, len size", opts[i].name, en(sso(1000000, opts[i], NULL, opts[i].size)));
-        printf("  %-44s %-14s -> %s\n", "closed fd, len size", opts[i].name, en(sso(1000000, opts[i], (int[2]){1, 1}, opts[i].size)));
+        const char *name8 = opts[i].name;
+        const char *en6 = en(sso(fd, opts[i], NULL, 0));
+        printf("  %-44s %-14s -> %s\n", "null, len 0", name8, en6);
+        const char *name9 = opts[i].name;
+        const char *en7 = en(sso(fd, opts[i], NULL, opts[i].size));
+        printf("  %-44s %-14s -> %s\n", "null, len size", name9, en7);
+        const char *name10 = opts[i].name;
+        const char *en8 = en(sso(fd, opts[i], NULL, 1));
+        printf("  %-44s %-14s -> %s\n", "null, len 1", name10, en8);
+        const char *name11 = opts[i].name;
+        const char *en9 = en(sso(fd, opts[i], unmapped, opts[i].size));
+        printf("  %-44s %-14s -> %s\n", "unmapped, len size", name11, en9);
+        const char *name12 = opts[i].name;
+        const char *en10 = en(sso(fd, opts[i], unmapped, 1));
+        printf("  %-44s %-14s -> %s\n", "unmapped, len 1", name12, en10);
+        const char *name13 = opts[i].name;
+        const char *en11 = en(sso(fd, opts[i], unmapped, 0));
+        printf("  %-44s %-14s -> %s\n", "unmapped, len 0", name13, en11);
+        const char *name14 = opts[i].name;
+        const char *en12 = en(sso(1000000, opts[i], NULL, opts[i].size));
+        printf("  %-44s %-14s -> %s\n", "closed fd, null, len size", name14, en12);
+        const char *name15 = opts[i].name;
+        int ones13[2] = {1, 1};
+        const char *en13 = en(sso(1000000, opts[i], ones13, opts[i].size));
+        printf("  %-44s %-14s -> %s\n", "closed fd, len size", name15, en13);
         int p[2]; pipe(p);
-        printf("  %-44s %-14s -> %s\n", "pipe, len size", opts[i].name, en(sso(p[0], opts[i], (int[2]){1, 1}, opts[i].size)));
-        printf("  %-44s %-14s -> %s\n", "pipe, len 1", opts[i].name, en(sso(p[0], opts[i], (int[2]){1, 1}, 1)));
+        const char *name16 = opts[i].name;
+        int ones14[2] = {1, 1};
+        const char *en14 = en(sso(p[0], opts[i], ones14, opts[i].size));
+        printf("  %-44s %-14s -> %s\n", "pipe, len size", name16, en14);
+        const char *name17 = opts[i].name;
+        int ones15[2] = {1, 1};
+        const char *en15 = en(sso(p[0], opts[i], ones15, 1));
+        printf("  %-44s %-14s -> %s\n", "pipe, len 1", name17, en15);
         // wrong kind with a bad length / buffer: which comes first?
         int u = socket(AF_UNIX, SOCK_STREAM, 0);
-        printf("  %-44s %-14s -> %s\n", "unix stream, len 1", opts[i].name, en(sso(u, opts[i], (int[2]){1, 1}, 1)));
-        printf("  %-44s %-14s -> %s\n", "unix stream, unmapped", opts[i].name, en(sso(u, opts[i], unmapped, opts[i].size)));
+        const char *name18 = opts[i].name;
+        int ones16[2] = {1, 1};
+        const char *en16 = en(sso(u, opts[i], ones16, 1));
+        printf("  %-44s %-14s -> %s\n", "unix stream, len 1", name18, en16);
+        const char *name19 = opts[i].name;
+        const char *en17 = en(sso(u, opts[i], unmapped, opts[i].size));
+        printf("  %-44s %-14s -> %s\n", "unix stream, unmapped", name19, en17);
         int d = socket(AF_INET, SOCK_DGRAM, 0);
-        printf("  %-44s %-14s -> %s\n", "inet dgram, len 1", opts[i].name, en(sso(d, opts[i], (int[2]){1, 1}, 1)));
-        printf("  %-44s %-14s -> %s\n", "inet dgram, unmapped", opts[i].name, en(sso(d, opts[i], unmapped, opts[i].size)));
+        const char *name20 = opts[i].name;
+        int ones18[2] = {1, 1};
+        const char *en18 = en(sso(d, opts[i], ones18, 1));
+        printf("  %-44s %-14s -> %s\n", "inet dgram, len 1", name20, en18);
+        const char *name21 = opts[i].name;
+        const char *en19 = en(sso(d, opts[i], unmapped, opts[i].size));
+        printf("  %-44s %-14s -> %s\n", "inet dgram, unmapped", name21, en19);
         int f = socket(AF_INET, SOCK_STREAM, 0);
-        printf("  %-44s %-14s -> %s\n", "inet stream, len 1", opts[i].name, en(sso(f, opts[i], (int[2]){1, 1}, 1)));
-        printf("  %-44s %-14s -> %s\n", "inet stream, unmapped", opts[i].name, en(sso(f, opts[i], unmapped, opts[i].size)));
+        const char *name22 = opts[i].name;
+        int ones20[2] = {1, 1};
+        const char *en20 = en(sso(f, opts[i], ones20, 1));
+        printf("  %-44s %-14s -> %s\n", "inet stream, len 1", name22, en20);
+        const char *name23 = opts[i].name;
+        const char *en21 = en(sso(f, opts[i], unmapped, opts[i].size));
+        printf("  %-44s %-14s -> %s\n", "inet stream, unmapped", name23, en21);
         close(u); close(d); close(f); close(p[0]); close(p[1]); close(fd);
     }
 
@@ -225,29 +269,47 @@ int main(void) {
             unsigned int flens[] = { 0, 1, 4, 8, 16 };
             for (unsigned l = 0; l < 5; l++) {
                 socklen_t c = flens[l]; errno = 0; int r = getsockopt(fd, opts[i].level, opts[i].optname, unmapped, &c);
-                printf("  %-44s %-14s len %-10u -> %-12s cell=%u\n", "unmapped value", opts[i].name, flens[l], r == 0 ? "OK" : en(errno), c);
+                const char *name24 = opts[i].name;
+                unsigned int flens1 = flens[l];
+                const char *r1 = r == 0 ? "OK" : en(errno);
+                printf("  %-44s %-14s len %-10u -> %-12s cell=%u\n", "unmapped value", name24, flens1, r1, c);
                 c = flens[l]; errno = 0; r = getsockopt(fd, opts[i].level, opts[i].optname, NULL, &c);
-                printf("  %-44s %-14s len %-10u -> %-12s cell=%u\n", "null value", opts[i].name, flens[l], r == 0 ? "OK" : en(errno), c);
+                const char *name25 = opts[i].name;
+                unsigned int flens2 = flens[l];
+                const char *r2 = r == 0 ? "OK" : en(errno);
+                printf("  %-44s %-14s len %-10u -> %-12s cell=%u\n", "null value", name25, flens2, r2, c);
             }
             unsigned char b[16];
             errno = 0; int r = getsockopt(fd, opts[i].level, opts[i].optname, b, NULL);
-            printf("  %-44s %-14s -> %s\n", "null cell", opts[i].name, r == 0 ? "OK" : en(errno));
+            const char *name26 = opts[i].name;
+            const char *r3 = r == 0 ? "OK" : en(errno);
+            printf("  %-44s %-14s -> %s\n", "null cell", name26, r3);
             errno = 0; r = getsockopt(fd, opts[i].level, opts[i].optname, b, unmapped);
-            printf("  %-44s %-14s -> %s\n", "unmapped cell", opts[i].name, r == 0 ? "OK" : en(errno));
+            const char *name27 = opts[i].name;
+            const char *r4 = r == 0 ? "OK" : en(errno);
+            printf("  %-44s %-14s -> %s\n", "unmapped cell", name27, r4);
             errno = 0; r = getsockopt(fd, opts[i].level, opts[i].optname, NULL, NULL);
-            printf("  %-44s %-14s -> %s\n", "null value, null cell", opts[i].name, r == 0 ? "OK" : en(errno));
+            const char *name28 = opts[i].name;
+            const char *r5 = r == 0 ? "OK" : en(errno);
+            printf("  %-44s %-14s -> %s\n", "null value, null cell", name28, r5);
             close(fd);
             // closed, pipe, wrong kind, with a null cell
             errno = 0; r = getsockopt(1000000, opts[i].level, opts[i].optname, b, NULL);
-            printf("  %-44s %-14s -> %s\n", "closed fd, null cell", opts[i].name, r == 0 ? "OK" : en(errno));
+            const char *name29 = opts[i].name;
+            const char *r6 = r == 0 ? "OK" : en(errno);
+            printf("  %-44s %-14s -> %s\n", "closed fd, null cell", name29, r6);
             int u = socket(AF_UNIX, SOCK_STREAM, 0);
             errno = 0; r = getsockopt(u, opts[i].level, opts[i].optname, b, NULL);
-            printf("  %-44s %-14s -> %s\n", "unix stream, null cell", opts[i].name, r == 0 ? "OK" : en(errno));
+            const char *name30 = opts[i].name;
+            const char *r7 = r == 0 ? "OK" : en(errno);
+            printf("  %-44s %-14s -> %s\n", "unix stream, null cell", name30, r7);
             gso("unix stream, len 1", u, opts[i], 1);
             close(u);
             int d = socket(AF_INET, SOCK_DGRAM, 0);
             errno = 0; r = getsockopt(d, opts[i].level, opts[i].optname, b, NULL);
-            printf("  %-44s %-14s -> %s\n", "inet dgram, null cell", opts[i].name, r == 0 ? "OK" : en(errno));
+            const char *name31 = opts[i].name;
+            const char *r8 = r == 0 ? "OK" : en(errno);
+            printf("  %-44s %-14s -> %s\n", "inet dgram, null cell", name31, r8);
             gso("inet dgram, len 1", d, opts[i], 1);
             close(d);
         }

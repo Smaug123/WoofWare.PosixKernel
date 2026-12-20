@@ -84,7 +84,9 @@ int main(int argc, char **argv) {
         errno = 0;
         int fd = raw_open(paths[i], word);
         if (fd < 0) {
-            printf("OPEN\t%s\t%s\n", paths[i], en(errno));
+            const char *paths1 = paths[i];
+            const char *en1 = en(errno);
+            printf("OPEN\t%s\t%s\n", paths1, en1);
             continue;
         }
         unsigned statusFlags = (unsigned)fcntl(fd, F_GETFL);

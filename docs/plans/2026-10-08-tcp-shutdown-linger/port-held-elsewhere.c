@@ -171,9 +171,13 @@ static const char *candidate(int reuse, uint32_t address, int port)
     int n;
     int e = bind_fresh(reuse, address, port, &n);
     if (e) {
-        snprintf(b[i], 64, "bind-%s", ename(e));
+        char *b1 = b[i];
+        const char *ename1 = ename(e);
+        snprintf(b1, 64, "bind-%s", ename1);
     } else if (listen(n, 4) < 0) {
-        snprintf(b[i], 64, "bind-ok listen-%s", ename(errno));
+        char *b2 = b[i];
+        const char *ename2 = ename(errno);
+        snprintf(b2, 64, "bind-ok listen-%s", ename2);
     } else {
         snprintf(b[i], 64, "bind-ok listen-ok");
     }
@@ -223,7 +227,9 @@ static int holder(uint32_t address, int port, enum kind k, struct held *out)
     out->fd = h;
     if (k == LISTENING && listen(h, 4) < 0) die("listen holder");
     if (k == CONNECTED || k == TIME_WAIT) {
-        struct sockaddr_in d = at(LO, port_of(peer));
+        uint32_t LO1 = LO;
+        int port_of1 = port_of(peer);
+        struct sockaddr_in d = at(LO1, port_of1);
         if (connect(h, (struct sockaddr *)&d, sizeof d) < 0) die("connect holder");
         settle();
         out->accepted = accept(peer, NULL, NULL);
@@ -271,7 +277,9 @@ static int choose(enum chooser c, int target, int *fd)
     if (c == CONNECT) {
         y = socket(AF_INET, SOCK_STREAM, 0);
         if (y < 0) die("socket");
-        struct sockaddr_in d = at(LO, port_of(target));
+        uint32_t LO2 = LO;
+        int port_of2 = port_of(target);
+        struct sockaddr_in d = at(LO2, port_of2);
         *fd = y;
         if (connect(y, (struct sockaddr *)&d, sizeof d) < 0) return -errno;
         return port_of(y);
@@ -409,14 +417,18 @@ static void section_b_and_c_holders(void)
         const char *any = candidate(0, ANY, port);
         const char *anyr = candidate(1, ANY, port);
         printf("B\tholder elsewhere %s\tlo %s\tlo+reuse %s\tany %s\tany+reuse %s\n", kind_name[k], lo, lor, any, anyr);
-        printf("C\tholder elsewhere %s\tdetector %s\n", kind_name[k], detect(port));
+        const char *kind_name1 = kind_name[k];
+        const char *detect1 = detect(port);
+        printf("C\tholder elsewhere %s\tdetector %s\n", kind_name1, detect1);
         drop_holder(h);
     }
     for (int k = 0; k < 4; k++) {
         if (!kind_fits(1, k)) continue;
         int port;
         struct held h = holder_on_free_port(ANY, k, &port);
-        printf("C\tholder any %s\tdetector %s\n", kind_name[k], detect(port));
+        const char *kind_name2 = kind_name[k];
+        const char *detect2 = detect(port);
+        printf("C\tholder any %s\tdetector %s\n", kind_name2, detect2);
         drop_holder(h);
     }
     fflush(stdout);
@@ -435,7 +447,9 @@ static void pair(int creuse, int lreuse, int *c, int *p)
     *c = socket(AF_INET, SOCK_STREAM, 0);
     if (*c < 0) die("socket");
     if (creuse) set_reuse(*c);
-    struct sockaddr_in d = at(LO, port_of(l));
+    uint32_t LO3 = LO;
+    int port_of3 = port_of(l);
+    struct sockaddr_in d = at(LO3, port_of3);
     if (connect(*c, (struct sockaddr *)&d, sizeof d) < 0) die("connect");
     settle();
     *p = accept(l, NULL, NULL);

@@ -170,8 +170,11 @@ static void bind_rows(const char *start)
         };
         for (size_t k = 0; k < sizeof kinds / sizeof kinds[0]; k++) {
             printf("  S=%s uid=%d %s", start, (int)geteuid(), kinds[k].name);
-            for (size_t i = 0; i < sizeof ports / sizeof ports[0]; i++)
-                printf(" %d=%s", ports[i], err_name(bind_one(kinds[k].family, kinds[k].type, kinds[k].addr, ports[i])));
+            for (size_t i = 0; i < sizeof ports / sizeof ports[0]; i++) {
+                int ports1 = ports[i];
+                const char *err_name1 = err_name(bind_one(kinds[k].family, kinds[k].type, kinds[k].addr, ports[i]));
+                printf(" %d=%s", ports1, err_name1);
+            }
             printf("\n");
         }
         fflush(stdout);

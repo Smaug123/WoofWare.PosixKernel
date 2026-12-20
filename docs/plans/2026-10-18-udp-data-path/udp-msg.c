@@ -162,7 +162,10 @@ static const char *self(int s)
     socklen_t len = sizeof a;
     memset(&a, 0, sizeof a);
     if (getsockname(s, (struct sockaddr *)&a, &len) != 0) snprintf(b, sizeof b, "getsockname-%s", ename(errno));
-    else snprintf(b, sizeof b, "%s:%s", inet_ntoa(a.sin_addr), a.sin_port == 0 ? "0" : "*");
+    else {
+        char *inet_ntoa1 = inet_ntoa(a.sin_addr);
+        snprintf(b, sizeof b, "%s:%s", inet_ntoa1, a.sin_port == 0 ? "0" : "*");
+    }
     return b;
 }
 
@@ -412,12 +415,12 @@ static void y1_row(const int *choice, void *ctx_)
     if (is(dims, choice, 3, "base0")) iovs[0].iov_base = unmapped;
     else if (is(dims, choice, 3, "base1")) iovs[1].iov_base = unmapped;
     else if (is(dims, choice, 3, "neg0")) iovs[0].iov_len = (size_t)1 << (sizeof(size_t) * 8 - 1);
-    else if (is(dims, choice, 3, "huge")) iovs[0].iov_len = iovs[1].iov_len = SIZE_MAX >> 1;
+    else if (is(dims, choice, 3, "huge")) { iovs[0].iov_len = SIZE_MAX >> 1; iovs[1].iov_len = SIZE_MAX >> 1; }
     else if (is(dims, choice, 3, "big")) {
         iovs[0].iov_len = 35000;
         iovs[1].iov_base = payload + 35000;
         iovs[1].iov_len = 35000;
-    } else if (is(dims, choice, 3, "empty")) iovs[0].iov_len = iovs[1].iov_len = 0;
+    } else if (is(dims, choice, 3, "empty")) { iovs[0].iov_len = 0; iovs[1].iov_len = 0; }
 
     static unsigned char name[512];
     memset(name, 0, sizeof name);
@@ -471,7 +474,8 @@ static void y1_row(const int *choice, void *ctx_)
         int available = -1;
         ioctl(s, FIONREAD, &available);
         print_inputs("Y5", "state", state, dims, Y1DIMS, choice);
-        printf(" answer=%s fionread=%d\n", res(got, e), available);
+        const char *res1 = res(got, e);
+        printf(" answer=%s fionread=%d\n", res1, available);
         close(t);
     } else {
         const char *after = self(s);
@@ -550,8 +554,8 @@ static void y2_row(const int *choice, void *ctx)
     if (is(dims, choice, 3, "base0")) iovs[0].iov_base = unmapped;
     else if (is(dims, choice, 3, "base1")) iovs[1].iov_base = unmapped;
     else if (is(dims, choice, 3, "neg0")) iovs[0].iov_len = (size_t)1 << (sizeof(size_t) * 8 - 1);
-    else if (is(dims, choice, 3, "huge")) iovs[0].iov_len = iovs[1].iov_len = SIZE_MAX >> 1;
-    else if (is(dims, choice, 3, "zeros")) iovs[0].iov_len = iovs[1].iov_len = 0;
+    else if (is(dims, choice, 3, "huge")) { iovs[0].iov_len = SIZE_MAX >> 1; iovs[1].iov_len = SIZE_MAX >> 1; }
+    else if (is(dims, choice, 3, "zeros")) { iovs[0].iov_len = 0; iovs[1].iov_len = 0; }
 
     static unsigned char name[32];
     memset(name, 0xaa, sizeof name);
@@ -720,8 +724,10 @@ static void section_y4(void)
                 struct msghdr *mp = !strcmp(fault, "header") ? unmapped : &m;
                 ssize_t got = call ? recvmsg(targets[i].fd, mp, MSG_DONTWAIT) : sendmsg(targets[i].fd, mp, 0);
                 int e = errno;
-                printf("Y4 call=%s fd=%s fault=%s: answer=%s\n", call ? "recvmsg" : "sendmsg", targets[i].name, fault,
-                       res(got, e));
+                const char *name1 = targets[i].name;
+                const char *res2 = res(got, e);
+                printf("Y4 call=%s fd=%s fault=%s: answer=%s\n", call ? "recvmsg" : "sendmsg", name1, fault,
+                       res2);
             }
     close(fds[0]);
     close(fds[1]);
@@ -753,8 +759,10 @@ static void section_y6(void)
                 m.msg_iovlen = split ? 2 : 1;
                 ssize_t got = call ? recvmsg(r, &m, 0) : sendmsg(s, &m, 0);
                 int e = errno;
+                unsigned long long lengths1 = (unsigned long long)lengths[l];
+                const char *res3 = res(got, e);
                 printf("Y6 call=%s iovecs=%d total=%llx: answer=%s\n", call ? "recvmsg" : "sendmsg", split ? 2 : 1,
-                       (unsigned long long)lengths[l], res(got, e));
+                       lengths1, res3);
                 close(s);
                 close(r);
             }

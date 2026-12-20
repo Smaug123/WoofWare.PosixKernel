@@ -322,8 +322,10 @@ static void report(const char *row, const char *when, sleeper *ss, int n)
             printf("unparked]");
         else if (!atomic_load(&s->done))
             printf("asleep]");
-        else if (s->rv < 0)
-            printf("-1 %s #%d]", errname(s->error), s->order);
+        else if (s->rv < 0) {
+            const char *errname1 = errname(s->error);
+            printf("-1 %s #%d]", errname1, s->order);
+        }
         else if (s->kind == K_POLL)
             printf("%zd revents=0x%x #%d]", s->rv, s->revents, s->order);
         else
@@ -440,7 +442,9 @@ static void run_row(const row *r)
         {
             errno = 0;
             ssize_t rv = recv(d, sink, 4096, MSG_DONTWAIT);
-            printf("%s: recv(dup, MSG_DONTWAIT) answered %zd %s\n", r->name, rv, errname(rv < 0 ? errno : 0));
+            const char *name1 = r->name;
+            const char *errname2 = errname(rv < 0 ? errno : 0);
+            printf("%s: recv(dup, MSG_DONTWAIT) answered %zd %s\n", name1, rv, errname2);
         }
         else if (strcmp(ev, "poll0") == 0)
         {
@@ -468,8 +472,11 @@ static void run_row(const row *r)
         }
 
     int queued = r->pipe ? nread(writers ? other : d) : nread(d);
-    printf("%s: then %d bytes queued for the %s; dup's F_GETFL 0x%x", r->name, queued,
-           writers && r->pipe ? "read end" : "dup", (unsigned)fcntl(d, F_GETFL));
+    const char *name2 = r->name;
+    char *writers1 = writers && r->pipe ? "read end" : "dup";
+    unsigned int fcntl1 = (unsigned)fcntl(d, F_GETFL);
+    printf("%s: then %d bytes queued for the %s; dup's F_GETFL 0x%x", name2, queued,
+           writers1, fcntl1);
     if (!r->pipe)
     {
         int peer_holds = nread(other);
