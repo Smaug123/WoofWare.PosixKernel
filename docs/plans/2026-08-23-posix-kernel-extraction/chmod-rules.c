@@ -24,6 +24,13 @@
 // VM rather than a rule. The rows are transcribed in
 // WoofWare.PosixKernel.Test/TestModeChange.fs.
 //
+// Until 2026-12-20 `moved` wrote one buffer, so each PIPE-TIMES row printed
+// its second result in both columns. A pipe's two ends are one inode (the
+// sweep checks it), so the two results were equal. Re-run on Linux 6.18.5
+// (aarch64, ext4 and tmpfs) and Darwin 27.0 that day, the output matched the
+// files beside this one but for that one row, whose ctime moved on ext4 too;
+// every PIPE-TIMES row's two columns were equal.
+//
 // Every sweep compares each row against the rule WoofWare.PosixKernel models
 // and prints the mismatch count, and the first few mismatches.
 #define _GNU_SOURCE
@@ -140,9 +147,13 @@ static void settle(void) {
 
 static int same(struct timespec a, struct timespec b) { return a.tv_sec == b.tv_sec && a.tv_nsec == b.tv_nsec; }
 
+// Each call writes the next of four buffers, so that a PIPE-TIMES row can print two results.
 static const char *moved(const struct stat *before, const struct stat *after) {
-    static char out[64];
-    snprintf(out, sizeof out, "atime=%s mtime=%s ctime=%s", same(ATIM(*before), ATIM(*after)) ? "kept" : "moved",
+    static char ring[4][64];
+    static int next = 0;
+    next = (next + 1) % 4;
+    char *out = ring[next];
+    snprintf(out, sizeof ring[next], "atime=%s mtime=%s ctime=%s", same(ATIM(*before), ATIM(*after)) ? "kept" : "moved",
              same(MTIM(*before), MTIM(*after)) ? "kept" : "moved", same(CTIM(*before), CTIM(*after)) ? "kept" : "moved");
     return out;
 }
