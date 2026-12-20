@@ -150,8 +150,9 @@
         # the compiler, which C leaves it to, so that the answers a probe records could depend on
         # which compiler built it. Clang parses a probe only with its own platform's headers, so
         # each system checks the probes it builds, and scripts/probe-builds.json names the ones it
-        # leaves to the other, and the builds of a probe that define a macro. Runs the checker's
-        # own contract first.
+        # leaves to the other, and the builds of a probe that define a macro. CI's flake-check job
+        # runs it on Linux and its probe-sequencing-darwin job on macOS. Runs the checker's own
+        # contract first.
         probe-sequencing =
           pkgs.runCommand "probe-sequencing" {
             buildInputs = [pkgs.python3 pkgs.bash pkgs.clang];
