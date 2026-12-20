@@ -158,6 +158,22 @@ jobs:
       - name: Flake check
         run: nix flake check
 
+  # The flake's probe-sequencing check, on Darwin. Clang parses a C probe only with its own
+  # platform's headers, so `nix flake check` above, on Linux, cannot see the Darwin-only probes
+  # or the `__APPLE__` branches of the rest. This is the repository's only macOS job.
+  probe-sequencing-darwin:
+    name: Check probe call order (Darwin)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: Install Nix
+        uses: cachix/install-nix-action@08dcb3a5e62fa31e2da3d490afc4176ef55ecd72 # v30
+        with:
+          extra_nix_config: |
+            access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
+      - name: Probe sequencing
+        run: nix build --print-build-logs .#checks.aarch64-darwin.probe-sequencing
+
   nuget-pack:
     runs-on: ubuntu-latest
     steps:
@@ -241,7 +257,7 @@ jobs:
 
   all-required-checks-complete:
     if: ${{ always() }}
-    needs: [check-dotnet-format, check-nix-format, check-docstring-attachment, build, build-nix, flake-check, nuget-pack, expected-pack, github-release-dry-run]
+    needs: [check-dotnet-format, check-nix-format, check-docstring-attachment, build, build-nix, flake-check, probe-sequencing-darwin, nuget-pack, expected-pack, github-release-dry-run]
     runs-on: ubuntu-latest
     steps:
       - uses: G-Research/common-actions/check-required-lite@2b7dc49cb14f3344fbe6019c14a31165e258c059

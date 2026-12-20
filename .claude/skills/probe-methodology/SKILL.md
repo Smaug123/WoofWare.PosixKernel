@@ -119,5 +119,5 @@ only with its own platform's headers, so each platform checks the probes it
 builds. `scripts/probe-builds.json` lists the probes only one platform builds,
 and each build of a probe that defines a macro, such as `-DINTERPOSE`: list a
 new one there, or the check does not see the code it guards. `nix flake check`
-runs it; CI runs it only on Linux, so run it on a Mac after changing a probe's
-Darwin code.
+runs it, on Linux in CI's `flake-check` job and on macOS in its
+`probe-sequencing-darwin` job.
