@@ -184,11 +184,14 @@ int main(void)
                 int p = port_of(fd);
                 printf("%c%c%d %s |", *pv, *pa, action, line);
                 switch (action) {
-                case 1:
-                    printf(" fresh bind 127.0.0.1:%d=%s, 0.0.0.0:%d=%s, reuse 127.0.0.1:%d=%s", p,
-                           err_name(fresh_bind("127.0.0.1", p, 0)), p, err_name(fresh_bind("0.0.0.0", p, 0)), p,
-                           err_name(fresh_bind("127.0.0.1", p, 1)));
+                case 1: {
+                    const char *loopbackBind = err_name(fresh_bind("127.0.0.1", p, 0));
+                    const char *wildcardBind = err_name(fresh_bind("0.0.0.0", p, 0));
+                    const char *reuseBind = err_name(fresh_bind("127.0.0.1", p, 1));
+                    printf(" fresh bind 127.0.0.1:%d=%s, 0.0.0.0:%d=%s, reuse 127.0.0.1:%d=%s", p, loopbackBind, p,
+                           wildcardBind, p, reuseBind);
                     break;
+                }
                 case 2:
                     printf(" bind 127.0.0.1:0=%s", err_name(bind_at(fd, "127.0.0.1", 0)));
                     break;

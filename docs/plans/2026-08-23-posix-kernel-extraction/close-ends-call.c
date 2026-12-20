@@ -650,8 +650,9 @@ static void writer_case(const char *label, int dup_kept, size_t count, int prefi
     sleep_ms(100);
     char buf[128];
     snprintf(buf, sizeof buf, "%s writer on A", label);
-    printf("%s sigpipe=%s held_before_close=%d held_after=%d\n", label, sigpipe_where(&s, before), heldBefore,
-           held(fds[0]));
+    const char *sigpipe = sigpipe_where(&s, before);
+    int heldAfter = held(fds[0]);
+    printf("%s sigpipe=%s held_before_close=%d held_after=%d\n", label, sigpipe, heldBefore, heldAfter);
     report(buf, &s, 1);
     if (dup_kept && prefill) {
         drain_bytes(fds[0], 4096);
@@ -715,7 +716,9 @@ static void section_p7(void)
     sleep_ms(100);
     report("P7 writer on A, after the close", &sa, 0);
     report("P7 writer on B, after the close", &sb, 0);
-    printf("P7 sigpipe=%s (count %d)\n", sigpipe_where(&sa, before), atomic_load(&sigpipe_count) - before);
+    const char *sigpipe = sigpipe_where(&sa, before);
+    int sigpipes = atomic_load(&sigpipe_count) - before;
+    printf("P7 sigpipe=%s (count %d)\n", sigpipe, sigpipes);
     drain_bytes(fds[0], 4096);
     sleep_ms(100);
     report("P7 writer on A, after room", &sa, 1);

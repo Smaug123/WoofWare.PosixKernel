@@ -651,9 +651,11 @@ static void section_d(void)
                 if (atomic_load(&w.returned))
                 {
                     pthread_join(t, NULL);
+                    int returned_held = held(fds[0]);
+                    int put_in = held(fds[0]) - before;
                     printf("D %s prefill=%s n=%zu: held-asleep=%d returned rv=%zd errno=%d held=%d (put in %d) "
                            "handler=%d\n",
-                           mode, pre, sizes[s], asleep_held, w.rv, w.error, held(fds[0]), held(fds[0]) - before,
+                           mode, pre, sizes[s], asleep_held, w.rv, w.error, returned_held, put_in,
                            atomic_load(&usr1_ran));
                 }
                 else
@@ -885,7 +887,9 @@ static void f_case(const char *name, size_t count, const int *reads, int nreads)
     {
         drain_bytes(fds[0], reads[i]);
         sleep_ms(50);
-        printf(" | read %d: returned=%d held=%d", reads[i], atomic_load(&w.returned), held(fds[0]));
+        int returned = atomic_load(&w.returned);
+        int heldNow = held(fds[0]);
+        printf(" | read %d: returned=%d held=%d", reads[i], returned, heldNow);
     }
     printf("\n");
     close(fds[0]);

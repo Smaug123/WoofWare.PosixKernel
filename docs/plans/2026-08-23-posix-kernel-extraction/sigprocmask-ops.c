@@ -310,7 +310,9 @@ static void threads_body(int fd, void *arg)
     pthread_t t;
     if (pthread_create(&t, NULL, thread_blocks, NULL) != 0) die("pthread_create");
     pthread_join(t, NULL);
-    out(fd, " second=%llx main=%llx", (unsigned long long)g_thread_mask, (unsigned long long)current());
+    unsigned long long second_mask = (unsigned long long)g_thread_mask;
+    unsigned long long main_mask = (unsigned long long)current();
+    out(fd, " second=%llx main=%llx", second_mask, main_mask);
 }
 
 struct spread_row { enum route r; int how; uint64_t set; };

@@ -400,8 +400,10 @@ static void section_e(void)
             int rv1 = kevent(d, NULL, 0, out, 1, &hundred);
             int err1 = rv1 < 0 ? errno : 0;
             int64_t el1 = now_us() - start;
-            printf("\tthen kevent(%d,{0,0}) rv=%d %s %lldus, kevent(%d,100ms) rv=%d %s %lldus", d, rv0, ename(err0),
-                   (long long)el0, d, rv1, ename(err1), (long long)el1);
+            const char *err0Name = ename(err0);
+            const char *err1Name = ename(err1);
+            printf("\tthen kevent(%d,{0,0}) rv=%d %s %lldus, kevent(%d,100ms) rv=%d %s %lldus", d, rv0, err0Name,
+                   (long long)el0, d, rv1, err1Name, (long long)el1);
         }
         printf("\n");
 

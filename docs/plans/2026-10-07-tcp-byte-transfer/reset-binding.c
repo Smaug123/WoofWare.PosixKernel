@@ -55,8 +55,10 @@ static void run(char survivor, char how, int locked)
     int n2 = socket(AF_INET, SOCK_STREAM, 0);
     setsockopt(n2, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
     int br = bind(n2, (struct sockaddr*)&k, sizeof k);
+    const char *brs = res(br);
+    int same_port = port_of(keep) == kport;
     printf("survivor=%c how=%c locked=%d so_error=%d setsockopt=%s bind=%s bind_reuse=%s getsockname_port_same=%d\n",
-           survivor, how, locked, e, sos, bns, res(br), port_of(keep) == kport);
+           survivor, how, locked, e, sos, bns, brs, same_port);
     close(n); close(n2); close(keep);
 }
 

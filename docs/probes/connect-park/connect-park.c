@@ -131,8 +131,9 @@ static void row(const char *name, int unix_domain, int nonblocking, enum action 
         int soerr = 0;
         socklen_t len = sizeof soerr;
         getsockopt(c, SOL_SOCKET, SO_ERROR, &soerr, &len);
-        snprintf(extra, sizeof extra, " then poll=%d writable_at_ms=%.0f so_error=%s", pr, now_ms() - t0,
-                 soerr ? strerror(soerr) : "0");
+        double writable_at = now_ms() - t0;
+        const char *soerr_name = soerr ? strerror(soerr) : "0";
+        snprintf(extra, sizeof extra, " then poll=%d writable_at_ms=%.0f so_error=%s", pr, writable_at, soerr_name);
     }
     if (r < 0 && e == EINTR) {
         // What a second connect on the same socket answers, as a C library
@@ -140,8 +141,10 @@ static void row(const char *name, int unix_domain, int nonblocking, enum action 
         double t1s = now_ms();
         int r2 = connect(c, (struct sockaddr *)&addr, addr_len);
         int e2 = errno;
-        snprintf(extra, sizeof extra, " then a second connect: ret=%d errno=%s after_ms=%.0f", r2,
-                 r2 < 0 ? strerror(e2) : "-", now_ms() - t1s);
+        const char *e2_name = r2 < 0 ? strerror(e2) : "-";
+        double second_took = now_ms() - t1s;
+        snprintf(extra, sizeof extra, " then a second connect: ret=%d errno=%s after_ms=%.0f", r2, e2_name,
+                 second_took);
     }
     pthread_join(t1, NULL);
     pthread_join(t2, NULL);
@@ -149,9 +152,11 @@ static void row(const char *name, int unix_domain, int nonblocking, enum action 
     char b;
     ssize_t fr2 = recv(filler, &b, 1, MSG_DONTWAIT);
     int fe2 = errno;
+    const char *fe_name = fr < 0 ? strerror(fe) : "";
+    const char *e_name = r < 0 ? strerror(e) : "-";
+    const char *fe2_name = fr2 < 0 ? strerror(fe2) : "-";
     printf("%s: filler=%d%s%s ret=%d errno=%s handled=%d took_ms=%.0f%s filler_recv=%zd/%s\n", name, fr,
-           fr < 0 ? "/" : "", fr < 0 ? strerror(fe) : "", r, r < 0 ? strerror(e) : "-", (int)handled, took, extra,
-           fr2, fr2 < 0 ? strerror(fe2) : "-");
+           fr < 0 ? "/" : "", fe_name, r, e_name, (int)handled, took, extra, fr2, fe2_name);
     close(c); close(filler); close(l);
     if (unix_domain) unlink(((struct sockaddr_un *)&addr)->sun_path);
 }

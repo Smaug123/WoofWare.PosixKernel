@@ -145,9 +145,12 @@ int main(void)
             struct sockaddr_in after;
             socklen_t len = sizeof after;
             getsockname(s, (struct sockaddr *)&after, &len);
+            const char *err_name = e ? strerror(e) : "OK";
+            const char *local_name = name_of(after.sin_addr.s_addr, iface);
+            const char *port_name = ntohs(after.sin_port) == port ? "same" : "other";
+            const char *peer_name = peer_of(s, iface);
             printf("R %-13s to %-9s: %s local=%s port=%s peer=%s\n", connected ? "connected" : "not-connected",
-                   dests[d].name, e ? strerror(e) : "OK", name_of(after.sin_addr.s_addr, iface),
-                   ntohs(after.sin_port) == port ? "same" : "other", peer_of(s, iface));
+                   dests[d].name, err_name, local_name, port_name, peer_name);
             close(s);
         }
 
@@ -163,9 +166,12 @@ int main(void)
         struct sockaddr_in after;
         socklen_t len = sizeof after;
         getsockname(s, (struct sockaddr *)&after, &len);
-        printf("S %-13s to %-9s: %s local=%s port=%s peer=%s\n", "not-connected", dests[d].name,
-               e ? strerror(e) : "OK", name_of(after.sin_addr.s_addr, iface),
-               ntohs(after.sin_port) == port ? "same" : "other", peer_of(s, iface));
+        const char *err_name = e ? strerror(e) : "OK";
+        const char *local_name = name_of(after.sin_addr.s_addr, iface);
+        const char *port_name = ntohs(after.sin_port) == port ? "same" : "other";
+        const char *peer_name = peer_of(s, iface);
+        printf("S %-13s to %-9s: %s local=%s port=%s peer=%s\n", "not-connected", dests[d].name, err_name,
+               local_name, port_name, peer_name);
         close(s);
         int a = accept(listener, NULL, NULL);
         if (a >= 0)

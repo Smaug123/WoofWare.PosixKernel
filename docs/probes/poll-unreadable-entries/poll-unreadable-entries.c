@@ -368,8 +368,10 @@ static void section_s_row(long page, unsigned int k, int cut)
     char buf[2000];
     for (int i = 0; i < 10; i++)
         if (recv(r, buf, sizeof buf, MSG_DONTWAIT) != 1000) { fprintf(stderr, "S %s: take %d failed\n", label, i); exit(1); }
+    const char *e_name = rv < 0 ? strerror(e) : "-";
+    unsigned int charge_after = meminfo(r, SK_MEMINFO_RMEM_ALLOC);
     printf("S %s nfds=%u timeout=0 rv=%d errno=%s charge-after=%u revents0=0x%hx\n", label, cut ? nfds : 0, rv,
-           rv < 0 ? strerror(e) : "-", meminfo(r, SK_MEMINFO_RMEM_ALLOC), (unsigned short)p[0].revents);
+           e_name, charge_after, (unsigned short)p[0].revents);
     munmap(base, (pages + 1) * page);
     close(r);
     close(s);

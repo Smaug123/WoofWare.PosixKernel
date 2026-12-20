@@ -144,9 +144,13 @@ static void row(const char *name, int z, int fill)
         if (system(cmd) != 0) fprintf(stderr, "(netstat lists nothing at those ports)\n");
     }
     pause_for(1.0);
-    printf("; after 1 s T -> %s, Z -> %s", err_name(bind_free(t)), err_name(bind_free(z)));
+    const char *t_after_1s = err_name(bind_free(t));
+    const char *z_after_1s = err_name(bind_free(z));
+    printf("; after 1 s T -> %s, Z -> %s", t_after_1s, z_after_1s);
     pause_for(4.0);
-    printf("; after 5 s T -> %s, Z -> %s\n", err_name(bind_free(t)), err_name(bind_free(z)));
+    const char *t_after_5s = err_name(bind_free(t));
+    const char *z_after_5s = err_name(bind_free(z));
+    printf("; after 5 s T -> %s, Z -> %s\n", t_after_5s, z_after_5s);
     (void)written;
 }
 

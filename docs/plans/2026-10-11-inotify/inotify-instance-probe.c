@@ -196,7 +196,9 @@ static void sectionM(void)
     touch("m/replace/x");
     char buf[4096];
     ssize_t n = read(fd, buf, sizeof buf);
-    line("M", "replace-with-isdir-alone", "wd=%d again=%s then create: read=%s", wd, rc(again), rc(n));
+    const char *againAnswer = rc(again);
+    const char *readAnswer = rc(n);
+    line("M", "replace-with-isdir-alone", "wd=%d again=%s then create: read=%s", wd, againAnswer, readAnswer);
     close(fd);
 }
 

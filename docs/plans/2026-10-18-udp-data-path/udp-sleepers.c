@@ -378,7 +378,9 @@ static void run(const struct row *row)
     for (int i = 0; i < n; i++) if (sl[i].started) pthread_join(th[i], NULL);
     observe(row->name, "after the signal", sl, n);
     int live = closed ? d : r;
-    printf("%s: then the socket holds %s; SO_ERROR=%d\n", row->name, drain_text(live), sock_error(live));
+    const char *held = drain_text(live);
+    int error = sock_error(live);
+    printf("%s: then the socket holds %s; SO_ERROR=%d\n", row->name, held, error);
     if (!closed) close(r);
     close(d);
     close(sender);

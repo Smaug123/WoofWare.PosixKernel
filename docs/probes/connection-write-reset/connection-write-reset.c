@@ -379,9 +379,11 @@ static void section_a(void)
                 errno = 0;
                 ssize_t rv2 = write(c, payload, 100);
                 answer(rv2, rv2 < 0 ? errno : 0, second, sizeof second);
+                const char *so_error_name = errname(so_error);
+                int second_pipes = atomic_load(&sigpipes);
                 printf("A\t%s\tN=%zu\ttrial=%d\t%s\tanswer=%s\telapsed_us=%lld\tslept=%ld\tsigpipe=%d\tso_error=%s\tsecond_write=%s\tsecond_sigpipe=%d\n",
                        peer_names[state], sizes[s], trial, asleep ? "asleep_at_300ms_then" : "returned", first,
-                       (long long)k.elapsed, k.nvcsw, pipes, errname(so_error), second, atomic_load(&sigpipes));
+                       (long long)k.elapsed, k.nvcsw, pipes, so_error_name, second, second_pipes);
                 close(c);
                 if (p >= 0) close(p);
             }
@@ -420,9 +422,12 @@ static void section_b(void)
             pthread_join(t, NULL);
             char first[64];
             answer(k.rv, k.error, first, sizeof first);
+            int sigusr1_handled = atomic_load(&sigusr1s);
+            int sigpipe = atomic_load(&sigpipes);
+            const char *so_error = errname(getint(c, SOL_SOCKET, SO_ERROR));
             printf("B\t%s\ttrial=%d\tanswer=%s\telapsed_us=%lld\tsigusr1_sent=%ld\tsigusr1_handled=%d\tsigpipe=%d\tso_error=%s\n",
-                   peer_names[state], trial, first, (long long)k.elapsed, sent, atomic_load(&sigusr1s),
-                   atomic_load(&sigpipes), errname(getint(c, SOL_SOCKET, SO_ERROR)));
+                   peer_names[state], trial, first, (long long)k.elapsed, sent, sigusr1_handled,
+                   sigpipe, so_error);
             if (k.rv >= 0)
             {
                 counts++;
@@ -460,7 +465,9 @@ static void section_c(void)
         }
         sleep_ms(200);
         int asleep = !atomic_load(&k.done);
-        long long before = (long long)nread(p) + unsent(c);
+        int readable_p = nread(p);
+        int unsent_c = unsent(c);
+        long long before = (long long)readable_p + unsent_c;
         int hog = pin_fifo(20);
         if (hog != 0)
         {
@@ -498,10 +505,13 @@ static void section_c(void)
         pthread_join(t, NULL);
         char first[64];
         answer(k.rv, k.error, first, sizeof first);
+        int sigpipe = atomic_load(&sigpipes);
+        const char *so_error = errname(getint(c, SOL_SOCKET, SO_ERROR));
+        int sndbuf = getint(c, SOL_SOCKET, SO_SNDBUF);
         printf("C\ttrial=%d\tasleep_at_200ms=%d\ttaken_before=%lld\tdrained=%lld\tleft_in_p=%d\tleft_in_c=%d\twriter_done_during_hog=%d\tanswer=%s\ttaken_after_wake=%lld\tsigpipe=%d\tso_error=%s\tsndbuf=%d\n",
                trial, asleep, before, drained, left_p, left_c, writer_done_in_hog, first,
-               k.rv >= 0 ? (long long)k.rv - drained : -1, atomic_load(&sigpipes),
-               errname(getint(c, SOL_SOCKET, SO_ERROR)), getint(c, SOL_SOCKET, SO_SNDBUF));
+               k.rv >= 0 ? (long long)k.rv - drained : -1, sigpipe,
+               so_error, sndbuf);
         close(c);
     }
 }

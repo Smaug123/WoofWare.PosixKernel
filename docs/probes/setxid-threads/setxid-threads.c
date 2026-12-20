@@ -718,7 +718,9 @@ static void scope_child(void *p)
         ask(row->caller - 1, 'c');
     self_report(&reps[0]);
     for (int i = 0; i < NW; i++) ask(i, 'r');
-    printf("ret=%ld errno=%s cmd-eintr=%d", g_ret, en(g_err), (int)cmd_eintr);
+    const char *err_name = en(g_err);
+    int eintr_count = (int)cmd_eintr;
+    printf("ret=%ld errno=%s cmd-eintr=%d", g_ret, err_name, eintr_count);
     static const char *names[] = { "main", "w1", "w2" };
     for (int t = 0; t <= NW; t++) {
         char proc[512], gl[64] = "";
@@ -1051,7 +1053,9 @@ static void dscope_child(void *p)
         dask(row->caller - 1, 'c');
     dself_report(&dreps[0]);
     for (int i = 0; i < NW; i++) dask(i, 'r');
-    printf("ret=%ld errno=%s cmd-eintr=%d", g_ret, en(g_err), (int)cmd_eintr);
+    const char *err_name = en(g_err);
+    int eintr_count = (int)cmd_eintr;
+    printf("ret=%ld errno=%s cmd-eintr=%d", g_ret, err_name, eintr_count);
     static const char *names[] = { "main", "w1", "w2" };
     for (int t = 0; t <= NW; t++) {
         char gl[128] = "";

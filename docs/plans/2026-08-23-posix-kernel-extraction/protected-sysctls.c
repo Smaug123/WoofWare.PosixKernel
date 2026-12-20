@@ -431,8 +431,11 @@ static int part_access_ids(void) {
         // otherwise.
         int want_access = real == 1000 ? 0 : EACCES, want_eaccess = eff == 1000 ? 0 : EACCES;
         int bad = (results[0] != want_access) + (results[1] != want_eaccess) + (results[2] != want_eaccess);
-        p("IDS\treal=%u\teffective=%u\taccess=%s\taccess-eaccess=%s\tstat=%s%s\n", real, eff, en(results[0]), en(results[1]),
-          en(results[2]), bad ? "\tMISMATCH" : "");
+        const char *accessName = en(results[0]);
+        const char *eaccessName = en(results[1]);
+        const char *statName = en(results[2]);
+        p("IDS\treal=%u\teffective=%u\taccess=%s\taccess-eaccess=%s\tstat=%s%s\n", real, eff, accessName, eaccessName,
+          statName, bad ? "\tMISMATCH" : "");
         mismatches += bad;
     }
     p("SWEEP\taccess-ids\trows=4\tmismatches=%d\n", mismatches);

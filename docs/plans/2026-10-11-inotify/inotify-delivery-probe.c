@@ -115,8 +115,10 @@ static const char *drain(int fd)
             if (e->mask & IN_Q_OVERFLOW) drainOverflows++;
             if (drainCount < 16) {
                 char line[512];
+                const char *maskText = maskNames(e->mask);
+                const char *cookieText = cookieName(e->cookie);
                 snprintf(line, sizeof line, "%swd=%d mask=%s cookie=%s len=%u name=\"%s\"",
-                         rendered[0] ? " | " : "", e->wd, maskNames(e->mask), cookieName(e->cookie), e->len, e->len ? e->name : "");
+                         rendered[0] ? " | " : "", e->wd, maskText, cookieText, e->len, e->len ? e->name : "");
                 strcat(rendered, line);
             }
             drainCount++;

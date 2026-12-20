@@ -172,9 +172,11 @@ static void one(int domain, int type, int phase, int nonblock, int op) {
             pthread_join(t, NULL);
             usleep(20 * 1000);
             printf("-> %zd %s; SIGPIPE handler ran %d time(s)", j.r, j.r < 0 ? errname(j.e) : "", (int)handled);
-            if (handled)
-                printf(", on the %s thread, %s the write returned", pthread_equal(handler_thread, t) ? "writing" : "main",
-                       handled_before_return ? "before" : "after");
+            if (handled) {
+                const char *which_thread = pthread_equal(handler_thread, t) ? "writing" : "main";
+                const char *when = handled_before_return ? "before" : "after";
+                printf(", on the %s thread, %s the write returned", which_thread, when);
+            }
             printf("\n");
         }
         fflush(stdout);

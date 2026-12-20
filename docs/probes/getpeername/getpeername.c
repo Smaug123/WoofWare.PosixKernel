@@ -106,7 +106,9 @@ int main(void) {
         int l = listener(4); unsigned short lp = port_of(l);
         printf("L=%u\n", lp);
         int c = tcp();
-        printf("T4 connect -> %s; client port %u\n", en(connect_to(c, INADDR_LOOPBACK, lp)), port_of(c));
+        const char *connected = en(connect_to(c, INADDR_LOOPBACK, lp));
+        unsigned short cp = port_of(c);
+        printf("T4 connect -> %s; client port %u\n", connected, cp);
         peer("T4 client, connection queued", c);
         peer_len("T4 client, connection queued, cell 8", c, 8);
         peer_len("T4 client, connection queued, cell -1", c, -1);
@@ -222,7 +224,10 @@ int main(void) {
         for (k = 0; k < 8; k++) { filler[k] = tcp(); nb(filler[k]); int e = connect_to(filler[k], INADDR_LOOPBACK, lp); usleep(20000);
             int v = -1; socklen_t vl = sizeof v; getsockopt(filler[k], SOL_SOCKET, SO_ERROR, &v, &vl);
             unsigned char buf[16]; socklen_t bl = sizeof buf; int r = getpeername(filler[k], (struct sockaddr *)buf, &bl);
-            printf("N4 filler %d connect -> %s, SO_ERROR %s, getpeername %s\n", k, en(e), en(v), r == 0 ? "OK" : en(errno));
+            const char *connect_answer = en(e);
+            const char *so_error_answer = en(v);
+            const char *peer_answer = r == 0 ? "OK" : en(errno);
+            printf("N4 filler %d connect -> %s, SO_ERROR %s, getpeername %s\n", k, connect_answer, so_error_answer, peer_answer);
         }
         for (k = 0; k < 8; k++) close(filler[k]);
         close(l);

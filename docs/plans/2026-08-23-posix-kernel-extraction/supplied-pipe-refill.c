@@ -109,7 +109,9 @@ static void one(long n, unsigned seed, int settle_ms) {
     rng = 0x9E3779B97F4A7C15ULL ^ ((unsigned long long)seed * 0x100000001B3ULL) ^ (unsigned long long)n;
     for (int i = 0; i < 4; i++) rnd();
     settle(settle_ms < 100 ? 100 : settle_ms);
-    printf("c%ld-%u %ld %u | I 0 -> 0 0 | %d | 0x%x\n", n, seed, n, seed, held(fds[0]), revents(fds[0]));
+    int initial_held = held(fds[0]);
+    int initial_revents = revents(fds[0]);
+    printf("c%ld-%u %ld %u | I 0 -> 0 0 | %d | 0x%x\n", n, seed, n, seed, initial_held, initial_revents);
     long pos = 0;
     for (int step = 0; step < 100000; step++) {
         int count = size_of();
@@ -121,7 +123,9 @@ static void one(long n, unsigned seed, int settle_ms) {
             pos += r;
         }
         settle(settle_ms);
-        printf("c%ld-%u %ld %u | R %d -> %zd %d | %d | 0x%x\n", n, seed, n, seed, count, r, e, held(fds[0]), revents(fds[0]));
+        int step_held = held(fds[0]);
+        int step_revents = revents(fds[0]);
+        printf("c%ld-%u %ld %u | R %d -> %zd %d | %d | 0x%x\n", n, seed, n, seed, count, r, e, step_held, step_revents);
         if (r == 0) break;
     }
     if (pos != n) { printf("SHORT: read %ld of %ld\n", pos, n); exit(5); }

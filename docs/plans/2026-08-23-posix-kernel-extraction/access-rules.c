@@ -157,26 +157,36 @@ static void screens(void) {
     // the caller owns, through access and through faccessat with no flags.
     for (int k = 0; k < 32; k++) {
         int amode = (int)(1u << k);
+        const char *access_0777 = en(kaccess(f, amode));
+        const char *access_0000 = en(kaccess(z, amode));
+        const char *faccessat_0777 = en(kfaccessat(AT_FDCWD, f, amode, 0));
+        const char *faccessat_0000 = en(kfaccessat(AT_FDCWD, z, amode, 0));
         p("MODE-BIT\tbit=%d\tamode=0x%08x\taccess(0777)=%s\taccess(0000)=%s\tfaccessat(0777)=%s\tfaccessat(0000)=%s\n", k,
-          (unsigned)amode, en(kaccess(f, amode)), en(kaccess(z, amode)), en(kfaccessat(AT_FDCWD, f, amode, 0)),
-          en(kfaccessat(AT_FDCWD, z, amode, 0)));
+          (unsigned)amode, access_0777, access_0000, faccessat_0777, faccessat_0000);
     }
     int specials[] = {-1, 0x7, 0xF, 0x8, 0x7FFFFFFF, (int)0x80000000};
-    for (unsigned i = 0; i < sizeof specials / sizeof specials[0]; i++)
+    for (unsigned i = 0; i < sizeof specials / sizeof specials[0]; i++) {
+        const char *word_0777 = en(kaccess(f, specials[i]));
+        const char *word_0000 = en(kaccess(z, specials[i]));
         p("MODE-WORD\tamode=0x%08x\taccess(0777)=%s\taccess(0000)=%s\n", (unsigned)specials[i],
-          en(kaccess(f, specials[i])), en(kaccess(z, specials[i])));
+          word_0777, word_0000);
+    }
 
     // Every single bit of the flag word, asking F_OK of the 0777 file.
     for (int k = 0; k < 32; k++) {
         int flags = (int)(1u << k);
+        const char *flag_f_ok = en(kfaccessat(AT_FDCWD, f, F_OK, flags));
+        const char *flag_r_ok = en(kfaccessat(AT_FDCWD, z, R_OK, flags));
         p("FLAG-BIT\tbit=%d\tflags=0x%08x\tfaccessat(F_OK)=%s\tfaccessat(R_OK on 0000)=%s\n", k, (unsigned)flags,
-          en(kfaccessat(AT_FDCWD, f, F_OK, flags)), en(kfaccessat(AT_FDCWD, z, R_OK, flags)));
+          flag_f_ok, flag_r_ok);
     }
 
     // Order: which of a bad mode, bad flags, a bad dirfd and an absent path
     // wins. 0x40000000 is a flag bit neither kernel accepts.
     int badflag = 0x40000000;
-    p("ORDER\tbad mode, absent path\taccess=%s\tfaccessat=%s\n", en(kaccess(nx, 8)), en(kfaccessat(AT_FDCWD, nx, 8, 0)));
+    const char *order_access = en(kaccess(nx, 8));
+    const char *order_faccessat = en(kfaccessat(AT_FDCWD, nx, 8, 0));
+    p("ORDER\tbad mode, absent path\taccess=%s\tfaccessat=%s\n", order_access, order_faccessat);
     p("ORDER\tbad flags, absent path\t%s\n", en(kfaccessat(AT_FDCWD, nx, F_OK, badflag)));
     p("ORDER\tbad mode, bad flags\t%s\n", en(kfaccessat(AT_FDCWD, f, 8, badflag)));
     p("ORDER\tbad mode, bad dirfd, relative\t%s\n", en(kfaccessat(12345, "screen_f", 8, 0)));
@@ -186,10 +196,15 @@ static void screens(void) {
     // Darwin's extended rights (_READ_OK, 1 << 9, and _CHOWN_OK, 1 << 21)
     // against a path that does not resolve: whether the path is looked up
     // before the rights are.
-    p("ORDER\tbit 9, absent path\taccess=%s\tbit 21, absent path\taccess=%s\tbit 21, screen_f/x\taccess=%s\n", en(kaccess(nx, 1 << 9)),
-      en(kaccess(nx, 1 << 21)), en(kaccess("screen_f/x", 1 << 21)));
+    const char *bit9_absent = en(kaccess(nx, 1 << 9));
+    const char *bit21_absent = en(kaccess(nx, 1 << 21));
+    const char *bit21_notdir = en(kaccess("screen_f/x", 1 << 21));
+    p("ORDER\tbit 9, absent path\taccess=%s\tbit 21, absent path\taccess=%s\tbit 21, screen_f/x\taccess=%s\n", bit9_absent,
+      bit21_absent, bit21_notdir);
     p("ORDER\tbad mode, NULL path\taccess=%s\n", en(kaccess(NULL, 8)));
-    p("ORDER\tgood mode, NULL path\taccess=%s\tfaccessat=%s\n", en(kaccess(NULL, F_OK)), en(kfaccessat(AT_FDCWD, NULL, F_OK, 0)));
+    const char *null_access = en(kaccess(NULL, F_OK));
+    const char *null_faccessat = en(kfaccessat(AT_FDCWD, NULL, F_OK, 0));
+    p("ORDER\tgood mode, NULL path\taccess=%s\tfaccessat=%s\n", null_access, null_faccessat);
 
     // Where the copy-in of the path falls among the screens: an unreadable
     // pointer (NULL) and a path of PATH_MAX bytes with no NUL inside it,
@@ -197,17 +212,33 @@ static void screens(void) {
     static char toolong[PATH_MAX + 1];
     memset(toolong, 'a', PATH_MAX);
     toolong[PATH_MAX] = 0;
-    p("COPYIN\tNULL\tbad mode=%s\tbad flags=%s\tbad dirfd=%s\tfile dirfd=%s\n", en(kfaccessat(AT_FDCWD, NULL, 8, 0)),
-      en(kfaccessat(AT_FDCWD, NULL, F_OK, badflag)), en(kfaccessat(12345, NULL, F_OK, 0)), en(kfaccessat(ffd_for_order(f), NULL, F_OK, 0)));
-    p("COPYIN\tPATH_MAX bytes\tgood=%s\tbad mode=%s\tbad flags=%s\tbad dirfd=%s\n", en(kfaccessat(AT_FDCWD, toolong, F_OK, 0)),
-      en(kfaccessat(AT_FDCWD, toolong, 8, 0)), en(kfaccessat(AT_FDCWD, toolong, F_OK, badflag)), en(kfaccessat(12345, toolong, F_OK, 0)));
-    p("COPYIN\tempty\tbad mode=%s\tbad flags=%s\tbad dirfd=%s\n", en(kfaccessat(AT_FDCWD, "", 8, 0)), en(kfaccessat(AT_FDCWD, "", F_OK, badflag)),
-      en(kfaccessat(12345, "", F_OK, 0)));
+    const char *null_bad_mode = en(kfaccessat(AT_FDCWD, NULL, 8, 0));
+    const char *null_bad_flags = en(kfaccessat(AT_FDCWD, NULL, F_OK, badflag));
+    const char *null_bad_dirfd = en(kfaccessat(12345, NULL, F_OK, 0));
+    const char *null_file_dirfd = en(kfaccessat(ffd_for_order(f), NULL, F_OK, 0));
+    p("COPYIN\tNULL\tbad mode=%s\tbad flags=%s\tbad dirfd=%s\tfile dirfd=%s\n", null_bad_mode,
+      null_bad_flags, null_bad_dirfd, null_file_dirfd);
+    const char *toolong_good = en(kfaccessat(AT_FDCWD, toolong, F_OK, 0));
+    const char *toolong_bad_mode = en(kfaccessat(AT_FDCWD, toolong, 8, 0));
+    const char *toolong_bad_flags = en(kfaccessat(AT_FDCWD, toolong, F_OK, badflag));
+    const char *toolong_bad_dirfd = en(kfaccessat(12345, toolong, F_OK, 0));
+    p("COPYIN\tPATH_MAX bytes\tgood=%s\tbad mode=%s\tbad flags=%s\tbad dirfd=%s\n", toolong_good,
+      toolong_bad_mode, toolong_bad_flags, toolong_bad_dirfd);
+    const char *empty_bad_mode = en(kfaccessat(AT_FDCWD, "", 8, 0));
+    const char *empty_bad_flags = en(kfaccessat(AT_FDCWD, "", F_OK, badflag));
+    const char *empty_bad_dirfd = en(kfaccessat(12345, "", F_OK, 0));
+    p("COPYIN\tempty\tbad mode=%s\tbad flags=%s\tbad dirfd=%s\n", empty_bad_mode, empty_bad_flags,
+      empty_bad_dirfd);
 #ifdef AT_EMPTY_PATH
-    p("COPYIN\tNULL+AT_EMPTY_PATH\tAT_FDCWD=%s\tfile dirfd=%s\tbad dirfd=%s\n", en(kfaccessat(AT_FDCWD, NULL, F_OK, AT_EMPTY_PATH)),
-      en(kfaccessat(ffd_for_order(f), NULL, F_OK, AT_EMPTY_PATH)), en(kfaccessat(12345, NULL, F_OK, AT_EMPTY_PATH)));
-    p("COPYIN\tnonempty+AT_EMPTY_PATH\tfile dirfd, relative=%s\tfile dirfd, absolute=%s\n", en(kfaccessat(ffd_for_order(f), "screen_f", F_OK, AT_EMPTY_PATH)),
-      en(kfaccessat(ffd_for_order(f), f, F_OK, AT_EMPTY_PATH)));
+    const char *null_empty_cwd = en(kfaccessat(AT_FDCWD, NULL, F_OK, AT_EMPTY_PATH));
+    const char *null_empty_file_dirfd = en(kfaccessat(ffd_for_order(f), NULL, F_OK, AT_EMPTY_PATH));
+    const char *null_empty_bad_dirfd = en(kfaccessat(12345, NULL, F_OK, AT_EMPTY_PATH));
+    p("COPYIN\tNULL+AT_EMPTY_PATH\tAT_FDCWD=%s\tfile dirfd=%s\tbad dirfd=%s\n", null_empty_cwd,
+      null_empty_file_dirfd, null_empty_bad_dirfd);
+    const char *nonempty_relative = en(kfaccessat(ffd_for_order(f), "screen_f", F_OK, AT_EMPTY_PATH));
+    const char *nonempty_absolute = en(kfaccessat(ffd_for_order(f), f, F_OK, AT_EMPTY_PATH));
+    p("COPYIN\tnonempty+AT_EMPTY_PATH\tfile dirfd, relative=%s\tfile dirfd, absolute=%s\n", nonempty_relative,
+      nonempty_absolute);
 #endif
 
     // The dirfd. An absolute path, then a relative one, against each kind of
@@ -221,12 +252,17 @@ static void screens(void) {
     } dirfds[] = {{"AT_FDCWD", AT_FDCWD}, {"-1", -1}, {"12345 (closed)", 12345}, {"-100", -100}, {"-2", -2},
                   {"a directory", dfd},   {"a file", ffd}};
     for (unsigned i = 0; i < sizeof dirfds / sizeof dirfds[0]; i++) {
+        const char *via_absolute = en(kfaccessat(dirfds[i].fd, f, F_OK, 0));
+        const char *via_relative = en(kfaccessat(dirfds[i].fd, "screen_f", F_OK, 0));
+        const char *via_absent = en(kfaccessat(dirfds[i].fd, "screen_nx", F_OK, 0));
+        const char *via_empty = en(kfaccessat(dirfds[i].fd, "", F_OK, 0));
         p("DIRFD\t%s\tabsolute=%s\trelative(screen_f)=%s\trelative(absent)=%s\tempty=%s", dirfds[i].label,
-          en(kfaccessat(dirfds[i].fd, f, F_OK, 0)), en(kfaccessat(dirfds[i].fd, "screen_f", F_OK, 0)),
-          en(kfaccessat(dirfds[i].fd, "screen_nx", F_OK, 0)), en(kfaccessat(dirfds[i].fd, "", F_OK, 0)));
+          via_absolute, via_relative, via_absent, via_empty);
 #ifdef AT_EMPTY_PATH
-        p("\tempty+AT_EMPTY_PATH(F_OK)=%s\tempty+AT_EMPTY_PATH(W_OK)=%s", en(kfaccessat(dirfds[i].fd, "", F_OK, AT_EMPTY_PATH)),
-          en(kfaccessat(dirfds[i].fd, "", W_OK, AT_EMPTY_PATH)));
+        const char *via_empty_f_ok = en(kfaccessat(dirfds[i].fd, "", F_OK, AT_EMPTY_PATH));
+        const char *via_empty_w_ok = en(kfaccessat(dirfds[i].fd, "", W_OK, AT_EMPTY_PATH));
+        p("\tempty+AT_EMPTY_PATH(F_OK)=%s\tempty+AT_EMPTY_PATH(W_OK)=%s", via_empty_f_ok,
+          via_empty_w_ok);
 #endif
         p("\n");
     }
@@ -264,9 +300,12 @@ static void paths(void) {
     const char *names[] = {"f", "f/", "f/.", "f/x", "sub", "sub/", "sub/.", "sub/..", "lf", "lf/", "ld", "ld/", "dang", "dang/", "cyc", "cyc/", "nx", "nx/", ".", "..", "/", longname};
     for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++) {
         const char *nm = i == sizeof names / sizeof names[0] - 1 ? "<299 a>" : names[i];
-        p("PATH\t%s\taccess(F_OK)=%s\taccess(W_OK)=%s\tnofollow(F_OK)=%s\tnofollow(W_OK)=%s\n", nm, en(kaccess(names[i], F_OK)),
-          en(kaccess(names[i], W_OK)), en(kfaccessat(AT_FDCWD, names[i], F_OK, AT_SYMLINK_NOFOLLOW)),
-          en(kfaccessat(AT_FDCWD, names[i], W_OK, AT_SYMLINK_NOFOLLOW)));
+        const char *access_f_ok = en(kaccess(names[i], F_OK));
+        const char *access_w_ok = en(kaccess(names[i], W_OK));
+        const char *nofollow_f_ok = en(kfaccessat(AT_FDCWD, names[i], F_OK, AT_SYMLINK_NOFOLLOW));
+        const char *nofollow_w_ok = en(kfaccessat(AT_FDCWD, names[i], W_OK, AT_SYMLINK_NOFOLLOW));
+        p("PATH\t%s\taccess(F_OK)=%s\taccess(W_OK)=%s\tnofollow(F_OK)=%s\tnofollow(W_OK)=%s\n", nm, access_f_ok,
+          access_w_ok, nofollow_f_ok, nofollow_w_ok);
     }
 
     // Timestamps: access reads nothing and writes nothing.
@@ -302,7 +341,11 @@ static void paths(void) {
             int want = predict(0, 1, 1, 2, mode, amode);
             rows++;
             if (got != want) {
-                if (mismatches < 8) p("SYMLINK-MISMATCH\tmode=%04o\tamode=%d\tgot=%s\twant=%s\n", mode, amode, en(got), en(want));
+                if (mismatches < 8) {
+                    const char *gotName = en(got);
+                    const char *wantName = en(want);
+                    p("SYMLINK-MISMATCH\tmode=%04o\tamode=%d\tgot=%s\twant=%s\n", mode, amode, gotName, wantName);
+                }
                 mismatches++;
             }
         }
@@ -344,8 +387,12 @@ static void own_sweep(void) {
                 int got2 = kfaccessat(AT_FDCWD, t, amode, AT_EACCESS);
                 rows++;
                 if (got1 != want || got2 != want) {
-                    if (mismatches < 8)
-                        p("OWN-MISMATCH\t%s\tmode=%04o\tamode=%d\taccess=%s\teaccess=%s\twant=%s\n", kinds[kind], mode, amode, en(got1), en(got2), en(want));
+                    if (mismatches < 8) {
+                        const char *got1Name = en(got1);
+                        const char *got2Name = en(got2);
+                        const char *wantName = en(want);
+                        p("OWN-MISMATCH\t%s\tmode=%04o\tamode=%d\taccess=%s\teaccess=%s\twant=%s\n", kinds[kind], mode, amode, got1Name, got2Name, wantName);
+                    }
                     mismatches++;
                 }
             }
@@ -384,7 +431,11 @@ static void ignored_bits(void) {
                     int without = kaccess(t, amode);
                     rows++;
                     if (with != without) {
-                        if (differ < 8) p("IGNORED-DIFFERS\t%s\tmode=%04o\tbit=%d\tamode=%d\twith=%s\twithout=%s\n", kinds[kind], mode, k, amode, en(with), en(without));
+                        if (differ < 8) {
+                            const char *withName = en(with);
+                            const char *withoutName = en(without);
+                            p("IGNORED-DIFFERS\t%s\tmode=%04o\tbit=%d\tamode=%d\twith=%s\twithout=%s\n", kinds[kind], mode, k, amode, withName, withoutName);
+                        }
                         differ++;
                     }
                 }
@@ -443,9 +494,12 @@ static void foreign_scan(void) {
                         sealed++;
                         continue;
                     }
-                    if (mismatches < 40)
+                    if (mismatches < 40) {
+                        const char *gotName = en(got);
+                        const char *wantName = en(want);
                         p("FOREIGN-MISMATCH\t%s\t%s\tuid=%d gid=%d%s\tmode=%04o\tamode=%d\tgot=%s\twant=%s\n", t, kinds[kind], (int)st.st_uid,
-                          (int)st.st_gid, ing ? "(member)" : "", st.st_mode & 07777, amode, en(got), en(want));
+                          (int)st.st_gid, ing ? "(member)" : "", st.st_mode & 07777, amode, gotName, wantName);
+                    }
                     mismatches++;
                 }
             }
@@ -535,9 +589,12 @@ static void cred_body(const cred *c, const char *dir, int noexec) {
                     }
                     rows++;
                     if (got != want) {
-                        if (mismatches < 8)
+                        if (mismatches < 8) {
+                            const char *gotName = en(got);
+                            const char *wantName = en(want);
                             p("CRED-MISMATCH\t%s\t%s\tmode=%04o\tamode=%d\t%s\tgot=%s\twant=%s\n", c->name, kinds[kind], effective_mode, amode,
-                              eff ? "AT_EACCESS" : "access", en(got), en(want));
+                              eff ? "AT_EACCESS" : "access", gotName, wantName);
+                        }
                         mismatches++;
                     }
                 }
@@ -550,8 +607,10 @@ static void cred_body(const cred *c, const char *dir, int noexec) {
     // file anyone may read. access(2) walks with the real IDs.
     char w[PATH_MAX];
     path(w, dir, "walk_owner_0700/f");
-    p("WALK\t%s\twalk_owner_0700/f\taccess(F_OK)=%s\tAT_EACCESS(F_OK)=%s\n", c->name, en(kaccess(w, F_OK)),
-      en(kfaccessat(AT_FDCWD, w, F_OK, AT_EACCESS)));
+    const char *walk_access = en(kaccess(w, F_OK));
+    const char *walk_eaccess = en(kfaccessat(AT_FDCWD, w, F_OK, AT_EACCESS));
+    p("WALK\t%s\twalk_owner_0700/f\taccess(F_OK)=%s\tAT_EACCESS(F_OK)=%s\n", c->name, walk_access,
+      walk_eaccess);
 }
 
 static void cred_sweep(const char *dir) {

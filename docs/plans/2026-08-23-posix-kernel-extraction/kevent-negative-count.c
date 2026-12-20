@@ -30,7 +30,9 @@ int main(void) {
             struct kevent out[4];
             errno = 0;
             int rv = kevent(kq, NULL, 0, out, counts[i], NULL);
-            printf("registrations=%s nevents=%d rv=%d errno=%d(%s)\n", reg==0?"none":reg==1?"idle-read":"ready-write", counts[i], rv, rv<0?errno:0, rv<0?strerror(errno):"-");
+            int err = rv<0?errno:0;
+            const char *errName = rv<0?strerror(errno):"-";
+            printf("registrations=%s nevents=%d rv=%d errno=%d(%s)\n", reg==0?"none":reg==1?"idle-read":"ready-write", counts[i], rv, err, errName);
         }
         close(s); close(kq);
     }

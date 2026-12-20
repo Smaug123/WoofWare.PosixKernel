@@ -435,7 +435,9 @@ static void section_t(void)
         client = socket(AF_INET, SOCK_STREAM, 0);
         struct sockaddr_in a = loopback(port_of(l));
         connect(client, (struct sockaddr *)&a, sizeof a);
-        uint16_t lp = htons(port_of(l)), cp = htons(port_of(client));
+        uint16_t l_port = port_of(l);
+        uint16_t client_port = port_of(client);
+        uint16_t lp = htons(l_port), cp = htons(client_port);
         unsigned char *b1 = (unsigned char *)&lp, *b2 = (unsigned char *)&cp;
         if (b1[0] != 0xAA && b1[1] != 0xAA && b2[0] != 0xAA && b2[1] != 0xAA)
             break;

@@ -172,7 +172,11 @@ static void connect_row(const char *label, const void *addr, socklen_t len)
 {
     int c = pending();
     ssize_t r = connect(c, (const struct sockaddr *)addr, len); int e = errno;
-    printf("Y1 %s: %s; then SO_ERROR=%d; %s; %s\n", label, res(r, e), sock_error(c), peer(c), self(c));
+    const char *answer = res(r, e);
+    int soError = sock_error(c);
+    const char *peerName = peer(c);
+    const char *selfName = self(c);
+    printf("Y1 %s: %s; then SO_ERROR=%d; %s; %s\n", label, answer, soError, peerName, selfName);
     close(c);
 }
 
@@ -217,7 +221,11 @@ int main(void)
         socklen_t len = sizeof same;
         getpeername(c, (struct sockaddr *)&same, &len);
         ssize_t r = connect(c, (struct sockaddr *)&same, sizeof same); int e = errno;
-        printf("Y1 connect to the same peer: %s; then SO_ERROR=%d; %s; %s\n", res(r, e), sock_error(c), peer(c), self(c));
+        const char *answer = res(r, e);
+        int soError = sock_error(c);
+        const char *peerName = peer(c);
+        const char *selfName = self(c);
+        printf("Y1 connect to the same peer: %s; then SO_ERROR=%d; %s; %s\n", answer, soError, peerName, selfName);
         close(c);
     }
     {
@@ -245,7 +253,11 @@ int main(void)
     {
         int c = pending();
         ssize_t r = connect(c, (const struct sockaddr *)(uintptr_t)1, sizeof(struct sockaddr_in)); int e = errno;
-        printf("Y1 connect from an unmapped address: %s; then SO_ERROR=%d; %s; %s\n", res(r, e), sock_error(c), peer(c), self(c));
+        const char *answer = res(r, e);
+        int soError = sock_error(c);
+        const char *peerName = peer(c);
+        const char *selfName = self(c);
+        printf("Y1 connect from an unmapped address: %s; then SO_ERROR=%d; %s; %s\n", answer, soError, peerName, selfName);
         close(c);
     }
 
@@ -255,11 +267,15 @@ int main(void)
         for (unsigned i = 0; i < sizeof sizes / sizeof *sizes; i++) {
             int c = pending();
             ssize_t r = write(c, big, sizes[i]); int e = errno;
-            printf("Y2 write of %d: %s; then SO_ERROR=%d\n", sizes[i], res(r, e), sock_error(c));
+            const char *writeAnswer = res(r, e);
+            int writeError = sock_error(c);
+            printf("Y2 write of %d: %s; then SO_ERROR=%d\n", sizes[i], writeAnswer, writeError);
             close(c);
             c = pending();
             r = send(c, big, sizes[i], 0); e = errno;
-            printf("Y2 send of %d: %s; then SO_ERROR=%d\n", sizes[i], res(r, e), sock_error(c));
+            const char *sendAnswer = res(r, e);
+            int sendError = sock_error(c);
+            printf("Y2 send of %d: %s; then SO_ERROR=%d\n", sizes[i], sendAnswer, sendError);
             close(c);
         }
     }
@@ -268,11 +284,15 @@ int main(void)
     {
         int c = pending();
         ssize_t r = write(c, (const void *)(uintptr_t)1, 1); int e = errno;
-        printf("Y3 write of 1 from an unmapped buffer: %s; then SO_ERROR=%d\n", res(r, e), sock_error(c));
+        const char *writeAnswer = res(r, e);
+        int writeError = sock_error(c);
+        printf("Y3 write of 1 from an unmapped buffer: %s; then SO_ERROR=%d\n", writeAnswer, writeError);
         close(c);
         c = pending();
         r = send(c, (const void *)(uintptr_t)1, 1, 0); e = errno;
-        printf("Y3 send of 1 from an unmapped buffer: %s; then SO_ERROR=%d\n", res(r, e), sock_error(c));
+        const char *sendAnswer = res(r, e);
+        int sendError = sock_error(c);
+        printf("Y3 send of 1 from an unmapped buffer: %s; then SO_ERROR=%d\n", sendAnswer, sendError);
         close(c);
     }
 
@@ -281,11 +301,15 @@ int main(void)
     {
         int c = pending();
         ssize_t r = read(c, (void *)(uintptr_t)1, 1); int e = errno;
-        printf("Y4 read of 1 into an unmapped buffer: %s; then SO_ERROR=%d\n", res(r, e), sock_error(c));
+        const char *readAnswer = res(r, e);
+        int readError = sock_error(c);
+        printf("Y4 read of 1 into an unmapped buffer: %s; then SO_ERROR=%d\n", readAnswer, readError);
         close(c);
         c = pending();
         r = recv(c, (void *)(uintptr_t)1, 1, MSG_DONTWAIT); e = errno;
-        printf("Y4 recv of 1 into an unmapped buffer: %s; then SO_ERROR=%d\n", res(r, e), sock_error(c));
+        const char *recvAnswer = res(r, e);
+        int recvError = sock_error(c);
+        printf("Y4 recv of 1 into an unmapped buffer: %s; then SO_ERROR=%d\n", recvAnswer, recvError);
         close(c);
     }
 
@@ -294,7 +318,9 @@ int main(void)
         int c = pending();
         int v = -1;
         int r = ioctl(c, FIONREAD, &v); int e = errno;
-        printf("Y5 FIONREAD: %s, value %d; then SO_ERROR=%d\n", res(r, e), v, sock_error(c));
+        const char *fionreadAnswer = res(r, e);
+        int fionreadError = sock_error(c);
+        printf("Y5 FIONREAD: %s, value %d; then SO_ERROR=%d\n", fionreadAnswer, v, fionreadError);
         close(c);
         c = pending();
         const char *name = self(c);
@@ -304,18 +330,24 @@ int main(void)
         c = pending();
         struct sockaddr_in again = at(INADDR_LOOPBACK, 0);
         r = bind(c, (struct sockaddr *)&again, sizeof again); e = errno;
-        printf("Y5 bind again: %s; then SO_ERROR=%d\n", res(r, e), sock_error(c));
+        const char *bindAnswer = res(r, e);
+        int bindError = sock_error(c);
+        printf("Y5 bind again: %s; then SO_ERROR=%d\n", bindAnswer, bindError);
         close(c);
         c = pending();
         socklen_t len = sizeof v;
         r = getsockopt(c, SOL_SOCKET, SO_ERROR, NULL, &len); e = errno;
-        printf("Y5 SO_ERROR into a null value buffer: %s; then SO_ERROR=%d\n", res(r, e), sock_error(c));
+        const char *nullAnswer = res(r, e);
+        int nullError = sock_error(c);
+        printf("Y5 SO_ERROR into a null value buffer: %s; then SO_ERROR=%d\n", nullAnswer, nullError);
         close(c);
         c = pending();
         len = 0;
         v = -1;
         r = getsockopt(c, SOL_SOCKET, SO_ERROR, &v, &len); e = errno;
-        printf("Y5 SO_ERROR with length 0: %s, length %u, value %d; then SO_ERROR=%d\n", res(r, e), (unsigned)len, v, sock_error(c));
+        const char *zeroLengthAnswer = res(r, e);
+        int zeroLengthError = sock_error(c);
+        printf("Y5 SO_ERROR with length 0: %s, length %u, value %d; then SO_ERROR=%d\n", zeroLengthAnswer, (unsigned)len, v, zeroLengthError);
         close(c);
     }
 
@@ -323,7 +355,10 @@ int main(void)
     {
         int c = pending();
         ssize_t r = send(c, "x", 1, 0); int e = errno;
-        printf("Y6 a send with the error pending: %s; then SO_ERROR=%d, then SO_ERROR=%d\n", res(r, e), sock_error(c), sock_error(c));
+        const char *answer = res(r, e);
+        int firstError = sock_error(c);
+        int secondError = sock_error(c);
+        printf("Y6 a send with the error pending: %s; then SO_ERROR=%d, then SO_ERROR=%d\n", answer, firstError, secondError);
         close(c);
     }
     // Y7: the error pending at a socket an AF_UNSPEC connect disconnected,
@@ -350,7 +385,10 @@ int main(void)
             case 8: r = sock_error(c); break;
             }
             e = errno;
-            printf("Y7 disconnected by AF_UNSPEC, then %s: %s; then SO_ERROR=%d; %s\n", calls[i], res(r, e), sock_error(c), peer(c));
+            const char *answer = res(r, e);
+            int soError = sock_error(c);
+            const char *peerName = peer(c);
+            printf("Y7 disconnected by AF_UNSPEC, then %s: %s; then SO_ERROR=%d; %s\n", calls[i], answer, soError, peerName);
             close(c);
         }
     }

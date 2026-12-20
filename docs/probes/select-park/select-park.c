@@ -159,9 +159,12 @@ static void section_a(void)
 #endif
                 r = select(q[0] + 1, &rd, NULL, NULL, rotv);
                 e = errno;
+                const char *a5_error = r < 0 ? strerror(e) : "-";
+                int a5_handled = (int)handled;
+                double a5_took_ms = now_ms() - t0;
                 printf("A5 %s, read-only timeout 2s, %s at 100ms: ret=%d errno=%s handled=%d took_ms=%.0f\n",
                        raw ? "raw pselect6" : "libc select", which == 0 ? "byte" : "caught signal", r,
-                       r < 0 ? strerror(e) : "-", (int)handled, now_ms() - t0);
+                       a5_error, a5_handled, a5_took_ms);
                 pthread_join(t, NULL);
                 _exit(0);
             }
@@ -212,8 +215,10 @@ static void section_c(void)
     t = start_later(100, 0, -1, p[1], &l);
     t0 = now_ms();
     r = pselect(p[0] + 1, &rd, NULL, NULL, &ts, NULL); e = errno;
-    printf("C1 libc pselect 2s, byte at 100ms: ret=%d errno=%s ts_after=%ld.%09ld took_ms=%.0f\n", r,
-           r < 0 ? strerror(e) : "-", (long)ts.tv_sec, ts.tv_nsec, now_ms() - t0);
+    const char *c1_err = r < 0 ? strerror(e) : "-";
+    double c1_took = now_ms() - t0;
+    printf("C1 libc pselect 2s, byte at 100ms: ret=%d errno=%s ts_after=%ld.%09ld took_ms=%.0f\n", r, c1_err,
+           (long)ts.tv_sec, ts.tv_nsec, c1_took);
     pthread_join(t, NULL);
     { char c; (void)!read(p[0], &c, 1); }
 
@@ -224,8 +229,10 @@ static void section_c(void)
     t = start_later(100, 0, -1, p[1], &l);
     t0 = now_ms();
     r = syscall(SYS_pselect6, p[0] + 1, &rd, NULL, NULL, &ts, NULL); e = errno;
-    printf("C2 raw pselect6 2s, byte at 100ms: ret=%d errno=%s ts_after=%ld.%09ld took_ms=%.0f\n", r,
-           r < 0 ? strerror(e) : "-", (long)ts.tv_sec, ts.tv_nsec, now_ms() - t0);
+    const char *c2_err = r < 0 ? strerror(e) : "-";
+    double c2_took = now_ms() - t0;
+    printf("C2 raw pselect6 2s, byte at 100ms: ret=%d errno=%s ts_after=%ld.%09ld took_ms=%.0f\n", r, c2_err,
+           (long)ts.tv_sec, ts.tv_nsec, c2_took);
     pthread_join(t, NULL);
     { char c; (void)!read(p[0], &c, 1); }
 
@@ -241,8 +248,10 @@ static void section_c(void)
         else
             r = ppoll(&pfd, 1, &ts, NULL);
         e = errno;
+        const char *c3_err = r < 0 ? strerror(e) : "-";
+        double c3_took = now_ms() - t0;
         printf("C3 %s ppoll 2s, byte at 100ms: ret=%d errno=%s ts_after=%ld.%09ld took_ms=%.0f\n",
-               raw ? "raw" : "libc", r, r < 0 ? strerror(e) : "-", (long)ts.tv_sec, ts.tv_nsec, now_ms() - t0);
+               raw ? "raw" : "libc", r, c3_err, (long)ts.tv_sec, ts.tv_nsec, c3_took);
         pthread_join(t, NULL);
         { char c; (void)!read(p[0], &c, 1); }
     }
@@ -274,7 +283,9 @@ static void on_usr1_mask(int sig)
     handled++;
     sigset_t cur;
     pthread_sigmask(SIG_BLOCK, NULL, &cur);
-    blocked_in_handler = sigismember(&cur, SIGUSR1) * 10 + sigismember(&cur, SIGUSR2);
+    int usr1_in_handler = sigismember(&cur, SIGUSR1);
+    int usr2_in_handler = sigismember(&cur, SIGUSR2);
+    blocked_in_handler = usr1_in_handler * 10 + usr2_in_handler;
 }
 
 static void section_d(void)
@@ -315,10 +326,16 @@ static void section_d(void)
 #endif
         r = pselect(p[0] + 1, &rd, NULL, NULL, &ts, &temp);
         int e = errno;
+        const char *d1_error = r < 0 ? strerror(e) : "-";
+        double d1_took_ms = now_ms() - t0;
+        int d1_handled = (int)handled;
+        int d1_handler_mask = (int)blocked_in_handler;
+        int d1_usr1_blocked = usr1_blocked();
+        int d1_usr1_pending = usr1_pending();
         printf("D1 %s, pending USR1 the temporary mask unblocks, nothing ready: ret=%d errno=%s took_ms=%.0f "
                "handled=%d handler_mask(USR1*10+USR2)=%d after: usr1_blocked=%d usr1_pending=%d\n",
-               call, r, r < 0 ? strerror(e) : "-", now_ms() - t0, (int)handled, (int)blocked_in_handler,
-               usr1_blocked(), usr1_pending());
+               call, r, d1_error, d1_took_ms, d1_handled, d1_handler_mask,
+               d1_usr1_blocked, d1_usr1_pending);
 
         // D2: the same, and the pipe is ready too.
         { char c = 'x'; (void)!write(p[1], &c, 1); }
@@ -331,9 +348,13 @@ static void section_d(void)
 #endif
         r = pselect(p[0] + 1, &rd, NULL, NULL, &ts, &temp);
         e = errno;
+        const char *d2_error = r < 0 ? strerror(e) : "-";
+        int d2_handled = (int)handled;
+        int d2_usr1_blocked = usr1_blocked();
+        int d2_usr1_pending = usr1_pending();
         printf("D2 %s, pending USR1 the temporary mask unblocks, pipe ready: ret=%d errno=%s handled=%d "
                "after: usr1_blocked=%d usr1_pending=%d\n",
-               call, r, r < 0 ? strerror(e) : "-", (int)handled, usr1_blocked(), usr1_pending());
+               call, r, d2_error, d2_handled, d2_usr1_blocked, d2_usr1_pending);
         // Clear the pending USR1.
         pthread_sigmask(SIG_SETMASK, &empty, NULL);
         printf("D2 %s, unblocking afterwards: handled=%d\n", call, (int)handled);
@@ -356,9 +377,12 @@ static void section_d(void)
         e = errno;
         int handled_at_return = handled;
         pthread_join(t, NULL);
+        const char *d3_error = r < 0 ? strerror(e) : "-";
+        double d3_took_ms = now_ms() - t0;
+        int handled_after = (int)handled;
         printf("D3 %s, USR1 blocked by the temporary mask arrives at 100ms, timeout 400ms: ret=%d errno=%s "
                "took_ms=%.0f handled_at_return=%d handled_after=%d\n",
-               call, r, r < 0 ? strerror(e) : "-", now_ms() - t0, handled_at_return, (int)handled);
+               call, r, d3_error, d3_took_ms, handled_at_return, handled_after);
         close(p[0]); close(p[1]);
     }
     pthread_sigmask(SIG_SETMASK, &empty, NULL);
@@ -381,9 +405,10 @@ static void section_e(void)
         int r = select(p[0] + 1, &rd, NULL, NULL, &tv); int e = errno;
         double took = now_ms() - t0;
         pthread_join(t, NULL);
+        const char *err_name = r < 0 ? strerror(e) : "-";
+        int in_set_after = r >= 0 ? FD_ISSET(p[0], &rd) : -1;
         printf("E1 close of the selected read end at 100ms of 1s%s: ret=%d errno=%s took_ms=%.0f in_set_after=%d\n",
-               with_dup ? " (a dup keeps the pipe open)" : "", r, r < 0 ? strerror(e) : "-", took,
-               r >= 0 ? FD_ISSET(p[0], &rd) : -1);
+               with_dup ? " (a dup keeps the pipe open)" : "", r, err_name, took, in_set_after);
         if (extra >= 0) close(extra);
         close(p[1]);
     }

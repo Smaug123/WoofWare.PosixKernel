@@ -172,9 +172,11 @@ static void grid(void) {
                     int e = errno;
                     char a[32];
                     answer(a, sizeof a, r, e);
+                    int64_t posIn = pos(in);
+                    int64_t posOut = pos(out);
                     printf("GRID form=%s in=%lld out=%lld len=%llu -> %s inpos=%lld outpos=%lld", form == 0 ? "desc" : "ptr",
-                           (long long)OFFSETS[i], (long long)OFFSETS[o], (unsigned long long)lens[l], a, (long long)pos(in),
-                           (long long)pos(out));
+                           (long long)OFFSETS[i], (long long)OFFSETS[o], (unsigned long long)lens[l], a, (long long)posIn,
+                           (long long)posOut);
                     if (form == 1) printf(" offin=%lld offout=%lld", (long long)offIn, (long long)offOut);
                     printf("\n");
                     close(in);

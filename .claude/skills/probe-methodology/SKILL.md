@@ -92,5 +92,17 @@ taking its pending error, before reading `SO_ERROR`.
 
 **How to apply:** a call with an effect (a syscall, anything that sets or
 reads `errno`, a helper that does) gets its own statement, its result in a
-local, before the line that prints it. When the same probe gives different
-rows on two architectures, look for this before suspecting the kernel.
+local, before the line that prints it, in the order the line reads. That
+includes `strerror` and `strsignal`, which on Darwin set `errno` to `EINVAL`
+for a number they do not know: read `errno` into a local before naming it. So does
+a call that writes a variable another operand reads, as
+`printf("%d %d", ioctl(fd, FIONREAD, &n), n)` does, and a helper that writes
+its own `static` storage, as a formatter does. When the same probe gives
+different rows on two architectures, look for this before suspecting the
+kernel.
+
+A formatter that returns one `static` buffer gives every caller the same
+storage, so two of its results printed together both show whichever call ran
+last, in whatever order; giving each call its own statement does not change
+that. Hold two results at once only from a formatter that rotates through
+several buffers.

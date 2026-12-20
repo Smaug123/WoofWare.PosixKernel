@@ -444,7 +444,9 @@ static void await_release(struct shared_page *p) {
 
 static void *control_thread(void *arg) {
     struct shared_page *p = arg;
-    if (syscall(SYS_set_tid_address, &p->cell.word) != syscall(SYS_gettid))
+    long set_tid_answer = syscall(SYS_set_tid_address, &p->cell.word);
+    long own_tid = syscall(SYS_gettid);
+    if (set_tid_answer != own_tid)
         syscall(SYS_exit_group, ROW_INVALID);
     __atomic_store_n(&p->control_tid, syscall(SYS_gettid), __ATOMIC_SEQ_CST);
     await_release(p);
@@ -471,7 +473,9 @@ static void clone_vm_await_release(struct shared_page *p) {
 // clear_child_tid address comes from set_tid_address.
 static int clone_vm_child(void *arg) {
     struct shared_page *p = arg;
-    if (syscall(SYS_set_tid_address, &p->cell.word) != syscall(SYS_gettid))
+    long set_tid_answer = syscall(SYS_set_tid_address, &p->cell.word);
+    long own_tid = syscall(SYS_gettid);
+    if (set_tid_answer != own_tid)
         syscall(SYS_exit, ROW_INVALID);
     clone_vm_await_release(p);
     syscall(SYS_exit, 0);
@@ -517,7 +521,9 @@ static int row_last_thread(const char *how) {
                 await_tid_gone(p->control_tid);
                 _exit(0);
             }
-            if (syscall(SYS_set_tid_address, &p->cell.word) != syscall(SYS_gettid))
+            long set_tid_answer = syscall(SYS_set_tid_address, &p->cell.word);
+            long own_tid = syscall(SYS_gettid);
+            if (set_tid_answer != own_tid)
                 _exit(ROW_INVALID);
             await_release(p);
             if (strcmp(how, "exit") == 0)

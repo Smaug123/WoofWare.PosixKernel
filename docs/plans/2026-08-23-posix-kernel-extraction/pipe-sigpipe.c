@@ -61,8 +61,11 @@ static int pending_pipe(void) {
 }
 
 static void report(const char *label, ssize_t r, int e) {
+    int handled_count = (int)handled;
+    int ran_before_return = (int)handled_before_return;
+    int pipe_pending = pending_pipe();
     printf("  %-44s write -> %zd errno %d; handler ran %d time(s), before return %d; SIGPIPE pending %d\n", label, r, e,
-           (int)handled, (int)handled_before_return, pending_pipe());
+           handled_count, ran_before_return, pipe_pending);
     fflush(stdout);
 }
 

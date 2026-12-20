@@ -105,8 +105,10 @@ static const char *drain(int fd)
         while (pos + (ssize_t)sizeof(struct inotify_event) <= n) {
             const struct inotify_event *e = (const struct inotify_event *)(buf + pos);
             char l[512];
+            const char *maskText = maskNames(e->mask);
+            const char *cookieText = cookieName(e->cookie);
             snprintf(l, sizeof l, "%swd=%d mask=%s cookie=%s len=%u name=\"%s\"",
-                     rendered[0] ? " | " : "", e->wd, maskNames(e->mask), cookieName(e->cookie), e->len, e->len ? e->name : "");
+                     rendered[0] ? " | " : "", e->wd, maskText, cookieText, e->len, e->len ? e->name : "");
             strcat(rendered, l);
             pos += sizeof(struct inotify_event) + e->len;
         }
@@ -179,7 +181,7 @@ static void throughUnlinked(const char *config, int parent, int self, int excl)
 
     struct timespec times[2] = { { 1000, 0 }, { 2000, 0 } };
     loff_t offset = 0;
-#define OP(label, call) do { long r_ = (call); snprintf(name, sizeof name, "%s-%s", config, label); line("E", name, "%s: %s", rc(r_), drain(in)); } while (0)
+#define OP(label, call) do { long r_ = (call); snprintf(name, sizeof name, "%s-%s", config, label); const char *answer_ = rc(r_); const char *events_ = drain(in); line("E", name, "%s: %s", answer_, events_); } while (0)
     OP("write", write(f, "y", 1));
     OP("pwrite", pwrite(f, "z", 1, 3));
     OP("copy_file_range", (offset = 0, copy_file_range(src, &offset, f, NULL, 3, 0)));
@@ -304,11 +306,15 @@ static void sectionQ(void)
         line("Q", name, "%s", drain(in));
         long r = fchmod(dfd, 0755);
         snprintf(name, sizeof name, "%s-fchmod-after-rmdir", config);
-        line("Q", name, "%s: %s", rc(r), drain(in));
+        const char *fchmodAnswer = rc(r);
+        const char *fchmodEvents = drain(in);
+        line("Q", name, "%s: %s", fchmodAnswer, fchmodEvents);
         struct timespec times[2] = { { 1000, 0 }, { 2000, 0 } };
         r = futimens(dfd, times);
         snprintf(name, sizeof name, "%s-futimens-after-rmdir", config);
-        line("Q", name, "%s: %s", rc(r), drain(in));
+        const char *futimensAnswer = rc(r);
+        const char *futimensEvents = drain(in);
+        line("Q", name, "%s: %s", futimensAnswer, futimensEvents);
         close(dfd);
         snprintf(name, sizeof name, "%s-close", config);
         line("Q", name, "%s", drain(in));
@@ -348,7 +354,9 @@ static void sectionV(void)
     check("open", null);
     drain(in);
     long r = write(null, "x", 1);
-    line("V", "write-dev-null", "wd=%d write=%s: %s", wd, rc(r), drain(in));
+    const char *writeAnswer = rc(r);
+    const char *writeEvents = drain(in);
+    line("V", "write-dev-null", "wd=%d write=%s: %s", wd, writeAnswer, writeEvents);
     close(null);
     drain(in);
     close(in);

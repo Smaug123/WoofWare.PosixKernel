@@ -315,7 +315,11 @@ static void modes_body(int subject, int in_group) {
         int after_a = lmode("a"), after_b = lmode("b");
         counts[ra < 256 ? ra : 255]++;
         if (ra != rb || after_a != after_b) {
-            if (differs < 5) printf("[differs %04o: %s %04o against %s %04o] ", mode, en(ra), after_a, en(rb), after_b);
+            if (differs < 5) {
+                const char *answer_a = en(ra);
+                const char *answer_b = en(rb);
+                printf("[differs %04o: %s %04o against %s %04o] ", mode, answer_a, after_a, answer_b, after_b);
+            }
             differs++;
         }
         if (ra == 0) {

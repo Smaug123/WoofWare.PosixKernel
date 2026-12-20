@@ -111,7 +111,9 @@ int main(void)
         printf("size %d: unpaced %d, %d; paced %d; primed %d\n", probes[i], a, b, c, d);
     }
 #ifdef __APPLE__
-    steps(0, count_held(0, 0, 0), 300, count_held(300, 0, 0));
+    int held0 = count_held(0, 0, 0);
+    int held300 = count_held(300, 0, 0);
+    steps(0, held0, 300, held300);
     int mismatches = 0, checked = 0;
     for (int size = 160; size <= MAXDGRAM + 60; size += 61) {
         int sz = size <= MAXDGRAM ? size : MAXDGRAM;
@@ -126,9 +128,15 @@ int main(void)
     printf("formula checked at %d sizes from 160 to %d: %d mismatches\n", checked, MAXDGRAM, mismatches);
     // Where the two formulas differ.
     int extra[] = { 1138, 1139, 1140 };
-    for (unsigned i = 0; i < 3; i++) printf("size %d: fresh %d, primed %d\n", extra[i], count_held(extra[i], 0, 0), count_held(extra[i], 0, 1));
+    for (unsigned i = 0; i < 3; i++) {
+        int extraFresh = count_held(extra[i], 0, 0);
+        int extraPrimed = count_held(extra[i], 0, 1);
+        printf("size %d: fresh %d, primed %d\n", extra[i], extraFresh, extraPrimed);
+    }
 #else
-    steps(0, count_held(0, 0, 0), MAXDGRAM, count_held(MAXDGRAM, 0, 0));
+    int held0 = count_held(0, 0, 0);
+    int heldMax = count_held(MAXDGRAM, 0, 0);
+    steps(0, held0, MAXDGRAM, heldMax);
 #endif
     return 0;
 }

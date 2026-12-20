@@ -29,9 +29,11 @@ static void *report(void *arg) {
     sigset_t blocked, pending;
     pthread_sigmask(SIG_BLOCK, NULL, &blocked);
     sigpending(&pending);
-    for (int i = 0; i < N; i++)
-        printf("%s\t%s\t%d\t%d\n", g_case, probe_names[i], sigismember(&blocked, probe_signals[i]),
-               sigismember(&pending, probe_signals[i]));
+    for (int i = 0; i < N; i++) {
+        int isBlocked = sigismember(&blocked, probe_signals[i]);
+        int isPending = sigismember(&pending, probe_signals[i]);
+        printf("%s\t%s\t%d\t%d\n", g_case, probe_names[i], isBlocked, isPending);
+    }
     return NULL;
 }
 

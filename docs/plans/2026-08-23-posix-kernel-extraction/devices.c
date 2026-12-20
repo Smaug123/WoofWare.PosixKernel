@@ -238,7 +238,11 @@ static void dev_ops(const char *path) {
     for (int m = 0; m < 3; m++) {
         int fd = open(path, modes[m] | O_CLOEXEC);
         printf("OPEN %s %s %s", path, mn[m], res(fd));
-        if (fd >= 0) printf(" getfl=0x%x getfd=%d", fcntl(fd, F_GETFL), fcntl(fd, F_GETFD));
+        if (fd >= 0) {
+            int getfl = fcntl(fd, F_GETFL);
+            int getfd = fcntl(fd, F_GETFD);
+            printf(" getfl=0x%x getfd=%d", getfl, getfd);
+        }
         printf("\n");
         if (fd >= 0) close(fd);
     }
@@ -333,7 +337,9 @@ static void dev_ops(const char *path) {
     printf(" then read 64 %s\n", res(read(fdr, buf, 64)));
     fcntl(fdr, F_SETFL, fl);
     int fdnb = open(path, O_RDONLY | O_NONBLOCK);
-    printf("OPEN %s O_RDONLY|O_NONBLOCK %s read 64 %s\n", path, res(fdnb), res(read(fdnb, buf, 64)));
+    const char *open_nb = res(fdnb);
+    const char *read_nb = res(read(fdnb, buf, 64));
+    printf("OPEN %s O_RDONLY|O_NONBLOCK %s read 64 %s\n", path, open_nb, read_nb);
     close(fdnb);
     // poll
     for (int which = 0; which < 3; which++) {
@@ -386,22 +392,25 @@ static void dev_ops(const char *path) {
     printf(" second SH %s\n", res(flock(b, LOCK_SH | LOCK_NB)));
     close(a);
     close(b);
-    printf("FSYNC %s %s fdatasync %s\n", path, res(fsync(fd)),
+    const char *fsync_res = res(fsync(fd));
 #if defined(__linux__)
-           res(fdatasync(fd))
+    const char *fdatasync_res = res(fdatasync(fd));
 #else
-           "n/a"
+    const char *fdatasync_res = "n/a";
 #endif
-    );
+    printf("FSYNC %s %s fdatasync %s\n", path, fsync_res, fdatasync_res);
     int avail = -12345;
-    printf("FIONREAD %s %s value=%d\n", path, res(ioctl(fdr, FIONREAD, &avail)), avail);
+    const char *fionread_res = res(ioctl(fdr, FIONREAD, &avail));
+    printf("FIONREAD %s %s value=%d\n", path, fionread_res, avail);
     printf("ISATTY %s %d\n", path, isatty(fdr));
     {
         struct stat s;
         fstat(fdr, &s);
         print_stat("fstat-after-ops", path, &s);
     }
-    printf("CLOSE %s %s %s\n", path, res(close(fdr)), res(fd != fdr ? close(fd) : 0));
+    const char *close_fdr = res(close(fdr));
+    const char *close_fd = res(fd != fdr ? close(fd) : 0);
+    printf("CLOSE %s %s %s\n", path, close_fdr, close_fd);
     if (fdw >= 0) close(fdw);
     // the next descriptor after an open/close pair
     int x = open(path, O_RDONLY);

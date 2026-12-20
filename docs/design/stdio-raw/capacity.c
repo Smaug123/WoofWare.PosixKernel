@@ -35,8 +35,10 @@ int main(void) {
     memset(buf, 'x', sizeof buf);
     int p[2];
     if (pipe(p) != 0) { perror("pipe"); return 1; }
+    long read_pipe_buf = fpathconf(p[0], _PC_PIPE_BUF);
+    long write_pipe_buf = fpathconf(p[1], _PC_PIPE_BUF);
     printf("fpathconf(_PC_PIPE_BUF) read end %ld, write end %ld; PIPE_BUF macro %d\n",
-           fpathconf(p[0], _PC_PIPE_BUF), fpathconf(p[1], _PC_PIPE_BUF), PIPE_BUF);
+           read_pipe_buf, write_pipe_buf, PIPE_BUF);
 #ifdef F_GETPIPE_SZ
     printf("F_GETPIPE_SZ fresh: %d\n", fcntl(p[1], F_GETPIPE_SZ));
 #endif
@@ -103,9 +105,13 @@ int main(void) {
         nb(p[1]);
         write(p[1], buf, 10000);
         int r = fcntl(p[1], F_SETPIPE_SZ, 4096);
-        printf("shrink to 4096 holding 10000 bytes -> %d errno %d; now %d\n", r, r < 0 ? errno : 0, fcntl(p[1], F_GETPIPE_SZ));
+        int shrink_errno = r < 0 ? errno : 0;
+        int shrunk = fcntl(p[1], F_GETPIPE_SZ);
+        printf("shrink to 4096 holding 10000 bytes -> %d errno %d; now %d\n", r, shrink_errno, shrunk);
         r = fcntl(p[0], F_SETPIPE_SZ, 16384);
-        printf("shrink via read end to 16384 holding 10000 -> %d errno %d; now %d\n", r, r < 0 ? errno : 0, fcntl(p[0], F_GETPIPE_SZ));
+        int read_end_errno = r < 0 ? errno : 0;
+        int read_end_size = fcntl(p[0], F_GETPIPE_SZ);
+        printf("shrink via read end to 16384 holding 10000 -> %d errno %d; now %d\n", r, read_end_errno, read_end_size);
         close(p[0]); close(p[1]);
     }
 #endif

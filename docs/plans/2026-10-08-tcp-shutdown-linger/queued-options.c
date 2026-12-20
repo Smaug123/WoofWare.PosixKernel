@@ -147,8 +147,14 @@ static void section_o(void)
             check("accept", s1);
             int s2 = accept(l, NULL, NULL);
             check("accept", s2);
-            printf("O\t%s\t%s %s %s\tfirst=%s second=%s listener=%s\n", o.name, render(o, v[0]), render(o, v[1]),
-                   render(o, v[2]), get(s1, o), get(s2, o), get(l, o));
+            const char *first_set = render(o, v[0]);
+            const char *second_set = render(o, v[1]);
+            const char *third_set = render(o, v[2]);
+            const char *first_got = get(s1, o);
+            const char *second_got = get(s2, o);
+            const char *listener_got = get(l, o);
+            printf("O\t%s\t%s %s %s\tfirst=%s second=%s listener=%s\n", o.name, first_set, second_set,
+                   third_set, first_got, second_got, listener_got);
             // Neither accepted socket lingers for no time when it closes here:
             // a reset would race the clients' closes for nothing measured.
             close(c1);
@@ -185,8 +191,11 @@ static void section_d(void)
         char readText[32];
         if (n < 0) snprintf(readText, sizeof readText, "-1 %s", en(errno));
         else snprintf(readText, sizeof readText, "%zd", n);
-        printf("D\tcompleted %s accepted %s\taccept=%d %s client-read=%s\n", render(o, rows[r][0]),
-               render(o, rows[r][1]), s, en(acceptErrno), readText);
+        const char *completedText = render(o, rows[r][0]);
+        const char *acceptedText = render(o, rows[r][1]);
+        const char *acceptName = en(acceptErrno);
+        printf("D\tcompleted %s accepted %s\taccept=%d %s client-read=%s\n", completedText, acceptedText, s, acceptName,
+               readText);
         if (s >= 0) close(s);
         close(c);
         close(l);

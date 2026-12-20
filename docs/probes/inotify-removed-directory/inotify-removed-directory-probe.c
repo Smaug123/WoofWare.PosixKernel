@@ -99,8 +99,10 @@ static const char *drain(int fd)
         while (pos + (ssize_t)sizeof(struct inotify_event) <= n) {
             const struct inotify_event *e = (const struct inotify_event *)(buf + pos);
             char line[512];
+            const char *maskText = maskNames(e->mask);
+            const char *cookieText = cookieName(e->cookie);
             snprintf(line, sizeof line, "%swd=%d mask=%s cookie=%s len=%u name=\"%s\"",
-                     rendered[0] ? " | " : "", e->wd, maskNames(e->mask), cookieName(e->cookie), e->len, e->len ? e->name : "");
+                     rendered[0] ? " | " : "", e->wd, maskText, cookieText, e->len, e->len ? e->name : "");
             strcat(rendered, line);
             pos += sizeof(struct inotify_event) + e->len;
         }
@@ -156,7 +158,9 @@ static void sectionN(void)
     check("rmdir", rmdir("../a"));
     line("N", "as-named-rmdir", "n=%d a=%d: %s", wn, wa, drain(fd));
     int r = chmod(".", 0700);
-    line("N", "as-named-chmod", "chmod=%d mode=%o: %s", r, modeOfDot(), drain(fd));
+    unsigned asNamedMode = modeOfDot();
+    const char *asNamedEvents = drain(fd);
+    line("N", "as-named-chmod", "chmod=%d mode=%o: %s", r, asNamedMode, asNamedEvents);
     goHome();
     close(fd);
 
@@ -171,7 +175,9 @@ static void sectionN(void)
     check("rmdir", rmdir("../b"));
     line("N", "renamed-rmdir", "n=%d a=%d: %s", wn, wa, drain(fd));
     r = chmod(".", 0700);
-    line("N", "renamed-chmod", "chmod=%d mode=%o: %s", r, modeOfDot(), drain(fd));
+    unsigned renamedMode = modeOfDot();
+    const char *renamedEvents = drain(fd);
+    line("N", "renamed-chmod", "chmod=%d mode=%o: %s", r, renamedMode, renamedEvents);
     goHome();
     close(fd);
 
@@ -188,7 +194,9 @@ static void sectionN(void)
     check("rmdir", rmdir("../c"));
     line("N", "moved-rmdir", "n=%d m=%d a=%d: %s", wn, wm, wa, drain(fd));
     r = chmod(".", 0700);
-    line("N", "moved-chmod", "chmod=%d mode=%o: %s", r, modeOfDot(), drain(fd));
+    unsigned movedMode = modeOfDot();
+    const char *movedEvents = drain(fd);
+    line("N", "moved-chmod", "chmod=%d mode=%o: %s", r, movedMode, movedEvents);
     goHome();
     close(fd);
 
@@ -204,7 +212,9 @@ static void sectionN(void)
     check("rename", rename("../x", "../y"));
     line("N", "displaced-rename", "n=%d x=%d y=%d: %s", wn, wx, wy, drain(fd));
     r = chmod(".", 0700);
-    line("N", "displaced-chmod", "chmod=%d mode=%o: %s", r, modeOfDot(), drain(fd));
+    unsigned displacedMode = modeOfDot();
+    const char *displacedEvents = drain(fd);
+    line("N", "displaced-chmod", "chmod=%d mode=%o: %s", r, displacedMode, displacedEvents);
     goHome();
     close(fd);
 }
@@ -225,7 +235,9 @@ static void sectionU(void)
     check("rmdir", rmdir("../../par"));
     line("U", "parent-rmdir", "%s", drain(fd));
     int r = chmod(".", 0700);
-    line("U", "child-chmod", "chmod=%d mode=%o: %s", r, modeOfDot(), drain(fd));
+    unsigned childMode = modeOfDot();
+    const char *childEvents = drain(fd);
+    line("U", "child-chmod", "chmod=%d mode=%o: %s", r, childMode, childEvents);
     r = chmod("..", 0700);
     struct stat st;
     check("stat ..", stat("..", &st));
@@ -246,7 +258,9 @@ static void sectionE(void)
     check("rmdir", rmdir("../a"));
     line("E", "excl-unlink-rmdir", "e=%d a=%d: %s", we, wa, drain(fd));
     int r = chmod(".", 0700);
-    line("E", "excl-unlink-chmod", "chmod=%d mode=%o: %s", r, modeOfDot(), drain(fd));
+    unsigned exclUnlinkMode = modeOfDot();
+    const char *exclUnlinkEvents = drain(fd);
+    line("E", "excl-unlink-chmod", "chmod=%d mode=%o: %s", r, exclUnlinkMode, exclUnlinkEvents);
     goHome();
     close(fd);
 }
@@ -264,15 +278,23 @@ static void sectionF(void)
     check("rmdir", rmdir("../a"));
     line("F", "rmdir", "f=%d a=%d: %s", wf, wa, drain(fd));
     int byDot = open(".", O_RDONLY | O_DIRECTORY);
-    line("F", "open-dot", "fd=%s errno=%d: %s", byDot >= 0 ? "ok" : "-1", byDot >= 0 ? 0 : errno, drain(fd));
+    int byDotErrno = byDot >= 0 ? 0 : errno;
+    const char *byDotOpenEvents = drain(fd);
+    line("F", "open-dot", "fd=%s errno=%d: %s", byDot >= 0 ? "ok" : "-1", byDotErrno, byDotOpenEvents);
     check("open .", byDot);
     int r = fchmod(byName, 0700);
-    line("F", "fchmod-by-name", "fchmod=%d mode=%o: %s", r, modeOfDot(), drain(fd));
+    unsigned byNameMode = modeOfDot();
+    const char *byNameEvents = drain(fd);
+    line("F", "fchmod-by-name", "fchmod=%d mode=%o: %s", r, byNameMode, byNameEvents);
     r = fchmod(byDot, 0750);
-    line("F", "fchmod-by-dot", "fchmod=%d mode=%o: %s", r, modeOfDot(), drain(fd));
+    unsigned byDotMode = modeOfDot();
+    const char *byDotEvents = drain(fd);
+    line("F", "fchmod-by-dot", "fchmod=%d mode=%o: %s", r, byDotMode, byDotEvents);
     goHome();
     int byAt = openat(byName, ".", O_RDONLY | O_DIRECTORY);
-    line("F", "openat-dot", "fd=%s errno=%d: %s", byAt >= 0 ? "ok" : "-1", byAt >= 0 ? 0 : errno, drain(fd));
+    int byAtErrno = byAt >= 0 ? 0 : errno;
+    const char *byAtOpenEvents = drain(fd);
+    line("F", "openat-dot", "fd=%s errno=%d: %s", byAt >= 0 ? "ok" : "-1", byAtErrno, byAtOpenEvents);
     check("openat .", byAt);
     r = fchmod(byAt, 0755);
     struct stat st;

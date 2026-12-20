@@ -74,9 +74,13 @@ static void describe(const char *state, const char *end, int fd) {
     int fi = ioctl(fd, FIONREAD, &avail);
     struct stat st;
     fstat(fd, &st);
+    int ask = pollof(fd, ASK);
+    int none = pollof(fd, 0);
+    int in = pollof(fd, POLLIN);
+    int out = pollof(fd, POLLOUT);
+    int fionread = fi < 0 ? -errno : avail;
     printf("%-26s %-5s poll(ASK)=%#06x poll(0)=%#x poll(IN)=%#x poll(OUT)=%#x FIONREAD=%d(%d) st_size=%lld\n", state, end,
-           pollof(fd, ASK), pollof(fd, 0), pollof(fd, POLLIN), pollof(fd, POLLOUT), fi < 0 ? -errno : avail, fi,
-           (long long)st.st_size);
+           ask, none, in, out, fionread, fi, (long long)st.st_size);
 }
 
 static void fill(int w) {
@@ -331,7 +335,11 @@ int main(void) {
             int rc = pipe2(z, flagsv[k]);
             printf("pipe2(%s=%#x) -> %d errno %d fds %d %d", names[k], flagsv[k], rc, rc < 0 ? errno : 0, z[0], z[1]);
             if (rc == 0) {
-                printf(" F_GETFL %#x %#x F_GETFD %d %d", fcntl(z[0], F_GETFL), fcntl(z[1], F_GETFL), fcntl(z[0], F_GETFD), fcntl(z[1], F_GETFD));
+                int fl0 = fcntl(z[0], F_GETFL);
+                int fl1 = fcntl(z[1], F_GETFL);
+                int fd0 = fcntl(z[0], F_GETFD);
+                int fd1 = fcntl(z[1], F_GETFD);
+                printf(" F_GETFL %#x %#x F_GETFD %d %d", fl0, fl1, fd0, fd1);
                 close(z[0]); close(z[1]);
             }
             printf("\n");

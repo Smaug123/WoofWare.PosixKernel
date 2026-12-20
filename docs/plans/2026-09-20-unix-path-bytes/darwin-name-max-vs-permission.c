@@ -16,7 +16,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <stdlib.h>
-#define R(l,e) do{errno=0;long r=(long)(e); if(r>=0)printf("%-58s OK\n",l); else printf("%-58s errno=%-3d %s\n",l,errno,strerror(errno));}while(0)
+#define R(l,e) do{errno=0;long r=(long)(e); if(r>=0)printf("%-58s OK\n",l); else{int rErrno=errno;const char *rErrName=strerror(rErrno);printf("%-58s errno=%-3d %s\n",l,rErrno,rErrName);}}while(0)
 int main(void){
     char tmpl[] = "/tmp/p5.XXXXXX"; char *dir = mkdtemp(tmpl);
     if(!dir){perror("mkdtemp");return 1;} chdir(dir); printf("probe directory: %s\n", dir);

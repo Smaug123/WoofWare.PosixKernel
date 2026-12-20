@@ -159,7 +159,9 @@ static void path_body(int k, int row) {
     memset(&b, 0xA5, sizeof b);
     int ra = fstatat(fd, p, &a, 0) < 0 ? errno : 0;
     int rb = fstatat(fd, p, &b, AT_EMPTY_PATH) < 0 ? errno : 0;
-    printf("%s/%s", en(ra), en(rb));
+    const char *ra_name = en(ra);
+    const char *rb_name = en(rb);
+    printf("%s/%s", ra_name, rb_name);
     if (ra == 0 && rb == 0 && memcmp(&a, &b, sizeof a) != 0) printf(" differs");
 }
 

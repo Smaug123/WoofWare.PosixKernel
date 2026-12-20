@@ -37,7 +37,10 @@ int main(int argc, char **argv) {
                 lseek(out, offs[o], SEEK_SET);
                 errno = 0;
                 long r = syscall(__NR_copy_file_range, in, NULL, out, NULL, lens[l], 0);
-                printf("src=%zu bytes, dst offset INT64_MAX-%lld, len %zu: %ld %s, in at %lld\n", strlen(contents[c]), (long long)(INT64_MAX - offs[o]), lens[l], r, r < 0 ? strerror(errno) : "", (long long)lseek(in, 0, SEEK_CUR));
+                size_t srcLen = strlen(contents[c]);
+                char *err = r < 0 ? strerror(errno) : "";
+                long long inAt = (long long)lseek(in, 0, SEEK_CUR);
+                printf("src=%zu bytes, dst offset INT64_MAX-%lld, len %zu: %ld %s, in at %lld\n", srcLen, (long long)(INT64_MAX - offs[o]), lens[l], r, err, inAt);
                 close(in); close(out);
             }
     return 0;

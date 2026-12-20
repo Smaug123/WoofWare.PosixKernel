@@ -279,7 +279,12 @@ static int reg(int kq, int fd, int16_t filter, uint16_t flags, uintptr_t udata)
     struct kevent k = change(fd, filter, flags, udata);
     errno = 0;
     int rv = kevent(kq, &k, 1, NULL, 0, NULL);
-    if (rv != 0) printf("#\treg %s:%s flags=0x%x rv=%d %s\n", ident_name((uintptr_t)fd), fname(filter), flags, rv, ename(errno));
+    if (rv != 0) {
+        const char *identName = ident_name((uintptr_t)fd);
+        const char *filterName = fname(filter);
+        const char *errName = ename(errno);
+        printf("#\treg %s:%s flags=0x%x rv=%d %s\n", identName, filterName, flags, rv, errName);
+    }
     return rv;
 }
 
@@ -631,7 +636,9 @@ static void section_p(uint16_t mode, const char *m)
         reg(kq, u, EVFILT_WRITE, add, 0x92);
         show(L("P9.0 fresh UDP"), kq);
         int err = connect_to(u, port);
-        printf("P\t%s\tP9.1 connect %s, SO_SNDBUF=%d\n", m, ename(err), sndbuf(u));
+        const char *errName = ename(err);
+        int sndbufSize = sndbuf(u);
+        printf("P\t%s\tP9.1 connect %s, SO_SNDBUF=%d\n", m, errName, sndbufSize);
         settle();
         show(L("P9.2 connected UDP"), kq);
         int s = socket(AF_INET, SOCK_STREAM, 0);

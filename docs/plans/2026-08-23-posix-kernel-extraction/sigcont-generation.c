@@ -207,8 +207,12 @@ static void out_runs(int fd)
     int n = g_run_count;
     out(fd, " runs=");
     if (n == 0) { out(fd, "-"); return; }
-    for (int i = 0; i < n && i < MAX_RUNS; i++)
-        out(fd, "%s%s:%s@%d", i ? "," : "", signame(g_run_sig[i]), g_run_main[i] ? "m" : "s", g_run_phase[i]);
+    for (int i = 0; i < n && i < MAX_RUNS; i++) {
+        const char *sig = signame(g_run_sig[i]);
+        const char *thread = g_run_main[i] ? "m" : "s";
+        int phase = g_run_phase[i];
+        out(fd, "%s%s:%s@%d", i ? "," : "", sig, thread, phase);
+    }
     if (n > MAX_RUNS) out(fd, ",...(%d)", n);
 }
 

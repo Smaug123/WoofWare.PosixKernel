@@ -166,7 +166,8 @@ static void record(int s, siginfo_t *info, void *context)
     if (g_count < 8) {
         g_seen[g_count].sig = s;
         g_seen[g_count].saved = bits_of(&uc->uc_sigmask);
-        g_seen[g_count].in = current();
+        uint64_t in = current();
+        g_seen[g_count].in = in;
     }
     g_count++;
 }
@@ -458,7 +459,9 @@ static void rtsize_body(struct row *row)
     set_bits(&s, 0);
     errno = 0;
     int ret = (int)syscall(SYS_rt_sigsuspend, &s, (size_t)row->a);
-    out(" ret=%d errno=%d after=%llx", ret, ret == 0 ? 0 : errno, (unsigned long long)current());
+    int err = ret == 0 ? 0 : errno;
+    unsigned long long after = (unsigned long long)current();
+    out(" ret=%d errno=%d after=%llx", ret, err, after);
 }
 #endif
 

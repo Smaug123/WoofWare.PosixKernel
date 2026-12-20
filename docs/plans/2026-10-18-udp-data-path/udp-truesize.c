@@ -174,7 +174,9 @@ int main(void)
     // up to 16100, and above that, where it rises a byte at a time, sampled
     // against size + 832. These run last: tens of thousands of short-lived
     // sockets leave later fills dropping datagrams that a fresh machine keeps.
-    steps(0, charge(0), 16100, charge(16100));
+    long charge0 = charge(0);
+    long charge16100 = charge(16100);
+    steps(0, charge0, 16100, charge16100);
     {
         int samples = 0, mismatches = 0;
         for (int size = 16005; size <= 65507 + 96; size += 97) {

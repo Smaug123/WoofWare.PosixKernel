@@ -331,7 +331,8 @@ int main(void) {
         // v6only=1 then a v4-mapped connect
         int n = socket(AF_INET6, SOCK_STREAM, 0); seti(n, V6ONLY, 1);
         int l5 = socket(AF_INET, SOCK_STREAM, 0); struct sockaddr_in lb = lo4(0); bind(l5, (struct sockaddr *)&lb, sizeof lb); listen(l5, 4);
-        struct sockaddr_in6 nb = ma; nb.sin6_port = htons(port4(l5));
+        uint16_t l5_port = port4(l5);
+        struct sockaddr_in6 nb = ma; nb.sin6_port = htons(l5_port);
         printf("  v6only connect ::ffff:127.0.0.1 -> %s\n", connect(n, (struct sockaddr *)&nb, sizeof nb) == 0 ? "OK" : en(errno));
         close(n); close(l5);
     }

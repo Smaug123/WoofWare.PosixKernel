@@ -476,7 +476,10 @@ static void y1_row(const int *choice, void *ctx_)
     } else {
         const char *after = self(s);
         print_inputs("Y1", "state", state, dims, Y1DIMS, choice);
-        printf(" answer=%s self=%s received=%s error=%d\n", res(got, e), after, drain(r), sock_error(s));
+        const char *answer = res(got, e);
+        const char *received = drain(r);
+        int error = sock_error(s);
+        printf(" answer=%s self=%s received=%s error=%d\n", answer, after, received, error);
     }
     close(s);
     close(r);
@@ -603,8 +606,10 @@ static void y2_row(const int *choice, void *ctx)
 
     int error = sock_error(r);
     print_inputs("Y2", "queue", queue, dims, Y2DIMS, choice);
-    printf(" answer=%s iov0=%s iov1=%s name=%s %s control=%s error=%d left=%s\n", res(got, e), h0, h1, hn,
-           fields, hc, error, drain(r));
+    const char *answer = res(got, e);
+    const char *left = drain(r);
+    printf(" answer=%s iov0=%s iov1=%s name=%s %s control=%s error=%d left=%s\n", answer, h0, h1, hn,
+           fields, hc, error, left);
     close(t);
     close(r);
 }
@@ -676,8 +681,10 @@ static void section_y3(void)
             long took = now_ms() - start;
             if (arrives) pthread_join(sender, NULL);
             await_datagram(r, 30);
-            printf("Y3 fault=%s arrives=%s: answer=%s slept=%s left=%s\n", fault, arrives ? "60ms" : "never", res(got, e),
-                   took >= 40 ? "yes" : "no", drain(r));
+            const char *answer = res(got, e);
+            const char *left = drain(r);
+            printf("Y3 fault=%s arrives=%s: answer=%s slept=%s left=%s\n", fault, arrives ? "60ms" : "never", answer,
+                   took >= 40 ? "yes" : "no", left);
             close(t);
             close(r);
         }
@@ -784,8 +791,10 @@ static void section_y7(void)
             ssize_t got = sendmsg(s, &m, 0);
             int e = errno;
             await_datagram(r, 30);
-            printf("Y7 namelen=%u readable=%d: answer=%s received=%s\n", (unsigned)namelens[n], readables[k], res(got, e),
-                   drain(r));
+            const char *answer = res(got, e);
+            const char *received = drain(r);
+            printf("Y7 namelen=%u readable=%d: answer=%s received=%s\n", (unsigned)namelens[n], readables[k], answer,
+                   received);
             close(s);
             close(r);
         }

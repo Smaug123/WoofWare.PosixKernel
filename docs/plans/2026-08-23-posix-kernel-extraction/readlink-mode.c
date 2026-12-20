@@ -191,7 +191,11 @@ static void owner_body(void) {
             int ok = r >= 0;
             if (ok != predicted_ok || (!ok && e != EACCES)) mismatches++;
             errno = e;
-            if (pass == 0 && m <= 0777) printf("OWNER\tcaller=%d\tmode=%04o\tlmode=%04o\treadlink=%s\n", (int)getuid(), m, lm, answer(r, buf));
+            if (pass == 0 && m <= 0777) {
+                int caller = (int)getuid();
+                const char *readlink_answer = answer(r, buf);
+                printf("OWNER\tcaller=%d\tmode=%04o\tlmode=%04o\treadlink=%s\n", caller, m, lm, readlink_answer);
+            }
         }
         printf("OWNERSWEEP\tcaller=%d\t%s\tgroup=%d\tmodes=4096\tchmod-failures=%d\tmismatches=%d\n", (int)getuid(),
                pass == 0 ? "in-group" : "out-of-group", (int)st.st_gid, failures, mismatches);
@@ -211,8 +215,14 @@ static void order_body(void) {
         if (fchmodat(AT_FDCWD, zeroed[i], 0, AT_SYMLINK_NOFOLLOW) < 0) die("fchmodat 0");
         if (lmode(zeroed[i]) != 0) die("mode 0 did not stick");
     }
-    printf("ORDER\tcaller=%d\tfixture\tl=%04o ld=%04o dang=%04o cyc=%04o d/x=%04o\n", (int)getuid(), lmode("l"), lmode("ld"), lmode("dang"),
-           lmode("cyc"), lmode("d/x"));
+    int caller = (int)getuid();
+    int mode_l = lmode("l");
+    int mode_ld = lmode("ld");
+    int mode_dang = lmode("dang");
+    int mode_cyc = lmode("cyc");
+    int mode_dx = lmode("d/x");
+    printf("ORDER\tcaller=%d\tfixture\tl=%04o ld=%04o dang=%04o cyc=%04o d/x=%04o\n", caller, mode_l, mode_ld, mode_dang,
+           mode_cyc, mode_dx);
     char buf[64];
     char *volatile bad = (char *)8;
     char *volatile null = NULL;
@@ -261,8 +271,12 @@ static void chmod_body(void) {
     const int modes[] = {0, 0400, 0, 0040, 0004, 0444, 0333, 0755, 0};
     for (unsigned i = 0; i < sizeof modes / sizeof modes[0]; i++) {
         int r = fchmodat(AT_FDCWD, "l", (mode_t)modes[i], AT_SYMLINK_NOFOLLOW);
-        printf("CHMOD\tcaller=%d\tmode=%04o\tfchmodat=%s\tlmode=%04o\treadlink=%s\n", (int)getuid(), modes[i], r < 0 ? en(errno) : "ok",
-               lmode("l"), answer(readlink("l", buf, sizeof buf), buf));
+        int caller = (int)getuid();
+        const char *chmodded = r < 0 ? en(errno) : "ok";
+        int link_mode = lmode("l");
+        const char *readlinked = answer(readlink("l", buf, sizeof buf), buf);
+        printf("CHMOD\tcaller=%d\tmode=%04o\tfchmodat=%s\tlmode=%04o\treadlink=%s\n", caller, modes[i], chmodded,
+               link_mode, readlinked);
     }
 }
 
@@ -288,8 +302,11 @@ static void foreign_body(void) {
             snprintf(same, sizeof same, "%s", hs.st_ino == st.st_ino && S_ISLNK(hs.st_mode) && hs.st_uid == st.st_uid ? "same-inode" : "DIFFERENT");
             snprintf(via, sizeof via, "%s", answer_len(readlink(h, buf, sizeof buf)));
         }
-        printf("FOREIGN\tcaller=%d\tuid=%u\tgid=%u\tin-group=%d\tlmode=%04o\tdirect=%s\tlinkat=%s\thardlink=%s\tvia-hardlink=%s\tpath=%s\n", (int)getuid(),
-               (unsigned)st.st_uid, (unsigned)st.st_gid, in_group(st.st_gid), (int)(st.st_mode & 07777), direct, lr < 0 ? en(errno) : "ok", same,
+        int caller = (int)getuid();
+        int member = in_group(st.st_gid);
+        const char *linked = lr < 0 ? en(errno) : "ok";
+        printf("FOREIGN\tcaller=%d\tuid=%u\tgid=%u\tin-group=%d\tlmode=%04o\tdirect=%s\tlinkat=%s\thardlink=%s\tvia-hardlink=%s\tpath=%s\n", caller,
+               (unsigned)st.st_uid, (unsigned)st.st_gid, member, (int)(st.st_mode & 07777), direct, linked, same,
                via, p);
         if (lr == 0) unlink(h);
     }
@@ -335,7 +352,10 @@ static void plain_read_body(void) {
     drop();
     char buf[64], p[PATH_MAX + 8];
     FMT(p, "%s/rl", plain_dir);
-    printf("PLAIN\treader=%d\tlink-owner=0\tlmode=%04o\treadlink=%s\n", (int)getuid(), lmode(p), answer(readlink(p, buf, sizeof buf), buf));
+    int reader_uid = (int)getuid();
+    int link_mode = lmode(p);
+    const char *readlinked = answer(readlink(p, buf, sizeof buf), buf);
+    printf("PLAIN\treader=%d\tlink-owner=0\tlmode=%04o\treadlink=%s\n", reader_uid, link_mode, readlinked);
 }
 
 static void plain_own_body(void) {
@@ -345,7 +365,10 @@ static void plain_own_body(void) {
     if (symlink("t", p) < 0) die("symlink ul");
     struct stat st;
     if (lstat(p, &st) < 0) die("lstat ul");
-    printf("PLAIN\treader=%d\tlink-owner=%d\tlmode=%04o\treadlink=%s\n", (int)getuid(), (int)st.st_uid, lmode(p), answer(readlink(p, buf, sizeof buf), buf));
+    int reader_uid = (int)getuid();
+    int link_mode = lmode(p);
+    const char *readlinked = answer(readlink(p, buf, sizeof buf), buf);
+    printf("PLAIN\treader=%d\tlink-owner=%d\tlmode=%04o\treadlink=%s\n", reader_uid, (int)st.st_uid, link_mode, readlinked);
 }
 
 // The three owners a crafted link has, and the ids debugfs gives each.
@@ -374,19 +397,27 @@ static void crafted_body(void) {
                 eacces++;
             else
                 other++;
-            if (m == 0 || m == 0444 || m == 0400 || m == 0040 || m == 0004 || m == 0333 || m == 0777 || m == 07000)
-                printf("CRAFTEDROW\treader=%d\tclass=%s\tuid=%u\tgid=%u\tlmode=%04o\treadlink=%s\n", (int)getuid(), classes[c], class_uid[c], class_gid[c],
-                       m, answer(r, buf));
+            if (m == 0 || m == 0444 || m == 0400 || m == 0040 || m == 0004 || m == 0333 || m == 0777 || m == 07000) {
+                int reader_uid = (int)getuid();
+                const char *readlink_answer = answer(r, buf);
+                printf("CRAFTEDROW\treader=%d\tclass=%s\tuid=%u\tgid=%u\tlmode=%04o\treadlink=%s\n", reader_uid, classes[c], class_uid[c], class_gid[c],
+                       m, readlink_answer);
+            }
         }
         printf("CRAFTED\treader=%d\tclass=%s\tuid=%u\tgid=%u\tmodes=4096\tok=%d\tEACCES=%d\tother=%d\tsetup-mismatch=%d\n", (int)getuid(), classes[c],
                class_uid[c], class_gid[c], ok, eacces, other, mismatch);
     }
     FMT(p, "%s/x0000", crafted_dir);
     int fd = open(p, O_PATH | O_NOFOLLOW);
-    if (fd < 0)
-        printf("CRAFTEDEMPTY\treader=%d\tlmode=0000\topen=%s\n", (int)getuid(), en(errno));
-    else
-        printf("CRAFTEDEMPTY\treader=%d\tlmode=0000\treadlinkat(fd, \"\")=%s\n", (int)getuid(), answer(readlinkat(fd, "", buf, sizeof buf), buf));
+    if (fd < 0) {
+        int reader_uid = (int)getuid();
+        const char *opened = en(errno);
+        printf("CRAFTEDEMPTY\treader=%d\tlmode=0000\topen=%s\n", reader_uid, opened);
+    } else {
+        int reader_uid = (int)getuid();
+        const char *readlinkat_answer = answer(readlinkat(fd, "", buf, sizeof buf), buf);
+        printf("CRAFTEDEMPTY\treader=%d\tlmode=0000\treadlinkat(fd, \"\")=%s\n", reader_uid, readlinkat_answer);
+    }
 }
 
 static void sh(const char *cmd) {

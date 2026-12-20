@@ -23,7 +23,9 @@ int main(void) {
     alarm(30);
     const char *paths[] = {"/dev/urandom", "/dev/shm/urandom-node", "/tmp/urandom-node"};
     unlink(paths[1]); unlink(paths[2]);
-    printf("mknod tmpfs %d, ext4 %d\n", mknod(paths[1], S_IFCHR | 0666, makedev(1, 9)), mknod(paths[2], S_IFCHR | 0666, makedev(1, 9)));
+    int tmpfs_rc = mknod(paths[1], S_IFCHR | 0666, makedev(1, 9));
+    int ext4_rc = mknod(paths[2], S_IFCHR | 0666, makedev(1, 9));
+    printf("mknod tmpfs %d, ext4 %d\n", tmpfs_rc, ext4_rc);
     for (int i = 0; i < 3; i++) {
         st("BEFORE", paths[i]);
         sleep(1);
@@ -41,7 +43,10 @@ int main(void) {
         struct epoll_event ev = {.events = EPOLLIN};
         int r = epoll_ctl(ep, EPOLL_CTL_ADD, fd, &ev);
         struct statfs f; fstatfs(fd, &f);
-        printf("POLL 0x%x EPOLL %d(%s) FSTATFS type=0x%lx FTRUNCATE %d(%s)\n", p.revents, r, r ? strerror(errno) : "-", (long)f.f_type, ftruncate(fd, 0), strerror(errno));
+        char *epoll_err = r ? strerror(errno) : "-";
+        int truncated = ftruncate(fd, 0);
+        char *truncate_err = strerror(errno);
+        printf("POLL 0x%x EPOLL %d(%s) FSTATFS type=0x%lx FTRUNCATE %d(%s)\n", p.revents, r, epoll_err, (long)f.f_type, truncated, truncate_err);
         close(fd);
     }
     unlink(paths[1]); unlink(paths[2]);

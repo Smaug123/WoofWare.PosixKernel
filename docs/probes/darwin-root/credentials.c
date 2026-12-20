@@ -265,7 +265,10 @@ int main(int argc, char **argv) {
             gid_t g[2] = {5, 6};
             int e = setgroups(2, g) == 0 ? 0 : errno;
             state_text(s, sizeof s);
-            printf("SPLIT\t%s (holds uid=%u euid=%u)\tsetgroups([5,6])\t-> %s\t%s\n", splits[i].who, (unsigned)getuid(), (unsigned)geteuid(), en(e), s);
+            unsigned uid = (unsigned)getuid();
+            unsigned euid = (unsigned)geteuid();
+            const char *setgroups_name = en(e);
+            printf("SPLIT\t%s (holds uid=%u euid=%u)\tsetgroups([5,6])\t-> %s\t%s\n", splits[i].who, uid, euid, setgroups_name, s);
             fflush(stdout);
             _exit(0);
         }

@@ -291,7 +291,9 @@ static void creation_darwin(void) {
         int me = R(chmod(d, parents[i].mode));
         char desc[128];
         describe(d, desc, sizeof desc);
-        p("PARENT\t%s\tchown=%s chmod=%s\t%s\n", parents[i].name, en(ce), en(me), desc);
+        const char *chownName = en(ce);
+        const char *chmodName = en(me);
+        p("PARENT\t%s\tchown=%s chmod=%s\t%s\n", parents[i].name, chownName, chmodName, desc);
         dirarg a = {d};
         create_in(&a);
     }
@@ -377,7 +379,9 @@ static void chowns(void) {
         int e1 = R(chown(nonowned[i], (uid_t)-1, (gid_t)-1));
         int e2 = R(chown(nonowned[i], (uid_t)-1, eg));
         describe(nonowned[i], after, sizeof after);
-        p("CHOWN\tnonowner\t%s\tchown(-1,-1)=%s\tchown(-1,egid)=%s\tbefore[%s]\tafter[%s]\n", nonowned[i], en(e1), en(e2), before, after);
+        const char *e1Name = en(e1);
+        const char *e2Name = en(e2);
+        p("CHOWN\tnonowner\t%s\tchown(-1,-1)=%s\tchown(-1,egid)=%s\tbefore[%s]\tafter[%s]\n", nonowned[i], e1Name, e2Name, before, after);
     }
 #endif
 }
@@ -511,15 +515,25 @@ static int acc_rows(void *arg) {
     int fd = open(t, O_RDONLY);
     int c = fd < 0 ? errno : 0;
     if (fd >= 0) close(fd);
+    unsigned ruid = (unsigned)getuid();
+    unsigned euid = (unsigned)geteuid();
+    unsigned rgid = (unsigned)getgid();
+    unsigned egid = (unsigned)getegid();
+    const char *aName = en(a);
+    const char *bName = b < 0 ? "n/a" : en(b);
+    const char *cName = en(c);
     p("ACCESS\t%s\truid=%u euid=%u rgid=%u egid=%u\taccess(R_OK)=%s\tfaccessat(AT_EACCESS,R_OK)=%s\topen(O_RDONLY)=%s\n", t,
-      (unsigned)getuid(), (unsigned)geteuid(), (unsigned)getgid(), (unsigned)getegid(), en(a), b < 0 ? "n/a" : en(b), en(c));
+      ruid, euid, rgid, egid, aName, bName, cName);
     return 0;
 }
 
 static int acc_x(void *arg) {
     const char *t = arg;
     int a = R(access(t, X_OK));
-    p("ACCESS-X\t%s\truid=%u euid=%u\taccess(X_OK)=%s\n", t, (unsigned)getuid(), (unsigned)geteuid(), en(a));
+    unsigned ruid = (unsigned)getuid();
+    unsigned euid = (unsigned)geteuid();
+    const char *aName = en(a);
+    p("ACCESS-X\t%s\truid=%u euid=%u\taccess(X_OK)=%s\n", t, ruid, euid, aName);
     return 0;
 }
 
@@ -657,7 +671,12 @@ static void protecteds(void) {
     for (int s = 0; s < 3; s++) {
         int e1 = write_sysctl("protected_symlinks", settings[s][0]);
         int e2 = write_sysctl("protected_regular", settings[s][1]);
-        if (e1 || e2) { p("PROTECTED\tcannot set sysctls (%s, %s); skipping\n", en(e1), en(e2)); return; }
+        if (e1 || e2) {
+            const char *e1Name = en(e1);
+            const char *e2Name = en(e2);
+            p("PROTECTED\tcannot set sysctls (%s, %s); skipping\n", e1Name, e2Name);
+            return;
+        }
         struct { const char *name; int mode; } dirs[] = {{"W_root_01777", 01777}, {"W_root_01775_g1000", 01775}};
         for (int di = 0; di < 2; di++) {
             char d[PATH_MAX], tgt[PATH_MAX], l[PATH_MAX], lr[PATH_MAX], lm[PATH_MAX], r[PATH_MAX];
@@ -752,8 +771,12 @@ static int groups_row(void *arg) {
     for (int i = 0; i < n; i++) { char one[16]; snprintf(one, sizeof one, "%s%u", i ? "," : "", (unsigned)gs[i]); strcat(buf, one); }
     int small = -2, smallerr = 0;
     if (n0 > 1) { gid_t one[1]; small = getgroups(1, one); smallerr = small < 0 ? errno : 0; }
-    p("GETGROUPS\tegid=%u rgid=%u\tgetgroups(0)=%d\tlist=[%s]\tgetgroups(1) with more=%d %s\tNGROUPS_MAX=%ld\n", (unsigned)getegid(),
-      (unsigned)getgid(), n0, buf, small, en(smallerr), sysconf(_SC_NGROUPS_MAX));
+    unsigned egid = (unsigned)getegid();
+    unsigned rgid = (unsigned)getgid();
+    const char *smallerrName = en(smallerr);
+    long ngroupsMax = sysconf(_SC_NGROUPS_MAX);
+    p("GETGROUPS\tegid=%u rgid=%u\tgetgroups(0)=%d\tlist=[%s]\tgetgroups(1) with more=%d %s\tNGROUPS_MAX=%ld\n", egid,
+      rgid, n0, buf, small, smallerrName, ngroupsMax);
     return 0;
 }
 
@@ -784,8 +807,13 @@ static void system_rows(void) {
         DIR *d = opendir(dirs[i]);
         int o = d ? 0 : errno;
         if (d) closedir(d);
-        p("OTHERS\t%s\t%s\tstat(dir/nx)=%s\topendir=%s\taccess R=%s W=%s X=%s\n", dirs[i], desc, en(s), en(o), en(R(access(dirs[i], R_OK))),
-          en(R(access(dirs[i], W_OK))), en(R(access(dirs[i], X_OK))));
+        const char *stat_en = en(s);
+        const char *opendir_en = en(o);
+        const char *access_r_en = en(R(access(dirs[i], R_OK)));
+        const char *access_w_en = en(R(access(dirs[i], W_OK)));
+        const char *access_x_en = en(R(access(dirs[i], X_OK)));
+        p("OTHERS\t%s\t%s\tstat(dir/nx)=%s\topendir=%s\taccess R=%s W=%s X=%s\n", dirs[i], desc, stat_en, opendir_en, access_r_en,
+          access_w_en, access_x_en);
     }
     // A directory whose owner is someone else and whose group is the caller's egid, mode 0700.
     const char *owneronly = getenv("OWNER_ONLY_DIR");
@@ -794,7 +822,9 @@ static void system_rows(void) {
         describe(owneronly, desc, sizeof desc);
         path(nx, owneronly, "nx-ownership-probe");
         struct stat st;
-        p("OTHERS\t%s\t%s\tstat(dir/nx)=%s\taccess X=%s\n", owneronly, desc, en(R(stat(nx, &st))), en(R(access(owneronly, X_OK))));
+        const char *nx_stat_en = en(R(stat(nx, &st)));
+        const char *owner_x_en = en(R(access(owneronly, X_OK)));
+        p("OTHERS\t%s\t%s\tstat(dir/nx)=%s\taccess X=%s\n", owneronly, desc, nx_stat_en, owner_x_en);
     }
     const char *files[] = {"/etc/master.passwd", "/etc/hosts"};
     for (size_t i = 0; i < 2; i++) {
@@ -806,7 +836,11 @@ static void system_rows(void) {
         fd = open(files[i], O_WRONLY);
         int w = fd < 0 ? errno : 0;
         if (fd >= 0) close(fd);
-        p("OTHERS\t%s\t%s\topen R=%s W=%s\taccess R=%s W=%s\n", files[i], desc, en(r), en(w), en(R(access(files[i], R_OK))), en(R(access(files[i], W_OK))));
+        const char *open_r_en = en(r);
+        const char *open_w_en = en(w);
+        const char *file_r_en = en(R(access(files[i], R_OK)));
+        const char *file_w_en = en(R(access(files[i], W_OK)));
+        p("OTHERS\t%s\t%s\topen R=%s W=%s\taccess R=%s W=%s\n", files[i], desc, open_r_en, open_w_en, file_r_en, file_w_en);
     }
     int e = R(mkdir("/Library/.ownership-probe-should-fail", 0755));
     if (e == 0) rmdir("/Library/.ownership-probe-should-fail");

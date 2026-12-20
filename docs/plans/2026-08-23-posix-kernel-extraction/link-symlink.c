@@ -264,7 +264,10 @@ static void symlink_body(const void *v) {
     printf("%s", en(r));
     // Did a name appear that the caller did not ask for (a dangling link's
     // target, say)?
-    printf("(nx2=%s nx=%s n=%s)", kind("nx2"), kind("nx"), kind("n"));
+    const char *nx2_kind = kind("nx2");
+    const char *nx_kind = kind("nx");
+    const char *n_kind = kind("n");
+    printf("(nx2=%s nx=%s n=%s)", nx2_kind, nx_kind, n_kind);
     if (r == 0) {
         char buf[PATH_MAX + 2];
         const char *name = a->name;
@@ -369,8 +372,10 @@ static void symgroup_body(const void *v) {
     mkfile("e/file", 0644);
     struct stat sf;
     lstat("e/file", &sf);
-    printf("%s dir-gid=%d dir-mode=0%o egid=%d link-gid=%d file-gid=%d", en(r), (int)de.st_gid, (unsigned)(de.st_mode & 07777),
-           (int)getegid(), (int)s.st_gid, (int)sf.st_gid);
+    const char *symlink_name = en(r);
+    int egid = (int)getegid();
+    printf("%s dir-gid=%d dir-mode=0%o egid=%d link-gid=%d file-gid=%d", symlink_name, (int)de.st_gid, (unsigned)(de.st_mode & 07777),
+           egid, (int)s.st_gid, (int)sf.st_gid);
 }
 
 // ------------------------------------------------------------------ MKNOD

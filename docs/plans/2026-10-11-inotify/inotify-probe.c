@@ -145,8 +145,10 @@ static int renderEvents(const char *buf, ssize_t n)
     while (pos + (ssize_t)sizeof(struct inotify_event) <= n) {
         const struct inotify_event *e = (const struct inotify_event *)(buf + pos);
         char line[512];
+        const char *mask = maskNames(e->mask);
+        const char *cookie = cookieName(e->cookie);
         snprintf(line, sizeof line, "%swd=%d mask=%s cookie=%s len=%u name=\"%s\"",
-                 rendered[0] ? " | " : "", e->wd, maskNames(e->mask), cookieName(e->cookie), e->len, e->len ? e->name : "");
+                 rendered[0] ? " | " : "", e->wd, mask, cookie, e->len, e->len ? e->name : "");
         strcat(rendered, line);
         pos += sizeof(struct inotify_event) + e->len;
         count++;
@@ -255,7 +257,11 @@ static void sectionW(void)
     int wd2 = inotify_add_watch(fd, "w/d2", IN_ALL_EVENTS);
     int again = inotify_add_watch(fd, "w/d1", IN_ALL_EVENTS);
     int dotted = inotify_add_watch(fd, "./w/d1/.", IN_ALL_EVENTS);
-    line("W", "numbering", "d1=%s d2=%s d1-again=%s ./w/d1/.=%s", rc(wd1), rc(wd2), rc(again), rc(dotted));
+    const char *wd1Answer = rc(wd1);
+    const char *wd2Answer = rc(wd2);
+    const char *againAnswer = rc(again);
+    const char *dottedAnswer = rc(dotted);
+    line("W", "numbering", "d1=%s d2=%s d1-again=%s ./w/d1/.=%s", wd1Answer, wd2Answer, againAnswer, dottedAnswer);
     line("W", "events-from-adding", "%s", drain(fd));
     line("W", "onlydir-file", "%s", rc(inotify_add_watch(fd, "w/f", IN_ALL_EVENTS | IN_ONLYDIR)));
     int wf = inotify_add_watch(fd, "w/f", IN_ALL_EVENTS);
@@ -356,23 +362,33 @@ static void operations(const char *section, const char *dir, uint32_t mask)
     line(section, "rmdir", "%s", drain(fd));
     check("symlink", symlink("f", P("lnk")));
     line(section, "symlink", "%s", drain(fd));
-    check("link", link(P("f"), Q("hard")));
+    const char *linkFrom = P("f");
+    const char *linkTo = Q("hard");
+    check("link", link(linkFrom, linkTo));
     line(section, "link", "%s", drain(fd));
     check("unlink", unlink(P("hard")));
     line(section, "unlink-one-of-two-names", "%s", drain(fd));
     check("unlink", unlink(P("lnk")));
     line(section, "unlink-symlink", "%s", drain(fd));
-    check("rename", rename(P("f"), Q("g")));
+    const char *withinFrom = P("f");
+    const char *withinTo = Q("g");
+    check("rename", rename(withinFrom, withinTo));
     line(section, "rename-within", "%s", drain(fd));
-    check("rename", rename(P("g"), Q("existing")));
+    const char *overFrom = P("g");
+    const char *overTo = Q("existing");
+    check("rename", rename(overFrom, overTo));
     line(section, "rename-over-existing", "%s", drain(fd));
     check("rename", rename("u/incoming", Q("arrived")));
     line(section, "rename-in", "%s", drain(fd));
     check("rename", rename(P("arrived"), "u/departed"));
     line(section, "rename-out", "%s", drain(fd));
-    check("rename", rename(P("sub-victim"), Q("sub-renamed")));
+    const char *dirFrom = P("sub-victim");
+    const char *dirTo = Q("sub-renamed");
+    check("rename", rename(dirFrom, dirTo));
     line(section, "rename-dir-within", "%s", drain(fd));
-    check("rename", rename(P("existing"), Q("existing")));
+    const char *noopFrom = P("existing");
+    const char *noopTo = Q("existing");
+    check("rename", rename(noopFrom, noopTo));
     line(section, "rename-noop", "%s", drain(fd));
     check("unlink", unlink(P("existing")));
     line(section, "unlink", "%s", drain(fd));
@@ -814,22 +830,33 @@ static void sectionB(void)
     line("B", "blocked-before-event", "thread returned=%d after 100 ms", phase != 0);
     writeFile("b/x", "x");
     usleep(50000);
-    line("B", "event", "returned=%d result=%ld %s events=%s", phase == 1, threadResult, threadResult < 0 ? en(threadErrno) : "", rendered);
+    int eventReturned = phase == 1;
+    long eventResult = threadResult;
+    const char *eventError = threadResult < 0 ? en(threadErrno) : "";
+    line("B", "event", "returned=%d result=%ld %s events=%s", eventReturned, eventResult, eventError, rendered);
     phase = 2; // let the thread read again
     usleep(100000);
     line("B", "blocked-again", "returned=%d", phase != 2);
     check("inotify_rm_watch", inotify_rm_watch(blockingFd, wd));
     usleep(50000);
-    line("B", "rm-watch-wakes", "returned=%d result=%ld %s events=%s", phase == 3, threadResult, threadResult < 0 ? en(threadErrno) : "", rendered);
+    int rmWatchReturned = phase == 3;
+    long rmWatchResult = threadResult;
+    const char *rmWatchError = threadResult < 0 ? en(threadErrno) : "";
+    line("B", "rm-watch-wakes", "returned=%d result=%ld %s events=%s", rmWatchReturned, rmWatchResult, rmWatchError, rendered);
     phase = 4; // read on an instance with no watches
     usleep(150000);
     line("B", "no-watches", "returned after 150 ms=%d", phase != 4);
     int closed = close(blockingFd);
     usleep(150000);
-    line("B", "close-under-read", "close=%s; thread returned after 150 ms=%d", rc(closed), phase != 4);
+    const char *closeAnswer = rc(closed);
+    int returnedAfterClose = phase != 4;
+    line("B", "close-under-read", "close=%s; thread returned after 150 ms=%d", closeAnswer, returnedAfterClose);
     check("pthread_kill", pthread_kill(t, SIGUSR1));
     usleep(50000);
-    line("B", "signal", "returned=%d result=%ld %s", phase == 5, threadResult, threadResult < 0 ? en(threadErrno) : "");
+    int signalReturned = phase == 5;
+    long signalResult = threadResult;
+    const char *signalError = threadResult < 0 ? en(threadErrno) : "";
+    line("B", "signal", "returned=%d result=%ld %s", signalReturned, signalResult, signalError);
     pthread_join(t, NULL);
     // A read that has already copied events is not interrupted; a blocked one restarts under SA_RESTART.
     blockingFd = inotify_init1(IN_CLOEXEC);
@@ -866,7 +893,9 @@ static void sectionS(void)
         if (fd < 0) { err = errno; break; }
         fds[n++] = fd;
     }
-    line("S", "instances", "created %d before %s (uid %d) ~boot", n, en(err), (int)getuid());
+    const char *stoppedBy = en(err);
+    int uid = (int)getuid();
+    line("S", "instances", "created %d before %s (uid %d) ~boot", n, stoppedBy, uid);
     for (int i = 0; i < n; i++) close(fds[i]);
     // Watches: count how many distinct inodes one instance can watch, up to 20000.
     fresh("s");

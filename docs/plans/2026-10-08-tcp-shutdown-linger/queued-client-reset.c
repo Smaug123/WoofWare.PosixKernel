@@ -163,9 +163,16 @@ int main(void)
         int soerr2 = 0;
         sl = sizeof soerr2;
         getsockopt(a, SOL_SOCKET, SO_ERROR, &soerr2, &sl);
+        const char *read1 = ans(r1, e1);
+        const char *read2 = ans(r2, e2);
+        const char *soerr_name = soerr ? ename(soerr) : "0";
+        const char *peer_name = pn == 0 ? "ok" : ename(pe);
+        const char *write100 = ans(w, we);
+        const char *read3 = ans(r3, e3);
+        const char *soerr2_name = soerr2 ? ename(soerr2) : "0";
         printf("Q\t%s\tlistener-poll=0x%x %s accept=ok read=%s,%s soerr=%s getpeername=%s write100=%s read=%s soerr=%s\n",
-               names[row], pl.revents, b, ans(r1, e1), ans(r2, e2), soerr ? ename(soerr) : "0",
-               pn == 0 ? "ok" : ename(pe), ans(w, we), ans(r3, e3), soerr2 ? ename(soerr2) : "0");
+               names[row], pl.revents, b, read1, read2, soerr_name,
+               peer_name, write100, read3, soerr2_name);
         close(a);
         close(l);
     }

@@ -77,7 +77,9 @@ static uint64_t g_leader_tid;
 
 // What a surviving thread sees once the leader has left.
 static void probe_after_leader_gone(void) {
-    say("worker\ttid=%llu leader_tid=%llu getpid=%d\n", (unsigned long long)my_tid(), (unsigned long long)g_leader_tid, (int)getpid());
+    uint64_t tid = my_tid();
+    pid_t pid = getpid();
+    say("worker\ttid=%llu leader_tid=%llu getpid=%d\n", (unsigned long long)tid, (unsigned long long)g_leader_tid, (int)pid);
     say("worker\tkill(getpid(),0)=%d\n", kill(getpid(), 0));
 #ifdef __linux__
     DIR *d = opendir("/proc/self/task");
@@ -110,7 +112,9 @@ static void probe_after_leader_gone(void) {
     g_usr1_receiver = 0;
     int r = kill(getpid(), SIGUSR1);
     for (int i = 0; i < 100 && !g_usr1_receiver; i++) msleep(5);
-    say("worker\tkill(getpid(),SIGUSR1)=%d receiver=%llu (self=%llu)\n", r, (unsigned long long)g_usr1_receiver, (unsigned long long)my_tid());
+    unsigned long long receiver = (unsigned long long)g_usr1_receiver;
+    unsigned long long self_tid = (unsigned long long)my_tid();
+    say("worker\tkill(getpid(),SIGUSR1)=%d receiver=%llu (self=%llu)\n", r, receiver, self_tid);
 }
 
 static void *worker_after_leader(void *arg) {
