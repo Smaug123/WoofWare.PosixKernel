@@ -10,7 +10,7 @@ open WoofWare.PosixKernel
 /// system shaped like the probe's, and the probe's output.
 ///
 /// `docs/plans/2026-08-23-posix-kernel-extraction/fcntl-dup.c`, measured on
-/// Darwin 27.0.0 arm64 (uid 501) and Linux 6.18.5 aarch64 (root and uid 1000),
+/// Darwin 27.2.0 arm64 (uid 501) and Linux 6.18.5 aarch64 (root and uid 1000),
 /// and embedded.
 [<RequireQualifiedAccess>]
 module internal FcntlWorld =
