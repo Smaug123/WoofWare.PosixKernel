@@ -45,7 +45,8 @@ static volatile int count_main, count_worker, last_code;
 static void on_signal(int s, siginfo_t *info, void *ctx)
 {
     (void)s; (void)ctx;
-    if (pthread_equal(pthread_self(), main_thread)) __atomic_add_fetch(&count_main, 1, __ATOMIC_SEQ_CST);
+    pthread_t pthread_self1 = pthread_self();
+    if (pthread_equal(pthread_self1, main_thread)) __atomic_add_fetch(&count_main, 1, __ATOMIC_SEQ_CST);
     else __atomic_add_fetch(&count_worker, 1, __ATOMIC_SEQ_CST);
     last_code = info->si_code;
 }

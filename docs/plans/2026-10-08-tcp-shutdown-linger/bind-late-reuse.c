@@ -34,7 +34,7 @@ static void settle(void){usleep(30000);}
 static struct sockaddr_in at(int port){struct sockaddr_in a;memset(&a,0,sizeof a);a.sin_family=AF_INET;a.sin_port=htons(port);a.sin_addr.s_addr=htonl(0x7f000001);return a;}
 static int port_of(int fd){struct sockaddr_in a;socklen_t l=sizeof a;getsockname(fd,(struct sockaddr*)&a,&l);return ntohs(a.sin_port);}
 static void setr(int fd,int v){setsockopt(fd,SOL_SOCKET,SO_REUSEADDR,&v,sizeof v);}
-static const char*cand(int reuse,int port){static char b[4][48];static int i;i=(i+1)%4;int n=socket(AF_INET,SOCK_STREAM,0);if(reuse)setr(n,1);struct sockaddr_in a=at(port);int r=bind(n,(struct sockaddr*)&a,sizeof a);snprintf(b[i],48,"%s",r==0?"ok":errno==EADDRINUSE?"EADDRINUSE":strerror(errno));close(n);return b[i];}
+static const char*cand(int reuse,int port){static char b[4][48];static int i;i=(i+1)%4;int n=socket(AF_INET,SOCK_STREAM,0);if(reuse)setr(n,1);struct sockaddr_in a=at(port);int r=bind(n,(struct sockaddr*)&a,sizeof a);char *b1 = b[i]; char *r1 = r==0?"ok":errno==EADDRINUSE?"EADDRINUSE":strerror(errno); snprintf(b1,48,"%s",r1);close(n);return b[i];}
 int main(void){
  struct utsname u; uname(&u); printf("#\t%s %s %s\n", u.sysname, u.release, u.machine);
  /* state: tw = c SHUT_WR then p SHUT_WR (c TIME_WAIT); fw2 = c SHUT_WR only */

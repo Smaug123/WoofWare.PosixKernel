@@ -54,7 +54,9 @@ static void observe(const char *how, long arg, void (*child)(long)) {
         kill(pid, SIGKILL);
         int st2; waitpid(pid, &st2, 0);
     }
-    printf("%s\t%ld\t0x%x\t%s\t%s\t%d\n", how, arg, (unsigned)st, d, code_name(wcode), wstatus);
+    unsigned int st1 = (unsigned)st;
+    const char *code_name1 = code_name(wcode);
+    printf("%s\t%ld\t0x%x\t%s\t%s\t%d\n", how, arg, st1, d, code_name1, wstatus);
     fflush(stdout);
 }
 

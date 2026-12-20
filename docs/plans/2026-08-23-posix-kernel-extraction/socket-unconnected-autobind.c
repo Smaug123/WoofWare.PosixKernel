@@ -62,7 +62,7 @@ int main(void) {
         for (int t = 0; t < 2; t++)
             for (int op = 0; op < 4; op++) {
                 int fd = socket(domains[d], types[t], 0);
-                if (fd < 0) { printf("%s %s: socket %s\n", dn[d], tn[t], strerror(errno)); continue; }
+                if (fd < 0) { const char *dn1 = dn[d]; const char *tn1 = tn[t]; char *strerror1 = strerror(errno); printf("%s %s: socket %s\n", dn1, tn1, strerror1); continue; }
                 char before[96], after[96];
                 name(fd, before, sizeof before);
                 ssize_t r;
@@ -74,8 +74,12 @@ int main(void) {
                 }
                 int e = errno;
                 name(fd, after, sizeof after);
-                printf("%-5s %-6s %-15s -> %zd %-28s before %-20s after %s\n", dn[d], tn[t], on[op], r,
-                       r < 0 ? strerror(e) : "", before, after);
+                const char *dn2 = dn[d];
+                const char *tn2 = tn[t];
+                const char *on1 = on[op];
+                char *r1 = r < 0 ? strerror(e) : "";
+                printf("%-5s %-6s %-15s -> %zd %-28s before %-20s after %s\n", dn2, tn2, on1, r,
+                       r1, before, after);
                 close(fd);
             }
 

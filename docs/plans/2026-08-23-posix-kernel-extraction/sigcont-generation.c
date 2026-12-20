@@ -152,7 +152,8 @@ static void on_signal(int s)
     int i = __atomic_fetch_add((int *)&g_run_count, 1, __ATOMIC_SEQ_CST);
     if (i < MAX_RUNS) {
         g_run_sig[i] = s;
-        g_run_main[i] = pthread_equal(pthread_self(), g_main);
+        pthread_t pthread_self1 = pthread_self();
+        g_run_main[i] = pthread_equal(pthread_self1, g_main);
         g_run_phase[i] = g_phase;
     }
 }
@@ -521,8 +522,11 @@ int main(void)
     struct utsname u;
     uname(&u);
     printf("# %s %s %s, uid %d\n", u.sysname, u.release, u.machine, (int)getuid());
+    unsigned long long bit1 = (unsigned long long)bit(SIGCONT);
+    unsigned long long bit2 = (unsigned long long)bit(SIGUSR1);
+    unsigned long long bit3 = (unsigned long long)bit(SIGURG);
     printf("# flavour %s CONT %llx USR1 %llx URG %llx, %d repetitions a row\n", FLAVOUR,
-           (unsigned long long)bit(SIGCONT), (unsigned long long)bit(SIGUSR1), (unsigned long long)bit(SIGURG), REPEATS);
+           bit1, bit2, bit3, REPEATS);
 
     char tag[160];
     const char *blk_name[] = { "none", "m", "s", "both" };
@@ -541,7 +545,8 @@ int main(void)
         for (int from_second = 0; from_second <= 1; from_second++)
             for (int blk = 0; blk < 4; blk++) {
                 struct gen_row row = { controls[c].sig, controls[c].disp, TO_PROC, from_second, blk & 1, (blk >> 1) & 1 };
-                snprintf(tag, sizeof tag, "gen %s %s to=proc from=%s blk=%s", signame(controls[c].sig),
+                const char *signame1 = signame(controls[c].sig);
+                snprintf(tag, sizeof tag, "gen %s %s to=proc from=%s blk=%s", signame1,
                          disp_name[controls[c].disp], from_second ? "s" : "m", blk_name[blk]);
                 in_children(tag, gen_body, &row);
             }

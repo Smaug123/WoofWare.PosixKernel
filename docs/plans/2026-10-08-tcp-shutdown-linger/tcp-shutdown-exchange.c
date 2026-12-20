@@ -84,7 +84,11 @@ static char *ans(long r, int e)
     static char pool[64][64];
     static int i;
     i = (i + 1) % 64;
-    if (r < 0) snprintf(pool[i], 64, "-1 %s", ename(e));
+    if (r < 0) {
+        char *pool1 = pool[i];
+        const char *ename1 = ename(e);
+        snprintf(pool1, 64, "-1 %s", ename1);
+    }
     else snprintf(pool[i], 64, "%ld", r);
     return pool[i];
 }
@@ -149,7 +153,9 @@ static const char *do_write(int fd, int n)
     static char b[64][96];
     static int i;
     i = (i + 1) % 64;
-    snprintf(b[i], 96, "%s%s", ans(r, e), sigpipes != before ? "+SIGPIPE" : "");
+    char *b1 = b[i];
+    char *ans1 = ans(r, e);
+    snprintf(b1, 96, "%s%s", ans1, sigpipes != before ? "+SIGPIPE" : "");
     return b[i];
 }
 

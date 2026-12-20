@@ -237,8 +237,10 @@ static void restart_trial(enum op op, int restart)
         pthread_join(h, NULL);
         if (c.child) { char x = 'x'; write(c.child_pipe, &x, 1); waitpid(c.child, NULL, 0); }
         const char *verdict = r < 0 && e == EINTR ? "EINTR" : (t >= 190 ? "completed after the signal (restarted or never interrupted)" : "completed early?");
-        printf("restart %-28s SA_RESTART=%d: ret=%ld errno=%-10s at %4ld ms handler_ran=%d => %s\n", opname[op], restart, r,
-               r < 0 ? strerror(e) : "-", t, (int)handled, verdict);
+        const char *opname1 = opname[op];
+        char *r1 = r < 0 ? strerror(e) : "-";
+        printf("restart %-28s SA_RESTART=%d: ret=%ld errno=%-10s at %4ld ms handler_ran=%d => %s\n", opname1, restart, r,
+               r1, t, (int)handled, verdict);
         fflush(stdout); _exit(0);
     }
     close(p[1]);

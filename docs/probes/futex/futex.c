@@ -523,7 +523,8 @@ static void row_switches(const void *arg)
         codes[e == ETIMEDOUT ? 0 : e == EAGAIN ? 1 : e == 0 ? 2 : 3]++;
     }
     int64_t took_us = (now_ns() - start) / 1000;
-    out("switches=%ld ETIMEDOUT=%d EAGAIN=%d ok=%d other=%d took-us=%lld", voluntary_switches() - before,
+    long voluntary_switches1 = voluntary_switches() - before;
+    out("switches=%ld ETIMEDOUT=%d EAGAIN=%d ok=%d other=%d took-us=%lld", voluntary_switches1,
         codes[0], codes[1], codes[2], codes[3], (long long)took_us);
 }
 
@@ -818,8 +819,12 @@ static void row_stop(const void *arg)
     waitpid(child, &status, 0);
     if (sh->ret == -99)
         out(" woke=%ld W=asleep", sh->woke);
-    else
-        out(" woke=%ld W:ret=%ld errno=%s at=%lld", sh->woke, sh->ret, errname(sh->err), sh->at);
+    else {
+        long woke3 = sh->woke;
+        long ret1 = sh->ret;
+        const char *errname1 = errname(sh->err);
+        out(" woke=%ld W:ret=%ld errno=%s at=%lld", woke3, ret1, errname1, sh->at);
+    }
 }
 
 static void section_stop(void)
@@ -1006,7 +1011,9 @@ static void row_xproc(const void *arg)
     long woke = futex(&sh->word, x->wake_op, 1, NULL);
     int status;
     waitpid(child, &status, 0);
-    out("woke=%ld child:ret=%ld errno=%s at=%lld", woke, sh->ret, errname(sh->err), sh->at);
+    long ret2 = sh->ret;
+    const char *errname2 = errname(sh->err);
+    out("woke=%ld child:ret=%ld errno=%s at=%lld", woke, ret2, errname2, sh->at);
 }
 
 static void section_xproc(void)

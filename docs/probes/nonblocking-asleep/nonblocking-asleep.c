@@ -212,9 +212,11 @@ static void row(const char *name, struct call *c, int other, int nonblock, int r
         if (again < 0) snprintf(then, sizeof then, "%s", errname(errno));
         else snprintf(then, sizeof then, "%zd", again);
     }
+    ssize_t rv1 = c->rv;
+    const char *rv2 = c->rv < 0 ? errname(c->err) : "-";
     printf("%s nonblock=%d restart=%d trial=%d: held=%d asleep_at_flag=%d asleep_at_signal=%d at_signal=%s rv=%zd errno=%s handled=%d then=%s\n",
            name, nonblock, restart, trial, held, asleep_at_flag, asleep_at_signal,
-           returned ? "returned" : "slept-on", c->rv, c->rv < 0 ? errname(c->err) : "-", c->handled_at_return, then);
+           returned ? "returned" : "slept-on", rv1, rv2, c->handled_at_return, then);
     fflush(stdout);
 }
 

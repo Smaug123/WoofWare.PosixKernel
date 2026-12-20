@@ -145,7 +145,10 @@ static void rec_nomask(int s)
 static void rec_info(int s, siginfo_t *si, void *ctx)
 {
     (void)ctx; entry_log[n_entry++] = s; exit_log[n_exit++] = s;
-    if (si->si_code == SI_QUEUE) rt_vals[n_rt++] = si->si_value.sival_int;
+    if (si->si_code == SI_QUEUE) {
+        int sival_int1 = si->si_value.sival_int;
+        rt_vals[n_rt++] = sival_int1;
+    }
 }
 
 enum consumer { C_SIGWAIT, C_FULLMASK, C_NOMASK };
@@ -184,7 +187,8 @@ static void trial(int *g, int n, enum consumer c, enum shape sh, const char *lab
                 int any = 0; for (int i = 0; i < n; i++) if (sigismember(&pend, g[i])) any = 1;
                 if (!any) break;
                 int s; if (sigwait(&set, &s)) die("sigwait");
-                entry_log[n_entry++] = s; exit_log[n_exit++] = s;
+                int s1 = s;
+                entry_log[n_entry++] = s1; int s2 = s; exit_log[n_exit++] = s2;
             }
         } else {
             sigprocmask(SIG_UNBLOCK, &set, NULL);

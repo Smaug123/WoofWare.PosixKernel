@@ -89,7 +89,8 @@ static void mkfile(const char *name, const char *content, mode_t mode) {
     unlink(pth);
     int fd = open(pth, O_CREAT | O_EXCL | O_WRONLY, 0600);
     if (fd < 0) die(pth);
-    if (write(fd, content, strlen(content)) != (ssize_t)strlen(content)) die("write");
+    ssize_t write1 = write(fd, content, strlen(content));
+    if (write1 != (ssize_t)strlen(content)) die("write");
     if (fchmod(fd, mode) != 0) die("fchmod");
     close(fd);
 }
@@ -118,9 +119,13 @@ static void showfd(const char *label, int fd) {
         b.tv_nsec = sx.stx_btime.tv_nsec;
     }
 #endif
+    unsigned int st_mode1 = (unsigned)(st.st_mode & 07777);
+    uid_t st_uid1 = st.st_uid;
+    long long st_size1 = (long long)st.st_size;
+    long long lseek1 = (long long)lseek(fd, 0, SEEK_CUR);
     p("  %s: mode=%04o uid=%u size=%lld a=%ld.%09ld m=%ld.%09ld c=%ld.%09ld b=%ld.%09ld pos=%lld\n", label,
-      (unsigned)(st.st_mode & 07777), st.st_uid, (long long)st.st_size, (long)a.tv_sec, a.tv_nsec, (long)m.tv_sec,
-      m.tv_nsec, (long)c.tv_sec, c.tv_nsec, (long)b.tv_sec, b.tv_nsec, (long long)lseek(fd, 0, SEEK_CUR));
+      st_mode1, st_uid1, st_size1, (long)a.tv_sec, a.tv_nsec, (long)m.tv_sec,
+      m.tv_nsec, (long)c.tv_sec, c.tv_nsec, (long)b.tv_sec, b.tv_nsec, lseek1);
 }
 
 static void settimes(int fd, long atime, long mtime) {
@@ -261,7 +266,9 @@ static void copy_file_range_behaviour(void) {
         out = openat_base("dst", O_WRONLY);
         errno = 0;
         r = cfr(in, out, lens[k], 0);
-        p("  cfr(len=%zu) = %ld %s\n", lens[k], r, r < 0 ? en(errno) : "");
+        size_t lens1 = lens[k];
+        const char *r4 = r < 0 ? en(errno) : "";
+        p("  cfr(len=%zu) = %ld %s\n", lens1, r, r4);
         close(in);
         close(out);
     }
@@ -448,7 +455,9 @@ static void ficlone(void) {
             int out = make(o, "kdst");
             errno = 0;
             int r = ioctl(out, FICLONE, in);
-            n += snprintf(row + n, sizeof row - n, " %s=%s", kname[o], r < 0 ? en(errno) : "ok");
+            const char *kname2 = kname[o];
+            const char *r5 = r < 0 ? en(errno) : "ok";
+            n += snprintf(row + n, sizeof row - n, " %s=%s", kname2, r5);
             if (i != K_CLOSED && i != K_HUGE) close(in);
             if (o != K_CLOSED && o != K_HUGE) close(out);
         }
@@ -479,7 +488,9 @@ static void futimens_rows(void) {
         struct timespec ts[2] = { { 1000000000, 111111111 }, { 900000000, 222222222 } };
         errno = 0;
         int r = futimens(fd, ts);
-        p("  %-8s: %s\n", kname[k], r < 0 ? en(errno) : "ok");
+        const char *kname1 = kname[k];
+        const char *r1 = r < 0 ? en(errno) : "ok";
+        p("  %-8s: %s\n", kname1, r1);
         if (r == 0) showfd("after", fd);
         if (k != K_CLOSED && k != K_HUGE) close(fd);
     }
@@ -491,7 +502,9 @@ static void futimens_rows(void) {
         struct timespec ts[2] = { { 1000000000, nsecs[i] }, { 900000000, 5 } };
         errno = 0;
         int r = futimens(fd, ts);
-        p("  atime nsec %ld: %s\n", nsecs[i], r < 0 ? en(errno) : "ok");
+        long nsecs1 = nsecs[i];
+        const char *r2 = r < 0 ? en(errno) : "ok";
+        p("  atime nsec %ld: %s\n", nsecs1, r2);
         if (r == 0) showfd("after", fd);
         close(fd);
     }
@@ -512,7 +525,9 @@ static void futimens_rows(void) {
             struct timespec ts[2] = { { secs[i], 7 }, { secs[i], 8 } };
             errno = 0;
             int r = futimens(fd, ts);
-            p("  seconds %ld: %s\n", secs[i], r < 0 ? en(errno) : "ok");
+            long secs1 = secs[i];
+            const char *r3 = r < 0 ? en(errno) : "ok";
+            p("  seconds %ld: %s\n", secs1, r3);
             if (r == 0) showfd("after", fd);
             close(fd);
         }

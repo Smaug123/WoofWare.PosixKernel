@@ -186,8 +186,11 @@ static void row(op_t op, target_t t, buffer_t b, uint64_t n, off_t off) {
     long r = call(op, fd, (void *)b.addr, (size_t)n, off);
     int e = errno;
     close_target(t, fd);
-    printf("GRID %-6s %-10s %-5s off=%-3lld count=0x%016llx -> ret=%ld errno=%d %s\n", opName[op], targetName[t],
-           b.name, (long long)off, (unsigned long long)n, r, r < 0 ? e : 0, r < 0 ? strerror(e) : "-");
+    const char *opName1 = opName[op];
+    const char *targetName1 = targetName[t];
+    char *r1 = r < 0 ? strerror(e) : "-";
+    printf("GRID %-6s %-10s %-5s off=%-3lld count=0x%016llx -> ret=%ld errno=%d %s\n", opName1, targetName1,
+           b.name, (long long)off, (unsigned long long)n, r, r < 0 ? e : 0, r1);
 }
 
 // 1 if the call through `buf` with count `n` is not an error.
@@ -332,8 +335,12 @@ int main(int argc, char **argv) {
                 long r = call((op_t)op, fd, m, (size_t)ns[j], offs[i]);
                 int e = errno;
                 close(fd);
-                printf("OVERFLOW %-6s off=0x%016llx count=0x%llx -> ret=%ld errno=%d %s\n", opName[op],
-                       (unsigned long long)offs[i], (unsigned long long)ns[j], r, r < 0 ? e : 0, r < 0 ? strerror(e) : "-");
+                const char *opName2 = opName[op];
+                unsigned long long offs1 = (unsigned long long)offs[i];
+                unsigned long long ns1 = (unsigned long long)ns[j];
+                char *r2 = r < 0 ? strerror(e) : "-";
+                printf("OVERFLOW %-6s off=0x%016llx count=0x%llx -> ret=%ld errno=%d %s\n", opName2,
+                       offs1, ns1, r, r < 0 ? e : 0, r2);
             }
     unlink(path("data"));
     unlink(path("eof"));

@@ -374,8 +374,8 @@ static void t1_row(const int *choice, void *ctx)
     if (is(dims, choice, 3, "base0")) iovs[0].iov_base = unmapped;
     else if (is(dims, choice, 3, "base1")) iovs[1].iov_base = unmapped;
     else if (is(dims, choice, 3, "neg0")) iovs[0].iov_len = (size_t)1 << (sizeof(size_t) * 8 - 1);
-    else if (is(dims, choice, 3, "huge")) iovs[0].iov_len = iovs[1].iov_len = SIZE_MAX >> 1;
-    else if (is(dims, choice, 3, "empty")) iovs[0].iov_len = iovs[1].iov_len = 0;
+    else if (is(dims, choice, 3, "huge")) { iovs[0].iov_len = SIZE_MAX >> 1; iovs[1].iov_len = SIZE_MAX >> 1; }
+    else if (is(dims, choice, 3, "empty")) { iovs[0].iov_len = 0; iovs[1].iov_len = 0; }
     else if (is(dims, choice, 3, "firstempty")) iovs[0].iov_len = 0;
 
     static unsigned char name[512];
@@ -490,7 +490,9 @@ static void section_t4(void)
             ssize_t got = sendmsg(targets[i].fd, mp, 0);
             int e = errno;
             size_t n = targets[i].fd == s ? read_all(p, received, RECEIVED, 30) : 0;
-            printf("T4 fd=%s fault=%s: answer=%s received=%zu\n", targets[i].name, fault, res(got, e), n);
+            const char *name1 = targets[i].name;
+            const char *res1 = res(got, e);
+            printf("T4 fd=%s fault=%s: answer=%s received=%zu\n", name1, fault, res1, n);
         }
     close(fds[0]);
     close(fds[1]);
@@ -549,7 +551,9 @@ static void section_t6(void)
                 iovs[0].iov_base = payload + 1000003;
                 iovs[1].iov_base = payload + 7;
                 iovs[2].iov_base = payload + 5000011;
-                iovs[0].iov_len = iovs[1].iov_len = iovs[2].iov_len = each;
+                iovs[0].iov_len = each;
+                iovs[1].iov_len = each;
+                iovs[2].iov_len = each;
                 struct msghdr m;
                 memset(&m, 0, sizeof m);
                 m.msg_iov = iovs;
@@ -569,8 +573,12 @@ static void section_t6(void)
                     skipped += (size_t)r;
                 }
                 size_t n = read_all(p, received, RECEIVED, 100);
-                printf("T6 mode=%s drained=%zu each=%zu: answer=%s slept=%s received=%zu/%s\n", modes[md], drains[d], each,
-                       res(got, e), took >= 100 ? "yes" : "no", n, is_gathered_prefix(received, n, iovs, 3) ? "ok" : "bad");
+                const char *modes1 = modes[md];
+                size_t drains1 = drains[d];
+                const char *res2 = res(got, e);
+                char *is_gathered_prefix1 = is_gathered_prefix(received, n, iovs, 3) ? "ok" : "bad";
+                printf("T6 mode=%s drained=%zu each=%zu: answer=%s slept=%s received=%zu/%s\n", modes1, drains1, each,
+                       res2, took >= 100 ? "yes" : "no", n, is_gathered_prefix1);
                 close(s);
                 close(p);
             }
@@ -636,7 +644,9 @@ static void section_t7(void)
                 iovs[0].iov_base = payload + 30000001;
                 iovs[1].iov_base = payload + 3;
                 iovs[2].iov_base = payload + 10000019;
-                iovs[0].iov_len = iovs[1].iov_len = iovs[2].iov_len = each;
+                iovs[0].iov_len = each;
+                iovs[1].iov_len = each;
+                iovs[2].iov_len = each;
                 struct timeval tv = { 10, 0 };
                 setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
                 struct t7 t = { s, each, 0, 0, 0 };
@@ -657,9 +667,13 @@ static void section_t7(void)
                 if (signal_) pthread_join(signaller, NULL);
                 pthread_join(th, NULL);
                 if (reader != 1) n += read_all(p, received + n, RECEIVED - n, 300);
-                printf("T7 reader=%s signal=%s each=%zu: answer=%s slept=%s received=%zu/%s\n", readers[reader],
-                       signal_ ? "yes" : "no", each, res(t.got, t.e), t.took >= 100 ? "yes" : "no", n,
-                       is_gathered_prefix(received, n, iovs, 3) ? "ok" : "bad");
+                const char *readers1 = readers[reader];
+                const char *res3 = res(t.got, t.e);
+                char *took1 = t.took >= 100 ? "yes" : "no";
+                char *is_gathered_prefix2 = is_gathered_prefix(received, n, iovs, 3) ? "ok" : "bad";
+                printf("T7 reader=%s signal=%s each=%zu: answer=%s slept=%s received=%zu/%s\n", readers1,
+                       signal_ ? "yes" : "no", each, res3, took1, n,
+                       is_gathered_prefix2);
                 close(s);
                 close(p);
             }
@@ -744,8 +758,9 @@ static void section_t9(void)
         else other++;
     }
     for (size_t i = 0; i < last; i++) payload[old_base + i] = (unsigned char)((old_base + i) % 251);
+    const char *res4 = res(t.got, t.e);
     printf("T9 change=both: answer=%s slept=%s received=%zu copied=%zu current=%zu redirected=%zu other=%zu\n",
-           res(t.got, t.e), t.took >= 100 ? "yes" : "no", n, copied, current, redirected, other);
+           res4, t.took >= 100 ? "yes" : "no", n, copied, current, redirected, other);
     close(s);
     close(p);
 }

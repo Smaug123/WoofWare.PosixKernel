@@ -85,7 +85,9 @@ static void out(int fd, const char *fmt, ...)
 static void on_usr1(int s)
 {
     (void)s;
-    out(g_fd, " in-handler=%llx", (unsigned long long)current());
+    int g_fd1 = g_fd;
+    unsigned long long current1 = (unsigned long long)current();
+    out(g_fd1, " in-handler=%llx", current1);
 }
 
 struct row { uint64_t word; int raw; };

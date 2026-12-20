@@ -165,10 +165,16 @@ static void sockopts(int slot) {
                 snprintf(args, sizeof args, "%s value=%s length=%u", options[o].name, buffer_names[b], lengths[l]);
                 memset(storage, 0, sizeof storage);
                 errno = 0;
-                long a = setsockopt(slot, options[o].level, options[o].optname, buffer_named(b), (socklen_t)lengths[l]);
+                int level1 = options[o].level;
+                int optname1 = options[o].optname;
+                const void *buffer_named1 = buffer_named(b);
+                long a = setsockopt(slot, level1, optname1, buffer_named1, (socklen_t)lengths[l]);
                 int ae = errno;
                 errno = 0;
-                long m = setsockopt(INT_MAX, options[o].level, options[o].optname, buffer_named(b), (socklen_t)lengths[l]);
+                int level2 = options[o].level;
+                int optname2 = options[o].optname;
+                const void *buffer_named2 = buffer_named(b);
+                long m = setsockopt(INT_MAX, level2, optname2, buffer_named2, (socklen_t)lengths[l]);
                 int me = errno;
                 row("S", args, a, ae, m, me);
             }
@@ -186,11 +192,17 @@ static void sockopts(int slot) {
                     socklen_t *length = lb == 0 ? &length_storage : (socklen_t *)buffer_named(lb);
                     length_storage = (socklen_t)lengths[l];
                     errno = 0;
-                    long a = getsockopt(slot, options[o].level, options[o].optname, buffer_named(vb), length);
+                    int level3 = options[o].level;
+                    int optname3 = options[o].optname;
+                    void *buffer_named3 = buffer_named(vb);
+                    long a = getsockopt(slot, level3, optname3, buffer_named3, length);
                     int ae = errno;
                     length_storage = (socklen_t)lengths[l];
                     errno = 0;
-                    long m = getsockopt(INT_MAX, options[o].level, options[o].optname, buffer_named(vb), length);
+                    int level4 = options[o].level;
+                    int optname4 = options[o].optname;
+                    void *buffer_named4 = buffer_named(vb);
+                    long m = getsockopt(INT_MAX, level4, optname4, buffer_named4, length);
                     int me = errno;
                     row("G", args, a, ae, m, me);
                 }

@@ -133,8 +133,11 @@ static const char *moved(const struct stat *before, const struct stat *after) {
     static int next = 0;
     next = (next + 1) % 4;
     char *out = ring[next];
-    snprintf(out, sizeof ring[next], "atime=%s mtime=%s ctime=%s", same(ATIM(*before), ATIM(*after)) ? "kept" : "moved",
-             same(MTIM(*before), MTIM(*after)) ? "kept" : "moved", same(CTIM(*before), CTIM(*after)) ? "kept" : "moved");
+    char *same1 = same(ATIM(*before), ATIM(*after)) ? "kept" : "moved";
+    char *same2 = same(MTIM(*before), MTIM(*after)) ? "kept" : "moved";
+    char *same3 = same(CTIM(*before), CTIM(*after)) ? "kept" : "moved";
+    snprintf(out, sizeof ring[next], "atime=%s mtime=%s ctime=%s", same1,
+             same2, same3);
     return out;
 }
 
@@ -312,7 +315,8 @@ static void sweep(const standing_row *row, const char *dir, int isdir, unsigned 
         for (int m = 0; m < NMODES; m++) {
             char t[PATH_MAX];
             nth(t, dir, m);
-            results[m] = lchown_it ? R(lchown(t, ru, rg)) : R(chown(t, ru, rg));
+            int lchown_it1 = lchown_it ? R(lchown(t, ru, rg)) : R(chown(t, ru, rg));
+            results[m] = lchown_it1;
         }
         _exit(0);
     }
@@ -352,11 +356,21 @@ static void sweep(const standing_row *row, const char *dir, int isdir, unsigned 
             }
             mismatches++;
         }
-        if (is_literal(m))
-            p("ROW\t%s\t%s\tchown(%d,%d) [user %s, group %s]\t%04o\t%s\tafter=%04o %d:%d\n", row->label, isdir ? "dir" : "file", sid(ru), sid(rg), user_names[c.user], group_names[c.group], m,
-              en(results[m]), got, (int)st.st_uid, (int)st.st_gid);
+        if (is_literal(m)) {
+            const char *label2 = row->label;
+            int sid11 = sid(ru);
+            int sid12 = sid(rg);
+            const char *user_names2 = user_names[c.user];
+            const char *group_names2 = group_names[c.group];
+            const char *en9 = en(results[m]);
+            p("ROW\t%s\t%s\tchown(%d,%d) [user %s, group %s]\t%04o\t%s\tafter=%04o %d:%d\n", label2, isdir ? "dir" : "file", sid11, sid12, user_names2, group_names2, m,
+              en9, got, (int)st.st_uid, (int)st.st_gid);
+        }
     }
-    p("SWEEP\t%s\t%s\tchown(%d,%d) [user %s, group %s]\tmodes=4096\tmismatches=%d\n", row->label, isdir ? "dir" : "file", sid(ru), sid(rg), user_names[c.user], group_names[c.group], mismatches);
+    const char *label3 = row->label;
+    int sid13 = sid(ru);
+    int sid14 = sid(rg);
+    p("SWEEP\t%s\t%s\tchown(%d,%d) [user %s, group %s]\tmodes=4096\tmismatches=%d\n", label3, isdir ? "dir" : "file", sid13, sid14, user_names[c.user], group_names[c.group], mismatches);
 }
 
 // The timestamps a chown moves, asked by `row`'s caller of an inode whose
@@ -448,7 +462,8 @@ static void symlink_rows(void) {
                 if (pid == 0) {
                     become(row->privileged ? &ROOT : &U1000);
                     settle();
-                    results[0] = R(lchown(l, ru, rg));
+                    int R1 = R(lchown(l, ru, rg));
+                    results[0] = R1;
                     _exit(0);
                 }
                 int status;
@@ -495,7 +510,10 @@ static void pipes(void) {
             if (pid == 0) {
                 alarm(120);
                 become(row->privileged ? &ROOT : &U1000);
-                for (int m = 0; m < NMODES; m++) results[m] = R(fchown(fds[m][m & 1], ru, rg));
+                for (int m = 0; m < NMODES; m++) {
+                    int R2 = R(fchown(fds[m][m & 1], ru, rg));
+                    results[m] = R2;
+                }
                 _exit(0);
             }
             int status;
@@ -532,7 +550,10 @@ static void pipes(void) {
                 close(fds[m][0]);
                 close(fds[m][1]);
             }
-            p("PIPE-SWEEP\t%s\tfchown(%d,%d) [user %s, group %s]\tmodes=4096\tmismatches=%d\n", row->label, sid(ru), sid(rg), user_names[c.user], group_names[c.group], mismatches);
+            const char *label4 = row->label;
+            int sid15 = sid(ru);
+            int sid16 = sid(rg);
+            p("PIPE-SWEEP\t%s\tfchown(%d,%d) [user %s, group %s]\tmodes=4096\tmismatches=%d\n", label4, sid15, sid16, user_names[c.user], group_names[c.group], mismatches);
         }
     }
     // Which timestamps an fchown of a pipe moves, seen through both ends.
@@ -607,14 +628,22 @@ static void darwin_sweep(const char *label, const char *dir, int isdir, unsigned
             }
             mismatches++;
         }
-        if (is_literal(m))
-            p("ROW\t%s\t%s\tchown(%d,%d) [user %s, group %s]\t%04o\t%s\tafter=%04o %d:%d\n", label, isdir ? "dir" : "file", sid(ru), sid(rg), user_names[c.user], group_names[c.group], before, en(e),
+        if (is_literal(m)) {
+            int sid1 = sid(ru);
+            int sid2 = sid(rg);
+            const char *user_names1 = user_names[c.user];
+            const char *group_names1 = group_names[c.group];
+            const char *en1 = en(e);
+            p("ROW\t%s\t%s\tchown(%d,%d) [user %s, group %s]\t%04o\t%s\tafter=%04o %d:%d\n", label, isdir ? "dir" : "file", sid1, sid2, user_names1, group_names1, before, en1,
               got, (int)a.st_uid, (int)a.st_gid);
+        }
         if (isdir) rmdir(t);
         else unlink(t);
     }
     rmdir(batch);
-    p("SWEEP\t%s\t%s\tchown(%d,%d) [user %s, group %s]\tmodes=4096\tnot settable=%d\tmismatches=%d\n", label, isdir ? "dir" : "file", sid(ru), sid(rg), user_names[c.user], group_names[c.group], skipped,
+    int sid3 = sid(ru);
+    int sid4 = sid(rg);
+    p("SWEEP\t%s\t%s\tchown(%d,%d) [user %s, group %s]\tmodes=4096\tnot settable=%d\tmismatches=%d\n", label, isdir ? "dir" : "file", sid3, sid4, user_names[c.user], group_names[c.group], skipped,
       mismatches);
 }
 
@@ -719,8 +748,16 @@ static void foreigners(void) {
     char marker[PATH_MAX], ingroup[PATH_MAX];
     path(marker, base, "marker");
     path(ingroup, base, "ingroup");
-    if (link(FOREIGN_MARKER, marker) != 0) p("FOREIGN\tlink %s: %s\n", FOREIGN_MARKER, en(errno));
-    if (link(FOREIGN_INGROUP_FILE, ingroup) != 0) p("FOREIGN\tlink %s: %s\n", FOREIGN_INGROUP_FILE, en(errno));
+    if (link(FOREIGN_MARKER, marker) != 0) {
+        const char *FOREIGN_MARKER1 = FOREIGN_MARKER;
+        const char *en2 = en(errno);
+        p("FOREIGN\tlink %s: %s\n", FOREIGN_MARKER1, en2);
+    }
+    if (link(FOREIGN_INGROUP_FILE, ingroup) != 0) {
+        const char *FOREIGN_INGROUP_FILE1 = FOREIGN_INGROUP_FILE;
+        const char *en3 = en(errno);
+        p("FOREIGN\tlink %s: %s\n", FOREIGN_INGROUP_FILE1, en3);
+    }
     struct stat ms, gs;
     lstat(marker, &ms);
     lstat(ingroup, &gs);
@@ -744,9 +781,17 @@ static void foreigners(void) {
     int take = foreign_ask("non-owner, group not a member", marker, me, NONE);
     int move = foreign_ask("non-owner, group not a member", marker, NONE, eg);
     if (take == EPERM) foreign_ask("non-owner, group = egid", ingroup, me, NONE);
-    else p("FOREIGN\tskipped taking %s: the marker answered %s\n", FOREIGN_INGROUP_FILE, en(take));
+    else {
+        const char *FOREIGN_INGROUP_FILE2 = FOREIGN_INGROUP_FILE;
+        const char *en4 = en(take);
+        p("FOREIGN\tskipped taking %s: the marker answered %s\n", FOREIGN_INGROUP_FILE2, en4);
+    }
     if (move == EPERM) foreign_ask("non-owner, group = egid", ingroup, NONE, 12);
-    else p("FOREIGN\tskipped moving %s: the marker answered %s\n", FOREIGN_INGROUP_FILE, en(move));
+    else {
+        const char *FOREIGN_INGROUP_FILE3 = FOREIGN_INGROUP_FILE;
+        const char *en5 = en(move);
+        p("FOREIGN\tskipped moving %s: the marker answered %s\n", FOREIGN_INGROUP_FILE3, en5);
+    }
     // Directories, asked through their own paths.
     foreign_ask("non-owner dir, group not a member", (char *)FOREIGN_OTHER_DIR, NONE, NONE);
     foreign_ask("non-owner dir, group not a member", (char *)FOREIGN_OTHER_DIR, 1002, NONE);
@@ -764,7 +809,11 @@ static void foreigners(void) {
     // A symbolic link someone else owns, through lchown: naming its current
     // ids changes nothing but its ctime, whatever the kernel says.
     struct stat ls;
-    if (lstat(FOREIGN_LINK, &ls) != 0) p("FOREIGN\tlstat %s: %s\n", FOREIGN_LINK, en(errno));
+    if (lstat(FOREIGN_LINK, &ls) != 0) {
+        const char *FOREIGN_LINK1 = FOREIGN_LINK;
+        const char *en6 = en(errno);
+        p("FOREIGN\tlstat %s: %s\n", FOREIGN_LINK1, en6);
+    }
     else {
         const unsigned asks[][2] = {{NONE, NONE}, {ls.st_uid, NONE}, {NONE, ls.st_gid}, {1002, NONE}, {NONE, 4242}, {me, NONE}, {NONE, eg}};
         for (unsigned i = 0; i < sizeof asks / sizeof asks[0]; i++) {
@@ -812,7 +861,9 @@ static void ask_path(const char *label, const char *pth, unsigned ru, unsigned r
     char before[64] = "";
     if (watch) owner_of(watch, before, sizeof before, 0);
     char call[64];
-    snprintf(call, sizeof call, "chown(%d,%d)", sid(ru), sid(rg));
+    int sid5 = sid(ru);
+    int sid6 = sid(rg);
+    snprintf(call, sizeof call, "chown(%d,%d)", sid5, sid6);
     path_row(label, call, R(chown(pth, ru, rg)), watch, before);
 }
 
@@ -820,7 +871,9 @@ static void ask_lpath(const char *label, const char *pth, unsigned ru, unsigned 
     char before[64] = "";
     if (watch) owner_of(watch, before, sizeof before, 0);
     char call[64];
-    snprintf(call, sizeof call, "lchown(%d,%d)", sid(ru), sid(rg));
+    int sid7 = sid(ru);
+    int sid8 = sid(rg);
+    snprintf(call, sizeof call, "lchown(%d,%d)", sid7, sid8);
     path_row(label, call, R(lchown(pth, ru, rg)), watch, before);
 }
 
@@ -857,7 +910,12 @@ static void paths(gid_t other, const char *foreign) {
     ask_path("a link to a file: the target changes", lf, NONE, other, f);
     lstat(lf, &la);
     stat(lf, &ta);
-    p("PATH\tthe link itself\t%d:%d -> %d:%d\t%s\n", (int)lb.st_uid, (int)lb.st_gid, (int)la.st_uid, (int)la.st_gid, moved(&lb, &la));
+    int st_uid1 = (int)lb.st_uid;
+    int st_gid1 = (int)lb.st_gid;
+    int st_uid2 = (int)la.st_uid;
+    int st_gid2 = (int)la.st_gid;
+    const char *moved1 = moved(&lb, &la);
+    p("PATH\tthe link itself\t%d:%d -> %d:%d\t%s\n", st_uid1, st_gid1, st_uid2, st_gid2, moved1);
     p("PATH\tthe target\t%s\n", moved(&tb, &ta));
     // lchown of the same link: the link changes, and the target does not.
     lstat(lf, &lb);
@@ -866,7 +924,12 @@ static void paths(gid_t other, const char *foreign) {
     ask_lpath("a link to a file, lchown: the link changes", lf, NONE, eg, lf);
     lstat(lf, &la);
     stat(lf, &ta);
-    p("PATH\tthe target, after lchown\t%d:%d -> %d:%d\t%s\n", (int)tb.st_uid, (int)tb.st_gid, (int)ta.st_uid, (int)ta.st_gid, moved(&tb, &ta));
+    int st_uid3 = (int)tb.st_uid;
+    int st_gid3 = (int)tb.st_gid;
+    int st_uid4 = (int)ta.st_uid;
+    int st_gid4 = (int)ta.st_gid;
+    const char *moved2 = moved(&tb, &ta);
+    p("PATH\tthe target, after lchown\t%d:%d -> %d:%d\t%s\n", st_uid3, st_gid3, st_uid4, st_gid4, moved2);
     p("PATH\tthe link, after lchown\t%s\n", moved(&lb, &la));
     // An lchown asking nothing, of a link.
     lstat(lf, &lb);
@@ -928,9 +991,13 @@ static void fd_row(const char *label, int fd, unsigned ru, unsigned rg) {
         const char *eName = en(e);
         const char *fstatName = en(be ? be : ae);
         p("FCHOWN\t%s\tfchown(%d,%d)\t%s\t(fstat %s)\n", label, uidArg, gidArg, eName, fstatName);
-    } else
-        p("FCHOWN\t%s\tfchown(%d,%d)\t%s\tst_mode 0%o -> 0%o\towner %d:%d -> %d:%d\n", label, sid(ru), sid(rg), en(e), b.st_mode, a.st_mode, (int)b.st_uid, (int)b.st_gid, (int)a.st_uid,
+    } else {
+        int sid9 = sid(ru);
+        int sid10 = sid(rg);
+        const char *en7 = en(e);
+        p("FCHOWN\t%s\tfchown(%d,%d)\t%s\tst_mode 0%o -> 0%o\towner %d:%d -> %d:%d\n", label, sid9, sid10, en7, b.st_mode, a.st_mode, (int)b.st_uid, (int)b.st_gid, (int)a.st_uid,
           (int)a.st_gid);
+    }
 }
 
 static void descriptors(gid_t other, const char *foreign) {
@@ -991,7 +1058,9 @@ static void descriptors(gid_t other, const char *foreign) {
     for (unsigned i = 0; i < sizeof socks / sizeof socks[0]; i++) {
         int s = socket(socks[i].domain, socks[i].type, 0);
         if (s < 0) {
-            p("FCHOWN\t%s\tsocket: %s\n", socks[i].label, en(errno));
+            const char *label1 = socks[i].label;
+            const char *en8 = en(errno);
+            p("FCHOWN\t%s\tsocket: %s\n", label1, en8);
             continue;
         }
         fd_row(socks[i].label, s, NONE, NONE);

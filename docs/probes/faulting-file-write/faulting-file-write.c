@@ -249,11 +249,16 @@ static void row(const char *writer, int group_in, long size, const char *call, l
 #else
         snprintf(ev, sizeof ev, "-");
 #endif
+        int st_mode1 = (int)(after.st_mode & 07777);
+        long long st_size1 = (long long)after.st_size;
+        const char *moved1 = moved(before.ATIM, after.ATIM);
+        const char *moved2 = moved(before.MTIM, after.MTIM);
+        const char *moved3 = moved(before.CTIM, after.CTIM);
         printf("writer=%s group=%s size=%ld call=%s offset=%ld buffer=%s count=%zu before=%05o -> ret=%zd errno=%d "
                "mode=%05o size=%lld pos=%lld atime=%s mtime=%s ctime=%s flags=0x%x events=%s\n",
-               writer, group, size, call, offset, bufname, count, mode, r, e, (int)(after.st_mode & 07777),
-               (long long)after.st_size, (long long)pos, moved(before.ATIM, after.ATIM),
-               moved(before.MTIM, after.MTIM), moved(before.CTIM, after.CTIM), flags, ev);
+               writer, group, size, call, offset, bufname, count, mode, r, e, st_mode1,
+               st_size1, (long long)pos, moved1,
+               moved2, moved3, flags, ev);
         fflush(stdout);
         exit(0);
     }

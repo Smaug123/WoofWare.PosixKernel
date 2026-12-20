@@ -213,10 +213,16 @@ static void report(const char *label, struct sleeper *s, int finish)
         pthread_join(s->thread, NULL);
     }
     if (!done) { printf("%s asleep\n", label); return; }
-    if (s->kind == ACCEPT)
-        printf("%s rv=%s errno=%s\n", label, s->rv >= 0 ? "fd" : "-1", errname(s->err));
-    else
-        printf("%s rv=%zd errno=%s\n", label, s->rv, errname(s->err));
+    if (s->kind == ACCEPT) {
+        char *rv1 = s->rv >= 0 ? "fd" : "-1";
+        const char *errname1 = errname(s->err);
+        printf("%s rv=%s errno=%s\n", label, rv1, errname1);
+    }
+    else {
+        ssize_t rv2 = s->rv;
+        const char *errname2 = errname(s->err);
+        printf("%s rv=%zd errno=%s\n", label, rv2, errname2);
+    }
     if (s->kind == ACCEPT && s->rv >= 0) close((int)s->rv);
 }
 
@@ -404,7 +410,11 @@ static void report_poll(const char *label, struct poller *q)
     if (!done) pthread_kill(q->thread, SIGUSR1);
     pthread_join(q->thread, NULL);
     if (!done) printf("%s asleep\n", label);
-    else printf("%s rv=%d errno=%s revents=%#x\n", label, q->rv, errname(q->err), (unsigned)(unsigned short)q->revents);
+    else {
+        int rv3 = q->rv;
+        const char *errname3 = errname(q->err);
+        printf("%s rv=%d errno=%s revents=%#x\n", label, rv3, errname3, (unsigned)(unsigned short)q->revents);
+    }
 }
 
 static void section_a5(void)
@@ -469,9 +479,12 @@ static void section_a6(void)
     if (!done) pthread_kill(k.thread, SIGUSR1);
     pthread_join(k.thread, NULL);
     if (!done) printf("A6 kevent of B asleep\n");
-    else
-        printf("A6 kevent of B rv=%d errno=%s ident=%d filter=%d flags=%#x data=%ld\n", k.rv, errname(k.err),
+    else {
+        int rv4 = k.rv;
+        const char *errname4 = errname(k.err);
+        printf("A6 kevent of B rv=%d errno=%s ident=%d filter=%d flags=%#x data=%ld\n", rv4, errname4,
                (int)k.ev.ident, (int)k.ev.filter, (unsigned)k.ev.flags, (long)k.ev.data);
+    }
     close(kq);
     close(b);
 }
@@ -752,15 +765,27 @@ static void section_p8(int writing)
     struct stat after;
     fstat(b, &after);
 #ifdef __APPLE__
+    double ms_since1 = ms_since(before.st_atimespec, base);
+    double ms_since2 = ms_since(before.st_mtimespec, base);
+    double ms_since3 = ms_since(before.st_ctimespec, base);
+    double ms_since4 = ms_since(after.st_atimespec, base);
+    double ms_since5 = ms_since(after.st_mtimespec, base);
+    double ms_since6 = ms_since(after.st_ctimespec, base);
     printf("P8 %s: before atime=%.0f mtime=%.0f ctime=%.0f; after atime=%.0f mtime=%.0f ctime=%.0f (ms from start, close ~1000)\n",
-           writing ? "writer" : "reader", ms_since(before.st_atimespec, base), ms_since(before.st_mtimespec, base),
-           ms_since(before.st_ctimespec, base), ms_since(after.st_atimespec, base), ms_since(after.st_mtimespec, base),
-           ms_since(after.st_ctimespec, base));
+           writing ? "writer" : "reader", ms_since1, ms_since2,
+           ms_since3, ms_since4, ms_since5,
+           ms_since6);
 #else
+    double ms_since7 = ms_since(before.st_atim, base);
+    double ms_since8 = ms_since(before.st_mtim, base);
+    double ms_since9 = ms_since(before.st_ctim, base);
+    double ms_since10 = ms_since(after.st_atim, base);
+    double ms_since11 = ms_since(after.st_mtim, base);
+    double ms_since12 = ms_since(after.st_ctim, base);
     printf("P8 %s: before atime=%.0f mtime=%.0f ctime=%.0f; after atime=%.0f mtime=%.0f ctime=%.0f (ms from start, close ~1000)\n",
-           writing ? "writer" : "reader", ms_since(before.st_atim, base), ms_since(before.st_mtim, base),
-           ms_since(before.st_ctim, base), ms_since(after.st_atim, base), ms_since(after.st_mtim, base),
-           ms_since(after.st_ctim, base));
+           writing ? "writer" : "reader", ms_since7, ms_since8,
+           ms_since9, ms_since10, ms_since11,
+           ms_since12);
 #endif
     report(writing ? "P8 writer on A" : "P8 reader on A", &s, 1);
     close(b);

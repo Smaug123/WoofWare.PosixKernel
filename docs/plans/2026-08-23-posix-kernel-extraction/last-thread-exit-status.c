@@ -119,7 +119,9 @@ static void observe(const char *scenario, long n) {
     waitpid(pid, &st, 0);
     char d[64];
     decode(st, d, sizeof d);
-    printf("%s\t%ld\t0x%x\t%s\t%s\t%d\n", scenario, n, (unsigned)st, d, code_name(wcode), wstatus);
+    unsigned int st1 = (unsigned)st;
+    const char *code_name1 = code_name(wcode);
+    printf("%s\t%ld\t0x%x\t%s\t%s\t%d\n", scenario, n, st1, d, code_name1, wstatus);
     fflush(stdout);
 }
 

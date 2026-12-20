@@ -145,7 +145,8 @@ static int make(enum kind k)
         return p[0];
     case K_STDOUT:
         pipe(p);
-        extra[nextra++] = p[0];
+        int p1 = p[0];
+        extra[nextra++] = p1;
         return p[1];
     case K_TCP_IDLE:
         return socket(AF_INET, SOCK_STREAM, 0);
@@ -272,11 +273,18 @@ static void ladder(void)
                                 bestCount = c;
                             }
                         }
-                        printf("epfd=%-11s target=%-12s op=%-11d ev=%-4s reg=%d : %s", kind_name[epfds[ei]],
-                               kind_name[targets[ti]], ops[oi], np ? "NULL" : "ok", reg, en(best));
+                        const char *kind_name1 = kind_name[epfds[ei]];
+                        const char *kind_name2 = kind_name[targets[ti]];
+                        int ops1 = ops[oi];
+                        const char *en1 = en(best);
+                        printf("epfd=%-11s target=%-12s op=%-11d ev=%-4s reg=%d : %s", kind_name1,
+                               kind_name2, ops1, np ? "NULL" : "ok", reg, en1);
                         for (int i = 0; i < NEV; i++)
-                            if (results[i] != best)
-                                printf(" [0x%08x:%s]", ladder_events[i], en(results[i]));
+                            if (results[i] != best) {
+                                uint32_t ladder_events1 = ladder_events[i];
+                                const char *en2 = en(results[i]);
+                                printf(" [0x%08x:%s]", ladder_events1, en2);
+                            }
                         printf("\n");
                     }
 
@@ -293,8 +301,11 @@ static void ladder(void)
         {
             ev.events = 1u << b;
             rc = epoll_ctl(ep, EPOLL_CTL_MOD, s, &ev);
-            if (rc != 0 || b == 0)
-                printf("  MOD 0x%08x -> %s\n", ev.events, en(rc == 0 ? 0 : errno));
+            if (rc != 0 || b == 0) {
+                uint32_t events1 = ev.events;
+                const char *en3 = en(rc == 0 ? 0 : errno);
+                printf("  MOD 0x%08x -> %s\n", events1, en3);
+            }
         }
         ev.events = 0;
         rc = epoll_ctl(ep, EPOLL_CTL_MOD, s, &ev);
@@ -608,8 +619,12 @@ static void excl_section(void)
             else
                 predicted = EINVAL;
             int got = excl_call(rows[r].op, rows[r].registered, rows[r].epollTarget, mask);
-            if (got != predicted && misses++ < 4)
-                printf("   miss: %s mask 0x%08x got %s predicted %s\n", rows[r].label, mask, en(got), en(predicted));
+            if (got != predicted && misses++ < 4) {
+                const char *label1 = rows[r].label;
+                const char *en4 = en(got);
+                const char *en5 = en(predicted);
+                printf("   miss: %s mask 0x%08x got %s predicted %s\n", label1, mask, en4, en5);
+            }
         }
         printf("-- %s: %ld misses (%ld masks carried EXCLUSIVE)\n", rows[r].label, misses, exclusive);
     }

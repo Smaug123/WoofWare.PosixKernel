@@ -32,8 +32,12 @@ int main(void) {
 
     int p[2];
     pipe(p);
-    printf("T2 timer ident = pipe read fd %d: %d\n", p[0], change(kq, (uintptr_t)p[0], EVFILT_TIMER, EV_ADD, 1000000));
-    printf("T2 read on pipe read fd %d: %d\n", p[0], change(kq, (uintptr_t)p[0], EVFILT_READ, EV_ADD, 0));
+    int p1 = p[0];
+    int change1 = change(kq, (uintptr_t)p[0], EVFILT_TIMER, EV_ADD, 1000000);
+    printf("T2 timer ident = pipe read fd %d: %d\n", p1, change1);
+    int p2 = p[0];
+    int change2 = change(kq, (uintptr_t)p[0], EVFILT_READ, EV_ADD, 0);
+    printf("T2 read on pipe read fd %d: %d\n", p2, change2);
     close(p[0]);
     printf("T2 after close: delete read: %d\n", change(kq, (uintptr_t)p[0], EVFILT_READ, EV_DELETE, 0));
     printf("T2 after close: delete timer: %d\n", change(kq, (uintptr_t)p[0], EVFILT_TIMER, EV_DELETE, 0));

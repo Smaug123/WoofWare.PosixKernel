@@ -236,7 +236,8 @@ static void *sleep_in(void *p)
     s->err = e;
     memcpy(s->text, buf, 16);
     s->text[16] = 0;
-    s->order = ++returned_count;
+    returned_count++;
+    s->order = returned_count;
     pthread_mutex_unlock(&mu);
     return NULL;
 }
@@ -275,7 +276,10 @@ static void observe(const char *row, const char *when, struct sleeper *sl, int n
         else
             printf(" [%d %s asleep", i, sl[i].kind);
 #ifndef __APPLE__
-        if (sl[i].started && !sl[i].order) printf(" sleeps+%ld", sleeps_of(sl[i].tid) - sl[i].base);
+        if (sl[i].started && !sl[i].order) {
+            long sleeps_of1 = sleeps_of(sl[i].tid);
+            printf(" sleeps+%ld", sleeps_of1 - sl[i].base);
+        }
 #endif
         printf("]");
     }
@@ -348,7 +352,11 @@ static void run(const struct row *row)
             }
         } else if (!strcmp(ev, "error")) {
             ssize_t x = send(r, "x", 1, 0);
-            if (x != 1) printf("%s: the send that raises the error answered %zd %s\n", row->name, x, ename(errno));
+            if (x != 1) {
+                const char *name1 = row->name;
+                const char *ename1 = ename(errno);
+                printf("%s: the send that raises the error answered %zd %s\n", name1, x, ename1);
+            }
         } else if (!strcmp(ev, "peer")) {
             if (peer_socket < 0) peer_socket = bound_at(peer);
             sender_port = peer;
@@ -356,7 +364,9 @@ static void run(const struct row *row)
             sendto(peer_socket, texts[sent], strlen(texts[sent]), 0, (struct sockaddr *)&to, sizeof to);
             sent++;
         } else if (!strcmp(ev, "close")) {
-            printf("%s: close answered %d\n", row->name, close(r));
+            const char *name2 = row->name;
+            int close1 = close(r);
+            printf("%s: close answered %d\n", name2, close1);
             closed = 1;
         } else if (!strcmp(ev, "park")) {
             int i = 0;

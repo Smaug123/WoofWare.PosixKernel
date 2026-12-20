@@ -648,10 +648,12 @@ static struct outcome run_trial(const struct row *row)
 
     struct outcome o;
     memset(&o, 0, sizeof o);
-    o.first_ms = (int)((now_ns() - front->entered_ns) / 1000000);
+    int64_t now_ns1 = now_ns();
+    o.first_ms = (int)((now_ns1 - front->entered_ns) / 1000000);
     event(row, row->first, front, deadline_ns, 1);
     o.woken = wait_until_woken(front, row->first == E_DEADLINE ? 1000000000LL : 200000000LL);
-    o.woken_ms = (int)((now_ns() - front->entered_ns) / 1000000);
+    int64_t now_ns2 = now_ns();
+    o.woken_ms = (int)((now_ns2 - front->entered_ns) / 1000000);
     // Darwin's close of a kqueue waits for the sleeper to leave its kevent,
     // and its close of a pipe's read end for a writer asleep on the pipe to
     // leave its write (measured: no trial with that close first held), so

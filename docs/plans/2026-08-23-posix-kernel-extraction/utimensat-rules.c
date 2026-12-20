@@ -340,7 +340,12 @@ static void snap_all(void) {
 }
 
 static void diff_all(void) {
-    for (int i = 0; i < NOBJECTS; i++) pdiff(objects[i], before[i], lsnap(objects[i]));
+    for (int i = 0; i < NOBJECTS; i++) {
+        const char *objects1 = objects[i];
+        struct snap before1 = before[i];
+        struct snap lsnap1 = lsnap(objects[i]);
+        pdiff(objects1, before1, lsnap1);
+    }
     pdone();
 }
 
@@ -394,7 +399,8 @@ static void effect_body(long pt, long flagsix) {
     settle();
     snap_all();
     now(&t_before);
-    int r = call(AT_FDCWD, p, times_of(tl), flagsix ? nofollow : 0);
+    const struct timespec *times_of1 = times_of(tl);
+    int r = call(AT_FDCWD, p, times_of1, flagsix ? nofollow : 0);
     now(&t_after);
     printf("%s\t", en(r));
     diff_all();
@@ -505,7 +511,8 @@ static void nullfd_body(long kt, long fi) {
     settle();
     snap_all();
     now(&t_before);
-    int r = call(fd, NULL, times_of(tl), nullfd_flags[fi]);
+    const struct timespec *times_of2 = times_of(tl);
+    int r = call(fd, NULL, times_of2, nullfd_flags[fi]);
     now(&t_after);
     printf("%s\t", en(r));
     if (pipe_kind || sock_kind) {
@@ -549,7 +556,9 @@ static void empty_body(long kp, long ft) {
     settle();
     snap_all();
     now(&t_before);
-    int r = call(fd, strcmp(path, "NULL") == 0 ? NULL : path, times_of(empty_times[ft % 2]), empty_flags[ft / 2]);
+    const char *strcmp1 = strcmp(path, "NULL") == 0 ? NULL : path;
+    const struct timespec *times_of3 = times_of(empty_times[ft % 2]);
+    int r = call(fd, strcmp1, times_of3, empty_flags[ft / 2]);
     now(&t_after);
     printf("%s\t", en(r));
     if (pipe_kind) {
@@ -686,7 +695,8 @@ static void order_body(long row, long unused) {
     settle();
     snap_all();
     now(&t_before);
-    int r = call(fd, path_of(o->path), t, o->flags);
+    const char *path_of1 = path_of(o->path);
+    int r = call(fd, path_of1, t, o->flags);
     now(&t_after);
     printf("%s\t", en(r));
     diff_all();

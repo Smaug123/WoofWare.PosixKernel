@@ -144,7 +144,10 @@ static const size_t counts[] = {0, 1, 65536, 0, 1, 4096, 65507, 65508, 65527, 65
 
 static void one(int domain, int type, int phase, int nonblock, int op) {
     const char *opname = op < READS ? "read" : "write";
-    printf("%-5s %-9s %-17s %-8s %-5s %7zu: ", domname(domain), typename(type), phasename(phase),
+    const char *domname1 = domname(domain);
+    const char *typename1 = typename(type);
+    const char *phasename1 = phasename(phase);
+    printf("%-5s %-9s %-17s %-8s %-5s %7zu: ", domname1, typename1, phasename1,
            nonblock ? "nonblock" : "block", opname, counts[op]);
     fflush(stdout);
     pid_t c = fork();
@@ -171,7 +174,9 @@ static void one(int domain, int type, int phase, int nonblock, int op) {
             pthread_create(&t, NULL, worker_write, &j);
             pthread_join(t, NULL);
             usleep(20 * 1000);
-            printf("-> %zd %s; SIGPIPE handler ran %d time(s)", j.r, j.r < 0 ? errname(j.e) : "", (int)handled);
+            ssize_t r1 = j.r;
+            const char *r2 = j.r < 0 ? errname(j.e) : "";
+            printf("-> %zd %s; SIGPIPE handler ran %d time(s)", r1, r2, (int)handled);
             if (handled) {
                 const char *which_thread = pthread_equal(handler_thread, t) ? "writing" : "main";
                 const char *when = handled_before_return ? "before" : "after";

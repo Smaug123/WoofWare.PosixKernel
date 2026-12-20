@@ -247,7 +247,8 @@ static void emlink(const char *dir) {
     }
     struct stat s;
     stat(p, &s);
-    printf("EMLINK\t%s\tlinks=%d\tthen=%s\tst_nlink=%ld\n", dir, made, err ? en(err) : "none", (long)s.st_nlink);
+    const char *err1 = err ? en(err) : "none";
+    printf("EMLINK\t%s\tlinks=%d\tthen=%s\tst_nlink=%ld\n", dir, made, err1, (long)s.st_nlink);
     for (int i = 0; i < made; i++) {
         char q[PATH_MAX];
         snprintf(q, sizeof q, "%s/l%d", dir, i);

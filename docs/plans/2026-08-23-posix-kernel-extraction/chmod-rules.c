@@ -153,8 +153,11 @@ static const char *moved(const struct stat *before, const struct stat *after) {
     static int next = 0;
     next = (next + 1) % 4;
     char *out = ring[next];
-    snprintf(out, sizeof ring[next], "atime=%s mtime=%s ctime=%s", same(ATIM(*before), ATIM(*after)) ? "kept" : "moved",
-             same(MTIM(*before), MTIM(*after)) ? "kept" : "moved", same(CTIM(*before), CTIM(*after)) ? "kept" : "moved");
+    char *same1 = same(ATIM(*before), ATIM(*after)) ? "kept" : "moved";
+    char *same2 = same(MTIM(*before), MTIM(*after)) ? "kept" : "moved";
+    char *same3 = same(CTIM(*before), CTIM(*after)) ? "kept" : "moved";
+    snprintf(out, sizeof ring[next], "atime=%s mtime=%s ctime=%s", same1,
+             same2, same3);
     return out;
 }
 
@@ -309,8 +312,11 @@ static void timestamps_body(const standing_row *row, const char *dir) {
             const char *movedTimes = moved(&b, &a);
             p("TIMES\t%s\t%s\tfchmod(same %04o)\t%s\tafter=%04o\t%s\n", row->label, isdir ? "dir" : "file", b.st_mode & 07777, eName, a.st_mode & 07777, movedTimes);
             close(fd);
-        } else
-            p("TIMES\t%s\t%s\tfchmod: open %s\n", row->label, isdir ? "dir" : "file", en(errno));
+        } else {
+            const char *label1 = row->label;
+            const char *en1 = en(errno);
+            p("TIMES\t%s\t%s\tfchmod: open %s\n", label1, isdir ? "dir" : "file", en1);
+        }
         chmod(t, (mode_t)start);
     }
 }
@@ -501,7 +507,9 @@ static void foreign_row(const char *label, const char *pth) {
     int fd = open(pth, O_RDONLY);
     if (fd >= 0) {
         e = R(fchmod(fd, b.st_mode & 07777));
-        p("FOREIGN\t%s\t%s\tfchmod(current %04o)\t%s\n", label, pth, b.st_mode & 07777, en(e));
+        int st_mode1 = b.st_mode & 07777;
+        const char *en2 = en(e);
+        p("FOREIGN\t%s\t%s\tfchmod(current %04o)\t%s\n", label, pth, st_mode1, en2);
         close(fd);
     } else
         p("FOREIGN\t%s\t%s\tfchmod: open %s\n", label, pth, en(errno));
@@ -552,7 +560,11 @@ static void path_row(const char *label, const char *pth, int mode, const char *w
     int before = watch ? lmode_of(watch) : -1;
     int e = R(chmod(pth, (mode_t)mode));
     p("PATH\t%s\tchmod(%04o)\t%s", label, mode, en(e));
-    if (watch) p("\t%s: %04o -> %04o", watch + strlen(base) + 1, before, lmode_of(watch));
+    if (watch) {
+        const char *watch1 = watch + strlen(base) + 1;
+        int lmode_of1 = lmode_of(watch);
+        p("\t%s: %04o -> %04o", watch1, before, lmode_of1);
+    }
     p("\n");
 }
 
@@ -582,7 +594,9 @@ static void paths(void) {
     path_row("a link to a file: the target changes", lf, 0640, f);
     lstat(lf, &la);
     stat(lf, &ta);
-    p("PATH\tthe link itself\tmode %04o -> %04o\t%s\n", linkmode, la.st_mode & 07777, moved(&lb, &la));
+    int st_mode2 = la.st_mode & 07777;
+    const char *moved1 = moved(&lb, &la);
+    p("PATH\tthe link itself\tmode %04o -> %04o\t%s\n", linkmode, st_mode2, moved1);
     p("PATH\tthe target\t%s\n", moved(&tb, &ta));
     path_row("a link to a directory", ld, 0750, d);
     snprintf(a, sizeof a, "%s/", ld);
@@ -667,7 +681,9 @@ static void descriptors(void) {
     for (unsigned i = 0; i < sizeof socks / sizeof socks[0]; i++) {
         int s = socket(socks[i].domain, socks[i].type, 0);
         if (s < 0) {
-            p("FCHMOD\t%s\tsocket: %s\n", socks[i].label, en(errno));
+            const char *label2 = socks[i].label;
+            const char *en3 = en(errno);
+            p("FCHMOD\t%s\tsocket: %s\n", label2, en3);
             continue;
         }
         fd_row(socks[i].label, s, 0600);

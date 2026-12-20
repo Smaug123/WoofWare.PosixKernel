@@ -219,7 +219,10 @@ static void lchown_body(int which, int via_at) {
     int r = via_at ? raw_fchownat(AT_FDCWD, p, (uid_t)-1, getegid(), AT_SYMLINK_NOFOLLOW) : rc(lchown(p, (uid_t)-1, getegid()));
     struct stat st;
     if (lstat(p, &st) < 0) printf("%s -", en(r));
-    else printf("%s %d:%d", en(r), (int)st.st_uid, (int)st.st_gid);
+    else {
+        const char *en1 = en(r);
+        printf("%s %d:%d", en1, (int)st.st_uid, (int)st.st_gid);
+    }
 }
 
 // ------------------------------------------------------------------ LINKMODE
@@ -276,7 +279,10 @@ static void linkmode_body(int in_group, int unused) {
     }
     printf("group=%d", (int)st.st_gid);
     for (int e = 0; e < 256; e++)
-        if (counts[e]) printf("\t%s=%d", en(e), counts[e]);
+        if (counts[e]) {
+            const char *en2 = en(e);
+            printf("\t%s=%d", en2, counts[e]);
+        }
     printf("\tmismatches=%d\tfailures-left-mode=%d", mismatches, unchanged_failures);
 }
 
@@ -312,10 +318,17 @@ static void times_body(int mode, int unused) {
     usleep(20000);
     int r = raw_fchmodat(AT_FDCWD, "lf", (mode_t)mode, AT_SYMLINK_NOFOLLOW);
     if (lstat("lf", &la) < 0 || stat("f", &ta) < 0) die("stat after");
-    printf("%s\tlink atime=%s mtime=%s ctime=%s\ttarget atime=%s mtime=%s ctime=%s", en(r),
-           same_ts(lb.ATIM, la.ATIM) ? "kept" : "moved", same_ts(lb.MTIM, la.MTIM) ? "kept" : "moved",
-           same_ts(lb.CTIM, la.CTIM) ? "kept" : "moved", same_ts(tb.ATIM, ta.ATIM) ? "kept" : "moved",
-           same_ts(tb.MTIM, ta.MTIM) ? "kept" : "moved", same_ts(tb.CTIM, ta.CTIM) ? "kept" : "moved");
+    const char *en3 = en(r);
+    char *same_ts1 = same_ts(lb.ATIM, la.ATIM) ? "kept" : "moved";
+    char *same_ts2 = same_ts(lb.MTIM, la.MTIM) ? "kept" : "moved";
+    char *same_ts3 = same_ts(lb.CTIM, la.CTIM) ? "kept" : "moved";
+    char *same_ts4 = same_ts(tb.ATIM, ta.ATIM) ? "kept" : "moved";
+    char *same_ts5 = same_ts(tb.MTIM, ta.MTIM) ? "kept" : "moved";
+    char *same_ts6 = same_ts(tb.CTIM, ta.CTIM) ? "kept" : "moved";
+    printf("%s\tlink atime=%s mtime=%s ctime=%s\ttarget atime=%s mtime=%s ctime=%s", en3,
+           same_ts1, same_ts2,
+           same_ts3, same_ts4,
+           same_ts5, same_ts6);
 }
 
 #ifdef __APPLE__
@@ -483,7 +496,11 @@ static void empty_rows(void) {
         for (int k = 0; k < NKINDS; k++) {
             if (caller == 0 && k == 15) continue;
             struct outcome ref = run_empty(k, op, 4);
-            printf("EMPTY\tcaller=%d\t%s\t%s\tref=%s", (int)caller, oplabel[op], kinds[k], ref.answer < 0 ? "died" : en(ref.answer));
+            int caller1 = (int)caller;
+            const char *oplabel1 = oplabel[op];
+            const char *kinds1 = kinds[k];
+            const char *answer1 = ref.answer < 0 ? "died" : en(ref.answer);
+            printf("EMPTY\tcaller=%d\t%s\t%s\tref=%s", caller1, oplabel1, kinds1, answer1);
             for (int shape = 0; shape < 4; shape++) {
                 struct outcome o = run_empty(k, op, shape);
                 printf("\t%s=", emptylabel[shape]);

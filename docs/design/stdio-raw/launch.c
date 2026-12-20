@@ -44,8 +44,10 @@ static void one(int fd) {
     int poserr = pos < 0 ? errno : 0;
     struct pollfd p = {fd, POLLIN | POLLOUT, 0};
     poll(&p, 1, 0);
-    fprintf(out, "fd %d: accmode %d nonblock %d append %d cloexec %d | %s mode %#o size %lld rdev %#llx | isatty %d (errno %d) | lseek %lld (errno %d) | poll %#x\n",
-            fd, fl & O_ACCMODE, !!(fl & O_NONBLOCK), !!(fl & O_APPEND), fdfl & FD_CLOEXEC, kind(st.st_mode),
+    FILE *out1 = out;
+    const char *kind1 = kind(st.st_mode);
+    fprintf(out1, "fd %d: accmode %d nonblock %d append %d cloexec %d | %s mode %#o size %lld rdev %#llx | isatty %d (errno %d) | lseek %lld (errno %d) | poll %#x\n",
+            fd, fl & O_ACCMODE, !!(fl & O_NONBLOCK), !!(fl & O_APPEND), fdfl & FD_CLOEXEC, kind1,
             (unsigned)st.st_mode, (long long)st.st_size, (unsigned long long)st.st_rdev, tty, ttyerr, (long long)pos, poserr,
             p.revents);
 }

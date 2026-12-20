@@ -88,7 +88,8 @@ int main(int argc, char **argv) {
     snprintf(root, sizeof root, "%s/dirprobe-mutate", argv[1]);
     rmrf(root);
     mkdir(root, 0755);
-    printf("FLAVOUR %s fs=%s seed=%s\n", FLAVOUR, fsname(root), argv[2]);
+    const char *fsname1 = fsname(root);
+    printf("FLAVOUR %s fs=%s seed=%s\n", FLAVOUR, fsname1, argv[2]);
     char p[4096], q[4096];
     static char out[1 << 16], out2[1 << 16];
 
@@ -146,7 +147,8 @@ int main(int argc, char **argv) {
         for (int i = 0; i < s.count; i++) { pth(p, d, s.n[perm[i]]); touch(p); }
         list(d, out, sizeof out);
         int op = rnd() % 9;
-        int k = rnd() % (s.count + 1);
+        unsigned int rnd1 = rnd();
+        int k = rnd1 % (s.count + 1);
         printf("MUTATE t=%d op=%s k=%d before=%s\n", t, opnames[op], k, out);
         int fd = open(d, O_RDONLY | O_DIRECTORY);
         char seen[64][32]; int nseen = 0;

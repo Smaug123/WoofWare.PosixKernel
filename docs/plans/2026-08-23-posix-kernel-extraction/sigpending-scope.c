@@ -250,9 +250,15 @@ int main(void)
     struct utsname u;
     uname(&u);
     printf("# %s %s %s, uid %d\n", u.sysname, u.release, u.machine, (int)getuid());
+    unsigned long long bit1 = (unsigned long long)bit(SIGUSR1);
+    unsigned long long bit2 = (unsigned long long)bit(SIGUSR2);
+    unsigned long long bit3 = (unsigned long long)bit(SIGTERM);
+    unsigned long long bit4 = (unsigned long long)bit(SIGCONT);
+    unsigned long long bit5 = (unsigned long long)bit(SIGWINCH);
+    unsigned long long bit6 = (unsigned long long)bit(SIGURG);
     printf("# flavour %s USR1 %llx USR2 %llx TERM %llx CONT %llx WINCH %llx URG %llx\n", FLAVOUR,
-           (unsigned long long)bit(SIGUSR1), (unsigned long long)bit(SIGUSR2), (unsigned long long)bit(SIGTERM),
-           (unsigned long long)bit(SIGCONT), (unsigned long long)bit(SIGWINCH), (unsigned long long)bit(SIGURG));
+           bit1, bit2, bit3,
+           bit4, bit5, bit6);
 
     char tag[128];
     for (int second_sends = 0; second_sends <= 1; second_sends++) {
@@ -271,7 +277,8 @@ int main(void)
         { SIGUSR1, 1 }, { SIGWINCH, 0 }, { SIGURG, 0 }, { SIGCONT, 1 },
     };
     for (size_t i = 0; i < sizeof ignored / sizeof ignored[0]; i++) {
-        snprintf(tag, sizeof tag, "ignored %s %s", signame(ignored[i].sig), ignored[i].sig_ign ? "SIG_IGN" : "SIG_DFL");
+        const char *signame1 = signame(ignored[i].sig);
+        snprintf(tag, sizeof tag, "ignored %s %s", signame1, ignored[i].sig_ign ? "SIG_IGN" : "SIG_DFL");
         in_child(tag, ignored_body, &ignored[i]);
     }
 

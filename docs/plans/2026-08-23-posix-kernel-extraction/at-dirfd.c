@@ -288,7 +288,8 @@ struct at_cell { int call, dir, path; };
 static void at_body(void *v) {
     struct at_cell *c = v;
     int fd = setup(c->dir);
-    printf("%s", en(calls[c->call].fn(fd, path_of(c->path))));
+    const char *path_of2 = path_of(c->path);
+    printf("%s", en(calls[c->call].fn(fd, path_of2)));
 }
 
 // ORDER2: two-path calls with a bad argument on each side.
@@ -336,7 +337,9 @@ static const char *flagname[] = {"fstatat", "unlinkat", "fchmodat", "fchownat", 
 static void flag_body(void *v) {
     struct flag_cell *c = v;
     int fd = setup(c->dir);
-    printf("%s", en(flagged(c->which, fd, path_of(c->path), c->flags)));
+    int which1 = c->which;
+    const char *path_of1 = path_of(c->path);
+    printf("%s", en(flagged(which1, fd, path_of1, c->flags)));
 }
 
 int main(int argc, char **argv) {

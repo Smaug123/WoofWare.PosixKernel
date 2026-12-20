@@ -87,7 +87,8 @@ static void addr_text(const unsigned char *buf, int n) {
         unsigned flow, scope = 0;
         memcpy(&flow, buf + 4, 4);
         if (n >= 28) memcpy(&scope, buf + 24, 4);
-        printf(" family=AF_INET6 [%s]:%s flowinfo=%u scope=%u", text, sym(port), ntohl(flow), scope);
+        const char *sym1 = sym(port);
+        printf(" family=AF_INET6 [%s]:%s flowinfo=%u scope=%u", text, sym1, ntohl(flow), scope);
     } else {
         printf(" family=%d", family);
     }
@@ -222,13 +223,15 @@ static void section_a(void) {
     name_len("A2 after: getsockname cell 128", getsockname, s, 128);
     int one = -1; socklen_t ol = sizeof one;
     int r = getsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, &one, &ol);
-    printf("%-60s -> %s value=%d\n", "A2 after: getsockopt IPV6_V6ONLY", en(result(r)), one);
+    const char *en1 = en(result(r));
+    printf("%-60s -> %s value=%d\n", "A2 after: getsockopt IPV6_V6ONLY", en1, one);
     printf("%-60s -> %s\n", "A2 after: setsockopt IPV6_V6ONLY=1", en(result(set_int(s, IPPROTO_IPV6, IPV6_V6ONLY, 1))));
     printf("%-60s -> %s\n", "A2 after: setsockopt IPV6_V6ONLY=0", en(result(set_int(s, IPPROTO_IPV6, IPV6_V6ONLY, 0))));
     do_connect6("A2 again: connect ::ffff:127.0.0.1:L", s, sin6_of(1, INADDR_LOOPBACK, L), 28);
     struct sockaddr_in6 peer6; socklen_t pl = sizeof peer6;
     int srv = accept(l, (struct sockaddr *)&peer6, &pl);
-    printf("%-60s -> %s len=%d\n", "A2 accept on the AF_INET listener", en(srv >= 0 ? 0 : errno), (int)pl);
+    const char *en2 = en(srv >= 0 ? 0 : errno);
+    printf("%-60s -> %s len=%d\n", "A2 accept on the AF_INET listener", en2, (int)pl);
     name_len("A2 accepted: getsockname", getsockname, srv, 28);
     name_len("A2 accepted: getpeername", getpeername, srv, 28);
     // The accepted v4 end's peer port is the client's local port.
@@ -587,7 +590,8 @@ static void section_d(void) {
             unsigned char buf[64]; memset(buf, 0xAA, sizeof buf);
             socklen_t al = 28;
             int srv = accept(l, (struct sockaddr *)buf, &al);
-            printf("%-60s -> %s len=%d", "  accept, cell 28", en(srv >= 0 ? 0 : errno), (int)al);
+            const char *en3 = en(srv >= 0 ? 0 : errno);
+            printf("%-60s -> %s len=%d", "  accept, cell 28", en3, (int)al);
             if (srv >= 0) { addr_text(buf, (int)al); dump(buf, 28); }
             printf("\n");
             if (srv >= 0) {
@@ -596,7 +600,8 @@ static void section_d(void) {
                 name_len("  client: getpeername", getpeername, c, 16);
                 int v = -1; socklen_t vl = sizeof v;
                 int r = getsockopt(srv, IPPROTO_IPV6, IPV6_V6ONLY, &v, &vl);
-                printf("%-60s -> %s value=%d\n", "  accepted: getsockopt IPV6_V6ONLY", en(result(r)), v);
+                const char *en4 = en(result(r));
+                printf("%-60s -> %s value=%d\n", "  accepted: getsockopt IPV6_V6ONLY", en4, v);
                 close(srv);
             }
         }
@@ -607,7 +612,8 @@ static void section_d(void) {
             unsigned char buf[64]; memset(buf, 0xAA, sizeof buf);
             socklen_t al = 16;
             int srv = accept(l, (struct sockaddr *)buf, &al);
-            printf("%-60s -> %s len=%d", "  accept, cell 16", en(srv >= 0 ? 0 : errno), (int)al);
+            const char *en5 = en(srv >= 0 ? 0 : errno);
+            printf("%-60s -> %s len=%d", "  accept, cell 16", en5, (int)al);
             if (srv >= 0) { dump(buf, 16); close(srv); }
             printf("\n");
         }
@@ -822,7 +828,8 @@ static void section_g(void) {
         getsockopt(s, SOL_SOCKET, SO_SNDBUF, &snd, &n); n = sizeof rcv;
         getsockopt(s, SOL_SOCKET, SO_RCVBUF, &rcv, &n); n = sizeof mss;
         getsockopt(s, IPPROTO_TCP, TCP_MAXSEG, &mss, &n);
-        printf("G8 %-57s -> %s SO_SNDBUF=%d SO_RCVBUF=%d TCP_MAXSEG=%d\n", dual ? "dual-mode client" : "AF_INET client", en(e), snd, rcv, mss);
+        const char *en6 = en(e);
+        printf("G8 %-57s -> %s SO_SNDBUF=%d SO_RCVBUF=%d TCP_MAXSEG=%d\n", dual ? "dual-mode client" : "AF_INET client", en6, snd, rcv, mss);
         int srv = accept(l, NULL, NULL);
         close(srv);
         close(s);

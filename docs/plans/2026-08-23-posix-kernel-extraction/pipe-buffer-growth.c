@@ -50,7 +50,11 @@ int main(int argc, char **argv) {
                 // Aim at 16384 exactly, a little either side, or anywhere.
                 switch (rnd() % 4) {
                 case 0: n = 16384 - avail; break;
-                case 1: n = 16384 - avail + (int)(rnd() % 33) - 16; break;
+                case 1: {
+                    int value1 = 16384 - avail;
+                    int rnd1 = (int)(rnd() % 33);
+                    n = value1 + rnd1 - 16;
+                } break;
                 case 2: n = 1 + rnd() % 9000; break;
                 default: { int c[] = {1, 511, 512, 513, 4096, 8192, 8193, 15872, 15873, 16383, 16384, 16385}; n = c[rnd() % 12]; }
                 }

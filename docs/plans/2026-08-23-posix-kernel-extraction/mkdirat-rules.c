@@ -100,7 +100,10 @@ static int collect(const char *p, const struct stat *st, int flag, struct FTW *f
     (void)st;
     (void)flag;
     (void)ftw;
-    if (nseen < MAXSEEN && strlen(p) > celllen) snprintf(seen[nseen++], PATH_MAX, "%s", p + celllen + 1);
+    if (nseen < MAXSEEN && strlen(p) > celllen) {
+        char *seen1 = seen[nseen++];
+        snprintf(seen1, PATH_MAX, "%s", p + celllen + 1);
+    }
     return 0;
 }
 

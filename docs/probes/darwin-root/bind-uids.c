@@ -207,7 +207,10 @@ static holder hold(uid_t uid, int socket_first, int type, const char *addr, int 
 static int release(holder *h) {
     if (h->hold_w >= 0) close(h->hold_w);
     int st = 0;
-    if (h->pid > 0 && (waitpid(h->pid, &st, 0) != h->pid || !WIFEXITED(st) || WEXITSTATUS(st) != 0)) return -1;
+    if (h->pid > 0) {
+        pid_t waited = waitpid(h->pid, &st, 0);
+        if (waited != h->pid || !WIFEXITED(st) || WEXITSTATUS(st) != 0) return -1;
+    }
     return 0;
 }
 
@@ -215,9 +218,17 @@ static const char *result_text(int e) {
     static char b[4][48];
     static int k;
     k = (k + 1) % 4;
-    if (e <= -100) snprintf(b[k], sizeof b[k], "SKIP(become: %s, needs root)", en(-100 - e));
+    if (e <= -100) {
+        char *b1 = b[k];
+        const char *en1 = en(-100 - e);
+        snprintf(b1, sizeof b[k], "SKIP(become: %s, needs root)", en1);
+    }
     else if (e < 0) snprintf(b[k], sizeof b[k], "SKIP(probe failure)");
-    else snprintf(b[k], sizeof b[k], "%s", en(e));
+    else {
+        char *b2 = b[k];
+        const char *en2 = en(e);
+        snprintf(b2, sizeof b[k], "%s", en2);
+    }
     return b[k];
 }
 

@@ -136,7 +136,10 @@ static int collect(const char *p, const struct stat *st, int flag, struct FTW *f
     (void)st;
     (void)flag;
     (void)ftw;
-    if (nseen < MAXSEEN && strlen(p) > celllen) snprintf(seen[nseen++], PATH_MAX, "%s", p + celllen + 1);
+    if (nseen < MAXSEEN && strlen(p) > celllen) {
+        char *seen1 = seen[nseen++];
+        snprintf(seen1, PATH_MAX, "%s", p + celllen + 1);
+    }
     return 0;
 }
 
@@ -216,7 +219,8 @@ static void show(int r, int err, const char *path, int fd) {
         const char *gid = st.st_gid == parent.st_gid ? (st.st_gid == getegid() ? "both" : "parent")
                           : st.st_gid == getegid()   ? "egid"
                                                      : "other";
-        printf(":%s:mode=%04o", kind(st.st_mode), (unsigned)(st.st_mode & 07777));
+        const char *kind1 = kind(st.st_mode);
+        printf(":%s:mode=%04o", kind1, (unsigned)(st.st_mode & 07777));
         if (st.st_rdev != 0) printf(":rdev=%u,%u", (unsigned)major(st.st_rdev), (unsigned)minor(st.st_rdev));
         printf(":gid=%s", gid);
     }
@@ -343,11 +347,22 @@ static void times_body(const struct args *a) {
         return;
     }
     if (stat(".", &after) < 0 || stat("nx", &made) < 0) die("stat after");
+    long long afterMtime = ns(MTIM(after));
+    long long beforeMtime = ns(MTIM(before));
+    char *ns1 = afterMtime != beforeMtime ? "moved" : "kept";
+    long long afterCtime = ns(CTIM(after));
+    long long beforeCtime = ns(CTIM(before));
+    char *ns2 = afterCtime != beforeCtime ? "moved" : "kept";
+    long long madeAtime = ns(ATIM(made));
+    long long madeMtime = ns(MTIM(made));
+    long long madeCtime = ns(CTIM(made));
+    char *ns3 = madeAtime == madeMtime && madeMtime == madeCtime ? "yes" : "no";
+    char *ns4 = madeMtime == afterMtime ? "yes" : "no";
     printf("ok:dir-mtime=%s:dir-ctime=%s:new-a=m=c=%s:new-m=dir-m=%s:size=%lld:nlink=%d",
-           ns(MTIM(after)) != ns(MTIM(before)) ? "moved" : "kept",
-           ns(CTIM(after)) != ns(CTIM(before)) ? "moved" : "kept",
-           ns(ATIM(made)) == ns(MTIM(made)) && ns(MTIM(made)) == ns(CTIM(made)) ? "yes" : "no",
-           ns(MTIM(made)) == ns(MTIM(after)) ? "yes" : "no", (long long)made.st_size, (int)made.st_nlink);
+           ns1,
+           ns2,
+           ns3,
+           ns4, (long long)made.st_size, (int)made.st_nlink);
 }
 
 static int callerid(void) { return (int)(caller == 0 ? geteuid() : caller); }
@@ -411,7 +426,8 @@ int main(int argc, char **argv) {
         const unsigned pathtypes[][2] = {{S_IFIFO, 0}, {S_IFSOCK, 0}, {S_IFCHR, 0x103}, {S_IFBLK, 0x103}, {S_IFCHR, 0}};
         const char *pathtypename[] = {"fifo", "sock", "chr:1,3", "blk:1,3", "chr:0,0"};
         for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
-            printf("PATHTYPE\t%s\tcaller=%d\t%s", fs, callerid(), names[i][0]);
+            int callerid1 = callerid();
+            printf("PATHTYPE\t%s\tcaller=%d\t%s", fs, callerid1, names[i][0]);
             for (size_t t = 0; t < sizeof pathtypes / sizeof pathtypes[0]; t++) {
                 unsigned dev = pathtypes[t][1] == 0 ? 0 : (unsigned)makedev(1, 3);
                 struct args a = {names[i][1], pathtypes[t][0] | 0644, dev, 022, 1};
@@ -430,7 +446,8 @@ int main(int argc, char **argv) {
         for (size_t t = 0; t < sizeof types / sizeof types[0]; t++)
             for (int d = 0; d < 2; d++) {
                 unsigned dev = d == 0 ? 0 : (unsigned)makedev(1, 3);
-                printf("TYPE\t%s\tcaller=%d\ttype=0%06o\tdev=%s", fs, callerid(), types[t], d == 0 ? "0" : "1,3");
+                int callerid2 = callerid();
+                printf("TYPE\t%s\tcaller=%d\ttype=0%06o\tdev=%s", fs, callerid2, types[t], d == 0 ? "0" : "1,3");
                 for (size_t g = 0; g < sizeof targets / sizeof targets[0]; g++) {
                     struct args a = {targets[g][1], types[t] | 0644, dev, 022, 0};
                     printf("\t%s=", targets[g][0]);
@@ -442,7 +459,8 @@ int main(int argc, char **argv) {
                 printf("\n");
             }
         for (size_t w = 0; w < sizeof wide / sizeof wide[0]; w++) {
-            printf("WIDE\t%s\tcaller=%d\tmode=0x%08x", fs, callerid(), wide[w]);
+            int callerid3 = callerid();
+            printf("WIDE\t%s\tcaller=%d\tmode=0x%08x", fs, callerid3, wide[w]);
             struct args a = {"nx", wide[w], 0, 022, 0};
             printf("\tnx=");
             in_child(type_body, &a);
@@ -451,7 +469,8 @@ int main(int argc, char **argv) {
         const char *dirfds[] = {"dir", "file", "minus1"};
         for (size_t t = 0; t < sizeof ordertypes / sizeof ordertypes[0]; t++)
             for (int d = 0; d < 3; d++) {
-                printf("ORDER\t%s\tcaller=%d\ttype=0%06o\tdirfd=%s", fs, callerid(), ordertypes[t], dirfds[d]);
+                int callerid4 = callerid();
+                printf("ORDER\t%s\tcaller=%d\ttype=0%06o\tdirfd=%s", fs, callerid4, ordertypes[t], dirfds[d]);
                 for (size_t p = 0; p < sizeof orderpaths / sizeof orderpaths[0]; p++) {
                     // A device's number, so an unprivileged S_IFCHR is not a
                     // whiteout.
@@ -463,7 +482,8 @@ int main(int argc, char **argv) {
             }
         const char *timecalls[] = {"mknod", "open"};
         for (int how = 0; how < 2; how++) {
-            printf("TIMES\t%s\tcaller=%d\t%s=", fs, callerid(), timecalls[how]);
+            int callerid5 = callerid();
+            printf("TIMES\t%s\tcaller=%d\t%s=", fs, callerid5, timecalls[how]);
             struct args a = {"nx", 0, 0, 022, how};
             in_child(times_body, &a);
             printf("\n");

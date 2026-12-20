@@ -156,7 +156,7 @@ int main(void) {
     c = refused_nonblocking(); soerr_len(c, "unmapped value, declared 4", 4, 0, 1); soerr(c, "then");
     close(c);
     c = refused_nonblocking();
-    { errno = 0; int rc = getsockopt(c, SOL_SOCKET, SO_ERROR, &(int){0}, unmapped);
+    { int value = 0; errno = 0; int rc = getsockopt(c, SOL_SOCKET, SO_ERROR, &value, unmapped);
       printf("    SO_ERROR %-24s rc=%d errno=%d\n", "unmapped length cell", rc, rc ? errno : 0); }
     soerr(c, "then");
     close(c);

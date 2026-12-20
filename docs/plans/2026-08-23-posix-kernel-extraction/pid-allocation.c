@@ -100,7 +100,7 @@ static long spawn_and_join(void) {
     slot_t s;
     pthread_t t;
     int err = start(report, &s, &t);
-    if (err != 0) { fprintf(stderr, "pthread_create: %s\n", strerror(err)); exit(2); }
+    if (err != 0) { FILE *stderrp1 = stderr; char *strerror1 = strerror(err); fprintf(stderrp1, "pthread_create: %s\n", strerror1); exit(2); }
     pthread_join(t, NULL);
     return s.tid;
 }

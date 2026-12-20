@@ -273,8 +273,11 @@ static void client_view(char *out, size_t size, int client)
     int e = errno;
     if (r == -2)
         snprintf(out, size, "revents=0 (nothing in 200ms)");
-    else if (r < 0)
-        snprintf(out, size, "revents=0x%x recv=%s", p.revents, en(e));
+    else if (r < 0) {
+        int revents1 = p.revents;
+        const char *en1 = en(e);
+        snprintf(out, size, "revents=0x%x recv=%s", revents1, en1);
+    }
     else
         snprintf(out, size, "revents=0x%x recv=%zd", p.revents, r);
 }
@@ -507,8 +510,10 @@ static void order_section(void)
             char extra[160];
             int again = accept(l, NULL, NULL);
             int againErrno = again >= 0 ? 0 : errno;
-            snprintf(extra, sizeof extra, "%s; then accept=%s", cell == w ? " cell=kept" : " cell=written",
-                     en(againErrno));
+            char *cell1 = cell == w ? " cell=kept" : " cell=written";
+            const char *en2 = en(againErrno);
+            snprintf(extra, sizeof extra, "%s; then accept=%s", cell1,
+                     en2);
             order_row("O3 accept unmapped, one queued", len, r, e, extra);
             if (r >= 0) close(r);
             if (again >= 0) close(again);
@@ -538,8 +543,10 @@ static void order_section(void)
             char extra[160];
             int again = accept(l, NULL, NULL);
             int againErrno = again >= 0 ? 0 : errno;
-            snprintf(extra, sizeof extra, "%s; then accept=%s", cell == w ? " cell=kept" : " cell=written",
-                     en(againErrno));
+            char *cell2 = cell == w ? " cell=kept" : " cell=written";
+            const char *en3 = en(againErrno);
+            snprintf(extra, sizeof extra, "%s; then accept=%s", cell2,
+                     en3);
             order_row("O4 accept NULL, one queued", len, r, e, extra);
             if (r >= 0) close(r);
             if (again >= 0) close(again);

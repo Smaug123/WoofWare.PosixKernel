@@ -45,7 +45,7 @@
 
 static void check(const char *what, int ok)
 {
-    if (!ok) { fprintf(stderr, "%s: %s\n", what, strerror(errno)); exit(1); }
+    if (!ok) { FILE *stderr1 = stderr; char *strerror1 = strerror(errno); fprintf(stderr1, "%s: %s\n", what, strerror1); exit(1); }
 }
 
 static const char *maskName(uint32_t m)
@@ -80,7 +80,10 @@ static const char *drain(int fd)
         for (char *p = buf; p < buf + n;) {
             struct inotify_event *e = (struct inotify_event *)p;
             char one[256];
-            snprintf(one, sizeof one, "%swd=%d %s%s%s", out[0] ? " | " : "", e->wd, maskName(e->mask),
+            char *out1 = out[0] ? " | " : "";
+            int wd1 = e->wd;
+            const char *maskName1 = maskName(e->mask);
+            snprintf(one, sizeof one, "%swd=%d %s%s%s", out1, wd1, maskName1,
                      e->len ? " " : "", e->len ? e->name : "");
             strcat(out, one);
             p += sizeof *e + e->len;
@@ -144,9 +147,13 @@ static void twoNames(const char *d, const char *first, const char *second)
     check("link", link(path, other) == 0);
     drain(fd);
     check("unlink", unlink(first) == 0);
-    printf("%s-unlink-%s\t%s\n", d, strrchr(first, '/') + 1, drain(fd));
+    const char *firstName = strrchr(first, '/') + 1;
+    const char *firstEvents = drain(fd);
+    printf("%s-unlink-%s\t%s\n", d, firstName, firstEvents);
     check("unlink", unlink(second) == 0);
-    printf("%s-unlink-%s\t%s\n", d, strrchr(second, '/') + 1, drain(fd));
+    const char *secondName = strrchr(second, '/') + 1;
+    const char *secondEvents = drain(fd);
+    printf("%s-unlink-%s\t%s\n", d, secondName, secondEvents);
     check("close", close(s) == 0);
     printf("%s-close\t%s\n", d, drain(fd));
     close(fd);

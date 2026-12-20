@@ -61,7 +61,11 @@ static const char *rc(long result)
     static char b[8][48];
     static int k = 0;
     k = (k + 1) % 8;
-    if (result < 0) snprintf(b[k], sizeof b[k], "-1 %s", en(errno));
+    if (result < 0) {
+        char *b1 = b[k];
+        const char *en1 = en(errno);
+        snprintf(b1, sizeof b[k], "-1 %s", en1);
+    }
     else snprintf(b[k], sizeof b[k], "%ld", result);
     return b[k];
 }

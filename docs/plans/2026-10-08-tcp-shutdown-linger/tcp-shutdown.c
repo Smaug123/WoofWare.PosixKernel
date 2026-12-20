@@ -588,7 +588,9 @@ static void section_t(void)
             const char *second = do_shutdown(c, hows[b]);
             const char *rc = rdy(c);
             const char *rp = rdy(p);
-            printf("T\tidle\t%s then %s\t%s,%s\trdy(c)\t%s\trdy(p)\t%s\n", how_name(hows[a]), how_name(hows[b]), first,
+            const char *how_name1 = how_name(hows[a]);
+            const char *how_name2 = how_name(hows[b]);
+            printf("T\tidle\t%s then %s\t%s,%s\trdy(c)\t%s\trdy(p)\t%s\n", how_name1, how_name2, first,
                    second, rc, rp);
             discard(c);
             discard(p);
@@ -1019,12 +1021,18 @@ static void section_e(void)
             prepare(s, c, p);
             int ep = edge_port(c, p);
             char tag[64];
-            snprintf(tag, sizeof tag, "%s\t%s\tdrain", start_name[s], how_name(hows[h]));
+            const char *start_name1 = start_name[s];
+            const char *how_name3 = how_name(hows[h]);
+            snprintf(tag, sizeof tag, "%s\t%s\tdrain", start_name1, how_name3);
             edges(tag, c, p, ep, mark);
-            snprintf(tag, sizeof tag, "%s\t%s\tagain", start_name[s], how_name(hows[h]));
+            const char *start_name2 = start_name[s];
+            const char *how_name4 = how_name(hows[h]);
+            snprintf(tag, sizeof tag, "%s\t%s\tagain", start_name2, how_name4);
             edges(tag, c, p, ep, mark);
             do_shutdown(c, hows[h]);
-            snprintf(tag, sizeof tag, "%s\t%s\tafter", start_name[s], how_name(hows[h]));
+            const char *start_name3 = start_name[s];
+            const char *how_name5 = how_name(hows[h]);
+            snprintf(tag, sizeof tag, "%s\t%s\tafter", start_name3, how_name5);
             edges(tag, c, p, ep, mark);
             close(ep);
             discard(c);
@@ -1091,7 +1099,8 @@ static void section_e(void)
         int n0 = epoll_wait(ep, &out, 1, 0);
         const char *r = do_shutdown(l, hows[h]);
         int n = epoll_wait(ep, &out, 1, 0);
-        printf("E\tlistener\t%s\tdrain n=%d shutdown=%s after=0x%x\n", how_name(hows[h]), n0, r, n > 0 ? out.events : 0);
+        const char *how_name7 = how_name(hows[h]);
+        printf("E\tlistener\t%s\tdrain n=%d shutdown=%s after=0x%x\n", how_name7, n0, r, n > 0 ? out.events : 0);
 #else
         int ep = kqueue();
         struct kevent ch;
@@ -1102,9 +1111,11 @@ static void section_e(void)
         int n0 = kevent(ep, NULL, 0, &out, 1, &zero);
         const char *r = do_shutdown(l, hows[h]);
         int n = kevent(ep, NULL, 0, &out, 1, &zero);
-        if (n > 0)
-            printf("E\tlistener\t%s\tdrain n=%d shutdown=%s after=read %lld%s/%u\n", how_name(hows[h]), n0, r,
+        if (n > 0) {
+            const char *how_name6 = how_name(hows[h]);
+            printf("E\tlistener\t%s\tdrain n=%d shutdown=%s after=read %lld%s/%u\n", how_name6, n0, r,
                    (long long)out.data, (out.flags & EV_EOF) ? "/EOF" : "", out.fflags);
+        }
         else
             printf("E\tlistener\t%s\tdrain n=%d shutdown=%s after=-\n", how_name(hows[h]), n0, r);
 #endif

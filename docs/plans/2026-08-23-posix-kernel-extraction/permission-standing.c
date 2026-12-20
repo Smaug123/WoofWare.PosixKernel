@@ -599,7 +599,11 @@ static void strip_sweep_darwin(const char *label, const char *dir) {
             int got = mode_of(t);
             int want = predict_strip_darwin(op == 0 ? 0 : 1, mode);
             if (rc != 0 || got != want) {
-                if (mismatches < 8) p("STRIP-MISMATCH\t%s\t%s\tbefore=%04o\trc=%s\tgot=%04o\twant=%04o\n", label, strip_ops[op], mode, en(rc), got, want);
+                if (mismatches < 8) {
+                    const char *strip_ops1 = strip_ops[op];
+                    const char *en1 = en(rc);
+                    p("STRIP-MISMATCH\t%s\t%s\tbefore=%04o\trc=%s\tgot=%04o\twant=%04o\n", label, strip_ops1, mode, en1, got, want);
+                }
                 mismatches++;
             }
             chmod(t, 0600);

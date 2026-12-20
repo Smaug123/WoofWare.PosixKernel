@@ -194,9 +194,13 @@ static const char *candidate(int reuse, uint32_t address, int port)
     if (reuse) set_reuse(n);
     struct sockaddr_in a = at(address, port);
     if (bind(n, (struct sockaddr *)&a, sizeof a) < 0) {
-        snprintf(b[i], 64, "bind-%s", ename(errno));
+        char *b1 = b[i];
+        const char *ename1 = ename(errno);
+        snprintf(b1, 64, "bind-%s", ename1);
     } else if (listen(n, 4) < 0) {
-        snprintf(b[i], 64, "bind-ok listen-%s", ename(errno));
+        char *b2 = b[i];
+        const char *ename2 = ename(errno);
+        snprintf(b2, 64, "bind-ok listen-%s", ename2);
     } else {
         snprintf(b[i], 64, "bind-ok listen-ok");
     }

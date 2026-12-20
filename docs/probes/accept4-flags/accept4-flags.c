@@ -241,8 +241,10 @@ static void section_c(void)
             unsigned short port;
             int l = listener(nb, &port);
             int c = connect_to(port);
-            printf("C %s listener, flags %-16s -> %s", nb ? "non-blocking" : "blocking    ", names[i],
-                   describe(accept4(l, NULL, NULL, words[i])));
+            const char *names1 = names[i];
+            const char *describe1 = describe(accept4(l, NULL, NULL, words[i]));
+            printf("C %s listener, flags %-16s -> %s", nb ? "non-blocking" : "blocking    ", names1,
+                   describe1);
             printf("; listener nonblock=%d\n", (fcntl(l, F_GETFL) & O_NONBLOCK) != 0);
             close(c);
             close(l);

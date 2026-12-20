@@ -125,8 +125,10 @@ static void show_write(const char *section, const char *path, const char *text)
     char r[64], u[64];
     read_file(RANGE, r, sizeof r);
     read_file(UNPRIV, u, sizeof u);
+    char *path1 = path == RANGE ? "ip_local_port_range" : "ip_unprivileged_port_start";
+    const char *err_name1 = err_name(e);
     printf("%s write %s \"%s\" -> %s | range=%s unprivileged_start=%s\n", section,
-           path == RANGE ? "ip_local_port_range" : "ip_unprivileged_port_start", text, err_name(e), r, u);
+           path1, text, err_name1, r, u);
 }
 
 static struct sockaddr_in at(const char *addr, int port)

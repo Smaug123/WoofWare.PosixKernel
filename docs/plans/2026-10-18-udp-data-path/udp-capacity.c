@@ -64,7 +64,9 @@ static int count_held(int size, int paced, int prime)
     for (int sent = 0; sent < total; sent += batch) {
         for (int k = 0; k < batch; k++) {
             if (sendto(s, payload, size, 0, (struct sockaddr *)&a, sizeof a) < 0) {
-                fprintf(stderr, "sendto %d: %s\n", size, strerror(errno));
+                FILE *stderrp1 = stderr;
+                char *strerror1 = strerror(errno);
+                fprintf(stderrp1, "sendto %d: %s\n", size, strerror1);
                 exit(1);
             }
         }

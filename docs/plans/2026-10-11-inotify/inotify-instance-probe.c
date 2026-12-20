@@ -66,7 +66,11 @@ static const char *rc(long result)
     static char b[8][48];
     static int k = 0;
     k = (k + 1) % 8;
-    if (result < 0) snprintf(b[k], sizeof b[k], "-1 %s", en(errno));
+    if (result < 0) {
+        char *b1 = b[k];
+        const char *en1 = en(errno);
+        snprintf(b1, sizeof b[k], "-1 %s", en1);
+    }
     else snprintf(b[k], sizeof b[k], "%ld", result);
     return b[k];
 }
@@ -108,7 +112,9 @@ static void sectionF(void)
             close(fd);
         } else if (errno != EINVAL) {
             char b[48];
-            snprintf(b, sizeof b, "%sbit%d:%s", accepted[0] ? "," : "", bit, en(errno));
+            char *accepted1 = accepted[0] ? "," : "";
+            const char *en2 = en(errno);
+            snprintf(b, sizeof b, "%sbit%d:%s", accepted1, bit, en2);
             strcat(accepted, b);
         }
     }
@@ -187,7 +193,9 @@ static void sectionM(void)
         char sub[64];
         snprintf(sub, sizeof sub, "m/%zu", i);
         check("mkdir", mkdir(sub, 0755));
-        line("M", masks[i].name, "%s", rc(inotify_add_watch(fd, sub, masks[i].mask)));
+        const char *name1 = masks[i].name;
+        const char *rc1 = rc(inotify_add_watch(fd, sub, masks[i].mask));
+        line("M", name1, "%s", rc1);
     }
     // A mask of only kernel-added bits, re-added over an existing watch: does it clear the events?
     check("mkdir", mkdir("m/replace", 0755));
@@ -356,7 +364,9 @@ static void sectionX(void)
     ssize_t n = read(fd, region + page - 32, 1024);
     int after = -1;
     ioctl(fd, FIONREAD, &after);
-    line("X", "partial-fault", "FIONREAD before=%d read=%s FIONREAD after=%d", avail, rc(n), after);
+    int avail1 = avail;
+    const char *rc2 = rc(n);
+    line("X", "partial-fault", "FIONREAD before=%d read=%s FIONREAD after=%d", avail1, rc2, after);
     close(fd);
 }
 

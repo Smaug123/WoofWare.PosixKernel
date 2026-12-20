@@ -76,7 +76,10 @@ static int bind_v6(int kind, int v6only, const char *addr, int port)
     int fd = socket(AF_INET6, kind, 0);
     if (fd < 0) return errno;
     if (setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &v6only, sizeof v6only) != 0) {
-        fprintf(stderr, "IPV6_V6ONLY=%d: %s\n", v6only, err_name(errno));
+        FILE *stderrp1 = stderr;
+        int v6only1 = v6only;
+        const char *err_name1 = err_name(errno);
+        fprintf(stderrp1, "IPV6_V6ONLY=%d: %s\n", v6only1, err_name1);
         exit(2);
     }
     int got = -1;
@@ -106,8 +109,11 @@ static void print_setting(void)
         size_t len = sizeof v;
         if (sysctlbyname(names[i], &v, &len, NULL, 0) == 0)
             printf("%s = %d\n", names[i], v);
-        else
-            printf("%s: %s\n", names[i], err_name(errno));
+        else {
+            const char *names1 = names[i];
+            const char *err_name2 = err_name(errno);
+            printf("%s: %s\n", names1, err_name2);
+        }
     }
 #else
     FILE *f = fopen("/proc/sys/net/ipv4/ip_unprivileged_port_start", "r");
@@ -143,15 +149,21 @@ int main(void)
     for (int k = 0; k < 2; k++) {
         for (int a = 0; a < 2; a++) {
             printf("v4 %s %s", kind_names[k], v4_addrs[a]);
-            for (int p = 0; p < 4; p++)
-                printf(" %d=%s", ports[p], err_name(bind_v4(kinds[k], v4_addrs[a], ports[p])));
+            for (int p = 0; p < 4; p++) {
+                int ports1 = ports[p];
+                const char *err_name3 = err_name(bind_v4(kinds[k], v4_addrs[a], ports[p]));
+                printf(" %d=%s", ports1, err_name3);
+            }
             printf("\n");
         }
         for (int only = 0; only < 2; only++) {
             for (int a = 0; a < 4; a++) {
                 printf("%s %s %s", only ? "v6only" : "v6", kind_names[k], v6_addrs[a]);
-                for (int p = 0; p < 4; p++)
-                    printf(" %d=%s", ports[p], err_name(bind_v6(kinds[k], only, v6_addrs[a], ports[p])));
+                for (int p = 0; p < 4; p++) {
+                    int ports2 = ports[p];
+                    const char *err_name4 = err_name(bind_v6(kinds[k], only, v6_addrs[a], ports[p]));
+                    printf(" %d=%s", ports2, err_name4);
+                }
                 printf("\n");
             }
         }

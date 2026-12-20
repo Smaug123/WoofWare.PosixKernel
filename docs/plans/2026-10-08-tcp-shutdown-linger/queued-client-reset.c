@@ -139,7 +139,10 @@ int main(void)
         int a = accept(l, NULL, NULL);
         int ae = errno;
         if (a < 0) {
-            printf("Q\t%s\tlistener-poll=0x%x %s accept=%s\n", names[row], pl.revents, b, ans(a, ae));
+            const char *names1 = names[row];
+            int revents1 = pl.revents;
+            const char *ans1 = ans(a, ae);
+            printf("Q\t%s\tlistener-poll=0x%x %s accept=%s\n", names1, revents1, b, ans1);
             close(l);
             continue;
         }

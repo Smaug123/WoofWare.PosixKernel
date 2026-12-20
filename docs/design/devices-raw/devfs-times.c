@@ -18,8 +18,10 @@ int main(void) {
     usleep(1500000);
     double t1 = now();
     fstat(z, &s);
-    printf("READ at %.6f, fstat at %.6f: atime %.6f (%s)\n", t0, t1, tsd(s.st_atimespec),
-           tsd(s.st_atimespec) < t0 + 0.5 ? "set at the read" : "set at the stat");
+    double tsd1 = tsd(s.st_atimespec);
+    char *tsd2 = tsd(s.st_atimespec) < t0 + 0.5 ? "set at the read" : "set at the stat";
+    printf("READ at %.6f, fstat at %.6f: atime %.6f (%s)\n", t0, t1, tsd1,
+           tsd2);
     for (int i = 0; i < 5; i++) {
         double t = now();
         read(z, b, 16);
@@ -32,7 +34,10 @@ int main(void) {
     usleep(1500000);
     t1 = now();
     fstat(n, &s);
-    printf("WRITE at %.6f, fstat at %.6f: mtime %.6f ctime %.6f atime %.6f\n", t0, t1, tsd(s.st_mtimespec), tsd(s.st_ctimespec), tsd(s.st_atimespec));
+    double tsd3 = tsd(s.st_mtimespec);
+    double tsd4 = tsd(s.st_ctimespec);
+    double tsd5 = tsd(s.st_atimespec);
+    printf("WRITE at %.6f, fstat at %.6f: mtime %.6f ctime %.6f atime %.6f\n", t0, t1, tsd3, tsd4, tsd5);
     // a zero-length read and a zero-length write
     usleep(1100000);
     t0 = now();
@@ -49,6 +54,9 @@ int main(void) {
     int z2 = open("/dev/zero", O_RDONLY);
     close(z2);
     fstat(z, &s);
-    printf("OPEN+CLOSE at %.6f atime %.6f mtime %.6f ctime %.6f\n", t0, tsd(s.st_atimespec), tsd(s.st_mtimespec), tsd(s.st_ctimespec));
+    double tsd6 = tsd(s.st_atimespec);
+    double tsd7 = tsd(s.st_mtimespec);
+    double tsd8 = tsd(s.st_ctimespec);
+    printf("OPEN+CLOSE at %.6f atime %.6f mtime %.6f ctime %.6f\n", t0, tsd6, tsd7, tsd8);
     return 0;
 }

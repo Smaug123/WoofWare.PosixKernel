@@ -100,8 +100,11 @@ static const char *drain(int fd)
             const struct inotify_event *e = (const struct inotify_event *)(buf + pos);
             char line[512];
             if (e->cookie != 0) { fprintf(stderr, "unexpected cookie\n"); exit(1); }
+            char *out1 = out[0] ? " | " : "";
+            int wd1 = e->wd;
+            const char *maskNames1 = maskNames(e->mask);
             snprintf(line, sizeof line, "%swd=%d mask=%s cookie=0 len=%u name=\"%s\"",
-                     out[0] ? " | " : "", e->wd, maskNames(e->mask), e->len, e->len ? e->name : "");
+                     out1, wd1, maskNames1, e->len, e->len ? e->name : "");
             strcat(out, line);
             pos += sizeof(struct inotify_event) + e->len;
         }

@@ -55,7 +55,9 @@ static const char *en(int e) {
 #define R(call) ((call) == 0 ? 0 : errno)
 
 static void die(const char *what) {
-    fprintf(stderr, "FATAL %s: %s\n", what, strerror(errno));
+    FILE *stderrp1 = stderr;
+    char *strerror1 = strerror(errno);
+    fprintf(stderrp1, "FATAL %s: %s\n", what, strerror1);
     exit(2);
 }
 
@@ -237,7 +239,10 @@ static int create_in(void *arg) {
         else e = R(mkfifo(t, rows[i].mode));
         char desc[128];
         describe(t, desc, sizeof desc);
-        p("CREATE\t%s\t%s\t%s\t%s\n", d->dir, rows[i].name, en(e), desc);
+        const char *dir1 = d->dir;
+        const char *name1 = rows[i].name;
+        const char *en1 = en(e);
+        p("CREATE\t%s\t%s\t%s\t%s\n", dir1, name1, en1, desc);
     }
     return 0;
 }
@@ -441,7 +446,9 @@ static void chmods(void) {
         struct stat st;
         stat("/etc/hosts", &st);
         int e = R(chmod("/etc/hosts", st.st_mode & 07777));
-        p("CHMOD\tnonowner\t/etc/hosts\tchmod(current mode %04o)\t%s\n", (unsigned)(st.st_mode & 07777), en(e));
+        unsigned int st_mode1 = (unsigned)(st.st_mode & 07777);
+        const char *en2 = en(e);
+        p("CHMOD\tnonowner\t/etc/hosts\tchmod(current mode %04o)\t%s\n", st_mode1, en2);
     }
 #endif
 }
@@ -484,7 +491,7 @@ static void umasks(void) {
                 else e = R(mkfifo(t, modes[mi]));
                 umask(0);
                 struct stat st;
-                if (e != 0 || lstat(t, &st) != 0) { p("UMASK-FAIL\t%s\tu=%04o\tmode=%04o\t%s\n", names[s], u, modes[mi], en(e)); continue; }
+                if (e != 0 || lstat(t, &st) != 0) { const char *names1 = names[s]; int modes1 = modes[mi]; const char *en3 = en(e); p("UMASK-FAIL\t%s\tu=%04o\tmode=%04o\t%s\n", names1, u, modes1, en3); continue; }
                 int got = st.st_mode & 07777;
                 if (u == 0 && modes[mi] == 07777) { M = got; p("UMASK-MASK\t%s\tmode 07777 at umask 0 gives %04o\n", names[s], got); }
                 if (M < 0) continue;
@@ -634,7 +641,11 @@ static void stickies(void) {
                 chmod(d, dirs[di].mode);
                 stickyarg a = {d, op};
                 int e = as(callers[ci], sticky_do, &a);
-                p("STICKY\t%s\t%s\t%s\t%s\n", dirs[di].name, callers[ci]->name, sticky_ops[op], en(e));
+                const char *name2 = dirs[di].name;
+                const char *name3 = callers[ci]->name;
+                const char *sticky_ops1 = sticky_ops[op];
+                const char *en4 = en(e);
+                p("STICKY\t%s\t%s\t%s\t%s\n", name2, name3, sticky_ops1, en4);
                 rmrf(d);
             }
 #endif
@@ -700,7 +711,12 @@ static void protecteds(void) {
                                 "open other's file O_WRONLY", "open other's file O_WRONLY|O_CREAT"};
             for (int i = 0; i < 5; i++) {
                 int e = as(&U1000, do_open, &rows[i]);
-                p("PROTECTED\tsymlinks=%s regular=%s\t%s\tu1000\t%s\t%s\n", settings[s][0], settings[s][1], dirs[di].name, rn[i], en(e));
+                const char *settings1 = settings[s][0];
+                const char *settings2 = settings[s][1];
+                const char *name4 = dirs[di].name;
+                const char *rn1 = rn[i];
+                const char *en5 = en(e);
+                p("PROTECTED\tsymlinks=%s regular=%s\t%s\tu1000\t%s\t%s\n", settings1, settings2, name4, rn1, en5);
             }
             rmrf(d);
         }
@@ -754,7 +770,9 @@ static void writes(void) {
             writearg a = {t, tr};
             int e = as(rows[i].c, do_write, &a);
             describe(t, after, sizeof after);
-            p("WRITE-SGID\t%s\t%s\t%s\tbefore[%s]\tafter[%s]\n", tr ? "ftruncate(0)" : "write(1 byte)", rows[i].label, en(e), before, after);
+            const char *label1 = rows[i].label;
+            const char *en6 = en(e);
+            p("WRITE-SGID\t%s\t%s\t%s\tbefore[%s]\tafter[%s]\n", tr ? "ftruncate(0)" : "write(1 byte)", label1, en6, before, after);
             rmrf(t);
         }
 #endif

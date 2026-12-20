@@ -145,7 +145,8 @@ static const char *nameof(int s)
     struct sockaddr_in a;
     socklen_t len = sizeof a;
     if (getsockname(s, (struct sockaddr *)&a, &len) != 0) { snprintf(b, 64, "getsockname %s", ename(errno)); return b; }
-    snprintf(b, 64, "%s:%u", inet_ntoa(a.sin_addr), ntohs(a.sin_port));
+    char *inet_ntoa1 = inet_ntoa(a.sin_addr);
+    snprintf(b, 64, "%s:%u", inet_ntoa1, ntohs(a.sin_port));
     return b;
 }
 
@@ -564,7 +565,7 @@ static void section_f(void)
         const int steps[] = { 10, 10, -1, 10, -1, -1, 0, 5, -1, 7, 7, 7, -1, -1, -1 };
         printf("F5 sequence:");
         for (unsigned i = 0; i < sizeof steps / sizeof *steps; i++) {
-            if (steps[i] >= 0) { send_to(s, buf, steps[i], portof(r2)); SETTLE(); printf(" +%d", steps[i]); }
+            if (steps[i] >= 0) { size_t steps1 = steps[i]; uint16_t portof1 = portof(r2); send_to(s, buf, steps1, portof1); SETTLE(); printf(" +%d", steps[i]); }
             else { take(r2, buf, 100, 0); printf(" -"); }
 #ifdef __APPLE__
             int queued = fionread(r2);
@@ -721,7 +722,9 @@ static void section_g(void)
             int ea = errno;
             SETTLE();
             const char *w1 = epoll_now(ep);
-            printf("G9 epoll OUT|ET on a connected sender: registered %s; a %s: %s, then %s\n", w0, what[k], res(a, ea), w1);
+            const char *what1 = what[k];
+            const char *res13 = res(a, ea);
+            printf("G9 epoll OUT|ET on a connected sender: registered %s; a %s: %s, then %s\n", w0, what1, res13, w1);
             close(ep); close(r); close(s);
         }
     }
@@ -838,7 +841,9 @@ static void section_h(void)
                 connect(s, (struct sockaddr *)&to, sizeof to);
                 a = send(s, big, sizes[i], 0);
             } else {
-                a = send_to(s, big, sizes[i], portof(r));
+                size_t sizes1 = sizes[i];
+                uint16_t portof2 = portof(r);
+                a = send_to(s, big, sizes1, portof2);
             }
             int ea = errno;
             SETTLE();
@@ -871,11 +876,17 @@ static void section_h(void)
         int sb = which == 0 ? 65536 : 2048;
         int r = bound(), s = udp();
         int set = setsockopt(s, SOL_SOCKET, SO_SNDBUF, &sb, sizeof sb);
-        printf("H2 SO_SNDBUF set to %d (%d), reads %d:", sb, set, intopt(s, SOL_SOCKET, SO_SNDBUF));
+        int sb1 = sb;
+        int intopt1 = intopt(s, SOL_SOCKET, SO_SNDBUF);
+        printf("H2 SO_SNDBUF set to %d (%d), reads %d:", sb1, set, intopt1);
         size_t sz[] = { 2000, 4000, 9216, 9217, 65507 };
         for (unsigned i = 0; i < sizeof sz / sizeof *sz; i++) {
-            ssize_t a = send_to(s, big, sz[i], portof(r)); int ea = errno;
-            printf(" %zu->%s", sz[i], res(a, ea));
+            size_t sz1 = sz[i];
+            uint16_t portof3 = portof(r);
+            ssize_t a = send_to(s, big, sz1, portof3); int ea = errno;
+            size_t sz2 = sz[i];
+            const char *res1 = res(a, ea);
+            printf(" %zu->%s", sz2, res1);
         }
         SETTLE();
         printf("; the receiver holds %s\n", drain(r));
@@ -894,7 +905,9 @@ static void section_i(void)
             int sent = 0, failed = 0, firstfail = 0;
             int count = sizes[i] <= 100 ? 30000 : 4000;
             for (int k = 0; k < count; k++) {
-                ssize_t a = send_to(s, big, sizes[i], portof(r));
+                size_t sizes2 = sizes[i];
+                uint16_t portof4 = portof(r);
+                ssize_t a = send_to(s, big, sizes2, portof4);
                 if (a < 0) { if (!failed) firstfail = errno; failed++; }
                 else sent++;
             }
@@ -909,8 +922,10 @@ static void section_i(void)
                 got++;
                 bytes += g;
             }
+            size_t sizes3 = sizes[i];
+            const char *failed1 = failed ? ename(firstfail) : "-";
             printf("I1 datagrams of %zu, trial %d: sent=%d failed=%d (first %s); FIONREAD before draining=%d; queued=%d bytes=%ld\n",
-                   sizes[i], trial, sent, failed, failed ? ename(firstfail) : "-", fion, got, bytes);
+                   sizes3, trial, sent, failed, failed1, fion, got, bytes);
             close(r); close(s);
         }
     }
@@ -925,7 +940,9 @@ static void section_i(void)
         int got = 0;
         static char buf[200];
         while (take(r, buf, sizeof buf, 0) >= 0) got++;
-        printf("I2 SO_RCVBUF set to %d (reads %d), datagrams of 100: sent=%d queued=%d\n", rb, intopt(r, SOL_SOCKET, SO_RCVBUF), sent, got);
+        int rb1 = rb;
+        int intopt2 = intopt(r, SOL_SOCKET, SO_RCVBUF);
+        printf("I2 SO_RCVBUF set to %d (reads %d), datagrams of 100: sent=%d queued=%d\n", rb1, intopt2, sent, got);
         close(r); close(s);
     }
 }
@@ -1215,7 +1232,9 @@ static void section_l(void)
         int ea = errno;
         fcntl(c, F_SETFL, fl);
         int after = sock_error(c);
-        printf("L14 an error pending, %s: %s; then SO_ERROR=%d\n", names[call], res(a, ea), after);
+        const char *names1 = names[call];
+        const char *res2 = res(a, ea);
+        printf("L14 an error pending, %s: %s; then SO_ERROR=%d\n", names1, res2, after);
         close(c);
     }
     // L15: connected to 127.0.0.2, which only Linux holds (as part of
@@ -1456,14 +1475,17 @@ static void section_o(void)
         ssize_t a = recvfrom(r, buf, sizeof buf, MSG_DONTWAIT, (struct sockaddr *)addr, &len); int ea = errno;
         char h[400];
         hex(addr, 20, h);
-        printf("O1 addrlen %u: %s; addrlen out %u; first 20 bytes %s\n", (unsigned)lens[i], res(a, ea), (unsigned)len, h);
+        unsigned int lens1 = (unsigned)lens[i];
+        const char *res3 = res(a, ea);
+        printf("O1 addrlen %u: %s; addrlen out %u; first 20 bytes %s\n", lens1, res3, (unsigned)len, h);
     }
     {
         send_to(s, "src", 3, portof(r)); SETTLE();
         socklen_t len = 16;
         char buf[16];
         ssize_t a = recvfrom(r, buf, sizeof buf, MSG_DONTWAIT, NULL, &len); int ea = errno;
-        printf("O2 NULL address, addrlen 16: %s; addrlen out %u\n", res(a, ea), (unsigned)len);
+        const char *res4 = res(a, ea);
+        printf("O2 NULL address, addrlen 16: %s; addrlen out %u\n", res4, (unsigned)len);
     }
     {
         send_to(s, "src", 3, portof(r)); SETTLE();
@@ -1510,7 +1532,8 @@ static void section_o(void)
         ssize_t a = recvfrom(r, buf, sizeof buf, MSG_DONTWAIT, (struct sockaddr *)addr, &len); int ea = errno;
         char h[80];
         hex(addr, 16, h);
-        printf("O7 an empty queue, addrlen 99: %s; addrlen out %u; address %s\n", res(a, ea), (unsigned)len, h);
+        const char *res5 = res(a, ea);
+        printf("O7 an empty queue, addrlen 99: %s; addrlen out %u; address %s\n", res5, (unsigned)len, h);
     }
     {
         // A connected receiver also reports the source.
@@ -1551,8 +1574,9 @@ static void section_p(void)
         m.msg_control = ctl; m.msg_controllen = sizeof ctl;
         m.msg_flags = 0x7fffffff;
         ssize_t got = recvmsg(r, &m, 0); int e = errno;
+        const char *res6 = res(got, e);
         printf("P1 recvmsg, iovecs of 4 and 4, datagram of 6: %s; contents %.4s|%.4s; namelen %u; controllen %u; flags 0x%x\n",
-               res(got, e), a, b, (unsigned)m.msg_namelen, (unsigned)m.msg_controllen, m.msg_flags);
+               res6, a, b, (unsigned)m.msg_namelen, (unsigned)m.msg_controllen, m.msg_flags);
     }
     // P2: truncation flags.
     {
@@ -1563,23 +1587,27 @@ static void section_p(void)
         memset(&m, 0, sizeof m);
         m.msg_iov = &iov; m.msg_iovlen = 1;
         ssize_t got = recvmsg(r, &m, 0); int e = errno;
-        printf("P2 recvmsg of 10, datagram of 100: %s; flags 0x%x (MSG_TRUNC is 0x%x)\n", res(got, e), m.msg_flags, MSG_TRUNC);
+        const char *res7 = res(got, e);
+        printf("P2 recvmsg of 10, datagram of 100: %s; flags 0x%x (MSG_TRUNC is 0x%x)\n", res7, m.msg_flags, MSG_TRUNC);
         send_to(s, data, 100, p); SETTLE();
         memset(&m, 0, sizeof m);
         m.msg_iov = &iov; m.msg_iovlen = 1;
         got = recvmsg(r, &m, MSG_TRUNC); e = errno;
-        printf("P3 recvmsg of 10 with MSG_TRUNC, datagram of 100: %s; flags 0x%x\n", res(got, e), m.msg_flags);
+        const char *res8 = res(got, e);
+        printf("P3 recvmsg of 10 with MSG_TRUNC, datagram of 100: %s; flags 0x%x\n", res8, m.msg_flags);
         send_to(s, data, 5, p); SETTLE();
         memset(&m, 0, sizeof m);
         m.msg_iov = &iov; m.msg_iovlen = 1;
         m.msg_flags = 0x7fffffff;
         got = recvmsg(r, &m, MSG_DONTWAIT); e = errno;
-        printf("P3a recvmsg of 10 with MSG_DONTWAIT (0x%x), datagram of 5: %s; flags 0x%x\n", MSG_DONTWAIT, res(got, e), m.msg_flags);
+        const char *res9 = res(got, e);
+        printf("P3a recvmsg of 10 with MSG_DONTWAIT (0x%x), datagram of 5: %s; flags 0x%x\n", MSG_DONTWAIT, res9, m.msg_flags);
         memset(&m, 0, sizeof m);
         m.msg_iov = &iov; m.msg_iovlen = 1;
         m.msg_flags = 0x7fffffff;
         got = recvmsg(r, &m, MSG_DONTWAIT); e = errno;
-        printf("P3b recvmsg with MSG_DONTWAIT, empty queue: %s; flags 0x%x\n", res(got, e), m.msg_flags);
+        const char *res10 = res(got, e);
+        printf("P3b recvmsg with MSG_DONTWAIT, empty queue: %s; flags 0x%x\n", res10, m.msg_flags);
         send_to(s, data, 5, p); SETTLE();
         memset(&m, 0, sizeof m);
         m.msg_iov = &iov; m.msg_iovlen = 1;
@@ -1608,7 +1636,8 @@ static void section_p(void)
         m.msg_namelen = 16;
         m.msg_iov = &iov; m.msg_iovlen = 1;
         ssize_t got = recvmsg(r, &m, MSG_DONTWAIT); int e = errno;
-        printf("P5 recvmsg, msg_name NULL and namelen 16: %s; namelen out %u\n", res(got, e), (unsigned)m.msg_namelen);
+        const char *res11 = res(got, e);
+        printf("P5 recvmsg, msg_name NULL and namelen 16: %s; namelen out %u\n", res11, (unsigned)m.msg_namelen);
     }
     // P6: sendmsg gathers.
     {
@@ -1848,7 +1877,11 @@ static void section_s(void)
             for (int i = 0; i < rows[row].n; i++) pthread_kill(tp[i], SIGUSR1);
             for (int i = 0; i < rows[row].n; i++) pthread_join(tp[i], NULL);
             printf("%s: %d returned after the datagram; answers", rows[row].name, returned);
-            for (int i = 0; i < rows[row].n; i++) printf(" %s%s", rows[row].peek[i] ? "peek " : "take ", res(sp[i].ret, sp[i].err));
+            for (int i = 0; i < rows[row].n; i++) {
+                char *peek1 = rows[row].peek[i] ? "peek " : "take ";
+                const char *res12 = res(sp[i].ret, sp[i].err);
+                printf(" %s%s", peek1, res12);
+            }
             printf("; then the queue holds %s\n", drain(r2));
             close(r2);
         }
@@ -1894,7 +1927,11 @@ static void section_x(void)
             send(c, "x", 1, 0);
             usleep(10000);
             if (sock_error(c) != 0) firsts++;
-            while (now_ms() - t0 < gaps[i]) usleep(100);
+            for (;;) {
+                double now = now_ms();
+                if (now - t0 >= gaps[i]) break;
+                usleep(100);
+            }
             send(c, "x", 1, 0);
             usleep(30000);
             if (sock_error(c) != 0) raised++;

@@ -547,7 +547,12 @@ static void sweep(const sweep_t *s, const op *ops, int nops) {
     snprintf(swdir, sizeof swdir, "%s", dummy);
     if (e != 0) {
         if (geteuid() == 0) failures++;
-        for (int i = 0; i < nops; i++) p("SKIP\t%s\tthe sweep directory cannot be given to %u:%u: %s\n", lab[i], (unsigned)s->du, (unsigned)s->dg, en(e));
+        for (int i = 0; i < nops; i++) {
+            unsigned int du1 = (unsigned)s->du;
+            unsigned int dg1 = (unsigned)s->dg;
+            const char *en1 = en(e);
+            p("SKIP\t%s\tthe sweep directory cannot be given to %u:%u: %s\n", lab[i], du1, dg1, en1);
+        }
         rmtree(swdir);
         return;
     }
@@ -580,7 +585,12 @@ static void sweep(const sweep_t *s, const op *ops, int nops) {
         r = own(pth, s->kind == K_LINK, s->ou, s->og, want);
         if (r != 0) {
             if (geteuid() == 0) failures++;
-            for (int i = 0; i < nops; i++) p("SKIP\t%s\tthe inodes cannot be given to %u:%u: %s\n", lab[i], (unsigned)s->ou, (unsigned)s->og, en(r));
+            for (int i = 0; i < nops; i++) {
+                unsigned int ou1 = (unsigned)s->ou;
+                unsigned int og1 = (unsigned)s->og;
+                const char *en2 = en(r);
+                p("SKIP\t%s\tthe inodes cannot be given to %u:%u: %s\n", lab[i], ou1, og1, en2);
+            }
             rmtree(swdir);
             return;
         }
@@ -597,7 +607,8 @@ static void sweep(const sweep_t *s, const op *ops, int nops) {
     if (pid == 0) {
         alarm(900);
         enter(swdir);
-        sh->become_err = become(s->caller);
+        int become1 = become(s->caller);
+        sh->become_err = become1;
         sh->uid = getuid();
         sh->euid = geteuid();
         sh->gid = getgid();
@@ -606,7 +617,10 @@ static void sweep(const sweep_t *s, const op *ops, int nops) {
         for (int m = 0; m < NMODES; m++) {
             char rel[16];
             snprintf(rel, sizeof rel, "./%04o", m);
-            for (int i = 0; i < nops; i++) sh->res[i][m] = asked(ops[i].asks, m) ? ops[i].run(rel, m, &ops[i]) : -2;
+            for (int i = 0; i < nops; i++) {
+                int asked1 = asked(ops[i].asks, m) ? ops[i].run(rel, m, &ops[i]) : -2;
+                sh->res[i][m] = asked1;
+            }
         }
         _exit(0);
     }
@@ -667,7 +681,10 @@ static void sweep(const sweep_t *s, const op *ops, int nops) {
                 c[m] = ech(r);
                 if (o->mutates == 1 && after != before[m]) {
                     c[m] = 'y';
-                    if (odd++ < 16) p("ODD\t%s\tmode=%04o\tresult=%s\tbefore=%04o\tafter=%04o\n", lab[i], m, en(r), before[m], after);
+                    if (odd++ < 16) {
+                        const char *en3 = en(r);
+                        p("ODD\t%s\tmode=%04o\tresult=%s\tbefore=%04o\tafter=%04o\n", lab[i], m, en3, before[m], after);
+                    }
                 } else if (c[m] == '#' && odd++ < 16)
                     p("ODD\t%s\tmode=%04o\tresult=%s\n", lab[i], m, en(r));
             } else if (!have) {
@@ -731,7 +748,9 @@ static void cred_section(void) {
             enter(dir);
             int e = become(all[i]);
             if (e != 0) {
-                p("CRED\t%s\tbecome: %s (needs root)\n", all[i]->name, en(e));
+                const char *name1 = all[i]->name;
+                const char *en4 = en(e);
+                p("CRED\t%s\tbecome: %s (needs root)\n", name1, en4);
                 _exit(geteuid() == 0 ? 1 : 0);
             }
             char g[512];
@@ -743,7 +762,9 @@ static void cred_section(void) {
                     char f[PATH_MAX];
                     snprintf(f, sizeof f, "g%u", (unsigned)probe_groups[j]);
                     int fd = open(f, O_RDONLY);
-                    printf("\tmember=%u:%s", (unsigned)probe_groups[j], fd >= 0 ? "ok" : en(errno));
+                    unsigned int probe_groups1 = (unsigned)probe_groups[j];
+                    const char *fd1 = fd >= 0 ? "ok" : en(errno);
+                    printf("\tmember=%u:%s", probe_groups1, fd1);
                     if (fd >= 0) close(fd);
                 }
             printf("\n");
@@ -985,8 +1006,12 @@ static void utimens_row(const cred *c, enum kind k, uid_t ou, gid_t og, int mode
     r = own(o, k == K_LINK, ou, og, mode);
     if (r != 0) {
         if (geteuid() == 0) failures++;
-        p("UTIMENS\t%s\t%s %u:%u %04o\t%s\ttimes=%s\tSKIP: the object cannot be given to %u:%u: %s\n", c->name, kind_name[k], (unsigned)ou, (unsigned)og, mode, label,
-          tnames[tcase], (unsigned)ou, (unsigned)og, en(r));
+        const char *name2 = c->name;
+        const char *kind_name1 = kind_name[k];
+        const char *tnames1 = tnames[tcase];
+        const char *en5 = en(r);
+        p("UTIMENS\t%s\t%s %u:%u %04o\t%s\ttimes=%s\tSKIP: the object cannot be given to %u:%u: %s\n", name2, kind_name1, (unsigned)ou, (unsigned)og, mode, label,
+          tnames1, (unsigned)ou, (unsigned)og, en5);
         rmtree(dir);
         return;
     }
@@ -1003,13 +1028,19 @@ static void utimens_row(const cred *c, enum kind k, uid_t ou, gid_t og, int mode
             _exit(geteuid() == 0 ? 1 : 0);
         }
         sh->become_err = 0;
-        sh->res[0][0] = utimensat(AT_FDCWD, "o", tcase == 0 ? NULL : ts, flags) == 0 ? 0 : errno;
+        int answer = utimensat(AT_FDCWD, "o", tcase == 0 ? NULL : ts, flags);
+        sh->res[0][0] = answer == 0 ? 0 : errno;
         _exit(0);
     }
     wait_child(pid, __func__);
     if (sh->become_err != 0) {
-        p("UTIMENS\t%s\t%s %u:%u %04o\t%s\ttimes=%s\tSKIP: becoming %s: %s\n", c->name, kind_name[k], (unsigned)ou, (unsigned)og, mode, label, tnames[tcase], c->name,
-          en(sh->become_err));
+        const char *name3 = c->name;
+        const char *kind_name2 = kind_name[k];
+        const char *tnames2 = tnames[tcase];
+        const char *name4 = c->name;
+        const char *en6 = en(sh->become_err);
+        p("UTIMENS\t%s\t%s %u:%u %04o\t%s\ttimes=%s\tSKIP: becoming %s: %s\n", name3, kind_name2, (unsigned)ou, (unsigned)og, mode, label, tnames2, name4,
+          en6);
         rmtree(dir);
         return;
     }
@@ -1018,8 +1049,12 @@ static void utimens_row(const cred *c, enum kind k, uid_t ou, gid_t og, int mode
     time_text(at, sizeof at, b.st_atimespec, a.st_atimespec, TA);
     time_text(mt, sizeof mt, b.st_mtimespec, a.st_mtimespec, TM);
     int cmoved = a.st_ctimespec.tv_sec != b.st_ctimespec.tv_sec || a.st_ctimespec.tv_nsec != b.st_ctimespec.tv_nsec;
-    p("UTIMENS\t%s\t%s %u:%u %04o\t%s\ttimes=%s\t-> %s\tatime=%s mtime=%s ctime=%s\n", c->name, kind_name[k], (unsigned)ou, (unsigned)og, mode, label, tnames[tcase],
-      en(sh->res[0][0]), at, mt, cmoved ? "moved" : "same");
+    const char *name5 = c->name;
+    const char *kind_name3 = kind_name[k];
+    const char *tnames3 = tnames[tcase];
+    const char *en7 = en(sh->res[0][0]);
+    p("UTIMENS\t%s\t%s %u:%u %04o\t%s\ttimes=%s\t-> %s\tatime=%s mtime=%s ctime=%s\n", name5, kind_name3, (unsigned)ou, (unsigned)og, mode, label, tnames3,
+      en7, at, mt, cmoved ? "moved" : "same");
     rmtree(dir);
 }
 
@@ -1130,7 +1165,9 @@ static void sticky_row(const cred *c, int smode, int dmode, enum st_op op, const
     else snprintf(desc, sizeof desc, "%s(%s)", opname, a);
     if (r != 0) {
         if (geteuid() == 0) failures++;
-        p("STICKY\t%s\tS=%04o d=%04o\t%s\tSKIP: the tree needs root: %s\n", c->name, smode, dmode, desc, en(r));
+        const char *name6 = c->name;
+        const char *en8 = en(r);
+        p("STICKY\t%s\tS=%04o d=%04o\t%s\tSKIP: the tree needs root: %s\n", name6, smode, dmode, desc, en8);
         rmtree(st);
         return;
     }
@@ -1153,7 +1190,10 @@ static void sticky_row(const cred *c, int smode, int dmode, enum st_op op, const
     }
     wait_child(pid, __func__);
     if (sh->become_err != 0) {
-        p("STICKY\t%s\tS=%04o d=%04o\t%s\tSKIP: becoming %s: %s\n", c->name, smode, dmode, desc, c->name, en(sh->become_err));
+        const char *name7 = c->name;
+        const char *name8 = c->name;
+        const char *en9 = en(sh->become_err);
+        p("STICKY\t%s\tS=%04o d=%04o\t%s\tSKIP: becoming %s: %s\n", name7, smode, dmode, desc, name8, en9);
     } else {
         char ea[96];
         snprintf(ea, sizeof ea, "%s", exists_text(pa));
@@ -1161,7 +1201,11 @@ static void sticky_row(const cred *c, int smode, int dmode, enum st_op op, const
             const char *resName = en(sh->res[0][0]);
             const char *bText = exists_text(pb);
             p("STICKY\t%s\tS=%04o d=%04o\t%s\t-> %s\tafter: %s=%s %s=%s\n", c->name, smode, dmode, desc, resName, a, ea, b, bText);
-        } else p("STICKY\t%s\tS=%04o d=%04o\t%s\t-> %s\tafter: %s=%s\n", c->name, smode, dmode, desc, en(sh->res[0][0]), a, ea);
+        } else {
+            const char *name9 = c->name;
+            const char *en10 = en(sh->res[0][0]);
+            p("STICKY\t%s\tS=%04o d=%04o\t%s\t-> %s\tafter: %s=%s\n", name9, smode, dmode, desc, en10, a, ea);
+        }
     }
     rmtree(st);
 }
@@ -1247,14 +1291,17 @@ static void mknod_section(void) {
                                 _exit(geteuid() == 0 ? 1 : 0);
                             }
                             sh->become_err = 0;
-                            sh->res[0][0] = mknod(arg, (mode_t)(types[ti] | pbits), dev) == 0 ? 0 : errno;
+                            int answer = mknod(arg, (mode_t)(types[ti] | pbits), dev);
+                            sh->res[0][0] = answer == 0 ? 0 : errno;
                             _exit(0);
                         }
                         wait_child(pid, __func__);
                         char lead[256];
                         snprintf(lead, sizeof lead, "MKNOD\t%s\ttype=%06o\tperm=%04o\tdev=%d,%d\tpath=%s", callers[ci]->name, types[ti], pbits, major(dev), minor(dev), paths[pi]);
                         if (sh->become_err != 0) {
-                            p("%s\tSKIP: becoming %s: %s\n", lead, callers[ci]->name, en(sh->become_err));
+                            const char *name10 = callers[ci]->name;
+                            const char *en11 = en(sh->become_err);
+                            p("%s\tSKIP: becoming %s: %s\n", lead, name10, en11);
                         } else {
                             char node[128] = "-";
                             char n[PATH_MAX];
@@ -1333,7 +1380,9 @@ static void realeff_section(void) {
     for (size_t si = 0; si < sizeof splits / sizeof splits[0]; si++) {
         if (setup_err != 0) {
             if (geteuid() == 0) failures++;
-            p("REALEFF\t%s\tSKIP: the inodes need root: %s\n", splits[si].name, en(setup_err));
+            const char *name11 = splits[si].name;
+            const char *en12 = en(setup_err);
+            p("REALEFF\t%s\tSKIP: the inodes need root: %s\n", name11, en12);
             continue;
         }
         memset(sh, 0, sizeof *sh);
@@ -1341,7 +1390,8 @@ static void realeff_section(void) {
         pid_t pid = fork();
         if (pid == 0) {
             enter(dir);
-            sh->become_err = become_split(&splits[si]);
+            int become_split1 = become_split(&splits[si]);
+            sh->become_err = become_split1;
             sh->uid = getuid();
             sh->euid = geteuid();
             sh->gid = getgid();
@@ -1374,9 +1424,16 @@ static void realeff_section(void) {
         p("REALEFF\t%s\tthe caller holds uid=%u euid=%u gid=%u egid=%u\n", splits[si].name, (unsigned)sh->uid, (unsigned)sh->euid, (unsigned)sh->gid,
           (unsigned)sh->egid);
         for (size_t i = 0; i < sizeof inodes / sizeof inodes[0]; i++)
-            for (int k = 0; k < ncalls; k++)
-                p("REALEFF\t%s\t%s 504:%u %04o\t%s\t-> %s\n", splits[si].name, inodes[i].is_dir ? "dir" : "file", (unsigned)inodes[i].g, inodes[i].mode, calls[k].name,
-                  en(sh->res[k][i]));
+            for (int k = 0; k < ncalls; k++) {
+                const char *name12 = splits[si].name;
+                char *is_dir1 = inodes[i].is_dir ? "dir" : "file";
+                unsigned int g1 = (unsigned)inodes[i].g;
+                int mode1 = inodes[i].mode;
+                const char *name13 = calls[k].name;
+                const char *en13 = en(sh->res[k][i]);
+                p("REALEFF\t%s\t%s 504:%u %04o\t%s\t-> %s\n", name12, is_dir1, g1, mode1, name13,
+                  en13);
+            }
     }
     rmtree(dir);
 }
@@ -1391,7 +1448,9 @@ static void ctime_row(const cred *c, uid_t ou, gid_t og, int mode, const char *w
     int r = own(f, 0, ou, og, mode);
     if (r != 0) {
         if (geteuid() == 0) failures++;
-        p("CTIME\t%s\tfile %u:%u %04o\t%s\tSKIP: the file needs root: %s\n", c->name, (unsigned)ou, (unsigned)og, mode, what, en(r));
+        const char *name14 = c->name;
+        const char *en14 = en(r);
+        p("CTIME\t%s\tfile %u:%u %04o\t%s\tSKIP: the file needs root: %s\n", name14, (unsigned)ou, (unsigned)og, mode, what, en14);
         rmtree(dir);
         return;
     }
@@ -1414,11 +1473,16 @@ static void ctime_row(const cred *c, uid_t ou, gid_t og, int mode, const char *w
     }
     wait_child(pid, __func__);
     if (sh->become_err != 0) {
-        p("CTIME\t%s\tfile %u:%u %04o\t%s\tSKIP: becoming %s: %s\n", c->name, (unsigned)ou, (unsigned)og, mode, what, c->name, en(sh->become_err));
+        const char *name15 = c->name;
+        const char *name16 = c->name;
+        const char *en15 = en(sh->become_err);
+        p("CTIME\t%s\tfile %u:%u %04o\t%s\tSKIP: becoming %s: %s\n", name15, (unsigned)ou, (unsigned)og, mode, what, name16, en15);
     } else {
         if (lstat(f, &a) != 0) die("ct lstat after");
         int moved = a.st_ctimespec.tv_sec != b.st_ctimespec.tv_sec || a.st_ctimespec.tv_nsec != b.st_ctimespec.tv_nsec;
-        p("CTIME\t%s\tfile %u:%u %04o\t%s\t-> %s\tafter=%04o %u:%u ctime=%s\n", c->name, (unsigned)ou, (unsigned)og, mode, what, en(sh->res[0][0]),
+        const char *name17 = c->name;
+        const char *en16 = en(sh->res[0][0]);
+        p("CTIME\t%s\tfile %u:%u %04o\t%s\t-> %s\tafter=%04o %u:%u ctime=%s\n", name17, (unsigned)ou, (unsigned)og, mode, what, en16,
           (int)(a.st_mode & 07777), (unsigned)a.st_uid, (unsigned)a.st_gid, moved ? "moved" : "same");
     }
     rmtree(dir);

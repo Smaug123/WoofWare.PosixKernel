@@ -122,9 +122,12 @@ int main(void)
         unsigned int before = meminfo(r, SK_MEMINFO_RMEM_ALLOC);
         int takes = call == FIONREAD_THEN_TAKE ? 9 : 10;
         for (int k = 0; k < takes; k++) recv(r, buf, sizeof buf, MSG_DONTWAIT);
+        const char *names1 = names[call];
+        int answer1 = answer;
+        unsigned int meminfo1 = meminfo(r, SK_MEMINFO_RMEM_ALLOC);
         printf("%s (answered %d%s): charge %u before the takes, %u after %d takes\n",
-               names[call], answer, call == FIONREAD_THEN_TAKE ? ", then FIONREAD answered" : "",
-               before, meminfo(r, SK_MEMINFO_RMEM_ALLOC), takes);
+               names1, answer1, call == FIONREAD_THEN_TAKE ? ", then FIONREAD answered" : "",
+               before, meminfo1, takes);
         if (call == FIONREAD_THEN_TAKE) printf("  (the second FIONREAD answered %d)\n", extra);
         if (ep >= 0) close(ep);
         close(r); close(s);

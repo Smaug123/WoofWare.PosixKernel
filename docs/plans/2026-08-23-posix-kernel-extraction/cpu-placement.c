@@ -61,7 +61,8 @@ static int getcpu_syscall(unsigned *node) {
 
 static int rseq_cpu(void) {
     if (__rseq_size == 0) return -2;
-    struct rseq *r = (struct rseq *)((char *)__builtin_thread_pointer() + __rseq_offset);
+    char *builtin_thread_pointer1 = (char *)__builtin_thread_pointer();
+    struct rseq *r = (struct rseq *)(builtin_thread_pointer1 + __rseq_offset);
     return (int)*(volatile uint32_t *)&r->cpu_id;
 }
 

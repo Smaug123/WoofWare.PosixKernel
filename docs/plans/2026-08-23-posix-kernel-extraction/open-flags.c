@@ -304,7 +304,9 @@ static void perm(void) {
                     close(fd);
                     printf("\t0x%x=ok%s", words[j], st.st_size == 0 ? ",trunc" : "");
                 } else {
-                    printf("\t0x%x=%s%s", words[j], en(errno), st.st_size == 0 ? ",trunc" : "");
+                    unsigned int words1 = words[j];
+                    const char *en1 = en(errno);
+                    printf("\t0x%x=%s%s", words1, en1, st.st_size == 0 ? ",trunc" : "");
                 }
             }
             printf("\n");

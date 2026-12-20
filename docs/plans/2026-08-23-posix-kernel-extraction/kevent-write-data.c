@@ -266,8 +266,12 @@ static int connect_pair(const struct route *r, int presize, int *c, int *a, int 
     if (*c < 0) die("socket");
     if (presize > 0) set_sndbuf(*c, presize);
     *before = sndbuf(*c);
-    if (connect(*c, (struct sockaddr *)&to, sa_len(&to)) != 0) {
-        printf("#\t%s connect: %s\n", r->name, strerror(errno));
+    int c1 = *c;
+    socklen_t sa_len1 = sa_len(&to);
+    if (connect(c1, (struct sockaddr *)&to, sa_len1) != 0) {
+        const char *name3 = r->name;
+        char *strerror1 = strerror(errno);
+        printf("#\t%s connect: %s\n", name3, strerror1);
         close(*c);
         close(l);
         return 0;
@@ -358,8 +362,11 @@ static void section_e(struct route *routes, int nroutes, int sendspace)
                 char buf[1000];
                 memset(buf, 'x', sizeof buf);
                 ssize_t sent = write(a, buf, sizeof buf);
-                if (sent != (ssize_t)sizeof buf)
-                    printf("E\t%s\twrite answered %zd: %s\n", r->name, sent, sent < 0 ? strerror(errno) : "-");
+                if (sent != (ssize_t)sizeof buf) {
+                    const char *name1 = r->name;
+                    char *sent1 = sent < 0 ? strerror(errno) : "-";
+                    printf("E\t%s\twrite answered %zd: %s\n", name1, sent, sent1);
+                }
                 sleep_ms(30);
                 struct end_result unread = measure_end(c);
                 ssize_t got = 0;
@@ -404,10 +411,18 @@ static void section_b(const struct route *r)
         // known to be in use on the first call, and after it on the second;
         // the prediction uses the MSS the connection ended with.
         int64_t want = predicted_established(before, r->sendpipe, e.mss);
+        const char *name2 = r->name;
+        int sizes1 = sizes[i];
+        int before1 = before;
+        long long clear1 = (long long)e.clear;
+        long long level1 = (long long)e.level;
+        int sndbuf1 = e.sndbuf;
+        int mss1 = e.mss;
+        char *end_matches1 = end_matches(&e, want) ? "match" : "MISMATCH";
         printf("B\t%s\tSO_SNDBUF set %d, read back %d\tclear=%lld level=%lld SO_SNDBUF=%d TCP_MAXSEG=%d "
                "predicted=%lld\t%s\n",
-               r->name, sizes[i], before, (long long)e.clear, (long long)e.level, e.sndbuf, e.mss, (long long)want,
-               end_matches(&e, want) ? "match" : "MISMATCH");
+               name2, sizes1, before1, clear1, level1, sndbuf1, mss1, (long long)want,
+               end_matches1);
         close(c);
         close(a);
     }
@@ -508,34 +523,39 @@ int main(void)
     int probe = socket(AF_INET, SOCK_DGRAM, 0);
     int lo_mtu = ioctl(probe, SIOCGIFMTU, &ifr) == 0 ? ifr.ifr_mtu : -1;
     close(probe);
+    int sysctl_int1 = sysctl_int("kern.ipc.maxsockbuf");
     printf("#\tnet.inet.tcp.sendspace=%d kern.ipc.maxsockbuf=%d lo0 mtu=%d own address on %s: %s\n", sendspace,
-           sysctl_int("kern.ipc.maxsockbuf"), lo_mtu, ifname[0] ? ifname : "(none)", own ? "present" : "absent");
+           sysctl_int1, lo_mtu, ifname[0] ? ifname : "(none)", own ? "present" : "absent");
 
     struct route routes[5];
     memset(routes, 0, sizeof routes);
 
     routes[0].name = "IPv4 127.0.0.1";
-    routes[0].listen_family = routes[0].connect_family = AF_INET;
+    routes[0].listen_family = AF_INET;
+    routes[0].connect_family = AF_INET;
     v4(&routes[0].listen_at, INADDR_LOOPBACK);
     v4(&routes[0].connect_to, INADDR_LOOPBACK);
     routes[0].usable = 1;
     routes[0].sendpipe = 3 * 16384;
 
     routes[1].name = "IPv4 to 0.0.0.0";
-    routes[1].listen_family = routes[1].connect_family = AF_INET;
+    routes[1].listen_family = AF_INET;
+    routes[1].connect_family = AF_INET;
     v4(&routes[1].listen_at, INADDR_ANY);
     v4(&routes[1].connect_to, INADDR_ANY);
     routes[1].usable = 1;
     routes[1].sendpipe = 3 * 16384;
 
     routes[2].name = "IPv4 own address";
-    routes[2].listen_family = routes[2].connect_family = AF_INET;
+    routes[2].listen_family = AF_INET;
+    routes[2].connect_family = AF_INET;
     v4(&routes[2].listen_at, own);
     v4(&routes[2].connect_to, own);
     routes[2].usable = own != 0;
 
     routes[3].name = "IPv6 ::1";
-    routes[3].listen_family = routes[3].connect_family = AF_INET6;
+    routes[3].listen_family = AF_INET6;
+    routes[3].connect_family = AF_INET6;
     v6(&routes[3].listen_at, "::1");
     v6(&routes[3].connect_to, "::1");
     routes[3].usable = 1;

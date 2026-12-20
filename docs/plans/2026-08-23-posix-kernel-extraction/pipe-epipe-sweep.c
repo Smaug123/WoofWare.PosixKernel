@@ -163,8 +163,11 @@ int main(void) {
         usleep(20 * 1000);
         ssize_t r = write(p[1], buf, 1);
         fstat(p[1], &after);
-        printf("# control, reader open: write -> %zd; moved m%d c%d a%d\n", r, !same(MTIME(before), MTIME(after)),
-               !same(CTIME(before), CTIME(after)), !same(ATIME(before), ATIME(after)));
+        int same1 = !same(MTIME(before), MTIME(after));
+        int same2 = !same(CTIME(before), CTIME(after));
+        int same3 = !same(ATIME(before), ATIME(after));
+        printf("# control, reader open: write -> %zd; moved m%d c%d a%d\n", r, same1,
+               same2, same3);
         close(p[0]);
         close(p[1]);
     }

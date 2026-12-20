@@ -117,8 +117,11 @@ static void sec_stat(void) {
         struct stat s;
         if (lstat(paths[i], &s) == 0)
             print_stat("lstat", paths[i], &s);
-        else
-            printf("STAT lstat %s %s\n", paths[i], res(-1));
+        else {
+            const char *paths1 = paths[i];
+            const char *res1 = res(-1);
+            printf("STAT lstat %s %s\n", paths1, res1);
+        }
         int fd = open(paths[i], O_RDONLY);
         if (fd >= 0) {
             if (fstat(fd, &s) == 0) print_stat("fstat", paths[i], &s);
@@ -132,7 +135,9 @@ static void sec_statfs(void) {
     for (int i = 0; i < 5; i++) {
         struct statfs f;
         if (statfs(paths[i], &f) != 0) {
-            printf("STATFS %s %s\n", paths[i], res(-1));
+            const char *paths2 = paths[i];
+            const char *res2 = res(-1);
+            printf("STATFS %s %s\n", paths2, res2);
             continue;
         }
 #if defined(__linux__)
@@ -237,7 +242,9 @@ static void dev_ops(const char *path) {
     const char *mn[] = {"O_RDONLY", "O_WRONLY", "O_RDWR"};
     for (int m = 0; m < 3; m++) {
         int fd = open(path, modes[m] | O_CLOEXEC);
-        printf("OPEN %s %s %s", path, mn[m], res(fd));
+        const char *mn1 = mn[m];
+        const char *res3 = res(fd);
+        printf("OPEN %s %s %s", path, mn1, res3);
         if (fd >= 0) {
             int getfl = fcntl(fd, F_GETFL);
             int getfd = fcntl(fd, F_GETFD);
@@ -274,7 +281,10 @@ static void dev_ops(const char *path) {
     for (unsigned i = 0; i < sizeof sizes / sizeof *sizes; i++) {
         memset(buf, 0xAA, sizes[i] + 1);
         ssize_t r = read(fdr, buf, sizes[i]);
-        printf("READ %s %zu %s allzero=%d untouched_after=%d\n", path, sizes[i], res(r), r > 0 ? allzero(buf, r) : -1,
+        size_t sizes1 = sizes[i];
+        const char *res4 = res(r);
+        int r1 = r > 0 ? allzero(buf, r) : -1;
+        printf("READ %s %zu %s allzero=%d untouched_after=%d\n", path, sizes1, res4, r1,
                buf[sizes[i]] == 0xAA);
     }
     printf("READ %s NULL,0 %s\n", path, res(read(fdr, NULL, 0)));
@@ -289,8 +299,11 @@ static void dev_ops(const char *path) {
     printf("READ %s unmapped(ask 16) %s\n", path, res(read(fdr, two + pg, 16)));
     // writes
     size_t wsizes[] = {0, 1, 255, 256, 257, 4096, 65536, 1 << 20};
-    for (unsigned i = 0; i < sizeof wsizes / sizeof *wsizes; i++)
-        printf("WRITE %s %zu %s\n", path, wsizes[i], res(write(fd, buf, wsizes[i])));
+    for (unsigned i = 0; i < sizeof wsizes / sizeof *wsizes; i++) {
+        size_t wsizes1 = wsizes[i];
+        const char *res5 = res(write(fd, buf, wsizes[i]));
+        printf("WRITE %s %zu %s\n", path, wsizes1, res5);
+    }
     printf("WRITE %s NULL,0 %s\n", path, res(write(fd, NULL, 0)));
     printf("WRITE %s NULL,1 %s\n", path, res(write(fd, NULL, 1)));
     printf("WRITE %s partial(ask 2pg) %s\n", path, res(write(fd, two, 2 * pg)));
@@ -304,7 +317,9 @@ static void dev_ops(const char *path) {
         for (int o = 0; o < 5; o++) {
             errno = 0;
             off_t r = lseek(fdr, offs[o], w);
-            printf("LSEEK %s whence=%d off=%lld %s\n", path, w, (long long)offs[o], res(r));
+            long long offs1 = (long long)offs[o];
+            const char *res6 = res(r);
+            printf("LSEEK %s whence=%d off=%lld %s\n", path, w, offs1, res6);
         }
     lseek(fdr, 0, SEEK_SET);
     read(fdr, buf, 100);
@@ -346,10 +361,14 @@ static void dev_ops(const char *path) {
         int pfd = which == 0 ? fdr : which == 1 ? fdw : fd;
         struct pollfd p = {pfd, POLLIN | POLLOUT | POLLPRI | POLLRDNORM | POLLWRNORM | POLLRDBAND | POLLWRBAND, 0};
         int r = poll(&p, 1, 0);
-        printf("POLL %s %s %s revents=0x%x\n", path, mn[which], res(r), p.revents);
+        const char *mn2 = mn[which];
+        const char *res7 = res(r);
+        printf("POLL %s %s %s revents=0x%x\n", path, mn2, res7, p.revents);
         struct pollfd p2 = {pfd, 0, 0};
         r = poll(&p2, 1, 0);
-        printf("POLL %s %s events=0 %s revents=0x%x\n", path, mn[which], res(r), p2.revents);
+        const char *mn3 = mn[which];
+        const char *res8 = res(r);
+        printf("POLL %s %s events=0 %s revents=0x%x\n", path, mn3, res8, p2.revents);
     }
 #if defined(__linux__)
     for (int which = 0; which < 2; which++) {
@@ -357,13 +376,18 @@ static void dev_ops(const char *path) {
         int ep = epoll_create1(0);
         struct epoll_event ev = {.events = EPOLLIN | EPOLLOUT | EPOLLRDHUP | EPOLLPRI, .data.u64 = 7};
         int r = epoll_ctl(ep, EPOLL_CTL_ADD, pfd, &ev);
-        printf("EPOLL %s %s ADD %s", path, mn[which], res(r));
+        const char *mn5 = mn[which];
+        const char *res11 = res(r);
+        printf("EPOLL %s %s ADD %s", path, mn5, res11);
         struct epoll_event out[4];
         int n = epoll_wait(ep, out, 4, 0);
-        printf(" wait %s events=0x%x\n", res(n), n > 0 ? out[0].events : 0);
+        const char *res12 = res(n);
+        printf(" wait %s events=0x%x\n", res12, n > 0 ? out[0].events : 0);
         ev.events = EPOLLIN | EPOLLET;
         r = epoll_ctl(ep, EPOLL_CTL_MOD, pfd, &ev);
-        printf("EPOLL %s %s MOD ET %s\n", path, mn[which], res(r));
+        const char *mn6 = mn[which];
+        const char *res13 = res(r);
+        printf("EPOLL %s %s MOD ET %s\n", path, mn6, res13);
         close(ep);
     }
     printf("FADVISE %s SEQUENTIAL %d\n", path, posix_fadvise(fdr, 0, 0, POSIX_FADV_SEQUENTIAL));
@@ -376,7 +400,9 @@ static void dev_ops(const char *path) {
         EV_SET(&ch[0], pfd, EVFILT_READ, EV_ADD | EV_RECEIPT, 0, 0, 0);
         EV_SET(&ch[1], pfd, EVFILT_WRITE, EV_ADD | EV_RECEIPT, 0, 0, 0);
         int n = kevent(kq, ch, 2, out, 4, &(struct timespec){0, 0});
-        printf("KQUEUE %s %s ADD %s", path, mn[which], res(n));
+        const char *mn4 = mn[which];
+        const char *res9 = res(n);
+        printf("KQUEUE %s %s ADD %s", path, mn4, res9);
         for (int i = 0; i < n; i++) printf(" [filt=%d flags=0x%x data=%lld]", out[i].filter, out[i].flags, (long long)out[i].data);
         n = kevent(kq, NULL, 0, out, 4, &(struct timespec){0, 0});
         printf(" wait %s", res(n));
@@ -444,7 +470,9 @@ static void sec_times(void) {
         clock_gettime(CLOCK_REALTIME, &t);
         ssize_t w = write(fd, buf, 16);
         stat(devs[i], &s2);
-        printf("TIMES %s write %s at %lld.%09ld:", devs[i], res(w), (long long)t.tv_sec, t.tv_nsec);
+        const char *devs1 = devs[i];
+        const char *res10 = res(w);
+        printf("TIMES %s write %s at %lld.%09ld:", devs1, res10, (long long)t.tv_sec, t.tv_nsec);
         ts("a1", ATIM(s1)); ts("a2", ATIM(s2)); ts("m1", MTIM(s1)); ts("m2", MTIM(s2)); ts("c1", CTIM(s1)); ts("c2", CTIM(s2));
         printf("\n");
         close(fd);

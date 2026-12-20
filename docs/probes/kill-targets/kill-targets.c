@@ -102,7 +102,8 @@ static int report_fd = -1;
 static void on_usr1(int s)
 {
     (void)s;
-    handled_by = pthread_equal(pthread_self(), main_th) ? 0 : 1;
+    pthread_t self = pthread_self();
+    handled_by = pthread_equal(self, main_th) ? 0 : 1;
     if (report_fd >= 0) { char c = 'h'; write(report_fd, &c, 1); }
 }
 
@@ -140,7 +141,10 @@ static void section_target(void)
                 if (!strcmp(targets[t].name, "self")) pid = getpid();
                 if (!strcmp(targets[t].name, "minus-own-pgid")) pid = -getpgrp();
                 char line[256];
-                int n = snprintf(line, sizeof line, "section=target target=%s sig=%d answer=%s\n", targets[t].name, sigs[s], call(pid, sigs[s]));
+                const char *name1 = targets[t].name;
+                int sigs1 = sigs[s];
+                const char *call1 = call(pid, sigs[s]);
+                int n = snprintf(line, sizeof line, "section=target target=%s sig=%d answer=%s\n", name1, sigs1, call1);
                 write(pfd[1], line, n);
                 _exit(0);
             }

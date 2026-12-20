@@ -274,8 +274,10 @@ static void rows(void)
             int s = e == 0 ? accept_one(ly) : -1;
             char name[64];
             name_of(fd, name, sizeof name);
-            printf("%s/%s T=%d holder %s; connect to Y -> %s getsockname=%s\n", holders[h], reuse ? "sr" : "s", port,
-                   held, err_name(e), name);
+            const char *holders2 = holders[h];
+            const char *err_name2 = err_name(e);
+            printf("%s/%s T=%d holder %s; connect to Y -> %s getsockname=%s\n", holders2, reuse ? "sr" : "s", port,
+                   held, err_name2, name);
             if (s >= 0) close(s);
             close(fd);
             if (hfd >= 0) close(hfd);
@@ -321,8 +323,11 @@ static void rows(void)
                 int fd = tcp(reuse);
                 int e = connect_to(fd, "127.0.0.1", y);
                 int s = e == 0 ? accept_one(ly) : -1;
-                printf("%s/%s connect to Y -> %s from port T%+d\n", holders[h], reuse ? "sr" : "s", err_name(e),
-                       port_of(fd) - target);
+                const char *holders1 = holders[h];
+                const char *err_name1 = err_name(e);
+                int port_of1 = port_of(fd) - target;
+                printf("%s/%s connect to Y -> %s from port T%+d\n", holders1, reuse ? "sr" : "s", err_name1,
+                       port_of1);
                 if (s >= 0) close(s);
                 close(fd);
             }

@@ -224,13 +224,18 @@ static void sweep_families(enum call c, socklen_t length, const unsigned *famili
     for (int i = 0; i <= count; i++) {
         int e = -1;
         if (i < count) {
-            fill(families[i], 16, INADDR_LOOPBACK, port_for(c));
+            unsigned int families1 = families[i];
+            uint16_t port_for1 = port_for(c);
+            fill(families1, 16, INADDR_LOOPBACK, port_for1);
             e = one(c, length);
         }
         if (i == count || e != prev || families[i] != last + 1) {
-            if (prev != -2)
-                printf("F %-14s len=%-3u family %u..%u (0x%04x..0x%04x): %s\n", call_name[c], (unsigned)length, start,
-                       last, start, last, en(prev));
+            if (prev != -2) {
+                const char *call_name1 = call_name[c];
+                const char *en1 = en(prev);
+                printf("F %-14s len=%-3u family %u..%u (0x%04x..0x%04x): %s\n", call_name1, (unsigned)length, start,
+                       last, start, last, en1);
+            }
             if (i < count) {
                 start = families[i];
                 prev = e;
@@ -283,9 +288,13 @@ static void section_l(void)
                     e = one(c, lengths[i]);
                 }
                 if (sa_len == 256 || e != prev) {
-                    if (prev != -2)
-                        printf("L %-14s len=%-3u sa_len %u..%u: %s\n", call_name[c], (unsigned)lengths[i], start,
-                               sa_len - 1, en(prev));
+                    if (prev != -2) {
+                        const char *call_name2 = call_name[c];
+                        unsigned int lengths1 = (unsigned)lengths[i];
+                        const char *en2 = en(prev);
+                        printf("L %-14s len=%-3u sa_len %u..%u: %s\n", call_name2, lengths1, start,
+                               sa_len - 1, en2);
+                    }
                     start = sa_len;
                     prev = e;
                 }
@@ -400,8 +409,11 @@ static void section_x(void)
                 e = one(c, length);
             }
             if (length == 129 || e != prev) {
-                if (prev != -2)
-                    printf("X %-14s len %u..%u, bytes 16.. = 0xff: %s\n", call_name[c], start, length - 1, en(prev));
+                if (prev != -2) {
+                    const char *call_name3 = call_name[c];
+                    const char *en3 = en(prev);
+                    printf("X %-14s len %u..%u, bytes 16.. = 0xff: %s\n", call_name3, start, length - 1, en3);
+                }
                 start = length;
                 prev = e;
             }

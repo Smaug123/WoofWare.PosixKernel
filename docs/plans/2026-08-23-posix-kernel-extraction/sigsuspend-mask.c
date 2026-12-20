@@ -165,7 +165,8 @@ static void record(int s, siginfo_t *info, void *context)
     ucontext_t *uc = context;
     if (g_count < 8) {
         g_seen[g_count].sig = s;
-        g_seen[g_count].saved = bits_of(&uc->uc_sigmask);
+        uint64_t bits_of1 = bits_of(&uc->uc_sigmask);
+        g_seen[g_count].saved = bits_of1;
         uint64_t in = current();
         g_seen[g_count].in = in;
     }
@@ -196,9 +197,11 @@ static void print_seen(int upto)
 {
     out(" ran=");
     if (upto == 0) out("none");
-    for (int i = 0; i < upto && i < 8; i++)
-        out("%s%s(saved=%llx,in=%llx)", i ? "," : "", signame(g_seen[i].sig), (unsigned long long)g_seen[i].saved,
+    for (int i = 0; i < upto && i < 8; i++) {
+        const char *signame1 = signame(g_seen[i].sig);
+        out("%s%s(saved=%llx,in=%llx)", i ? "," : "", signame1, (unsigned long long)g_seen[i].saved,
             (unsigned long long)g_seen[i].in);
+    }
 }
 
 // The suspension, and what the main thread reports once it returns.
@@ -291,10 +294,18 @@ static void during_body(struct row *row)
     int sigs[] = { SIGUSR1, SIGUSR2, SIGHUP, SIGTERM };
     for (int i = 0; i < 4; i++) catch(sigs[i]);
     if (row->k == SUSPEND) {
-        set_current(bit(SIGUSR1) | bit(SIGUSR2) | bit(SIGHUP));
-        with_helper(during_script, SUSPEND, bit(SIGUSR2) | bit(SIGTERM));
+        uint64_t bit25 = bit(SIGUSR1);
+        uint64_t bit26 = bit(SIGUSR2);
+        uint64_t bit1 = bit25 | bit26;
+        uint64_t bit2 = bit(SIGHUP);
+        set_current(bit1 | bit2);
+        uint64_t bit3 = bit(SIGUSR2);
+        uint64_t bit4 = bit(SIGTERM);
+        with_helper(during_script, SUSPEND, bit3 | bit4);
     } else {
-        set_current(bit(SIGUSR2) | bit(SIGHUP));
+        uint64_t bit5 = bit(SIGUSR2);
+        uint64_t bit6 = bit(SIGHUP);
+        set_current(bit5 | bit6);
         with_helper(pause_during_script, PAUSE, 0);
     }
 }
@@ -303,15 +314,22 @@ static void wake_script(void) { send(SIGUSR1); }
 
 static void handler_body(struct row *row)
 {
-    catch_with(SIGUSR1, bit(SIGQUIT), row->flags);
-    set_current(bit(SIGUSR2) | bit(SIGHUP));
-    with_helper(wake_script, row->k, bit(SIGINT));
+    uint64_t bit7 = bit(SIGQUIT);
+    catch_with(SIGUSR1, bit7, row->flags);
+    uint64_t bit8 = bit(SIGUSR2);
+    uint64_t bit9 = bit(SIGHUP);
+    set_current(bit8 | bit9);
+    enum kind k1 = row->k;
+    uint64_t bit10 = bit(SIGINT);
+    with_helper(wake_script, k1, bit10);
 }
 
 static void pending_body(struct row *row)
 {
     catch(SIGUSR1);
-    set_current(bit(SIGUSR1) | bit(SIGHUP));
+    uint64_t bit11 = bit(SIGUSR1);
+    uint64_t bit12 = bit(SIGHUP);
+    set_current(bit11 | bit12);
     if (row->to_process) kill(getpid(), SIGUSR1);
     else pthread_kill(pthread_self(), SIGUSR1);
     out(" pending-before=%llx", (unsigned long long)pending_now());
@@ -329,7 +347,10 @@ static void two_body(struct row *row)
     set_current(all);
     for (int i = 0; i < 3; i++) {
         if (row->to_process) kill(getpid(), sigs[i]);
-        else pthread_kill(pthread_self(), sigs[i]);
+        else {
+            pthread_t pthread_self1 = pthread_self();
+            pthread_kill(pthread_self1, sigs[i]);
+        }
     }
     out(" pending-before=%llx", (unsigned long long)pending_now());
     suspend_and_report(SUSPEND, bit(SIGINT));
@@ -369,7 +390,9 @@ static void stale_body(struct row *row)
     catch(SIGUSR1);
     g_stale_sig = row->sig;
     disposition(row->sig, row->alt ? SIG_IGN : SIG_DFL);
-    set_current(bit(row->sig) | bit(SIGHUP));
+    uint64_t bit13 = bit(row->sig);
+    uint64_t bit14 = bit(SIGHUP);
+    set_current(bit13 | bit14);
     kill(getpid(), row->sig);
     out(" pending-before=%llx", (unsigned long long)pending_now());
     with_helper(stale_script, SUSPEND, 0);
@@ -447,7 +470,10 @@ static void spread_body(struct row *row)
 {
     catch(SIGUSR1);
     set_current(bit(SIGHUP));
-    with_helper(row->alt ? spread_script_unblock : spread_script_block, row->k, bit(SIGINT));
+    __auto_type alt1 = row->alt ? spread_script_unblock : spread_script_block;
+    enum kind k2 = row->k;
+    uint64_t bit15 = bit(SIGINT);
+    with_helper(alt1, k2, bit15);
 }
 
 #ifndef __APPLE__
@@ -544,10 +570,19 @@ int main(void)
     struct utsname u;
     uname(&u);
     printf("# %s %s %s, uid %d\n", u.sysname, u.release, u.machine, (int)getuid());
+    unsigned long long bit16 = (unsigned long long)bit(SIGHUP);
+    unsigned long long bit17 = (unsigned long long)bit(SIGINT);
+    unsigned long long bit18 = (unsigned long long)bit(SIGQUIT);
+    unsigned long long bit19 = (unsigned long long)bit(SIGILL);
+    unsigned long long bit20 = (unsigned long long)bit(SIGUSR1);
+    unsigned long long bit21 = (unsigned long long)bit(SIGUSR2);
+    unsigned long long bit22 = (unsigned long long)bit(SIGTERM);
+    unsigned long long bit23 = (unsigned long long)bit(SIGURG);
+    unsigned long long bit24 = (unsigned long long)bit(SIGCONT);
     printf("# flavour %s; HUP=%llx INT=%llx QUIT=%llx ILL=%llx USR1=%llx USR2=%llx TERM=%llx URG=%llx CONT=%llx\n",
-           FLAVOUR, (unsigned long long)bit(SIGHUP), (unsigned long long)bit(SIGINT), (unsigned long long)bit(SIGQUIT),
-           (unsigned long long)bit(SIGILL), (unsigned long long)bit(SIGUSR1), (unsigned long long)bit(SIGUSR2),
-           (unsigned long long)bit(SIGTERM), (unsigned long long)bit(SIGURG), (unsigned long long)bit(SIGCONT));
+           FLAVOUR, bit16, bit17, bit18,
+           bit19, bit20, bit21,
+           bit22, bit23, bit24);
 
     char tag[128];
     const char *to_name[] = { "thread", "process" };
@@ -585,7 +620,8 @@ int main(void)
     struct { int sig; int ign; } stales[] = { { SIGURG, 0 }, { SIGUSR2, 1 }, { SIGCONT, 0 }, { SIGCONT, 1 } };
     for (size_t i = 0; i < 4; i++) {
         struct row row = { SUSPEND, 0, 0, stales[i].sig, stales[i].ign, 0, 0 };
-        snprintf(tag, sizeof tag, "stale %s %s", signame(stales[i].sig), stales[i].ign ? "SIG_IGN" : "SIG_DFL");
+        const char *signame2 = signame(stales[i].sig);
+        snprintf(tag, sizeof tag, "stale %s %s", signame2, stales[i].ign ? "SIG_IGN" : "SIG_DFL");
         in_child(tag, stale_body, &row);
     }
 

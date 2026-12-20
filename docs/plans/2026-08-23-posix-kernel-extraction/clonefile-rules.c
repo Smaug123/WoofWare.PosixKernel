@@ -79,7 +79,8 @@ static void mkfile(const char *path, const char *content, mode_t mode) {
     wipe(path);
     int fd = open(path, O_CREAT | O_EXCL | O_WRONLY, 0600);
     if (fd < 0) die(path);
-    if (write(fd, content, strlen(content)) != (ssize_t)strlen(content)) die("write");
+    ssize_t write1 = write(fd, content, strlen(content));
+    if (write1 != (ssize_t)strlen(content)) die("write");
     if (fchmod(fd, mode) != 0) die("fchmod");
     close(fd);
 }
@@ -394,8 +395,14 @@ static void errors(void) {
     for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
         tree();
         int e = clone_errno(rows[i].src, rows[i].dst, rows[i].flags);
-        p("ERR %-48s clonefile(%s, %.20s%s, 0x%x) = %s\n", rows[i].name, rows[i].src, rows[i].dst,
-          strlen(rows[i].dst) > 20 ? "..." : "", rows[i].flags, en(e));
+        const char *name1 = rows[i].name;
+        const char *src1 = rows[i].src;
+        const char *dst1 = rows[i].dst;
+        char *strlen1 = strlen(rows[i].dst) > 20 ? "..." : "";
+        int flags1 = rows[i].flags;
+        const char *en1 = en(e);
+        p("ERR %-48s clonefile(%s, %.20s%s, 0x%x) = %s\n", name1, src1, dst1,
+          strlen1, flags1, en1);
         // What the call created or changed.
         if (strcmp(rows[i].name, "new name") == 0 || e == 0) show("dst", rows[i].dst);
         if (strstr(rows[i].name, "dangling link)") != NULL || strstr(rows[i].name, "dangling link into") != NULL) {

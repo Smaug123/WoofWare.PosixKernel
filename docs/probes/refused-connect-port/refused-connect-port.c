@@ -153,7 +153,9 @@ static int refused(char provenance, char path, int explicit_port, char *line, si
     }
     char name[64];
     name_of(fd, name, sizeof name);
-    int used = snprintf(line, len, "bind=%s connect=%s", err_name(eb), err_name(ec));
+    const char *err_name1 = err_name(eb);
+    const char *err_name2 = err_name(ec);
+    int used = snprintf(line, len, "bind=%s connect=%s", err_name1, err_name2);
     if (path != 'b') used += snprintf(line + used, len - used, " poll=%d/0x%x", n, revents);
     if (path == 's') used += snprintf(line + used, len - used, " SO_ERROR=%s", err_name(taken));
     snprintf(line + used, len - used, " getsockname=%s", name);
@@ -203,7 +205,9 @@ int main(void)
                     char mid[64];
                     name_of(fd, mid, sizeof mid);
                     int e2 = connect_to(fd, "127.0.0.1", listener_port);
-                    printf(" connect listener=%s (getsockname=%s), again=%s", err_name(e1), mid, err_name(e2));
+                    const char *err_name3 = err_name(e1);
+                    const char *err_name4 = err_name(e2);
+                    printf(" connect listener=%s (getsockname=%s), again=%s", err_name3, mid, err_name4);
                     break;
                 }
                 case 5:
