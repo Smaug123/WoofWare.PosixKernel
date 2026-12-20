@@ -7,7 +7,7 @@ open NUnit.Framework
 open WoofWare.PosixKernel
 
 /// `fcntl(2)`, `dup2(2)` and `dup3(2)` against what `fcntl-dup.c` measured on
-/// Darwin 27.0.0 arm64 and Linux 6.18.5 aarch64 (as root and as uid 1000),
+/// Darwin 27.2.0 arm64 and Linux 6.18.5 aarch64 (as root and as uid 1000),
 /// replayed row by row on a system built like the probe's (`FcntlWorld`).
 ///
 /// The rows a replay leaves out are counted and named: those whose answer
@@ -217,9 +217,9 @@ module TestFcntlMeasured =
                                 elif operation = "F_DUPFD_CLOEXEC" then
                                     ok (FcntlWorld.fcntl fd (FcntlWorld.dupFdCloexec platform) 0 system)
                                 elif operation = "F_DUPFD_CLOFORK" then
-                                    // Darwin's 115 answered EBADF on an open
-                                    // descriptor; this kernel models no such
-                                    // command.
+                                    // Darwin's 115 gives the new descriptor
+                                    // FD_CLOFORK alone; this kernel models no
+                                    // such command.
                                     match UnixDescriptor.tryFcntl (Callers.leader system) fd 115 0 system with
                                     | Error (FcntlRefusal.UnmodelledCommand 115) -> None
                                     | other -> failwith $"F_DUPFD_CLOFORK: %A{other}"

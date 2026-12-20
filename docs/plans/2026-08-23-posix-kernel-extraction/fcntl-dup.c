@@ -78,7 +78,11 @@
 // Measured 2026-10-03 on Darwin 27.0.0 arm64 (uid 501) three times and on
 // Linux 6.18.5 aarch64 (Apple `container`, gcc:14 image, ext4) twice as root
 // and twice as uid 1000, and the LIMIT and DUP2 sections again at the bound
-// on 2026-10-04; the first run of each is beside this file. Runs
+// on 2026-10-04. Those Darwin runs built against SDK headers without
+// F_DUPFD_CLOFORK, so its rows passed a placeholder command; measured again
+// 2026-12-20 on Darwin 27.2.0 arm64 (uid 501) three times, with 115, every
+// other row agreeing with 27.0's. The first run of each is beside this file,
+// Darwin's from 27.2.0. Runs
 // agreed but for the milliseconds and the SLEEP rows' "afterwards" lines for
 // flock, which race the probe's own cleanup (it releases the holder and
 // signals the sleeper together) and are not measurements.
@@ -117,7 +121,7 @@
 //   changes nothing, and onto another descriptor of the same description
 //   clears the target's. Darwin's kqueue() is FD_CLOEXEC|FD_CLOFORK, its
 //   pipe2's O_CLOFORK sets FD_CLOFORK on both ends, and its F_DUPFD_CLOFORK
-//   (115) answers EBADF on an open descriptor.
+//   (115) gives the new descriptor FD_CLOFORK alone.
 // - F_DUPFD and F_DUPFD_CLOEXEC take the lowest free descriptor at or above
 //   the argument; a negative argument, or one at or above RLIMIT_NOFILE's soft
 //   limit, is EINVAL, a full table EMFILE, and a descriptor that is not open
@@ -187,8 +191,9 @@ static int make_pipe2(int p[2], int flags)
 static int make_pipe2(int p[2], int flags) { return pipe2(p, flags); }
 #endif
 
-#ifndef F_DUPFD_CLOFORK
-#define F_DUPFD_CLOFORK (-12345)
+#if defined(__APPLE__) && !defined(F_DUPFD_CLOFORK)
+// Darwin's kernel takes it, and the Nix SDK's headers predate it.
+#define F_DUPFD_CLOFORK 115
 #endif
 #if defined(__APPLE__) && !defined(O_CLOFORK)
 // Darwin's kernel takes it, and the Nix SDK's headers predate it.

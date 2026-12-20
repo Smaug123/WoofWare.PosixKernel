@@ -1,4 +1,4 @@
-KERNEL	Darwin 27.0.0 arm64	uid=501
+KERNEL	Darwin 27.2.0 arm64	uid=501
 HEADER	O_NONBLOCK 0x4	O_APPEND 0x8	O_SYNC 0x80	O_DSYNC 0x400000	O_ASYNC 0x40	O_CLOEXEC 0x1000000	F_DUPFD_CLOEXEC 67
 KIND	file-rdonly	F_GETFL ok 0x0	F_GETFD ok 0x0
 KIND	file-wronly	F_GETFL ok 0x1	F_GETFD ok 0x0
@@ -484,28 +484,28 @@ SETFD	3 then 1	set ok 0x0	F_GETFD ok 0x1
 CLOEXEC	old 0x0	dup	old ok 0x0	new ok 0x0
 CLOEXEC	old 0x0	F_DUPFD	old ok 0x0	new ok 0x0
 CLOEXEC	old 0x0	F_DUPFD_CLOEXEC	old ok 0x0	new ok 0x1
-CLOEXEC	old 0x0	F_DUPFD_CLOFORK	old ok 0x0	new EBADF
+CLOEXEC	old 0x0	F_DUPFD_CLOFORK	old ok 0x0	new ok 0x2
 CLOEXEC	old 0x0	dup2 onto free	old ok 0x0	new ok 0x0
 CLOEXEC	old 0x0	dup2 onto open (cloexec target)	old ok 0x0	new ok 0x0
 CLOEXEC	old 0x0	dup2 onto itself ok 3	old ok 0x0	new ok 0x0
 CLOEXEC	old 0x1	dup	old ok 0x1	new ok 0x0
 CLOEXEC	old 0x1	F_DUPFD	old ok 0x1	new ok 0x0
 CLOEXEC	old 0x1	F_DUPFD_CLOEXEC	old ok 0x1	new ok 0x1
-CLOEXEC	old 0x1	F_DUPFD_CLOFORK	old ok 0x1	new EBADF
+CLOEXEC	old 0x1	F_DUPFD_CLOFORK	old ok 0x1	new ok 0x2
 CLOEXEC	old 0x1	dup2 onto free	old ok 0x1	new ok 0x0
 CLOEXEC	old 0x1	dup2 onto open (cloexec target)	old ok 0x1	new ok 0x0
 CLOEXEC	old 0x1	dup2 onto itself ok 3	old ok 0x1	new ok 0x1
 CLOEXEC	old 0x2	dup	old ok 0x2	new ok 0x0
 CLOEXEC	old 0x2	F_DUPFD	old ok 0x2	new ok 0x0
 CLOEXEC	old 0x2	F_DUPFD_CLOEXEC	old ok 0x2	new ok 0x1
-CLOEXEC	old 0x2	F_DUPFD_CLOFORK	old ok 0x2	new EBADF
+CLOEXEC	old 0x2	F_DUPFD_CLOFORK	old ok 0x2	new ok 0x2
 CLOEXEC	old 0x2	dup2 onto free	old ok 0x2	new ok 0x0
 CLOEXEC	old 0x2	dup2 onto open (cloexec target)	old ok 0x2	new ok 0x0
 CLOEXEC	old 0x2	dup2 onto itself ok 3	old ok 0x2	new ok 0x2
 CLOEXEC	old 0x3	dup	old ok 0x3	new ok 0x0
 CLOEXEC	old 0x3	F_DUPFD	old ok 0x3	new ok 0x0
 CLOEXEC	old 0x3	F_DUPFD_CLOEXEC	old ok 0x3	new ok 0x1
-CLOEXEC	old 0x3	F_DUPFD_CLOFORK	old ok 0x3	new EBADF
+CLOEXEC	old 0x3	F_DUPFD_CLOFORK	old ok 0x3	new ok 0x2
 CLOEXEC	old 0x3	dup2 onto free	old ok 0x3	new ok 0x0
 CLOEXEC	old 0x3	dup2 onto open (cloexec target)	old ok 0x3	new ok 0x0
 CLOEXEC	old 0x3	dup2 onto itself ok 3	old ok 0x3	new ok 0x3
@@ -664,10 +664,10 @@ SLEEP	write, dup kept	dup2 ok in 0 ms	sleeper EPIPE
 SLEEP	write, dup kept	afterwards the sleeper answered EPIPE
 SLEEP	accept	dup2 ok in 0 ms	sleeper ECONNABORTED
 SLEEP	accept	afterwards the sleeper answered ECONNABORTED
-SLEEP	accept, dup kept	dup2 ok in 1 ms	sleeper ECONNABORTED
+SLEEP	accept, dup kept	dup2 ok in 0 ms	sleeper ECONNABORTED
 SLEEP	accept, dup kept	afterwards the sleeper answered ECONNABORTED
 SLEEP	flock	dup2 still blocked at 100 ms	sleeper asleep
-SLEEP	flock	afterwards the sleeper answered ok 0
+SLEEP	flock	afterwards the sleeper answered EINTR
 SLEEP	flock, dup kept	dup2 still blocked at 100 ms	sleeper asleep
 SLEEP	flock, dup kept	afterwards the sleeper answered ok 0
 SLEEP	poll	dup2 ok in 0 ms	sleeper asleep
