@@ -62,6 +62,12 @@
         root = ./.;
         fileset = ./.;
       };
+      # The C probes under docs/, and the headers beside them that they include, as the
+      # probe-sequencing check reads them.
+      probeSources = pkgs.lib.fileset.toSource {
+        root = ./docs;
+        fileset = pkgs.lib.fileset.fileFilter (f: f.hasExt "c" || f.hasExt "h") ./docs;
+      };
       # The skill-frontmatter check parses each SKILL.md's frontmatter as YAML, with PyYAML.
       python3WithYaml = pkgs.python3.withPackages (ps: [ps.pyyaml]);
     in {
@@ -138,6 +144,27 @@
             ${pkgs.bash}/bin/bash ${./scripts/test-skill-frontmatter.sh} \
               ${./scripts/check-skill-frontmatter.py}
             ${python3WithYaml}/bin/python3 ${./scripts/check-skill-frontmatter.py} ${./.claude/skills}
+            touch $out
+          '';
+        # Fails `nix flake check` when a C probe under docs/ leaves the order of its effects to
+        # the compiler, which C leaves it to, so that the answers a probe records could depend on
+        # which compiler built it. Clang parses a probe only with its own platform's headers, so
+        # each system checks the probes it builds, and scripts/probe-builds.json names the ones it
+        # leaves to the other, and the builds of a probe that define a macro. Runs the checker's
+        # own contract first.
+        probe-sequencing =
+          pkgs.runCommand "probe-sequencing" {
+            buildInputs = [pkgs.python3 pkgs.bash pkgs.clang];
+          }
+          ''
+            # The checker's annotations are held to its code.
+            ${pkgs.python3Packages.mypy}/bin/mypy --strict --cache-dir "$TMPDIR/mypy" \
+              ${./scripts/check-probe-sequencing.py}
+            ${pkgs.bash}/bin/bash ${./scripts/test-probe-sequencing.sh} \
+              ${./scripts/check-probe-sequencing.py} ${pkgs.clang}/bin/clang
+            ${pkgs.python3}/bin/python3 ${./scripts/check-probe-sequencing.py} \
+              --clang ${pkgs.clang}/bin/clang \
+              --builds ${./scripts/probe-builds.json} ${probeSources}
             touch $out
           '';
         # CI's `build` job fails when its test steps skipped a test that

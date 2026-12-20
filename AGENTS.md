@@ -30,7 +30,7 @@ Use the Nix devshell: run `dotnet` as `nix develop -c dotnet ...`, never bare.
 - Test: `nix develop -c dotnet test WoofWare.PosixKernel.Test/WoofWare.PosixKernel.Test.fsproj`; one fixture with `--filter "FullyQualifiedName~TestPipe"` (a filter value containing spaces fails to parse).
 - The `LargeMemory` fixtures, which a bare run skips: the same command with `--filter "TestCategory=LargeMemory"`, on its own afterwards (see below).
 - Format: `nix develop -c dotnet fantomas .` and `nix develop -c alejandra .`
-- The flake checks (the prose checks, and the contracts of the CI-only checks): `nix flake check`
+- The flake checks (the prose checks, the C probes' call order, and the contracts of the CI-only checks): `nix flake check`
 - Docstring attachment, against the merge base with `origin/main`: `scripts/check-docstring-attachment-branch.sh`
 
 Run all of these before asking for review. Each check's failure message says what to do; follow it rather than working around the check.
