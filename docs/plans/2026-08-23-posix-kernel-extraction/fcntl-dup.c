@@ -173,8 +173,10 @@
 #ifdef __APPLE__
 #include <dlfcn.h>
 #include <sys/event.h>
-// Darwin's libc has pipe2, which the SDK's headers may not declare.
-static int pipe2(int p[2], int flags)
+// Darwin's libc has pipe2, which an SDK's headers before macOS 27's do not
+// declare, so it is looked up; the name differs from pipe2 so as not to
+// redeclare one that the headers do declare.
+static int make_pipe2(int p[2], int flags)
 {
     static int (*fn)(int[2], int);
     if (!fn) fn = (int (*)(int[2], int))dlsym(RTLD_DEFAULT, "pipe2");
@@ -186,6 +188,7 @@ static int pipe2(int p[2], int flags)
 }
 #else
 #include <sys/epoll.h>
+static int make_pipe2(int p[2], int flags) { return pipe2(p, flags); }
 #endif
 
 #if defined(__APPLE__) && !defined(F_DUPFD_CLOFORK)
@@ -375,13 +378,13 @@ static int make(enum kind k)
     case K_FOREIGN: return open(foreign_path(), O_RDONLY);
     case K_PIPE_R: if (pipe(p) != 0) die("pipe"); keep(p[1]); return p[0];
     case K_PIPE_W: if (pipe(p) != 0) die("pipe"); keep(p[0]); return p[1];
-    case K_PIPE2_NB_R: if (pipe2(p, O_NONBLOCK) != 0) die("pipe2"); keep(p[1]); return p[0];
-    case K_PIPE2_NB_W: if (pipe2(p, O_NONBLOCK) != 0) die("pipe2"); keep(p[0]); return p[1];
-    case K_PIPE2_CLOEXEC_R: if (pipe2(p, O_CLOEXEC) != 0) die("pipe2"); keep(p[1]); return p[0];
-    case K_PIPE2_CLOEXEC_W: if (pipe2(p, O_CLOEXEC) != 0) die("pipe2"); keep(p[0]); return p[1];
+    case K_PIPE2_NB_R: if (make_pipe2(p, O_NONBLOCK) != 0) die("pipe2"); keep(p[1]); return p[0];
+    case K_PIPE2_NB_W: if (make_pipe2(p, O_NONBLOCK) != 0) die("pipe2"); keep(p[0]); return p[1];
+    case K_PIPE2_CLOEXEC_R: if (make_pipe2(p, O_CLOEXEC) != 0) die("pipe2"); keep(p[1]); return p[0];
+    case K_PIPE2_CLOEXEC_W: if (make_pipe2(p, O_CLOEXEC) != 0) die("pipe2"); keep(p[0]); return p[1];
 #ifdef __APPLE__
-    case K_PIPE2_CLOFORK_R: if (pipe2(p, O_CLOFORK) != 0) die("pipe2"); keep(p[1]); return p[0];
-    case K_PIPE2_CLOFORK_W: if (pipe2(p, O_CLOFORK) != 0) die("pipe2"); keep(p[0]); return p[1];
+    case K_PIPE2_CLOFORK_R: if (make_pipe2(p, O_CLOFORK) != 0) die("pipe2"); keep(p[1]); return p[0];
+    case K_PIPE2_CLOFORK_W: if (make_pipe2(p, O_CLOFORK) != 0) die("pipe2"); keep(p[0]); return p[1];
 #else
     case K_PIPE2_CLOFORK_R:
     case K_PIPE2_CLOFORK_W:
@@ -1015,9 +1018,9 @@ static void section_limit(void)
         if (r >= 0) close(r);
         printf("LIMIT\t%s\tdup2 onto open %d\t%s\n", state, BOUND - 2, num(dup2(3, BOUND - 2)));
 #ifndef __APPLE__
-        printf("LIMIT\t%s\tpipe2 bad flag\t%s\n", state, num(r = pipe2(p, 1)));
+        printf("LIMIT\t%s\tpipe2 bad flag\t%s\n", state, num(r = make_pipe2(p, 1)));
 #else
-        printf("LIMIT\t%s\tpipe2 bad flag\t%s\n", state, num(r = pipe2(p, 0x10)));
+        printf("LIMIT\t%s\tpipe2 bad flag\t%s\n", state, num(r = make_pipe2(p, 0x10)));
 #endif
         if (r >= 0) {
             close(p[0]);
