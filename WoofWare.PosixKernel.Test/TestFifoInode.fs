@@ -240,8 +240,15 @@ module TestFifoInode =
             for row in rows do
                 match row with
                 | [ path ; mode ; measured ; left ] ->
-                    let answer, system = boot envelope 0 |> mkfifo path (octal mode)
+                    let before = boot envelope 0
+                    let answer, system = before |> mkfifo path (octal mode)
                     let found = if (lstat path system).IsSome then "there" else "nothing"
+
+                    // Which sees a name that a trailing separator hides from
+                    // `lstat`.
+                    match answer with
+                    | SyscallAnswer.Failed _ -> system |> shouldEqual before
+                    | SyscallAnswer.Completed _ -> ()
 
                     (envelope.Resource, row, answerName answer, found)
                     |> shouldEqual (envelope.Resource, row, measured, left)
@@ -494,9 +501,12 @@ module TestFifoInode =
                             let fileType = Convert.ToString (status.Mode >>> 12, 8)
                             let mode = Convert.ToString(status.Mode &&& 0o7777, 8).PadLeft (4, '0')
 
-                            // This library reports no `st_blocks`, which was 0
-                            // in every row.
-                            $"type=%s{fileType},mode=%s{mode},nlink=%d{status.LinkCount},size=%d{status.Size},blocks=0,blksize=%d{status.IoBlockSize |> Option.defaultValue -1L},rdev=%d{status.SpecialFileDevice},atime=%s{time status.AccessTime},mtime=%s{time status.ModificationTime}"
+                            let blocks =
+                                match status.AllocatedBlocks with
+                                | Some blocks -> $"%d{blocks}"
+                                | None -> "unknown"
+
+                            $"type=%s{fileType},mode=%s{mode},nlink=%d{status.LinkCount},size=%d{status.Size},blocks=%s{blocks},blksize=%d{status.IoBlockSize |> Option.defaultValue -1L},rdev=%d{status.SpecialFileDevice},atime=%s{time status.AccessTime},mtime=%s{time status.ModificationTime}"
 
                     (envelope.Resource, label, $"%s{answer}:%s{state}")
                     |> shouldEqual (envelope.Resource, label, measured)
