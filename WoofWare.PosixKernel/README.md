@@ -115,7 +115,8 @@ In prose, as in the tables, a type's `'Thread`, `'Handler` and `'Address` argume
 `UnixSystem.initial` builds the *boot image* of a machine of the given `SimulatedUnixPlatform` that has not done anything yet: a `UnixBootImage`, which no syscall takes.
 Configure it with the setters in the `UnixBootImage` module, such as `UnixBootImage.withFileSystem`, `UnixBootImage.withDeviceFileSystem`, `UnixBootImage.withMount`, `UnixBootImage.withBootTime`, `UnixBootImage.withProcessorCount`, `UnixBootImage.withHostName`, `UnixBootImage.withMacOsProductVersion` (the macOS release a Darwin machine reports, which `UnixSystem.macOsProductVersion` reads back) and `UnixBootImage.withProcessId` (the first process's ID, where the machine's counters start).
 Sysctls are configuration too: `UnixBootImage.withInotifyLimits` sets Linux's `fs.inotify` limits (`InotifyLimits`), which default to `UnixSystem.defaultInotifyLimits` (128 instances and 8192 watches per user, 16384 records per instance).
-`UnixBootImage.withUnprivilegedPortStart` sets Linux's `net.ipv4.ip_unprivileged_port_start`, the lowest port a process without privilege may bind, which defaults to `UnixSystem.defaultUnprivilegedPortStart` (1024, where Darwin's privileged ports always end); and `UnixBootImage.withEphemeralPortRange` sets the range `bind` of port 0 draws from. Linux's sysctls keep the range at or above the unprivileged port start, so `UnixBootImage.boot` refuses a Linux image whose range starts below it, whichever setter ran first. Darwin's keep both ends within 1024 to 65535, so the setter refuses a Darwin range that starts below 1024; Darwin also takes a low end above the high end and searches downwards, which the setter refuses as unmodelled.
+`UnixBootImage.withUnprivilegedPortStart` sets Linux's `net.ipv4.ip_unprivileged_port_start`, the lowest port a process without privilege may bind, which defaults to `UnixSystem.defaultUnprivilegedPortStart` (1024, where Darwin's privileged ports always end); and `UnixBootImage.withEphemeralPortRange` sets the range `bind` of port 0 draws from. Linux's sysctls keep the range at or above the unprivileged port start, so `UnixBootImage.boot` refuses a Linux image whose range starts below it. Darwin's keep both ends within 1024 to 65535, so `UnixBootImage.boot` refuses a Darwin range with an end below 1024; Darwin also takes a low end above the high end and searches downwards, which it refuses as unmodelled.
+A setter only records what it is given, and `UnixBootImage.boot` checks it all against the platform, so the order of the setters makes no difference.
 Since no setter takes a booted system, configuration can only describe the machine from the moment it booted.
 
 How a process starts is a `ProcessLaunch`.
@@ -129,28 +130,35 @@ An explicit pending-signal limit on Darwin throws `PlatformNotSupportedException
 `ProcessLaunch.create` still rejects negative descriptor numbers immediately.
 
 `UnixBootImage.tryBoot` and `UnixSystem.tryLaunch` launch as `UnixBootImage.boot` and `UnixSystem.launch` do, but answer a refusal as the `Error` of a `Result` rather than throwing it: a `BootRefusal` or a `ProcessCreationRefusal`.
-Both are opaque. `BootRefusal.launch` and `ProcessCreationRefusal.launch` give the `LaunchRefusal` if it was the launch that was refused, rather than the image or the machine's supply of process IDs, and `LaunchRefusal.setting` says which of the launch's settings it was, as a `LaunchSetting`, for a client to name the knob of its own configuration that set it.
+Both are opaque. `BootRefusal.setting` says which setting was refused, as a `BootSetting`, for a client to name the knob of its own configuration that set it: `BootSetting.Machine` holds the image's `MachineSetting`, and `BootSetting.Launch` the launch's `LaunchSetting`.
+`ProcessCreationRefusal.launch` gives the `LaunchRefusal` if it was the launch that was refused, rather than the machine's supply of process IDs, and `LaunchRefusal.setting` says which of its settings it was.
 Each has a `describe`, which has no stable structure and names no knob.
 
 ```fsharp
 open WoofWare.PosixKernel
 
-let launch =
-    ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0)
-    // Linux's umask(2) stores no bit above 0o777.
-    |> ProcessLaunch.withUmask (PermissionBits.parseOrFail "example" 0o1022)
+let boot (launch : ProcessLaunch<int>) (image : UnixBootImage) : unit =
+    match UnixBootImage.tryBoot<int, unit, unit> launch image with
+    | Ok _ -> printfn "booted"
+    | Error refusal ->
+        match BootRefusal.setting refusal with
+        | BootSetting.Machine setting -> printfn "refused the machine's %O" setting
+        | BootSetting.Launch setting -> printfn "refused the process's %O" setting
 
-let image = UnixSystem.initial SimulatedUnixPlatform.linuxX64
+let launch = ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-match UnixBootImage.tryBoot<int, unit, unit> launch image with
-| Ok _ -> printfn "booted"
-| Error refusal ->
-    match BootRefusal.launch refusal with
-    | ValueSome refused -> printfn "refused: %O" (LaunchRefusal.setting refused)
-    | ValueNone -> printfn "refused the image"
+// Darwin has no inotify, so no Darwin machine has limits for it.
+UnixSystem.initial SimulatedUnixPlatform.macOsArm64
+|> UnixBootImage.withInotifyLimits UnixSystem.defaultInotifyLimits
+|> boot launch
+
+// Linux's umask(2) stores no bit above 0o777.
+UnixSystem.initial SimulatedUnixPlatform.linuxX64
+|> boot (ProcessLaunch.withUmask (PermissionBits.parseOrFail "example" 0o1022) launch)
 
 // Prints:
-// refused: Umask
+// refused the machine's InotifyLimits
+// refused the process's Umask
 ```
 
 A process's leader starts blocking no signal; a client launching one whose parent left signals blocked sets that mask with `UnixSignal.pthreadSigmask` before the leader's first instruction, as it installs inherited ignores with `UnixSignal.sigaction`.
@@ -203,14 +211,14 @@ A machine boots with an empty filesystem, apart from the device filesystem the k
 `UnixBootImage.withFileSystem (createdAt : UnixTimestamp) (defaultOwner : InodeOwner) (seed : Map<DirectoryEntryName, SeedEntry>)` replaces it with the tree `seed` describes, created at `createdAt`.
 A `SeedEntry` is a file, a directory, a symbolic link or a character device node, each with an optional owner: an entry that names none belongs to `defaultOwner`, and so does the root.
 `SeedEntry.file` and `SeedEntry.directory` give the modes a `umask 022` process would have created; the `SeedEntry.File` and `SeedEntry.Directory` cases take a mode and an owner of their own.
-It throws `ArgumentException` for a name the flavour could never have created, for a symbolic link whose target is longer than the flavour's `symlink(2)` stores (1023 bytes on Darwin, 4095 on Linux, whatever the filesystem's type), and for anything at `/dev` but an empty directory.
+`UnixBootImage.boot` throws `ArgumentException` for a seed with a name the flavour could never have created, with a symbolic link whose target is longer than the flavour's `symlink(2)` stores (1023 bytes on Darwin, 4095 on Linux, whatever the filesystem's type), or with anything at `/dev` but an empty directory.
 On Darwin it throws `UnmodelledException` for a directory holding two names that might be spellings of one name (see "Names in the filesystem"), and on either flavour for a device node, which this kernel holds only in the device filesystem.
-The device filesystem keeps what `UnixBootImage.withDeviceFileSystem` set, whichever of the two setters ran first.
+The device filesystem keeps what `UnixBootImage.withDeviceFileSystem` set.
 
 The filesystem's type is what `fstatfs(2)` reports for a file, and it changes a directory's `st_size`, every file's `st_blksize` and `st_blocks`, and where `lseek(2)` with `SEEK_END` lands on a directory.
 `FileStatus` states each of those two as `None` where nothing in the machine determines it: both on NFS, where they are the mount's and the server's, and the `st_blocks` of an APFS regular file holding any bytes, which APFS allocates as it writes the file back, by when and how quickly the writes came. A client filling a `struct stat` chooses what to report for `None`.
 It is tmpfs on Linux and APFS on Darwin unless `UnixBootImage.withMount` says otherwise: `Some (EmulatedMount.defaultOf EmulatedFileSystemType.Nfs)`, for example, or `EmulatedMount.Tmpfs` and `EmulatedMount.Apfs` with their fields set.
-A type the flavour could not report is refused: on Linux, which has no APFS, with `ArgumentException`, and on Darwin, where a tmpfs has not been measured, with `UnmodelledException`.
+`UnixBootImage.boot` refuses a type the flavour could not report: on Linux, which has no APFS, with `ArgumentException`, and on Darwin, where a tmpfs has not been measured, with `UnmodelledException`.
 Path resolution keeps its flavour's limits whichever type is chosen.
 
 Whether a read moves an access time is a mount option, and each type is mounted with one, which `statfs(2)` reports.
@@ -319,7 +327,7 @@ That is a feature request for this library, not a condition a client handles in 
 * Its message is for a human, and has no stable structure. It names the function that threw and says what the library knows about why; it does not know what the client called the value, or which of the client's own entry points made the call, and the client adds those.
 * A throw leaves nothing behind. Every value this library takes is immutable, so a client may catch the exception and carry on from the state it passed in.
 
-A call that no client following the documentation could make throws the exception .NET uses for that mistake instead, and its docstring says so: `ArgumentException` or `ArgumentOutOfRangeException` for a value no machine of the flavour could have, such as a boot setter's contradictory setting; `InvalidOperationException` for a call made where the documentation rules it out, such as the exit of a thread parked in a syscall; and `PlatformNotSupportedException` for a call the flavour does not have, such as `epoll_create1` on Darwin, which a client could have checked for first.
+A call that no client following the documentation could make throws the exception .NET uses for that mistake instead, and its docstring says so: `ArgumentException` or `ArgumentOutOfRangeException` for a value no machine of the flavour could have, such as a host name longer than its kernel holds; `InvalidOperationException` for a call made where the documentation rules it out, such as the exit of a thread parked in a syscall; and `PlatformNotSupportedException` for a call or a setting the flavour does not have, such as `epoll_create1` or inotify limits on Darwin, which a client could have checked for first.
 
 ```fsharp
 open System.Collections.Immutable
@@ -375,9 +383,9 @@ match bind [| 127uy ; 0uy ; 0uy ; 1uy |] socketSystem with
 
 A few public types whose names end in "Refusal" or "Fault" are values a client holds rather than refusals: `BufferRefusal`, which classifies the client's own buffer; `Ipv4PrefixRefusal` and `SignalMaskRefusal`, the errors of parsers; `DirectorySourceRefusal` and `GetCwdDestinationFault`, flavours' rules; and `BindFault`, one of `bind(2)`'s checks.
 
-The setters of the machine's boot configuration and of a process's launch refuse the same way.
-A value this library has not measured or does not model throws `UnmodelledException`; one no machine of the flavour could have throws `ArgumentException` or `ArgumentOutOfRangeException`, naming the parameter.
-A process's launch settings are checked when it is launched, so `UnixBootImage.tryBoot` and `UnixSystem.tryLaunch` answer which setting was refused instead (see "Booting a machine").
+The settings of a machine and of a process's launch are refused the same way, when the machine boots or the process is launched: their setters check nothing.
+A value this library has not measured or does not model throws `UnmodelledException`; one no machine of the flavour could have throws `ArgumentException` or `ArgumentOutOfRangeException`; and a setting the flavour does not have throws `PlatformNotSupportedException`.
+`UnixBootImage.tryBoot` and `UnixSystem.tryLaunch` answer which setting was refused instead (see "Booting a machine").
 
 A call that a real kernel would not let happen at all is a bug in the client, and throws `InvalidOperationException`: a thread making a syscall while it is asleep in another, or while it owes a return to user mode (see "The return to user mode"), the finish of a call nothing has woken, a name that is no thread, a caller in a process the system does not hold, or `UnixScheduling.getcpu` of a thread that is not running.
 A value no `parse` could have produced, such as one built with `Unchecked.defaultof`, is a bug in the client too.

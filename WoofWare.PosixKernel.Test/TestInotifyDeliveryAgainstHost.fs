@@ -193,7 +193,7 @@ module TestInotifyDeliveryAgainstHost =
 
             let initial : UnixSystem<int, string, unit> =
                 UnixSystem.initial platform
-                |> Launched.fileSystem (UnixTimestamp.ofMillisecondsSinceEpoch 0L) owner tree
+                |> UnixBootImage.withFileSystem (UnixTimestamp.ofMillisecondsSinceEpoch 0L) owner tree
                 |> Launched.bootWith
                     (Launched.credentials (Credentials.ofIds owner.User owner.Group []))
                     UnixSystem.pipedStandardStreams

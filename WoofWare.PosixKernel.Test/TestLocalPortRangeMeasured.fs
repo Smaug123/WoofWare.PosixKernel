@@ -64,22 +64,10 @@ module TestLocalPortRangeMeasured =
     /// A Linux machine booted with `settings`, or the refusal.
     let private boot (settings : Settings) : Result<UnixSystem<int, string, unit>, string * RefusalKind> =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
-        |> UnixBootImage.tryWithEphemeralPortRange settings.Range
-        |> Result.mapError (fun refusal ->
-            EphemeralPortRangeRefusal.describe refusal, EphemeralPortRangeRefusal.kind refusal
-        )
-        |> Result.bind (fun image ->
-            UnixBootImage.tryWithUnprivilegedPortStart settings.Start image
-            |> Result.mapError (fun refusal ->
-                UnprivilegedPortStartRefusal.describe refusal, UnprivilegedPortStartRefusal.kind refusal
-            )
-        )
-        |> Result.bind (fun image ->
-            let launch = Launched.launch UnixSystem.pipedStandardStreams 0 (CpuId 0)
-
-            UnixBootImage.tryBoot<int, string, unit> launch image
-            |> Result.mapError (fun refusal -> BootRefusal.describe refusal, BootRefusal.kind refusal)
-        )
+        |> UnixBootImage.withEphemeralPortRange settings.Range
+        |> UnixBootImage.withUnprivilegedPortStart settings.Start
+        |> UnixBootImage.tryBoot<int, string, unit> (Launched.launch UnixSystem.pipedStandardStreams 0 (CpuId 0))
+        |> Result.mapError (fun refusal -> BootRefusal.describe refusal, BootRefusal.kind refusal)
 
     /// Whether the model agrees with one write the probe measured: from
     /// `before`, aiming at `aimed`, answered `measured`.
@@ -205,10 +193,8 @@ module TestLocalPortRangeMeasured =
     let private handoutMachine (settings : Settings) : UnixSystem<int, string, unit> =
         let system =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
-            |> UnixBootImage.tryWithEphemeralPortRange settings.Range
-            |> Configured.expectOk EphemeralPortRangeRefusal.describe
-            |> UnixBootImage.tryWithUnprivilegedPortStart settings.Start
-            |> Configured.expectOk UnprivilegedPortStartRefusal.describe
+            |> UnixBootImage.withEphemeralPortRange settings.Range
+            |> UnixBootImage.withUnprivilegedPortStart settings.Start
             |> Launched.bootWith (Launched.credentials unprivileged) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         // Root bound it in the probe; here the listener's port is above the

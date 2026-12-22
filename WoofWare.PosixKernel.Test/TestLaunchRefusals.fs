@@ -420,10 +420,7 @@ module TestLaunchRefusals =
 
             match UnixBootImage.tryBoot<int, string, unit> (toLaunch spec) (imageOf platform count) with
             | Ok _ -> failwith $"%O{setting}: booted %A{spec}"
-            | Error refusal ->
-                match BootRefusal.launch refusal with
-                | ValueNone -> failwith $"%O{setting}: refused the image: %s{BootRefusal.describe refusal}"
-                | ValueSome launchRefusal -> LaunchRefusal.setting launchRefusal |> shouldEqual setting
+            | Error refusal -> BootRefusal.setting refusal |> shouldEqual (BootSetting.Launch setting)
 
         let coverage =
             CoverageSample.check config (Arb.fromGen (specWrongIn setting).Value) property

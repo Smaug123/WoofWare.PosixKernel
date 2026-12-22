@@ -50,18 +50,16 @@ module TestPosixFadvise =
             ]
 
     let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
-        match
+        let image =
             UnixSystem.initial platform
-            |> UnixBootImage.tryWithFileSystem createdAt Owners.linuxDefault seed
-        with
-        | Ok image ->
-            (Launched.bootWith
-                (ProcessLaunch.withCurrentDirectory (absolute "/dir"))
-                UnixSystem.pipedStandardStreams
-                0
-                (CpuId 0))
-                image
-        | Error fault -> failwith $"the fixture's own seed did not boot: %O{fault}."
+            |> UnixBootImage.withFileSystem createdAt Owners.linuxDefault seed
+
+        (Launched.bootWith
+            (ProcessLaunch.withCurrentDirectory (absolute "/dir"))
+            UnixSystem.pipedStandardStreams
+            0
+            (CpuId 0))
+            image
 
     let private inodeOf (system : UnixSystem<int, string, unit>) (path : string) : InodeNumber =
         match

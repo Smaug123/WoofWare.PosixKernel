@@ -255,7 +255,7 @@ module TestFaultingFileWrite =
 
         let system =
             UnixSystem.initial platform
-            |> Launched.fileSystem
+            |> UnixBootImage.withFileSystem
                 (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
                 {
                     User = UserId.root

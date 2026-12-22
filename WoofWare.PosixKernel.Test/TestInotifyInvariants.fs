@@ -43,7 +43,7 @@ module TestInotifyInvariants =
         =
         UnixSystem.initial platform
         |> configure
-        |> Launched.fileSystem
+        |> UnixBootImage.withFileSystem
             (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
             {
                 User = UnixSystem.defaultUserId (SimulatedUnixPlatform.flavour platform)
@@ -57,8 +57,7 @@ module TestInotifyInvariants =
         bootWith id SimulatedUnixPlatform.linuxX64
 
     let private withLimits (limits : InotifyLimits) (image : UnixBootImage) : UnixBootImage =
-        UnixBootImage.tryWithInotifyLimits limits image
-        |> Configured.expectOk InotifyLimitsRefusal.describe
+        UnixBootImage.withInotifyLimits limits image
 
     let private init1 (flags : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
         match UnixInotify.tryInotifyInit1 (Callers.leader system) flags system with
@@ -344,9 +343,9 @@ module TestInotifyInvariants =
         | other -> failwith $"%A{Result.map Stepped.view other}"
 
         UnixSystem.initial SimulatedUnixPlatform.macOsArm64
-        |> UnixBootImage.tryWithInotifyLimits UnixSystem.defaultInotifyLimits
-        |> Result.map ignore
-        |> shouldEqual (Error (InotifyLimitsRefusal.NotReadOn SimulatedUnixFlavour.Darwin))
+        |> UnixBootImage.withInotifyLimits UnixSystem.defaultInotifyLimits
+        |> Configured.refusal
+        |> shouldEqual (Some (MachineSetting.InotifyLimits, RefusalKind.NotOnPlatform))
 
         let fd, registry =
             FileDescriptorRegistry.createInotify
@@ -382,28 +381,34 @@ module TestInotifyInvariants =
         UnixSystem.defaultInotifyLimits |> shouldEqual limits
         (Kernel.machine linux).InotifyLimits |> shouldEqual limits
 
-        let refused (limits : InotifyLimits) =
-            match UnixBootImage.tryWithInotifyLimits limits image with
+        // The sysctl the refusal names, which is the only thing that tells one
+        // of the three limits from another.
+        let refused (limits : InotifyLimits) : string option =
+            match UnixBootImage.tryMachine (UnixBootImage.withInotifyLimits limits image) with
             | Ok _ -> None
-            | Error refusal -> Some refusal
+            | Error refusal ->
+                (refusal.Setting, refusal.Kind)
+                |> shouldEqual (MachineSetting.InotifyLimits, RefusalKind.Unmodelled)
+
+                Some (refusal.Reason.Substring (0, refusal.Reason.IndexOf " is "))
 
         refused
             { limits with
                 MaxUserInstances = 0
             }
-        |> shouldEqual (Some (InotifyLimitsRefusal.MaxUserInstancesNotPositive 0))
+        |> shouldEqual (Some "max_user_instances 0")
 
         refused
             { limits with
                 MaxUserWatches = -1
             }
-        |> shouldEqual (Some (InotifyLimitsRefusal.MaxUserWatchesNotPositive -1))
+        |> shouldEqual (Some "max_user_watches -1")
 
         refused
             { limits with
                 MaxQueuedEvents = 0
             }
-        |> shouldEqual (Some (InotifyLimitsRefusal.MaxQueuedEventsNotPositive 0))
+        |> shouldEqual (Some "max_queued_events 0")
 
         refused
             { limits with
@@ -415,14 +420,7 @@ module TestInotifyInvariants =
             { limits with
                 MaxQueuedEvents = InotifyLimits.largestQueuedEvents + 1
             }
-        |> shouldEqual (
-            Some (
-                InotifyLimitsRefusal.MaxQueuedEventsTooLarge (
-                    InotifyLimits.largestQueuedEvents + 1,
-                    InotifyLimits.largestQueuedEvents
-                )
-            )
-        )
+        |> shouldEqual (Some $"max_queued_events %d{InotifyLimits.largestQueuedEvents + 1}")
 
         // A full queue of the longest records, and its overflow record, fit
         // in what FIONREAD reports.
@@ -589,7 +587,7 @@ module TestInotifyInvariants =
 
         let start =
             image
-            |> Launched.fileSystem
+            |> UnixBootImage.withFileSystem
                 (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
                 {
                     User = UnixSystem.defaultUserId SimulatedUnixFlavour.Linux

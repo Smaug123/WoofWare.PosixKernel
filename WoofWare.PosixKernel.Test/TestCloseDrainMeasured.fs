@@ -227,16 +227,12 @@ module TestCloseDrainMeasured =
         match SimulatedUnixPlatform.flavour (UnixBootImage.platform image) with
         | SimulatedUnixFlavour.Linux ->
             image
-            |> UnixBootImage.tryWithTcpSendSpaceMax (Some 30000)
-            |> Configured.expectOk TcpSendSpaceMaxRefusal.describe
-            |> UnixBootImage.tryWithTcpReceiveSpace (Some 10000)
-            |> Configured.expectOk TcpReceiveSpaceRefusal.describe
+            |> UnixBootImage.withTcpSendSpaceMax (Some 30000)
+            |> UnixBootImage.withTcpReceiveSpace (Some 10000)
         | SimulatedUnixFlavour.Darwin ->
             image
-            |> UnixBootImage.tryWithTcpSendSpace (Some UnixMachineState.darwinLoopbackSendPipe)
-            |> Configured.expectOk TcpSendSpaceRefusal.describe
-            |> UnixBootImage.tryWithTcpReceiveSpace (Some UnixMachineState.darwinLoopbackReceivePipe)
-            |> Configured.expectOk TcpReceiveSpaceRefusal.describe
+            |> UnixBootImage.withTcpSendSpace (Some UnixMachineState.darwinLoopbackSendPipe)
+            |> UnixBootImage.withTcpReceiveSpace (Some UnixMachineState.darwinLoopbackReceivePipe)
 
     /// Threads 0 to 3: thread 0 makes the events' calls, and sleeper `i` is
     /// thread `i + 1`.

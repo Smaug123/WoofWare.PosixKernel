@@ -424,7 +424,7 @@ module internal DarwinReadiness =
     /// explained from XNU's source, in `kevent-write-data.c`.
     ///
     /// Loudly partial: the machine must be Darwin-flavoured, with a
-    /// `TcpSendSpace` that `UnixBootImage.withTcpSendSpace` admits, and the
+    /// `TcpSendSpace` that `UnixBootImage.boot` admits, and the
     /// socket one `modelsSocket` admits, connected or refused, which are the
     /// states in which its WRITE filter is ready.
     let sendBufferSpace (socket : SocketDescription) (machine : UnixMachineState) : int64 =
@@ -441,7 +441,7 @@ module internal DarwinReadiness =
             || sendSpace > UnixMachineState.darwinSocketBufferMax
         then
             failwith
-                $"DarwinReadiness.sendBufferSpace: the machine's TcpSendSpace is %d{sendSpace}, which UnixBootImage.withTcpSendSpace refuses on Darwin (this is a bug in a caller that assembled the machine by hand)."
+                $"DarwinReadiness.sendBufferSpace: the machine's TcpSendSpace is %d{sendSpace}, which UnixBootImage.boot refuses on Darwin (this is a bug in a caller that assembled the machine by hand)."
 
         if not (modelsSocket socket) then
             failwith

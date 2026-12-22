@@ -196,7 +196,26 @@ WoofWare.PosixKernel.BootRefusal inherit obj, implements WoofWare.PosixKernel.Bo
 WoofWare.PosixKernel.BootRefusal.Equals [method]: (WoofWare.PosixKernel.BootRefusal, System.Collections.IEqualityComparer) -> bool
 WoofWare.PosixKernel.BootRefusalModule inherit obj
 WoofWare.PosixKernel.BootRefusalModule.describe [static method]: WoofWare.PosixKernel.BootRefusal -> string
-WoofWare.PosixKernel.BootRefusalModule.launch [static method]: WoofWare.PosixKernel.BootRefusal -> WoofWare.PosixKernel.LaunchRefusal Microsoft.FSharp.Core.FSharpValueOption
+WoofWare.PosixKernel.BootRefusalModule.setting [static method]: WoofWare.PosixKernel.BootRefusal -> WoofWare.PosixKernel.BootSetting
+WoofWare.PosixKernel.BootSetting inherit obj, implements WoofWare.PosixKernel.BootSetting System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.BootSetting System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 2 cases
+WoofWare.PosixKernel.BootSetting+Launch inherit WoofWare.PosixKernel.BootSetting
+WoofWare.PosixKernel.BootSetting+Launch.get_Item [method]: unit -> WoofWare.PosixKernel.LaunchSetting
+WoofWare.PosixKernel.BootSetting+Launch.Item [property]: [read-only] WoofWare.PosixKernel.LaunchSetting
+WoofWare.PosixKernel.BootSetting+Machine inherit WoofWare.PosixKernel.BootSetting
+WoofWare.PosixKernel.BootSetting+Machine.get_Item [method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.BootSetting+Machine.Item [property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.BootSetting+Tags inherit obj
+WoofWare.PosixKernel.BootSetting+Tags.Launch [static field]: int = 1
+WoofWare.PosixKernel.BootSetting+Tags.Machine [static field]: int = 0
+WoofWare.PosixKernel.BootSetting.Equals [method]: (WoofWare.PosixKernel.BootSetting, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.BootSetting.get_IsLaunch [method]: unit -> bool
+WoofWare.PosixKernel.BootSetting.get_IsMachine [method]: unit -> bool
+WoofWare.PosixKernel.BootSetting.get_Tag [method]: unit -> int
+WoofWare.PosixKernel.BootSetting.IsLaunch [property]: [read-only] bool
+WoofWare.PosixKernel.BootSetting.IsMachine [property]: [read-only] bool
+WoofWare.PosixKernel.BootSetting.NewLaunch [static method]: WoofWare.PosixKernel.LaunchSetting -> WoofWare.PosixKernel.BootSetting
+WoofWare.PosixKernel.BootSetting.NewMachine [static method]: WoofWare.PosixKernel.MachineSetting -> WoofWare.PosixKernel.BootSetting
+WoofWare.PosixKernel.BootSetting.Tag [property]: [read-only] int
 WoofWare.PosixKernel.BufferRefusal inherit obj, implements WoofWare.PosixKernel.BufferRefusal System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.BufferRefusal System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 3 cases
 WoofWare.PosixKernel.BufferRefusal+Tags inherit obj
 WoofWare.PosixKernel.BufferRefusal+Tags.AddresslessAtScreen [static field]: int = 1
@@ -2632,6 +2651,126 @@ WoofWare.PosixKernel.ListenState.Equals [method]: (WoofWare.PosixKernel.ListenSt
 WoofWare.PosixKernel.ListenState.get_Backlog [method]: unit -> int
 WoofWare.PosixKernel.ListenState.get_Queue [method]: unit -> WoofWare.PosixKernel.QueuedConnection list
 WoofWare.PosixKernel.ListenState.Queue [property]: [read-only] WoofWare.PosixKernel.QueuedConnection list
+WoofWare.PosixKernel.MachineSetting inherit obj, implements WoofWare.PosixKernel.MachineSetting System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.MachineSetting System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 23 cases
+WoofWare.PosixKernel.MachineSetting+Tags inherit obj
+WoofWare.PosixKernel.MachineSetting+Tags.BootTime [static field]: int = 11
+WoofWare.PosixKernel.MachineSetting+Tags.DeviceFileSystem [static field]: int = 3
+WoofWare.PosixKernel.MachineSetting+Tags.EntropySeed [static field]: int = 5
+WoofWare.PosixKernel.MachineSetting+Tags.EphemeralPortRange [static field]: int = 9
+WoofWare.PosixKernel.MachineSetting+Tags.FileSystem [static field]: int = 2
+WoofWare.PosixKernel.MachineSetting+Tags.HostName [static field]: int = 7
+WoofWare.PosixKernel.MachineSetting+Tags.InotifyLimits [static field]: int = 17
+WoofWare.PosixKernel.MachineSetting+Tags.Ipv6OnlyByDefault [static field]: int = 18
+WoofWare.PosixKernel.MachineSetting+Tags.LeaderThreadId [static field]: int = 1
+WoofWare.PosixKernel.MachineSetting+Tags.LocalIpv4Addresses [static field]: int = 12
+WoofWare.PosixKernel.MachineSetting+Tags.MacOsProductVersion [static field]: int = 8
+WoofWare.PosixKernel.MachineSetting+Tags.Mount [static field]: int = 13
+WoofWare.PosixKernel.MachineSetting+Tags.PipeDevice [static field]: int = 15
+WoofWare.PosixKernel.MachineSetting+Tags.ProcessId [static field]: int = 0
+WoofWare.PosixKernel.MachineSetting+Tags.ProcessorCount [static field]: int = 6
+WoofWare.PosixKernel.MachineSetting+Tags.ProtectedFiles [static field]: int = 14
+WoofWare.PosixKernel.MachineSetting+Tags.SoMaxConn [static field]: int = 16
+WoofWare.PosixKernel.MachineSetting+Tags.TcpReceiveSpace [static field]: int = 20
+WoofWare.PosixKernel.MachineSetting+Tags.TcpSendSpace [static field]: int = 19
+WoofWare.PosixKernel.MachineSetting+Tags.TcpSendSpaceMax [static field]: int = 22
+WoofWare.PosixKernel.MachineSetting+Tags.UdpReceiveSpace [static field]: int = 21
+WoofWare.PosixKernel.MachineSetting+Tags.UnprivilegedPortStart [static field]: int = 10
+WoofWare.PosixKernel.MachineSetting+Tags.UserAddressLimit [static field]: int = 4
+WoofWare.PosixKernel.MachineSetting.BootTime [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.DeviceFileSystem [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.EntropySeed [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.EphemeralPortRange [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.Equals [method]: (WoofWare.PosixKernel.MachineSetting, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.MachineSetting.FileSystem [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_BootTime [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_DeviceFileSystem [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_EntropySeed [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_EphemeralPortRange [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_FileSystem [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_HostName [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_InotifyLimits [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_Ipv6OnlyByDefault [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_IsBootTime [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsDeviceFileSystem [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsEntropySeed [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsEphemeralPortRange [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsFileSystem [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsHostName [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsInotifyLimits [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsIpv6OnlyByDefault [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsLeaderThreadId [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsLocalIpv4Addresses [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsMacOsProductVersion [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsMount [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsPipeDevice [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsProcessId [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsProcessorCount [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsProtectedFiles [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsSoMaxConn [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsTcpReceiveSpace [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsTcpSendSpace [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsTcpSendSpaceMax [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsUdpReceiveSpace [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsUnprivilegedPortStart [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_IsUserAddressLimit [method]: unit -> bool
+WoofWare.PosixKernel.MachineSetting.get_LeaderThreadId [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_LocalIpv4Addresses [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_MacOsProductVersion [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_Mount [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_PipeDevice [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_ProcessId [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_ProcessorCount [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_ProtectedFiles [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_SoMaxConn [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_Tag [method]: unit -> int
+WoofWare.PosixKernel.MachineSetting.get_TcpReceiveSpace [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_TcpSendSpace [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_TcpSendSpaceMax [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_UdpReceiveSpace [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_UnprivilegedPortStart [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.get_UserAddressLimit [static method]: unit -> WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.HostName [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.InotifyLimits [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.Ipv6OnlyByDefault [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.IsBootTime [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsDeviceFileSystem [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsEntropySeed [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsEphemeralPortRange [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsFileSystem [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsHostName [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsInotifyLimits [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsIpv6OnlyByDefault [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsLeaderThreadId [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsLocalIpv4Addresses [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsMacOsProductVersion [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsMount [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsPipeDevice [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsProcessId [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsProcessorCount [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsProtectedFiles [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsSoMaxConn [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsTcpReceiveSpace [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsTcpSendSpace [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsTcpSendSpaceMax [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsUdpReceiveSpace [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsUnprivilegedPortStart [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.IsUserAddressLimit [property]: [read-only] bool
+WoofWare.PosixKernel.MachineSetting.LeaderThreadId [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.LocalIpv4Addresses [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.MacOsProductVersion [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.Mount [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.PipeDevice [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.ProcessId [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.ProcessorCount [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.ProtectedFiles [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.SoMaxConn [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.Tag [property]: [read-only] int
+WoofWare.PosixKernel.MachineSetting.TcpReceiveSpace [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.TcpSendSpace [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.TcpSendSpaceMax [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.UdpReceiveSpace [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.UnprivilegedPortStart [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
+WoofWare.PosixKernel.MachineSetting.UserAddressLimit [static property]: [read-only] WoofWare.PosixKernel.MachineSetting
 WoofWare.PosixKernel.MacOsProductVersion inherit obj, implements WoofWare.PosixKernel.MacOsProductVersion System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.MacOsProductVersion System.IComparable, System.IComparable, System.Collections.IStructuralComparable
 WoofWare.PosixKernel.MacOsProductVersion..ctor [constructor]: (System.UInt32, System.UInt32, System.UInt32)
 WoofWare.PosixKernel.MacOsProductVersion.Equals [method]: (WoofWare.PosixKernel.MacOsProductVersion, System.Collections.IEqualityComparer) -> bool

@@ -116,16 +116,16 @@ module TestStartingDirectory =
     let private boot (envelope : Envelope) : UnixSystem<int, string, unit> =
         let image : UnixBootImage = UnixSystem.initial envelope.Platform
 
-        match UnixBootImage.tryWithFileSystem epoch (InodeOwner.ofProcess envelope.Credentials) seed image with
-        | Ok image ->
-            (Launched.bootWith
-                (Launched.credentials envelope.Credentials
-                 >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/c/w"))
-                UnixSystem.pipedStandardStreams
-                0
-                (CpuId 0))
-                image
-        | Error fault -> failwith $"%s{context}: could not build the probe's cell: %A{fault}"
+        let image =
+            UnixBootImage.withFileSystem epoch (InodeOwner.ofProcess envelope.Credentials) seed image
+
+        (Launched.bootWith
+            (Launched.credentials envelope.Credentials
+             >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/c/w"))
+            UnixSystem.pipedStandardStreams
+            0
+            (CpuId 0))
+            image
 
     let private readOnly : OpenFlags =
         {
@@ -1158,16 +1158,15 @@ module TestStartingDirectory =
 
         let image : UnixBootImage = UnixSystem.initial envelope.Platform
 
-        match UnixBootImage.tryWithFileSystem epoch owner seed image with
-        | Ok image ->
-            (Launched.bootWith
-                (Launched.credentials envelope.Credentials
-                 >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context cwd))
-                UnixSystem.pipedStandardStreams
-                0
-                (CpuId 0))
-                image
-        | Error fault -> failwith $"%s{context}: could not build mkdirat-rules.c's cell: %A{fault}"
+        let image = UnixBootImage.withFileSystem epoch owner seed image
+
+        (Launched.bootWith
+            (Launched.credentials envelope.Credentials
+             >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context cwd))
+            UnixSystem.pipedStandardStreams
+            0
+            (CpuId 0))
+            image
 
     /// Bytes as `mkdirat-rules.c` prints a name: printable ASCII as itself,
     /// any other byte as `\xNN`.
@@ -1595,16 +1594,15 @@ module TestStartingDirectory =
 
         let image : UnixBootImage = UnixSystem.initial envelope.Platform
 
-        match UnixBootImage.tryWithFileSystem epoch caller seed image with
-        | Ok image ->
-            (Launched.bootWith
-                (Launched.credentials envelope.Credentials
-                 >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context cwd))
-                UnixSystem.pipedStandardStreams
-                0
-                (CpuId 0))
-                image
-        | Error fault -> failwith $"%s{context}: could not build unlinkat-rules.c's cell: %A{fault}"
+        let image = UnixBootImage.withFileSystem epoch caller seed image
+
+        (Launched.bootWith
+            (Launched.credentials envelope.Credentials
+             >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context cwd))
+            UnixSystem.pipedStandardStreams
+            0
+            (CpuId 0))
+            image
 
     /// Every path under the cell `/c`, relative to it, as `unlinkat-rules.c`
     /// collects them: a directory's entries, never following a link.
@@ -2054,16 +2052,15 @@ module TestStartingDirectory =
         let image : UnixBootImage = UnixSystem.initial envelope.Platform
 
         let system =
-            match UnixBootImage.tryWithFileSystem epoch caller seed image with
-            | Ok image ->
-                (Launched.bootWith
-                    (Launched.credentials envelope.Credentials
-                     >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context cwd))
-                    UnixSystem.pipedStandardStreams
-                    0
-                    (CpuId 0))
-                    image
-            | Error fault -> failwith $"%s{context}: could not build renameat-rules.c's cell: %A{fault}"
+            let image = UnixBootImage.withFileSystem epoch caller seed image
+
+            (Launched.bootWith
+                (Launched.credentials envelope.Credentials
+                 >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context cwd))
+                UnixSystem.pipedStandardStreams
+                0
+                (CpuId 0))
+                image
 
         // The probe made `g` with link(2), after `f`.
         Eager.tryLink (PathArg.ofText "/c/w/d/f") (PathArg.ofText "/c/w/d/g") system
@@ -2859,16 +2856,16 @@ module TestStartingDirectory =
         let image : UnixBootImage = UnixSystem.initial platform
 
         let system =
-            match UnixBootImage.tryWithFileSystem epoch (InodeOwner.ofProcess credentials) walkSeed image with
-            | Ok image ->
-                (Launched.bootWith
-                    (Launched.credentials credentials
-                     >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/"))
-                    UnixSystem.pipedStandardStreams
-                    0
-                    (CpuId 0))
-                    image
-            | Error fault -> failwith $"%s{context}: could not build the walk tree: %A{fault}"
+            let image =
+                UnixBootImage.withFileSystem epoch (InodeOwner.ofProcess credentials) walkSeed image
+
+            (Launched.bootWith
+                (Launched.credentials credentials
+                 >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/"))
+                UnixSystem.pipedStandardStreams
+                0
+                (CpuId 0))
+                image
 
         let inode =
             match

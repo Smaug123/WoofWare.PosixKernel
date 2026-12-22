@@ -40,7 +40,7 @@ module TestUnixSignal =
 
     /// A Linux process booted with `pid`.
     let private linuxWithPid (pid : int32) : UnixSystem<int, string, unit> =
-        systemOnWith (Launched.processId (ProcessId.parseOrFail "test" pid)) SimulatedUnixFlavour.Linux
+        systemOnWith (UnixBootImage.withProcessId (ProcessId.parseOrFail "test" pid)) SimulatedUnixFlavour.Linux
 
     let private self : int32 = ProcessId.toInt32 (Lone.pid linux)
 

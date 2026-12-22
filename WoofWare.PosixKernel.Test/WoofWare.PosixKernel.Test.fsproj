@@ -120,7 +120,7 @@
     <Compile Include="TestUnixSystemInitial.fs" />
     <Compile Include="LibraryNames.fs" />
     <Compile Include="TestBootImage.fs" />
-    <Compile Include="TestMachineSetterRefusals.fs" />
+    <Compile Include="TestMachineRefusals.fs" />
     <Compile Include="TestLaunchRefusals.fs" />
     <Compile Include="TestIpv4Address.fs" />
     <Compile Include="TestIpv4Prefix.fs" />

@@ -46,9 +46,7 @@ module TestCpuRange =
     let private inRange (count : int) (cpu : int) : bool = cpu >= 0 && cpu < count
 
     let private imageWith (platform : SimulatedUnixPlatform) (count : int) : UnixBootImage =
-        UnixSystem.initial platform
-        |> UnixBootImage.tryWithProcessorCount count
-        |> Configured.expectOk ProcessorCountRefusal.describe
+        UnixSystem.initial platform |> UnixBootImage.withProcessorCount count
 
     let private systemWith (platform : SimulatedUnixPlatform) (count : int) : UnixSystem<int, string, unit> =
         imageWith platform count

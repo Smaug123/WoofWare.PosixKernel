@@ -205,8 +205,7 @@ module TestUnixScheduling =
 
         let system =
             UnixSystem.initial platform
-            |> UnixBootImage.tryWithProcessorCount count
-            |> Configured.expectOk ProcessorCountRefusal.describe
+            |> UnixBootImage.withProcessorCount count
             |> Launched.boot UnixSystem.pipedStandardStreams 0 leaderCpu
 
         let pid = Lone.pid system
@@ -672,8 +671,7 @@ module TestUnixScheduling =
     let ``a dispatch elsewhere leaves the thread's previous processor idle`` () : unit =
         let system : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
-            |> UnixBootImage.tryWithProcessorCount 2
-            |> Configured.expectOk ProcessorCountRefusal.describe
+            |> UnixBootImage.withProcessorCount 2
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.spawn 1
 
@@ -738,12 +736,7 @@ module TestUnixScheduling =
     [<Test>]
     let ``checkInvariants reports an occupied processor the machine does not have`` () : unit =
         let pids, machine =
-            Machines.withThreadsOn
-                (UnixBootImage.tryWithProcessorCount 2
-                 >> Configured.expectOk ProcessorCountRefusal.describe)
-                SimulatedUnixPlatform.linuxX64
-                1
-                1
+            Machines.withThreadsOn (UnixBootImage.withProcessorCount 2) SimulatedUnixPlatform.linuxX64 1 1
 
         let pid = List.exactlyOne pids
         let leader = threadIdOf pid 0 machine
@@ -796,12 +789,7 @@ module TestUnixScheduling =
     [<Test>]
     let ``checkInvariants reports a running thread whose processor is another`` () : unit =
         let pids, machine =
-            Machines.withThreadsOn
-                (UnixBootImage.tryWithProcessorCount 2
-                 >> Configured.expectOk ProcessorCountRefusal.describe)
-                SimulatedUnixPlatform.linuxX64
-                1
-                1
+            Machines.withThreadsOn (UnixBootImage.withProcessorCount 2) SimulatedUnixPlatform.linuxX64 1 1
 
         let pid = List.exactlyOne pids
         // The leader was created on processor 0.
@@ -816,8 +804,7 @@ module TestUnixScheduling =
         // report names the thread already running, so that report must cost no garbage.
         let system : UnixSystem<int, string, unit> =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
-            |> UnixBootImage.tryWithProcessorCount 2
-            |> Configured.expectOk ProcessorCountRefusal.describe
+            |> UnixBootImage.withProcessorCount 2
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.spawn 1
 

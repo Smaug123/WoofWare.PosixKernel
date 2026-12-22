@@ -955,7 +955,7 @@ module VirtualFileSystem =
             // Byte for byte, whatever `NameMatching` says. On a filesystem
             // matching names by canonical equivalence, a walk refuses a lookup
             // it cannot decide (`EntryLookup.Undecided`), and
-            // `UnixBootImage.withFileSystem` a seed directory holding two names
+            // `UnixBootImage.boot` a seed directory holding two names
             // that might be equivalent, so a name reaching here reaches no
             // other entry; `checkInvariants` reports a directory where that
             // fails.

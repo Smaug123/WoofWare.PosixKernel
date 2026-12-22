@@ -19,7 +19,7 @@ Read it before changing the public API, and change it with the API: `TestReadme`
 Three things the file names do not tell you:
 
 - **A syscall's path.** `UnixSystem.step` makes the call a `Syscall` label names; `Entry` (in `UnixSystemState.fs`) checks the `Caller` may make it; the family's function answers. A call that would block parks its thread and answers a `WakeCondition`; `UnixWait` wakes the threads a state lets go on, and `UnixWait.finish` completes each through its family's internal `tryFinish…In`.
-- **After boot, the filesystem changes only through `CommittedFileSystem.commit`** (reached as `UnixMachineState.commitFileSystem`), which also queues the inotify records a change raises; the boot image's setters replace it through `CommittedFileSystem.initial`. Every `VirtualFileSystem` mutator reports the `FsChange`s it made.
+- **After boot, the filesystem changes only through `CommittedFileSystem.commit`** (reached as `UnixMachineState.commitFileSystem`), which also queues the inotify records a change raises; `UnixBootImage.boot` makes the first one with `CommittedFileSystem.initial`. Every `VirtualFileSystem` mutator reports the `FsChange`s it made.
 - **A Linux/Darwin divergence is looked up through `SimulatedUnixPlatform`'s accessors**, which hand out the per-syscall `*Rules.fs` beside it.
 
 ## Commands
