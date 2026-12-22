@@ -689,8 +689,9 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
     /// `gethostname(3)` into a buffer of `capacity` bytes, as
     /// `UnixHostName.getHostName` makes it.
     | GetHostName of destination : UserBuffer<'Address> * capacity : uint64
-    /// `futimens(3)`, as `UnixPathResolution.futimens` makes it. `times` holds
-    /// the fields the caller stored, which each flavour reads its own way.
+    /// Darwin's `futimens(3)`, as `UnixPathResolution.futimens` makes it.
+    /// `times` holds the fields the caller stored. On Linux `futimens` is a
+    /// `UTimensAt`.
     | FUTimens of fd : int * times : TimesArgument
 
 /// What `UnixSystem.step` answers for a `Syscall.Nanosleep`: what

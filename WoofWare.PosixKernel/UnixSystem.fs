@@ -32,7 +32,7 @@ type internal SyscallRefusal<'Thread, 'Address> =
     | FChOwn of FChOwnRefusal
     | FChOwnAt of FChOwnAtRefusal
     | UTimensAt of UTimensAtRefusal
-    | FUTimens of UTimensAtRefusal
+    | FUTimens of FUTimensRefusal
     | StatFs of StatFsRefusal
     | GetCwd of GetCwdRefusal
     | ChDir of PathRefusal
@@ -143,7 +143,7 @@ module internal SyscallRefusal =
         | SyscallRefusal.FChOwn refusal -> $"fchown: %s{FChOwnRefusal.describe refusal}"
         | SyscallRefusal.FChOwnAt refusal -> $"fchownat: %s{FChOwnAtRefusal.describe refusal}"
         | SyscallRefusal.UTimensAt refusal -> $"utimensat: %s{UTimensAtRefusal.describe refusal}"
-        | SyscallRefusal.FUTimens refusal -> $"futimens: %s{UTimensAtRefusal.describe refusal}"
+        | SyscallRefusal.FUTimens refusal -> $"futimens: %s{FUTimensRefusal.describe refusal}"
         | SyscallRefusal.StatFs refusal -> $"statfs: %s{StatFsRefusal.describe refusal}"
         | SyscallRefusal.GetCwd refusal -> $"getcwd: %s{GetCwdRefusal.describe refusal}"
         | SyscallRefusal.ChDir refusal -> $"chdir: %s{PathRefusal.describe refusal}"
@@ -250,7 +250,7 @@ module internal SyscallRefusal =
         | SyscallRefusal.FChOwn inner -> FChOwnRefusal.kind inner
         | SyscallRefusal.FChOwnAt inner -> FChOwnAtRefusal.kind inner
         | SyscallRefusal.UTimensAt inner -> UTimensAtRefusal.kind inner
-        | SyscallRefusal.FUTimens inner -> UTimensAtRefusal.kind inner
+        | SyscallRefusal.FUTimens inner -> FUTimensRefusal.kind inner
         | SyscallRefusal.StatFs inner -> StatFsRefusal.kind inner
         | SyscallRefusal.GetCwd inner -> GetCwdRefusal.kind inner
         | SyscallRefusal.ChDir inner -> PathRefusal.kind inner

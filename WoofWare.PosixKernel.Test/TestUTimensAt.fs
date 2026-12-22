@@ -1661,6 +1661,12 @@ module TestUTimensAt =
                                 fd
                                 (futimensTimes caller times)
                                 system
+                            |> Result.mapError (fun refusal ->
+                                match refusal with
+                                | FUTimensRefusal.Times refusal -> refusal
+                                | FUTimensRefusal.UnmodelledFlavour flavour ->
+                                    failwith $"%s{context}: futimens was refused as %O{flavour}'s"
+                            )
                         )
                         system
                 with
@@ -1675,36 +1681,12 @@ module TestUTimensAt =
         |> shouldEqual []
 
     [<Test>]
-    let ``Linux's futimens is utimensat of the descriptor with a null path`` () : unit =
+    let ``futimens is refused on Linux, whose C library makes it of utimensat`` () : unit =
         let caller = callerOf SimulatedUnixPlatform.linuxX64 "1000"
+        let fd, _, system = boot caller |> directoryArgument caller "file"
 
-        for kind in
-            [
-                "file"
-                "ro"
-                "tw"
-                "tr"
-                "dir"
-                "pipe-read"
-                "pipe-theirs"
-                "socket"
-                "eventq"
-                "unlinked"
-                "closed"
-                "minus1"
-                "cwd"
-            ] do
-            let fd, _, system = boot caller |> directoryArgument caller kind
-
-            for label in [ "NULL" ; "FAULT" ; "NOW/NOW" ; "NOW/OMIT" ; "X/X" ; "OMIT/OMIT" ; "BAD" ] do
-                let times = timesOf caller label
-
-                (kind, label, UnixPathResolution.tryFutimens (Callers.leader system) fd times system)
-                |> shouldEqual (
-                    kind,
-                    label,
-                    UnixPathResolution.tryUtimensat (Callers.leader system) fd NullablePathArgument.Null times 0 system
-                )
+        UnixPathResolution.tryFutimens (Callers.leader system) fd TimesArgument.Null system
+        |> shouldEqual (Error (FUTimensRefusal.UnmodelledFlavour SimulatedUnixFlavour.Linux))
 
     [<Test>]
     let ``Darwin's root sets any times, a writable link takes both times now, and a launched pipe is refused``

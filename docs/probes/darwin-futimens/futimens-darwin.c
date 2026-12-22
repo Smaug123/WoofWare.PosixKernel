@@ -41,6 +41,8 @@
 //
 // Measured 2026-12-22 on Darwin 27.3 arm64 (uid 501, APFS); the output is
 // beside this file, and WoofWare.PosixKernel.Test/TestUTimensAt.fs replays it.
+// Between runs a status-change time now and then falls on a whole microsecond
+// ("now/us"), and other processes write to /dev/null.
 //
 // What it says: on a file or a directory, futimens stores and moves what
 // utimensat does, but always needs the object's owner (EACCES), where
@@ -91,9 +93,10 @@ static long long ns(struct timespec t) { return (long long)t.tv_sec * 1000000000
 
 static void one(char *out, size_t size, char letter, struct timespec before, struct timespec after,
                 long long start, long long end) {
-    if (ns(before) == ns(after)) return;
-    size_t used = strlen(out);
+    long long earlier = ns(before);
     long long value = ns(after);
+    if (value == earlier) return;
+    size_t used = strlen(out);
     if (value >= start - 50000000LL && value <= end + 1000000LL) {
         const char *digits = after.tv_nsec % 1000 == 0 ? "/us" : "";
         snprintf(out + used, size - used, "%s%c=now%s", used ? "," : "", letter, digits);
@@ -248,6 +251,11 @@ int main(int argc, char **argv) {
     struct utsname u;
     uname(&u);
     int uid = (int)geteuid();
+    if (uid == 0) {
+        // Root may set any times, and would set those of the real files.
+        fprintf(stderr, "run this as an ordinary user\n");
+        return 2;
+    }
     printf("KERNEL\t%s %s %s\tuid=%d\n", u.sysname, u.release, u.machine, uid);
 
     size_t request_count = sizeof requests / sizeof *requests;
