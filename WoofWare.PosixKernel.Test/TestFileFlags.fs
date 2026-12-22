@@ -37,8 +37,13 @@ module TestFileFlags =
         Credentials.ofIds (UserId.parseOrFail context uid) (GroupId.parseOrFail context 20u) []
 
     /// `/w`, uid 501's, holding the objects of the probe's PATH rows but its
-    /// FIFO; run by `caller`.
-    let private boot (platform : SimulatedUnixPlatform) (caller : Credentials) : UnixSystem<int, string, unit> =
+    /// FIFO; run by `caller`, on the platform's own mount or on `mount`.
+    let private bootWith
+        (mount : EmulatedMount option)
+        (platform : SimulatedUnixPlatform)
+        (caller : Credentials)
+        : UnixSystem<int, string, unit>
+        =
         let link (target : string) =
             SeedEntry.Symlink (SymlinkTarget.parseOrFail context target, None)
 
@@ -56,7 +61,10 @@ module TestFileFlags =
                 "shut", directory 0o600 [ "x", directory 0o700 [] ]
             ]
 
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
+        let image : UnixBootImage<int, string, unit> =
+            match mount with
+            | None -> UnixSystem.initial platform
+            | Some mount -> UnixSystem.initial platform |> UnixBootImage.withMount (Some mount)
 
         match
             UnixBootImage.tryWithFileSystem
@@ -76,6 +84,9 @@ module TestFileFlags =
             (CpuId 0))
             image
         |> UnixSystem.advanceClock 1_000_000_000L
+
+    let private boot (platform : SimulatedUnixPlatform) (caller : Credentials) : UnixSystem<int, string, unit> =
+        bootWith None platform caller
 
     let private darwin () : UnixSystem<int, string, unit> =
         boot SimulatedUnixPlatform.macOsArm64 (user 501u)
@@ -301,7 +312,7 @@ module TestFileFlags =
         |> fun system ->
             // O_WRONLY|O_TRUNC in Darwin's numbering.
             match OpenOutcomes.openPath (at "g") 0x401 0 system with
-            | Ok (DescriptorAnswer.Returned _, system) -> system
+            | Ok (DescriptorAnswer.Returned fd, system) -> InotifyReplay.write fd "bye" system
             | other -> failwith $"%s{context}: open: %A{other}"
         |> holds "truncate+write" "g"
         |> Eager.tryCloneFileAs caller (at "g") (at "clone") 0
@@ -312,6 +323,12 @@ module TestFileFlags =
         |> holds "cleared" "h"
         |> lchflags "d" hidden
         |> completed
+        |> fun system ->
+            // O_WRONLY|O_CREAT in Darwin's numbering.
+            match OpenOutcomes.openPath (at "d/new") 0x201 0o644 system with
+            | Ok (DescriptorAnswer.Returned _, system) -> system
+            | other -> failwith $"%s{context}: create: %A{other}"
+        |> holds "file in hidden directory" "d/new"
         |> UnixNamespace.tryMkdir caller (at "d/sub") 0o755
         |> completed
         |> holds "directory in hidden directory" "d/sub"
@@ -335,3 +352,7 @@ module TestFileFlags =
 
         attempt SimulatedUnixPlatform.linuxX64 (user 501u) "f"
         |> shouldEqual (Error (ChFlagsRefusal.UnmodelledFlavour SimulatedUnixFlavour.Linux))
+
+        lchflags "f" hidden (bootWith (Some EmulatedMount.Nfs) SimulatedUnixPlatform.macOsArm64 (user 501u))
+        |> Result.map fst
+        |> shouldEqual (Error (ChFlagsRefusal.UnmeasuredFileSystem EmulatedFileSystemType.Nfs))

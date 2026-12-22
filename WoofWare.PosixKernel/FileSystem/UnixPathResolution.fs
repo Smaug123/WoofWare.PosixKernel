@@ -539,6 +539,9 @@ type internal ChFlagsRefusal =
     /// The object is `inode`, on Darwin's devfs, where only a few rows have been
     /// measured.
     | Devfs of inode : InodeNumber
+    /// The object is a file of this filesystem, whose server decides which flags
+    /// it keeps.
+    | UnmeasuredFileSystem of fileSystem : EmulatedFileSystemType
 
 [<RequireQualifiedAccess>]
 module internal ChFlagsRefusal =
@@ -555,6 +558,8 @@ module internal ChFlagsRefusal =
             $"the caller does not own inode %O{inode}, or is privileged. Darwin's manual page gives EPERM for a caller who neither owns the object nor is privileged, but Darwin 27.3 lets one set the flags the object already has; what it answers otherwise is not measured."
         | ChFlagsRefusal.Devfs inode ->
             $"the object is inode %O{inode}, on Darwin's devfs. Measured on Darwin 27.3, fchflags of /dev/null is ENOTSUP, but no rule for the rest is known."
+        | ChFlagsRefusal.UnmeasuredFileSystem fileSystem ->
+            $"the object is on a %O{fileSystem} mount, whose server decides which file flags it keeps; only APFS has been measured."
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : ChFlagsRefusal) : RefusalKind =
@@ -564,6 +569,7 @@ module internal ChFlagsRefusal =
         | ChFlagsRefusal.UnmodelledFlags _ -> RefusalKind.Unmodelled
         | ChFlagsRefusal.UnmeasuredCaller _ -> RefusalKind.Unmodelled
         | ChFlagsRefusal.Devfs _ -> RefusalKind.Unmodelled
+        | ChFlagsRefusal.UnmeasuredFileSystem _ -> RefusalKind.Unmodelled
 
 /// Why this kernel will not answer a `futimens(3)`.
 [<RequireQualifiedAccess>]
@@ -2833,9 +2839,12 @@ module UnixPathResolution =
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ChFlagsRefusal>
         =
-        if VirtualFileSystem.isOnDevfs inode system.Machine.FileSystem then
-            Error (ChFlagsRefusal.Devfs inode)
-        else
+        match UnixMachineState.fileSystemOf inode system.Machine with
+        | InodeFileSystem.Devfs -> Error (ChFlagsRefusal.Devfs inode)
+        | InodeFileSystem.Typed (EmulatedFileSystemType.Nfs as fileSystem)
+        | InodeFileSystem.Typed (EmulatedFileSystemType.Tmpfs as fileSystem) ->
+            Error (ChFlagsRefusal.UnmeasuredFileSystem fileSystem)
+        | InodeFileSystem.Typed EmulatedFileSystemType.Apfs ->
 
         let entry =
             VirtualFileSystem.get "UnixPathResolution.changeFlagsOf" inode system.Machine.FileSystem
@@ -2911,8 +2920,8 @@ module UnixPathResolution =
     ///
     /// Refuses a word that would set any flag but `UF_HIDDEN` (0x8000), a caller
     /// who does not own the object or is privileged, an object on the device
-    /// filesystem, a path this kernel will not resolve, and any call on Linux,
-    /// which has no file flags.
+    /// filesystem or an NFS mount, a path this kernel will not resolve, and any
+    /// call on Linux, which has no file flags.
     let lchflags<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (path : PathArgumentBytes)

@@ -237,6 +237,10 @@ int main(void) {
     int r = open("f", O_RDONLY), w = open("f", O_WRONLY), d = open("d", O_RDONLY), n = open("/dev/null", O_RDONLY);
     fd_row("file O_RDONLY", r, UF_HIDDEN);
     fd_row("file O_WRONLY", w, 0);
+    // The PATH rows hid it.
+    if (lchflags("d", 0) != 0) die("clear d");
+    unsigned directory_flags = flags_of("d");
+    if (directory_flags != 0) die("d still has flags");
     fd_row("directory", d, UF_HIDDEN);
     fd_row("/dev/null", n, 0);
     fresh("gone");

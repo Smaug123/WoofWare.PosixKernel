@@ -91,7 +91,6 @@
     <Compile Include="TestStartingDirectory.fs" />
     <Compile Include="TestAttributeChangeAt.fs" />
     <Compile Include="TestUTimensAt.fs" />
-    <Compile Include="TestFileFlags.fs" />
     <Compile Include="TestAccessTime.fs" />
     <Compile Include="TestMkNod.fs" />
     <Compile Include="TestFifoInode.fs" />
@@ -318,6 +317,7 @@
     <Compile Include="TestEpollCreate1.fs" />
     <Compile Include="TestEpollWait.fs" />
     <Compile Include="InotifyReplay.fs" />
+    <Compile Include="TestFileFlags.fs" />
     <Compile Include="TestInotifyQueue.fs" />
     <Compile Include="TestInotifyMeasured.fs" />
     <Compile Include="TestInotifyAgainstHost.fs" />
