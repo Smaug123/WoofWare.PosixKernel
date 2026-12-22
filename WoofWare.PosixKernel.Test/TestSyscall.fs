@@ -47,6 +47,7 @@ module TestSyscall =
             "UnixPathResolution.fchown", "FChOwn"
             "UnixPathResolution.fchownat", "FChOwnAt"
             "UnixPathResolution.utimensat", "UTimensAt"
+            "UnixPathResolution.futimens", "FUTimens"
             "UnixPathResolution.statfs", "StatFs"
             "UnixPathResolution.fstatfs", "FStatFs"
             "UnixPathResolution.getcwd", "GetCwd"
@@ -207,6 +208,7 @@ module TestSyscall =
             "FChOwn"
             "FChOwnAt"
             "UTimensAt"
+            "FUTimens"
             "StatFs"
             "FStatFs"
             "GetCwd"
@@ -360,7 +362,7 @@ module TestSyscall =
         let cases = caseOfFunction |> List.map snd
 
         cases |> List.distinct |> shouldEqual cases
-        List.length cases |> shouldEqual 110
+        List.length cases |> shouldEqual 111
         List.length reserved |> shouldEqual 8
 
         Set.intersect (Set.ofList cases) (Set.ofList reserved) |> shouldEqual Set.empty
@@ -368,7 +370,7 @@ module TestSyscall =
         Set.union (Set.ofList cases) (Set.ofList reserved)
         |> shouldEqual (Set.ofList syscallCaseNames)
 
-        List.length syscallCaseNames |> shouldEqual 118
+        List.length syscallCaseNames |> shouldEqual 119
 
     [<Test>]
     let ``SteppedCall's cases are Syscall's, in the same order`` () : unit =
