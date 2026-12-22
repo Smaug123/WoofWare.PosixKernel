@@ -168,6 +168,10 @@ module TestStepOracle =
             UnixPathResolution.tryUtimensat caller dirfd path times flags system
             |> Result.map SteppedCall.UTimensAt
             |> Result.mapError SyscallRefusal.UTimensAt
+        | Syscall.FUTimens (fd, times) ->
+            UnixPathResolution.tryFutimens caller fd times system
+            |> Result.map SteppedCall.FUTimens
+            |> Result.mapError SyscallRefusal.FUTimens
         | Syscall.StatFs (path, destination) ->
             UnixPathResolution.tryStatfs caller path destination system
             |> Result.map SteppedCall.StatFs
@@ -1110,6 +1114,18 @@ module TestStepOracle =
                     (1L <<< 30) - 1L
                 ])
 
+    let private timesGen : Gen<TimesArgument> =
+        Gen.frequency
+            [
+                1, Gen.constant TimesArgument.Null
+                1, Gen.constant TimesArgument.Unreadable
+                4,
+                Gen.map2
+                    (fun access modification -> TimesArgument.Fields (access, modification))
+                    timespecGen
+                    timespecGen
+            ]
+
     /// Mostly the world's sockets, for a call that asks a socket something.
     let private socketFdGen (flavour : SimulatedUnixFlavour) : Gen<int> =
         Gen.frequency [ 3, Gen.choose (8, 12) ; 1, fdGen flavour ]
@@ -1594,21 +1610,11 @@ module TestStepOracle =
                             6, pathGen |> Gen.map NullablePathArgument.NotNull
                         ]
 
-                let! times =
-                    Gen.frequency
-                        [
-                            1, Gen.constant TimesArgument.Null
-                            1, Gen.constant TimesArgument.Unreadable
-                            4,
-                            Gen.map2
-                                (fun access modification -> TimesArgument.Fields (access, modification))
-                                timespecGen
-                                timespecGen
-                        ]
-
+                let! times = timesGen
                 let! flags = atFlagsGen
                 return Syscall.UTimensAt (dirfd, path, times, flags)
             }
+            "FUTimens", Gen.map2 (fun fd times -> Syscall.FUTimens (fd, times)) fd timesGen
             "StatFs", Gen.map2 (fun path destination -> Syscall.StatFs (path, destination)) pathGen userBufferGen
             "FStatFs", Gen.map2 (fun fd destination -> Syscall.FStatFs (fd, destination)) fd userBufferGen
             "GetCwd",

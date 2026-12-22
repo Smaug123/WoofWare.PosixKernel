@@ -47,6 +47,9 @@ module TestUTimensAt =
     let private darwinResource : string =
         "WoofWare.PosixKernel.Test.utimensatRules.darwin.txt"
 
+    let private futimensResource : string =
+        "WoofWare.PosixKernel.Test.futimensDarwin.txt"
+
     /// The Linux probe ran every section on ext4, then NSEC again on tmpfs.
     /// This library models no ext4, whose range of times is narrower; every
     /// other section's rows hold on either.
@@ -1537,6 +1540,153 @@ module TestUTimensAt =
                 0
                 system
             |> shouldEqual (Ok (SyscallAnswer.Completed 0L, system))
+
+    /// `futimens-darwin.c`'s times argument of each label.
+    let private futimensTimes (caller : Caller) (label : string) : TimesArgument =
+        let one (isAccess : bool) (text : string) : TimespecFields =
+            match text with
+            | "BAD" ->
+                {
+                    Seconds = 5L
+                    Nanoseconds = 1_000_000_000L
+                }
+            | "NEG" ->
+                {
+                    Seconds = 5L
+                    Nanoseconds = -3L
+                }
+            | "BIG" ->
+                {
+                    Seconds = 5L
+                    Nanoseconds = 2_500_000_000L
+                }
+            | "NEGSEC" ->
+                {
+                    Seconds = -5L
+                    Nanoseconds = 7L
+                }
+            | text ->
+                match timesOf caller (text + "/" + text) with
+                | TimesArgument.Fields (access, modification) -> if isAccess then access else modification
+                | other -> failwith $"%s{context}: %s{text} is no time: %A{other}"
+
+        match label.Split '/' with
+        | [| "NULL" |] -> TimesArgument.Null
+        | [| access ; modification |] -> TimesArgument.Fields (one true access, one false modification)
+        | _ -> failwith $"%s{context}: the futimens probe has no times called %s{label}"
+
+    /// `futimens-darwin.c`'s descriptor of each label.
+    let private futimensDescriptor
+        (caller : Caller)
+        (label : string)
+        (system : UnixSystem<int, string, unit>)
+        : int * UnixSystem<int, string, unit>
+        =
+        let openAs (access : FileAccessMode) (path : string) (system : UnixSystem<int, string, unit>) =
+            opened
+                { readOnly with
+                    Access = access
+                }
+                path
+                system
+
+        let ofKind (kind : string) =
+            let fd, _, system = directoryArgument caller kind system
+            fd, system
+
+        match label with
+        | "f:w" -> ofKind "file-wronly"
+        | "d:r" -> ofKind "dir"
+        | "pipe:r" -> ofKind "pipe-read"
+        | "pipe:w" -> ofKind "pipe-write"
+        | "unix" -> ofKind "socket"
+        | "kqueue" -> ofKind "eventq"
+        | "closed"
+        | "minus1" -> ofKind label
+        | _ ->
+
+        let system = dropped caller system
+
+        match label with
+        | "f:r" -> openAs FileAccessMode.ReadOnly "f" system
+        | "f:rw" -> openAs FileAccessMode.ReadWrite "f" system
+        | "ro:r" -> openAs FileAccessMode.ReadOnly "ro" system
+        | "none:w" ->
+            match UnixPathResolution.tryChmod (Callers.leader system) (PathArg.ofText "f") 0o200 system with
+            | Ok answer -> openAs FileAccessMode.WriteOnly "f" (completed "chmod(f, 0200)" answer)
+            | Error refusal -> failwith $"%s{context}: chmod was refused: %A{refusal}"
+        | "gone:rw" ->
+            let fd, system = openAs FileAccessMode.ReadWrite "f" system
+
+            fd,
+            Answered.unlink (Callers.leader system) (UnixPath.parseOrFail context "f") system
+            |> completed "unlink(f)"
+        | "hosts:r" -> openAs FileAccessMode.ReadOnly "/private/etc/hosts" system
+        | "tmp:r" -> openAs FileAccessMode.ReadOnly "/private/tmp" system
+        | "inet" -> NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Default system
+        | other -> failwith $"%s{context}: the futimens probe has no descriptor called %s{other}"
+
+    [<Test>]
+    let ``Darwin's futimens answers and moves what the probe saw, on each kind of descriptor`` () : unit =
+        let caller = callerOf SimulatedUnixPlatform.macOsArm64 "501"
+
+        let rows =
+            [
+                for tag in [ "FILE" ; "OTHER" ; "NSEC" ] do
+                    for _, fields in probeLines futimensResource tag do
+                        match fields with
+                        | [ descriptor ; times ; answer ; moved ; _ ; _ ] -> yield descriptor, times, answer, moved
+                        | other -> failwith $"%s{context}: a malformed futimens row %A{other}"
+            ]
+
+        // 10 objects by 12 times, 7 other descriptors by 21, and 9 odd times.
+        rows.Length |> shouldEqual (10 * 12 + 7 * 21 + 9)
+
+        // The library has no driver for Darwin's /dev/null, so it makes no
+        // descriptor on it.
+        let rows = rows |> List.filter (fun (descriptor, _, _, _) -> descriptor <> "null:r")
+
+        [
+            for descriptor, times, answer, moved in rows do
+                let fd, system = boot caller |> futimensDescriptor caller descriptor
+
+                match
+                    replay
+                        caller
+                        (Held.Descriptor fd)
+                        false
+                        (fun system ->
+                            UnixPathResolution.tryFutimens
+                                (Callers.leader system)
+                                fd
+                                (futimensTimes caller times)
+                                system
+                            |> Result.mapError (fun refusal ->
+                                match refusal with
+                                | FUTimensRefusal.Times refusal -> refusal
+                                | FUTimensRefusal.UnmodelledFlavour flavour ->
+                                    failwith $"%s{context}: futimens was refused as %O{flavour}'s"
+                            )
+                        )
+                        system
+                with
+                | Error refusal -> yield $"%s{descriptor} %s{times}: refused (%s{UTimensAtRefusal.describe refusal})"
+                | Ok (modelled, modelledMoved) ->
+                    let expected = answer, (if moved = "none" then "-" else "fd:" + moved)
+
+                    if (modelled, modelledMoved) <> expected then
+                        yield
+                            $"%s{descriptor} %s{times}: the probe answered %A{expected}, this library %A{(modelled, modelledMoved)}"
+        ]
+        |> shouldEqual []
+
+    [<Test>]
+    let ``futimens is refused on Linux, whose C library makes it of utimensat`` () : unit =
+        let caller = callerOf SimulatedUnixPlatform.linuxX64 "1000"
+        let fd, _, system = boot caller |> directoryArgument caller "file"
+
+        UnixPathResolution.tryFutimens (Callers.leader system) fd TimesArgument.Null system
+        |> shouldEqual (Error (FUTimensRefusal.UnmodelledFlavour SimulatedUnixFlavour.Linux))
 
     [<Test>]
     let ``Darwin's root sets any times, a writable link takes both times now, and a launched pipe is refused``
