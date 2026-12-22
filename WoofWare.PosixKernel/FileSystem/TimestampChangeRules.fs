@@ -206,10 +206,16 @@ module TimestampChangeRules =
     /// follow as for anything else, and asks for no permission at all when
     /// both times are `UTIME_OMIT`.
     ///
+    /// `toldNow` is whether the kernel is told that two times which are both
+    /// now are so. Every call tells it but Darwin's `futimens(3)`, whose libc
+    /// passes the clock's reading as it would any other time, so that only the
+    /// owner and a privileged caller may set it.
+    ///
     /// Neither time may be `TimestampRequest.Invalid`, which the call answers
     /// before it asks this.
     let internal permission
         (flavour : SimulatedUnixFlavour)
+        (toldNow : bool)
         (standing : Standing)
         (bits : PermissionBits)
         (access : TimestampRequest)
@@ -233,6 +239,10 @@ module TimestampChangeRules =
         // files, both times now on a writable one and EACCES otherwise, and
         // lets root set any times on files, directories and links of every
         // mode it does not own.
+        // `futimens-darwin.c` on Darwin 27.3: `futimens` with both times now is
+        // EACCES for uid 501 on root's /private/tmp (01777), where `utimensat`
+        // succeeds, and `fsetattrlist` of the same times there succeeds with
+        // FSOPT_UTIMES_NULL and is EACCES without it.
         match access, modification with
         | TimestampRequest.Invalid _, _
         | _, TimestampRequest.Invalid _ ->
@@ -261,7 +271,7 @@ module TimestampChangeRules =
 
             if standing.Owns || privileged then
                 TimestampChangePermission.Permitted
-            elif bothNow access modification && mayWrite then
+            elif toldNow && bothNow access modification && mayWrite then
                 TimestampChangePermission.Permitted
             else
                 TimestampChangePermission.Denied UnixError.EACCES

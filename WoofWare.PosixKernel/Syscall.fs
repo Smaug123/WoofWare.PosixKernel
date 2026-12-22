@@ -689,6 +689,9 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
     /// `gethostname(3)` into a buffer of `capacity` bytes, as
     /// `UnixHostName.getHostName` makes it.
     | GetHostName of destination : UserBuffer<'Address> * capacity : uint64
+    /// `futimens(3)`, as `UnixPathResolution.futimens` makes it. `times` holds
+    /// the fields the caller stored, which each flavour reads its own way.
+    | FUTimens of fd : int * times : TimesArgument
 
 /// What `UnixSystem.step` answers for a `Syscall.Nanosleep`: what
 /// `SteppedCall.Nanosleep` holds.
@@ -1069,6 +1072,8 @@ type SteppedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Hand
     | Futex of outcome : SyscallOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixHostName.getHostName` answers.
     | GetHostName of answer : GetHostNameAnswer
+    /// What `UnixPathResolution.futimens` answers.
+    | FUTimens of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
 
 [<RequireQualifiedAccess>]
 module SteppedCall =
@@ -1116,6 +1121,7 @@ module SteppedCall =
         | SteppedCall.FChOwn (_, system)
         | SteppedCall.FChOwnAt (_, system)
         | SteppedCall.UTimensAt (_, system)
+        | SteppedCall.FUTimens (_, system)
         | SteppedCall.ChDir (_, system)
         | SteppedCall.Open (_, system)
         | SteppedCall.OpenAt (_, system)

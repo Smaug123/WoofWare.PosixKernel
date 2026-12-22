@@ -462,15 +462,15 @@ module internal FChOwnAtRefusal =
         | FChOwnAtRefusal.ChOwn inner -> ChOwnRefusal.kind inner
         | FChOwnAtRefusal.Descriptor inner -> FChOwnRefusal.kind inner
 
-/// Why this kernel will not answer a `utimensat(2)`.
+/// Why this kernel will not answer a `utimensat(2)` or a `futimens(3)`.
 [<RequireQualifiedAccess>]
 type internal UTimensAtRefusal =
     /// The flag word carries flags the flavour reads and this library does
     /// not model.
     | UnmodelledFlags of UnmodelledAtFlags
     /// Darwin, with a `times` pointer the caller could not read. Darwin's
-    /// `utimensat` is its libc's, which reads the times itself before it
-    /// makes any syscall, so the fault is the caller's own: no errno.
+    /// `utimensat` and `futimens` are its libc's, which reads the times itself
+    /// before it makes any syscall, so the fault is the caller's own: no errno.
     | UnreadableTimes
     /// This kernel will not resolve the path.
     | Path of PathRefusal
@@ -498,7 +498,7 @@ module internal UTimensAtRefusal =
         match refusal with
         | UTimensAtRefusal.UnmodelledFlags refused -> UnmodelledAtFlags.describe refused
         | UTimensAtRefusal.UnreadableTimes ->
-            "the times pointer could not be read, on Darwin, whose utimensat is its libc's: the libc reads the times itself before any syscall, so the caller faults (measured on Darwin 27.0: SIGBUS) rather than receiving an errno."
+            "the times pointer could not be read, on Darwin, whose utimensat and futimens are its libc's: the libc reads the times itself before any syscall, so the caller faults (measured on Darwin 27.0 for utimensat: SIGBUS) rather than receiving an errno."
         | UTimensAtRefusal.Path refusal -> PathRefusal.describe refusal
         | UTimensAtRefusal.Socket socket ->
             $"the call reached socket %O{socket}. Measured on Linux 6.18.5, utimensat sets the times fstat then reports for a socket, by the same rules as a file's; this kernel holds no times for a socket."
@@ -2323,9 +2323,11 @@ module UnixPathResolution =
 
     /// What `utimensat(2)` does once it has found the object whose times it
     /// sets: Linux's EINVAL for a nanosecond field it does not accept, then
-    /// the permission check, then the change.
+    /// the permission check, then the change. `toldNow` is
+    /// `TimestampChangeRules.permission`'s.
     let private setTimesOf<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (toldNow : bool)
         (target : TimesTarget)
         (access : TimestampRequest)
         (modification : TimestampRequest)
@@ -2360,6 +2362,7 @@ module UnixPathResolution =
             match
                 TimestampChangeRules.permission
                     flavour
+                    toldNow
                     (Standing.toward credentials entry.Owner)
                     (Inode.permissions entry)
                     access
@@ -2429,6 +2432,7 @@ module UnixPathResolution =
                 match
                     TimestampChangeRules.permission
                         flavour
+                        toldNow
                         (Standing.toward credentials anonymousInodeOwner)
                         (PermissionBits.parseOrFail "UnixPathResolution.utimensat" 0o600)
                         access
@@ -2456,6 +2460,7 @@ module UnixPathResolution =
             match
                 TimestampChangeRules.permission
                     flavour
+                    toldNow
                     (Standing.toward credentials status.Owner)
                     status.Permissions
                     access
@@ -2484,7 +2489,7 @@ module UnixPathResolution =
 
             Ok (SyscallAnswer.Completed 0L, withPipeStatus pipeId changed system)
 
-    /// `setTimesOf` the object `fd` names, or EBADF.
+    /// `setTimesOf` the object `fd` names, as `utimensat(2)` does, or EBADF.
     let private setDescriptorTimes<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
@@ -2498,8 +2503,8 @@ module UnixPathResolution =
         | Some (reached, OpenFileObject.File inode) ->
             let through = ReachedDescription.through "UnixPathResolution.utimensat" reached
 
-            setTimesOf (TimesTarget.Inode (inode, through)) access modification system
-        | Some (_, object) -> setTimesOf (TimesTarget.NotInode object) access modification system
+            setTimesOf true (TimesTarget.Inode (inode, through)) access modification system
+        | Some (_, object) -> setTimesOf true (TimesTarget.NotInode object) access modification system
 
     /// `utimensat` once the times are read: screen the flag word, copy the
     /// path in (the null pointer is EFAULT here), and set the times of what
@@ -2539,7 +2544,7 @@ module UnixPathResolution =
         | AtPathTarget.Descriptor fd -> setDescriptorTimes fd access modification system
         | AtPathTarget.CurrentDirectory ->
             let cwd, through = currentDirectoryReached system
-            setTimesOf (TimesTarget.Inode (cwd, through)) access modification system
+            setTimesOf true (TimesTarget.Inode (cwd, through)) access modification system
         | AtPathTarget.Walked ->
 
         // Measured by `utimensat-rules.c` (TRAIL, EFFECT): "f/" and "lf/" are
@@ -2549,7 +2554,7 @@ module UnixPathResolution =
         match resolvePathReached directory arguments.FinalSymlink path system with
         | Error (PathFailure.Errno error) -> Ok (SyscallAnswer.Failed error, system)
         | Error (PathFailure.Refused refusal) -> Error (UTimensAtRefusal.Path refusal)
-        | Ok (inode, through) -> setTimesOf (TimesTarget.Inode (inode, through)) access modification system
+        | Ok (inode, through) -> setTimesOf true (TimesTarget.Inode (inode, through)) access modification system
 
     /// `tryUtimensat` once `Entry` has admitted its caller.
     let private tryUtimensatIn<'Thread, 'Handler, 'Address
@@ -2668,6 +2673,88 @@ module UnixPathResolution =
         =
         tryUtimensat caller dirfd path times flags system
         |> Refusal.orRaise "UnixPathResolution.utimensat" UTimensAtRefusal.kind UTimensAtRefusal.describe
+
+    /// `tryFutimens` once `Entry` has admitted its caller.
+    let private tryFutimensIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (fd : int)
+        (times : TimesArgument)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, UTimensAtRefusal>
+        =
+        let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
+
+        match flavour with
+        | SimulatedUnixFlavour.Linux -> tryUtimensatIn fd NullablePathArgument.Null times 0 system
+        | SimulatedUnixFlavour.Darwin ->
+
+        let requested =
+            match times with
+            | TimesArgument.Unreadable -> None
+            | TimesArgument.Null -> Some (TimestampRequest.Now, TimestampRequest.Now)
+            | TimesArgument.Fields (access, modification) ->
+                Some (TimestampChangeRules.decode flavour access, TimestampChangeRules.decode flavour modification)
+
+        match requested with
+        | None -> Error UTimensAtRefusal.UnreadableTimes
+        | Some (access, modification) ->
+
+        // Measured by `futimens-darwin.c` (OTHER) on Darwin 27.3: a pipe's
+        // ends, a Unix-domain and an Internet socket and a kqueue are EINVAL
+        // for every times argument, both omitted among them.
+        match objectReached fd system with
+        | None -> Ok (SyscallAnswer.Failed UnixError.EBADF, system)
+        | Some (reached, OpenFileObject.File inode) ->
+            let through = ReachedDescription.through "UnixPathResolution.futimens" reached
+
+            setTimesOf false (TimesTarget.Inode (inode, through)) access modification system
+        | Some (_, OpenFileObject.Pipe _)
+        | Some (_, OpenFileObject.Socket _)
+        | Some (_, OpenFileObject.Kqueue _) -> Ok (SyscallAnswer.Failed UnixError.EINVAL, system)
+        | Some (_, OpenFileObject.AnonymousInode) ->
+            failwith
+                "UnixPathResolution.futimens: a descriptor names an anonymous inode on Darwin, where nothing makes one (this is a bug in this library)."
+
+    /// `futimens`, with a refusal answered as the `Error` rather than raised.
+    let internal tryFutimens<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (times : TimesArgument)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, UTimensAtRefusal>
+        =
+        Entry.call
+            "UnixPathResolution.futimens"
+            CallerRequirement.Running
+            caller
+            (Shape.result Shape.withSystem)
+            (tryFutimensIn fd times)
+            system
+
+    /// `futimens(3)`: set the access and modification times of the object `fd`
+    /// names.
+    ///
+    /// On Linux this is `utimensat` with `fd` as its `dirfd`, a null path and
+    /// no flags, which is what the C library makes of it.
+    ///
+    /// On Darwin it reads and stores `times` as `utimensat` does, and moves the
+    /// same timestamps, but only the object's owner and a privileged caller may
+    /// set any time, both times now included: anyone else is EACCES, unless
+    /// both times are `UTIME_OMIT`, which changes nothing. A descriptor on
+    /// anything but a file, a directory or a device is EINVAL, and one not held
+    /// EBADF.
+    ///
+    /// Refuses what `utimensat` refuses of the times and of the object.
+    let futimens<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (times : TimesArgument)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+        =
+        tryFutimens caller fd times system
+        |> Refusal.orRaise "UnixPathResolution.futimens" UTimensAtRefusal.kind UTimensAtRefusal.describe
 
     /// What `statfs(2)` reports for the filesystem `inode` is on.
     let private statisticsOfInode<'Thread, 'Handler, 'Address

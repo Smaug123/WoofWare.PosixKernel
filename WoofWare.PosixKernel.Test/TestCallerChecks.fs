@@ -386,6 +386,9 @@ module TestCallerChecks =
                     |> ignore
                 )
             running
+                "UnixPathResolution.futimens"
+                (fun caller system -> UnixPathResolution.futimens caller 0 TimesArgument.Null system |> ignore)
+            running
                 "UnixPathResolution.statfs"
                 (fun caller system ->
                     UnixPathResolution.statfs caller root (UserBuffer.Mapped ()) system
