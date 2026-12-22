@@ -243,7 +243,7 @@ module SignalFuzz =
 
         let mutable system : UnixSystem<int, unit, unit> =
             UnixSystem.initial platform
-            |> Launched.boot UnixSystem.pipedStandardStreams leader (CpuId 0)
+            |> Launched.bootAny UnixSystem.pipedStandardStreams leader (CpuId 0)
 
         let self = ProcessId.toInt32 (Lone.pid system)
 

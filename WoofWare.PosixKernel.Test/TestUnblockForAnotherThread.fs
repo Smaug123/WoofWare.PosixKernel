@@ -186,7 +186,7 @@ module TestUnblockForAnotherThread =
     /// blocking.
     let private worldOn (flavour : SimulatedUnixFlavour) : World =
         let system =
-            (UnixSystem.initial<int, string, unit> (HostPlatform.platformOf flavour)
+            (UnixSystem.initial (HostPlatform.platformOf flavour)
              |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0),
              threads)
             ||> List.fold (fun system name -> Threads.ensure name system)

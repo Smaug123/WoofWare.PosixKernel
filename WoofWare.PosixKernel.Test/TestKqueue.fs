@@ -27,12 +27,12 @@ module TestKqueue =
     let private config : Config = Config.QuickThrowOnFailure.WithMaxTest 300
 
     let private darwin : UnixSystem<int, string, unit> =
-        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
+        UnixSystem.initial SimulatedUnixPlatform.macOsArm64
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> fun system -> ([ 1..4 ], system) ||> List.foldBack Threads.ensure
 
     let private linux : UnixSystem<int, string, unit> =
-        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+        UnixSystem.initial SimulatedUnixPlatform.linuxX64
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> Threads.ensure 1
 

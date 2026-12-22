@@ -33,7 +33,7 @@ module TestSocketBinding =
     /// The boot image of a simulated process. Nothing the port allocator does
     /// is flavour-dependent, so the flavour here is arbitrary; every row that
     /// *is* flavour-dependent names its platform.
-    let private initialImage : UnixBootImage<int, string, unit> =
+    let private initialImage : UnixBootImage =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
 
     let private initialSystem : UnixSystem<int, string, unit> =
@@ -281,7 +281,7 @@ module TestSocketBinding =
                 for kind in [ SocketKind.Stream ; SocketKind.Datagram ] do
                     for address in [ multicast ; broadcast ] do
                         let system =
-                            UnixSystem.initial<int, string, unit> platform
+                            UnixSystem.initial platform
                             |> UnixBootImage.withLocalIpv4Addresses addresses routes
                             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -486,7 +486,7 @@ module TestSocketBinding =
         let refusal (low : uint16) (high : uint16) : Result<unit, EphemeralPortRangeRefusal> =
             initialImage
             |> UnixBootImage.tryWithEphemeralPortRange (low, high)
-            |> Result.map ignore<UnixBootImage<int, string, unit>>
+            |> Result.map ignore<UnixBootImage>
 
         refusal 0us 100us
         |> shouldEqual (Error (EphemeralPortRangeRefusal.LowIsZero 100us))

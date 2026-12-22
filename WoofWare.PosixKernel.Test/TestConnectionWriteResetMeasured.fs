@@ -104,7 +104,7 @@ module TestConnectionWriteResetMeasured =
     /// caught, without `SA_RESTART`, as the probe has them.
     let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         let system =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.ensure 1
 

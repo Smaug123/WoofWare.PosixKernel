@@ -74,7 +74,7 @@ module TestDatagramDeliveryCost =
     /// one of the pair.
     let private crowded (platform : SimulatedUnixPlatform) (others : int) : int * UnixSystem<int, string, unit> =
         let system =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let system =

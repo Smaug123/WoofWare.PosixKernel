@@ -59,7 +59,7 @@ module TestStatBlocks =
         (fsType : EmulatedFileSystemType)
         : UnixSystem<int, string, unit>
         =
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
+        let image : UnixBootImage = UnixSystem.initial platform
 
         image
         |> UnixBootImage.tryWithMount (Some (EmulatedMount.defaultOf fsType))

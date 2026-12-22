@@ -268,7 +268,7 @@ module TestSignalMaskAgainstHost =
 
                     let system : UnixSystem<int, unit, unit> =
                         UnixSystem.initial platform
-                        |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+                        |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
                     let rec go
                         (system : UnixSystem<int, unit, unit>)

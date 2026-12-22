@@ -126,7 +126,7 @@ module TestFifoInode =
                 "dir", directory 0o755 mine []
             ]
 
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial envelope.Platform
+        let image : UnixBootImage = UnixSystem.initial envelope.Platform
 
         match
             UnixBootImage.tryWithFileSystem

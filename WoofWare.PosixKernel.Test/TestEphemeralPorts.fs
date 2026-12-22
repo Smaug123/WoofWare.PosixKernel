@@ -53,7 +53,7 @@ module TestEphemeralPorts =
         (low : uint16, high : uint16)
         : UnixSystem<int, string, unit>
         =
-        let system : UnixBootImage<int, string, unit> = UnixSystem.initial platform
+        let system : UnixBootImage = UnixSystem.initial platform
 
 
         system

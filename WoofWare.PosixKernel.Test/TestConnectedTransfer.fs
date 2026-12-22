@@ -27,12 +27,12 @@ module TestConnectedTransfer =
     /// A system of `platform`, booted from an image `configure` configured,
     /// with threads 1 to 4 and `SIGPIPE` ignored.
     let private systemOn
-        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
+        (configure : UnixBootImage -> UnixBootImage)
         (platform : SimulatedUnixPlatform)
         : UnixSystem<int, string, unit>
         =
         let system =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> configure
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> fun system -> ([ 1..4 ], system) ||> List.foldBack Threads.ensure
@@ -50,7 +50,7 @@ module TestConnectedTransfer =
         )
 
     /// TCP buffers as small as each flavour admits.
-    let private small (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
+    let private small (image : UnixBootImage) : UnixBootImage =
         match SimulatedUnixPlatform.flavour (UnixBootImage.platform image) with
         | SimulatedUnixFlavour.Linux ->
             image

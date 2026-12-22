@@ -166,8 +166,7 @@ module TestCredentials =
 
     [<Test>]
     let ``Linux takes any credentials it can hold, and stores exactly them`` () : unit =
-        let image : UnixBootImage<int, string, unit> =
-            UnixSystem.initial SimulatedUnixPlatform.linuxX64
+        let image : UnixBootImage = UnixSystem.initial SimulatedUnixPlatform.linuxX64
 
         let initial = Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
 
@@ -193,8 +192,7 @@ module TestCredentials =
     let ``Darwin refuses credentials whose real, effective and saved IDs differ`` () : unit =
         // Which of them a Darwin kernel consults is unmeasured, because changing
         // a user ID there needs root.
-        let image : UnixBootImage<int, string, unit> =
-            UnixSystem.initial SimulatedUnixPlatform.macOsArm64
+        let image : UnixBootImage = UnixSystem.initial SimulatedUnixPlatform.macOsArm64
 
         let initial = Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
 
@@ -208,7 +206,7 @@ module TestCredentials =
             else
                 Launched.launch UnixSystem.pipedStandardStreams 0 (CpuId 0)
                 |> ProcessLaunch.withCredentials credentials
-                |> fun launch -> UnixBootImage.tryBoot launch image
+                |> fun launch -> UnixBootImage.tryBoot<int, string, unit> launch image
                 |> Result.map ignore
                 |> shouldEqual (
                     Error (
@@ -224,8 +222,7 @@ module TestCredentials =
     let ``Darwin refuses a disagreement in any single ID`` () : unit =
         // One ID at a time, so a check that compared only some of the six fails
         // here even if a random draw never happened to isolate it.
-        let image : UnixBootImage<int, string, unit> =
-            UnixSystem.initial SimulatedUnixPlatform.macOsArm64
+        let image : UnixBootImage = UnixSystem.initial SimulatedUnixPlatform.macOsArm64
 
         let initial = Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
 
@@ -256,7 +253,7 @@ module TestCredentials =
         for variant in variants do
             Launched.launch UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> ProcessLaunch.withCredentials variant
-            |> fun launch -> UnixBootImage.tryBoot launch image
+            |> fun launch -> UnixBootImage.tryBoot<int, string, unit> launch image
             |> Result.map ignore
             |> shouldEqual (
                 Error (BootRefusal.Launch (LaunchRefusal.Credentials (CredentialsRefusal.IdsDifferOnDarwin variant)))
@@ -279,7 +276,7 @@ module TestCredentials =
         SimulatedUnixPlatform.supplementaryGroupLimit platform |> shouldEqual ngroupsMax
         SimulatedUnixPlatform.supplementaryGroupsHeld platform |> shouldEqual limit
 
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
+        let image : UnixBootImage = UnixSystem.initial platform
 
         let initial = Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
 
@@ -299,7 +296,7 @@ module TestCredentials =
 
         Launched.launch UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> ProcessLaunch.withCredentials aboveLimit
-        |> fun launch -> UnixBootImage.tryBoot launch image
+        |> fun launch -> UnixBootImage.tryBoot<int, string, unit> launch image
         |> Result.map ignore
         |> shouldEqual (
             Error (

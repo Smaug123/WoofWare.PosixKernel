@@ -165,7 +165,7 @@ module TestSymlink =
         (seed : Map<DirectoryEntryName, SeedEntry>)
         : UnixSystem<int, string, unit>
         =
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial envelope.Platform
+        let image : UnixBootImage = UnixSystem.initial envelope.Platform
 
         match UnixBootImage.tryWithFileSystem epoch (InodeOwner.ofProcess envelope.Credentials) seed image with
         | Ok image ->

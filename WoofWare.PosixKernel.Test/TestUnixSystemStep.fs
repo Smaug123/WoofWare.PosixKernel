@@ -46,7 +46,7 @@ module TestUnixSystemStep =
 
     /// The boot image of a simulated process on the flavour asked for, on a
     /// machine with no addresses.
-    let private imageOn (platform : SimulatedUnixPlatform) : UnixBootImage<int, string, unit> =
+    let private imageOn (platform : SimulatedUnixPlatform) : UnixBootImage =
         UnixSystem.initial platform |> UnixBootImage.withLocalIpv4Addresses [] []
 
     /// A simulated process on the flavour asked for, before anything has
@@ -2779,7 +2779,7 @@ module TestUnixSystemStep =
     let ``withProcessId refuses the forged default process ID`` () : unit =
         let apply () =
             Launched.processId Unchecked.defaultof<ProcessId> (imageOn SimulatedUnixPlatform.linuxX64)
-            |> ignore<UnixBootImage<int, string, unit>>
+            |> ignore<UnixBootImage>
 
         let exn = Assert.Throws<System.ArgumentException> (TestDelegate apply)
 

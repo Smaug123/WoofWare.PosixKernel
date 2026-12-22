@@ -77,7 +77,7 @@ module TestLocalPortRangeMeasured =
         |> Result.bind (fun image ->
             let launch = Launched.launch UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-            UnixBootImage.tryBoot launch image
+            UnixBootImage.tryBoot<int, string, unit> launch image
             |> Result.mapError (fun refusal -> BootRefusal.describe refusal, BootRefusal.kind refusal)
         )
 

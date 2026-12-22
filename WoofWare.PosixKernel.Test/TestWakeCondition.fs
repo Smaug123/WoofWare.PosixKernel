@@ -41,7 +41,7 @@ module TestWakeCondition =
     /// `blocked` contends with it.
     let private world : UnixSystem<int, string, unit> * OpenFileDescriptionId * OpenFileDescriptionId =
         let system =
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let lockerFd, registry =

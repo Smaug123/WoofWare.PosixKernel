@@ -184,7 +184,7 @@ module TestAttributeChangeAt =
             |> List.map (fun (n, e) -> name n, e)
             |> Map.ofList
 
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial caller.Platform
+        let image : UnixBootImage = UnixSystem.initial caller.Platform
 
         match UnixBootImage.tryWithFileSystem epoch (ownedBy 0u 0u) seed image with
         | Ok image ->

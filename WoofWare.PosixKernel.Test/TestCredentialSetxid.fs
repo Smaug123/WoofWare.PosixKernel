@@ -69,7 +69,7 @@ module TestCredentialSetxid =
         : UnixSystem<int, string, unit>
         =
         let booted =
-            UnixSystem.initial<int, string, unit> (platformOf flavour)
+            UnixSystem.initial (platformOf flavour)
             |> Launched.bootWith
                 (Launched.credentials credentials
                  >> ProcessLaunch.withCoreDumps CoreDumps.Suppressed)

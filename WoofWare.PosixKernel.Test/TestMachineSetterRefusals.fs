@@ -24,8 +24,7 @@ module TestMachineSetterRefusals =
             SimulatedUnixPlatform.macOsArm64
         ]
 
-    let private imageOn (platform : SimulatedUnixPlatform) : UnixBootImage<int, string, unit> =
-        UnixSystem.initial platform
+    let private imageOn (platform : SimulatedUnixPlatform) : UnixBootImage = UnixSystem.initial platform
 
     /// An int weighted towards zero and the type's ends, where a sign test
     /// goes wrong, as well as spread across the whole range.
@@ -63,7 +62,7 @@ module TestMachineSetterRefusals =
         | SimulatedUnixFlavour.Darwin -> 786896, 1048576
 
     /// The receive buffer of a UDP socket made on `image` once it is booted.
-    let private udpSocketBuffer (image : UnixBootImage<int, string, unit>) : int =
+    let private udpSocketBuffer (image : UnixBootImage) : int =
         let fd, system =
             Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
             |> NewSocket.create SocketDomain.Inet SocketKind.Datagram SocketProtocol.Udp
@@ -226,17 +225,11 @@ module TestMachineSetterRefusals =
             (platform : SimulatedUnixPlatform, (low : uint16, high : uint16), start : uint16 option, rangeFirst : bool)
             : unit
             =
-            let withRange
-                (image : UnixBootImage<int, string, unit>)
-                : Result<UnixBootImage<int, string, unit>, string>
-                =
+            let withRange (image : UnixBootImage) : Result<UnixBootImage, string> =
                 UnixBootImage.tryWithEphemeralPortRange (low, high) image
                 |> Result.mapError (fun refusal -> $"%A{refusal}")
 
-            let withStart
-                (image : UnixBootImage<int, string, unit>)
-                : Result<UnixBootImage<int, string, unit>, string>
-                =
+            let withStart (image : UnixBootImage) : Result<UnixBootImage, string> =
                 match start with
                 | None -> Ok image
                 | Some start ->
@@ -255,7 +248,9 @@ module TestMachineSetterRefusals =
             let booted =
                 configured
                 |> Result.bind (fun image ->
-                    UnixBootImage.tryBoot (Launched.launch UnixSystem.pipedStandardStreams 0 (CpuId 0)) image
+                    UnixBootImage.tryBoot<int, string, unit>
+                        (Launched.launch UnixSystem.pipedStandardStreams 0 (CpuId 0))
+                        image
                     |> Result.mapError (fun refusal -> $"%A{refusal}")
                 )
 
@@ -331,7 +326,9 @@ module TestMachineSetterRefusals =
             UnixBootImage.tryWithEphemeralPortRange (low, high) (imageOn SimulatedUnixPlatform.linuxX64)
             |> Result.mapError (fun refusal -> $"%A{refusal}")
             |> Result.bind (fun image ->
-                UnixBootImage.tryBoot (Launched.launch UnixSystem.pipedStandardStreams 0 (CpuId 0)) image
+                UnixBootImage.tryBoot<int, string, unit>
+                    (Launched.launch UnixSystem.pipedStandardStreams 0 (CpuId 0))
+                    image
                 |> Result.mapError (fun refusal -> $"%A{refusal}")
             )
             |> Result.map (fun _ -> ())

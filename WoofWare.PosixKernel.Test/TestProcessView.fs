@@ -18,7 +18,7 @@ module TestProcessView =
         [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ]
 
     let private world (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
-        UnixSystem.initial<int, string, unit> platform
+        UnixSystem.initial platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     let private sorted (defects : 'a list) : 'a list = List.sortBy (sprintf "%A") defects

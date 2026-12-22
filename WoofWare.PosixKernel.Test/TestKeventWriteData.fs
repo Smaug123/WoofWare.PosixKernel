@@ -366,7 +366,7 @@ module TestKeventWriteData =
     let ``each flavour starts with its measured send space`` () : unit =
         (Kernel.machine KeventWorld.darwin).TcpSendSpace |> shouldEqual 131072
 
-        let linux = UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+        let linux = UnixSystem.initial SimulatedUnixPlatform.linuxX64
 
         (Kernel.machine (Launched.boot Map.empty 0 (CpuId 0) linux)).TcpSendSpace
         |> shouldEqual 16384
@@ -382,7 +382,7 @@ module TestKeventWriteData =
 
     [<Test>]
     let ``a Darwin send space outside the admissible range is refused, naming the bound it is past`` () : unit =
-        let darwin = UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
+        let darwin = UnixSystem.initial SimulatedUnixPlatform.macOsArm64
 
         let anywhere =
             Gen.oneof
@@ -429,11 +429,11 @@ module TestKeventWriteData =
 
     [<Test>]
     let ``a Linux send space is refused, since nothing reads it`` () : unit =
-        let linux = UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+        let linux = UnixSystem.initial SimulatedUnixPlatform.linuxX64
 
         for size in [ Int32.MinValue ; 0 ; 16384 ; 131072 ; Int32.MaxValue ] do
             UnixBootImage.tryWithTcpSendSpace (Some size) linux
-            |> Result.map ignore<UnixBootImage<int, string, unit>>
+            |> Result.map ignore<UnixBootImage>
             |> shouldEqual (Error (TcpSendSpaceRefusal.NotReadOn (SimulatedUnixFlavour.Linux, size)))
 
     [<Test>]
@@ -442,7 +442,7 @@ module TestKeventWriteData =
             socketIn SocketDomain.Inet (SocketPhase.Established (ConnectionId 0L, ConnectionEnd.Client))
 
         let linux =
-            (UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+            (UnixSystem.initial SimulatedUnixPlatform.linuxX64
              |> (Launched.boot Map.empty 0 (CpuId 0))
              |> Kernel.machine)
 

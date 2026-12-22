@@ -374,7 +374,7 @@ module TestCredentialThreadsMeasured =
 
         // `UnixSignal.sigaction` is glibc's sigaction(3), which refuses 33.
         let system =
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         match UnixSignal.sigaction (Callers.leader system) 33 None system with

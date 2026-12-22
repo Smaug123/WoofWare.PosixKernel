@@ -7949,35 +7949,35 @@ WoofWare.PosixKernel.UnbindTargetEffect.IsUntouched [property]: [read-only] bool
 WoofWare.PosixKernel.UnbindTargetEffect.LostALink [static property]: [read-only] WoofWare.PosixKernel.UnbindTargetEffect
 WoofWare.PosixKernel.UnbindTargetEffect.Tag [property]: [read-only] int
 WoofWare.PosixKernel.UnbindTargetEffect.Untouched [static property]: [read-only] WoofWare.PosixKernel.UnbindTargetEffect
-WoofWare.PosixKernel.UnixBootImage inherit obj
-WoofWare.PosixKernel.UnixBootImage.boot [static method]: 'Thread WoofWare.PosixKernel.ProcessLaunch -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.platform [static method]: WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.SimulatedUnixPlatform
-WoofWare.PosixKernel.UnixBootImage.tryBoot [static method]: 'Thread WoofWare.PosixKernel.ProcessLaunch -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> Microsoft.FSharp.Core.FSharpResult<WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>, WoofWare.PosixKernel.BootRefusal>
-WoofWare.PosixKernel.UnixBootImage.withBootTime [static method]: WoofWare.PosixKernel.UnixTimestamp -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withDeviceFileSystem [static method]: Map<WoofWare.PosixKernel.DirectoryEntryName, WoofWare.PosixKernel.SeedEntry> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withEntropySeed [static method]: System.UInt64 -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withEphemeralPortRange [static method]: (System.UInt16, System.UInt16) -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withFileSystem [static method]: WoofWare.PosixKernel.UnixTimestamp -> WoofWare.PosixKernel.InodeOwner -> Map<WoofWare.PosixKernel.DirectoryEntryName, WoofWare.PosixKernel.SeedEntry> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withHostName [static method]: WoofWare.PosixKernel.UnixByteString -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withInotifyLimits [static method]: WoofWare.PosixKernel.InotifyLimits -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withIpv6OnlyByDefault [static method]: bool -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withLeaderThreadId [static method]: System.UInt64 -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withLocalIpv4Addresses [static method]: WoofWare.PosixKernel.Ipv4Address list -> WoofWare.PosixKernel.Ipv4Prefix list -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withMacOsProductVersion [static method]: WoofWare.PosixKernel.MacOsProductVersion -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withMount [static method]: WoofWare.PosixKernel.EmulatedMount option -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withPipeDevice [static method]: System.Int64 option -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withProcessId [static method]: WoofWare.PosixKernel.ProcessId -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withProcessorCount [static method]: int -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withProtectedFiles [static method]: WoofWare.PosixKernel.ProtectedFiles -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withSoMaxConn [static method]: int option -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withTcpReceiveSpace [static method]: int option -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withTcpSendSpace [static method]: int option -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withTcpSendSpaceMax [static method]: int option -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withUdpReceiveSpace [static method]: int option -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withUnprivilegedPortStart [static method]: System.UInt16 -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage.withUserAddressLimit [static method]: System.UInt64 -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.UnixBootImage`3 inherit obj, implements WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address> System.IEquatable, System.Collections.IStructuralEquatable
-WoofWare.PosixKernel.UnixBootImage`3.Equals [method]: (WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.UnixBootImage inherit obj, implements WoofWare.PosixKernel.UnixBootImage System.IEquatable, System.Collections.IStructuralEquatable
+WoofWare.PosixKernel.UnixBootImage.Equals [method]: (WoofWare.PosixKernel.UnixBootImage, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.UnixBootImageModule inherit obj
+WoofWare.PosixKernel.UnixBootImageModule.boot [static method]: 'Thread WoofWare.PosixKernel.ProcessLaunch -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.UnixBootImageModule.platform [static method]: WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.SimulatedUnixPlatform
+WoofWare.PosixKernel.UnixBootImageModule.tryBoot [static method]: 'Thread WoofWare.PosixKernel.ProcessLaunch -> WoofWare.PosixKernel.UnixBootImage -> Microsoft.FSharp.Core.FSharpResult<WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>, WoofWare.PosixKernel.BootRefusal>
+WoofWare.PosixKernel.UnixBootImageModule.withBootTime [static method]: WoofWare.PosixKernel.UnixTimestamp -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withDeviceFileSystem [static method]: Map<WoofWare.PosixKernel.DirectoryEntryName, WoofWare.PosixKernel.SeedEntry> -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withEntropySeed [static method]: System.UInt64 -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withEphemeralPortRange [static method]: (System.UInt16, System.UInt16) -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withFileSystem [static method]: WoofWare.PosixKernel.UnixTimestamp -> WoofWare.PosixKernel.InodeOwner -> Map<WoofWare.PosixKernel.DirectoryEntryName, WoofWare.PosixKernel.SeedEntry> -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withHostName [static method]: WoofWare.PosixKernel.UnixByteString -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withInotifyLimits [static method]: WoofWare.PosixKernel.InotifyLimits -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withIpv6OnlyByDefault [static method]: bool -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withLeaderThreadId [static method]: System.UInt64 -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withLocalIpv4Addresses [static method]: WoofWare.PosixKernel.Ipv4Address list -> WoofWare.PosixKernel.Ipv4Prefix list -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withMacOsProductVersion [static method]: WoofWare.PosixKernel.MacOsProductVersion -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withMount [static method]: WoofWare.PosixKernel.EmulatedMount option -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withPipeDevice [static method]: System.Int64 option -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withProcessId [static method]: WoofWare.PosixKernel.ProcessId -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withProcessorCount [static method]: int -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withProtectedFiles [static method]: WoofWare.PosixKernel.ProtectedFiles -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withSoMaxConn [static method]: int option -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withTcpReceiveSpace [static method]: int option -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withTcpSendSpace [static method]: int option -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withTcpSendSpaceMax [static method]: int option -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withUdpReceiveSpace [static method]: int option -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withUnprivilegedPortStart [static method]: System.UInt16 -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
+WoofWare.PosixKernel.UnixBootImageModule.withUserAddressLimit [static method]: System.UInt64 -> WoofWare.PosixKernel.UnixBootImage -> WoofWare.PosixKernel.UnixBootImage
 WoofWare.PosixKernel.UnixByteString inherit System.ValueType, implements System.IComparable, WoofWare.PosixKernel.UnixByteString System.IComparable, WoofWare.PosixKernel.UnixByteString System.IEquatable
 WoofWare.PosixKernel.UnixByteStringDefect inherit obj, implements WoofWare.PosixKernel.UnixByteStringDefect System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.UnixByteStringDefect System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 1 cases
 WoofWare.PosixKernel.UnixByteStringDefect.Equals [method]: (WoofWare.PosixKernel.UnixByteStringDefect, System.Collections.IEqualityComparer) -> bool
@@ -9095,7 +9095,7 @@ WoofWare.PosixKernel.UnixSystem.get_defaultUmask [static method]: unit -> WoofWa
 WoofWare.PosixKernel.UnixSystem.get_defaultUnixPlatform [static method]: unit -> WoofWare.PosixKernel.SimulatedUnixPlatform
 WoofWare.PosixKernel.UnixSystem.get_defaultUnprivilegedPortStart [static method]: unit -> System.UInt16
 WoofWare.PosixKernel.UnixSystem.get_pipedStandardStreams [static method]: unit -> Map<int, WoofWare.PosixKernel.LaunchDescriptor>
-WoofWare.PosixKernel.UnixSystem.initial [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.UnixBootImage<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.UnixSystem.initial [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.UnixBootImage
 WoofWare.PosixKernel.UnixSystem.launch [static method]: 'Thread WoofWare.PosixKernel.ProcessLaunch -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> (WoofWare.PosixKernel.ProcessId * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)
 WoofWare.PosixKernel.UnixSystem.leader [static method]: WoofWare.PosixKernel.ProcessId -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> 'Thread
 WoofWare.PosixKernel.UnixSystem.macOsProductVersion [static method]: WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.MacOsProductVersion option

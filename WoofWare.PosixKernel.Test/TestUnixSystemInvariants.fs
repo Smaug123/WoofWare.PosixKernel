@@ -416,7 +416,7 @@ module TestUnixSystemInvariants =
                 ]
 
         match
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> UnixBootImage.tryWithFileSystem epoch Owners.linuxDefault seed
         with
         | Ok image ->
@@ -1166,7 +1166,7 @@ module TestUnixSystemInvariants =
             let numbering = SimulatedUnixPlatform.signalNumbering platform
 
             let booted =
-                UnixSystem.initial<int, string, unit> platform
+                UnixSystem.initial platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
                 |> Threads.ensure thread
 
@@ -1233,7 +1233,7 @@ module TestUnixSystemInvariants =
         // `UnixBootImage.withMount` refuses one the machine's
         // flavour cannot mount.
         let linux =
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         Kernel.mapMachine
@@ -1250,7 +1250,7 @@ module TestUnixSystemInvariants =
             ]
 
         // A hand-built machine whose pair does describe one system is sound.
-        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
+        UnixSystem.initial SimulatedUnixPlatform.macOsArm64
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> fun darwin ->
             Kernel.mapMachine
@@ -1268,7 +1268,7 @@ module TestUnixSystemInvariants =
         // Reachable only by assembling the record by hand: `UnixSystem.initial`
         // derives the device mount from the flavour, and mounts what it says.
         let linux =
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let devRoot =
@@ -1298,7 +1298,7 @@ module TestUnixSystemInvariants =
 
     let private spawned (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         let booted =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         match UnixThreadLifecycle.trySpawn (Callers.thread 0 booted) 1 (CpuId 0) booted with
@@ -1387,7 +1387,7 @@ module TestUnixSystemInvariants =
 
         let withDarwinId (id : uint64) : OsThreadId * UnixSystem<int, string, unit> =
             let foreign =
-                (UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
+                (UnixSystem.initial SimulatedUnixPlatform.macOsArm64
                  |> Launched.leaderThreadId id
                  |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
                 |> Lone.thread 0
@@ -1430,7 +1430,7 @@ module TestUnixSystemInvariants =
         let darwin = spawned SimulatedUnixPlatform.macOsArm64
 
         let behind =
-            (UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
+            (UnixSystem.initial SimulatedUnixPlatform.macOsArm64
              |> Launched.leaderThreadId 4242UL
              |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
              |> Kernel.machine)
@@ -1460,11 +1460,11 @@ module TestUnixSystemInvariants =
     [<Test>]
     let ``a thread ID counter of the other flavour is a defect`` () : unit =
         let linux =
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let darwin =
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
+            UnixSystem.initial SimulatedUnixPlatform.macOsArm64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let swapped (system : UnixSystem<int, string, unit>) (from : UnixSystem<int, string, unit>) =
@@ -1508,7 +1508,7 @@ module TestUnixSystemInvariants =
         : UnixSystem<int, string, unit> * (int * SocketId) list * Set<SocketId * ParkOrdinal>
         =
         let system =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.ensure 1
             |> Threads.ensure 2

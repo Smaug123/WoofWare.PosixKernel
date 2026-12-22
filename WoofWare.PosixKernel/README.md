@@ -140,9 +140,9 @@ let launch =
     // Linux's umask(2) stores no bit above 0o777.
     |> ProcessLaunch.withUmask (PermissionBits.parseOrFail "example" 0o1022)
 
-let image : UnixBootImage<int, unit, unit> = UnixSystem.initial SimulatedUnixPlatform.linuxX64
+let image = UnixSystem.initial SimulatedUnixPlatform.linuxX64
 
-match UnixBootImage.tryBoot launch image with
+match UnixBootImage.tryBoot<int, unit, unit> launch image with
 | Ok _ -> printfn "booted"
 | Error refusal ->
     match BootRefusal.launch refusal with

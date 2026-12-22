@@ -139,7 +139,7 @@ module TestEpollCreate1 =
             | SimulatedUnixFlavour.Linux -> ()
 
             let modelled =
-                UnixSystem.initial<int, string, unit> platform
+                UnixSystem.initial platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
             for flags, _ in measured do

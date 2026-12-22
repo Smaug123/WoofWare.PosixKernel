@@ -25,8 +25,7 @@ module TestStateQueries =
             SimulatedUnixPlatform.macOsArm64
         ]
 
-    let private imageOn (platform : SimulatedUnixPlatform) : UnixBootImage<int, string, unit> =
-        UnixSystem.initial platform
+    let private imageOn (platform : SimulatedUnixPlatform) : UnixBootImage = UnixSystem.initial platform
 
     let private initialOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         imageOn platform |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))

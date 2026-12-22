@@ -271,7 +271,7 @@ module TestUTimensAt =
             |> List.map (fun (n, e) -> name n, e)
             |> Map.ofList
 
-        let image : UnixBootImage<int, string, unit> =
+        let image : UnixBootImage =
             UnixSystem.initial caller.Platform
             |> UnixBootImage.tryWithBootTime bootTime
             |> Configured.expectOk BootTimeRefusal.describe

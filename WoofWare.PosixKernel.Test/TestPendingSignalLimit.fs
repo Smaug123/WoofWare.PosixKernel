@@ -728,7 +728,7 @@ module TestPendingSignalLimit =
         let configured = ProcessLaunch.withPendingSignalLimit 4UL launch
 
         Assert.Throws<PlatformNotSupportedException> (fun () ->
-            UnixBootImage.boot configured (UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64)
+            UnixBootImage.boot<int, string, unit> configured (UnixSystem.initial SimulatedUnixPlatform.macOsArm64)
             |> ignore<UnixSystem<int, string, unit>>
         )
         |> ignore<PlatformNotSupportedException>

@@ -79,12 +79,8 @@ module TestWithFileSystemAndCurrentDirectory =
         Launched.launch UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> ProcessLaunch.withCurrentDirectory (absolute dir)
 
-    let private bootAt
-        (dir : string)
-        (image : UnixBootImage<int, string, unit>)
-        : Result<UnixSystem<int, string, unit>, StartFault>
-        =
-        match UnixBootImage.tryBoot (launchAt dir) image with
+    let private bootAt (dir : string) (image : UnixBootImage) : Result<UnixSystem<int, string, unit>, StartFault> =
+        match UnixBootImage.tryBoot<int, string, unit> (launchAt dir) image with
         | Ok system -> Ok system
         | Error (BootRefusal.Launch (LaunchRefusal.CurrentDirectory (_, fault))) -> Error (StartFault.Directory fault)
         | Error refusal -> failwith $"unexpected boot refusal: %s{BootRefusal.describe refusal}"
@@ -95,14 +91,14 @@ module TestWithFileSystemAndCurrentDirectory =
         (dir : string)
         : Result<UnixSystem<int, string, unit>, StartFault>
         =
-        UnixSystem.initial<int, string, unit> platform
+        UnixSystem.initial platform
         |> UnixBootImage.tryWithFileSystem createdAt Owners.linuxDefault entries
         |> Result.mapError StartFault.Seed
         |> Result.bind (bootAt dir)
 
     /// An image seeded with `seed`.
-    let private seeded : UnixBootImage<int, string, unit> =
-        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+    let private seeded : UnixBootImage =
+        UnixSystem.initial SimulatedUnixPlatform.linuxX64
         |> Launched.fileSystem createdAt Owners.linuxDefault seed
 
     /// A system booted on `seed`, standing at `dir`.
@@ -219,13 +215,13 @@ module TestWithFileSystemAndCurrentDirectory =
         let wide = String.replicate 255 "中"
         let wideSeed = Map.ofList [ name wide, SeedEntry.file noBytes ]
 
-        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+        UnixSystem.initial SimulatedUnixPlatform.linuxX64
         |> UnixBootImage.tryWithFileSystem createdAt Owners.linuxDefault wideSeed
         |> Result.map ignore
         |> shouldEqual (Error (FileSystemSeedFault.SeedNameTooLong (name wide, SimulatedUnixFlavour.Linux)))
 
         match
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
+            UnixSystem.initial SimulatedUnixPlatform.macOsArm64
             |> UnixBootImage.tryWithFileSystem createdAt Owners.linuxDefault wideSeed
             |> Result.map ignore
         with
@@ -237,7 +233,7 @@ module TestWithFileSystemAndCurrentDirectory =
 
         for platform in [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ] do
             match
-                UnixSystem.initial<int, string, unit> platform
+                UnixSystem.initial platform
                 |> UnixBootImage.tryWithFileSystem createdAt Owners.linuxDefault atLimit
                 |> Result.map ignore
             with
@@ -273,14 +269,14 @@ module TestWithFileSystemAndCurrentDirectory =
         let asLink = Map.ofList [ undecodable, SeedEntry.Symlink (target "outer", None) ]
 
         for entries in [ atRoot ; nested ; asLink ] do
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
+            UnixSystem.initial SimulatedUnixPlatform.macOsArm64
             |> UnixBootImage.tryWithFileSystem createdAt Owners.linuxDefault entries
             |> Result.map ignore
             |> shouldEqual (Error (FileSystemSeedFault.SeedNameNotBindable (undecodable, SimulatedUnixFlavour.Darwin)))
 
             // Linux binds any NUL-free bytes, so the same seed is a filesystem it could hold.
             match
-                UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+                UnixSystem.initial SimulatedUnixPlatform.linuxX64
                 |> UnixBootImage.tryWithFileSystem createdAt Owners.linuxDefault entries
                 |> Result.map ignore
             with
@@ -297,7 +293,7 @@ module TestWithFileSystemAndCurrentDirectory =
             Map.ofList [ name (string (char 0xFFFF)), SeedEntry.file noBytes ]
 
         match
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
+            UnixSystem.initial SimulatedUnixPlatform.macOsArm64
             |> UnixBootImage.tryWithFileSystem createdAt Owners.linuxDefault nonCharacter
             |> Result.map ignore
         with
@@ -309,7 +305,7 @@ module TestWithFileSystemAndCurrentDirectory =
         // walk would reach it before the encoding.
         let both = nameOfBytes (List.replicate 766 0xFFuy)
 
-        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
+        UnixSystem.initial SimulatedUnixPlatform.macOsArm64
         |> UnixBootImage.tryWithFileSystem createdAt Owners.linuxDefault (Map.ofList [ both, SeedEntry.file noBytes ])
         |> Result.map ignore
         |> shouldEqual (Error (FileSystemSeedFault.SeedNameTooLong (both, SimulatedUnixFlavour.Darwin)))
@@ -323,9 +319,9 @@ module TestWithFileSystemAndCurrentDirectory =
 
         let exn =
             Assert.Throws<System.ArgumentException> (fun () ->
-                UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+                UnixSystem.initial SimulatedUnixPlatform.linuxX64
                 |> UnixBootImage.tryWithFileSystem createdAt Owners.linuxDefault forged
-                |> ignore<Result<UnixBootImage<int, string, unit>, FileSystemSeedFault>>
+                |> ignore<Result<UnixBootImage, FileSystemSeedFault>>
             )
 
         exn.Message |> shouldContainText "UnixBootImage.withFileSystem"

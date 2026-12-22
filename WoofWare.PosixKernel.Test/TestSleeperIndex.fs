@@ -297,7 +297,7 @@ module TestSleeperIndex =
         | _ -> pipes, system
 
     let private twoProcessors (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
-        UnixSystem.initial<int, string, unit> platform
+        UnixSystem.initial platform
         |> UnixBootImage.tryWithProcessorCount 2
         |> Configured.expectOk ProcessorCountRefusal.describe
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)

@@ -30,8 +30,8 @@ module TestFinishFromPark =
         (flavour : SimulatedUnixFlavour)
         : UnixSystem<int, string, 'Address>
         =
-        UnixSystem.initial<int, string, 'Address> (HostPlatform.platformOf flavour)
-        |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+        UnixSystem.initial (HostPlatform.platformOf flavour)
+        |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> Threads.ensure 1
 
     /// `system` after `UnixWait.wake`, which must wake the sleeper alone.

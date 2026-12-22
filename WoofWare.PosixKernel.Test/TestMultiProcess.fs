@@ -28,7 +28,7 @@ module TestMultiProcess =
         : ProcessId list * UnixSystem<int, string, unit>
         =
         let first =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let machine = Machines.ofSystem first
@@ -68,7 +68,7 @@ module TestMultiProcess =
         let platform = SimulatedUnixPlatform.linuxX64
 
         let first =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         // A thread of the first process takes the next thread ID, so the
@@ -106,7 +106,7 @@ module TestMultiProcess =
         let platform = SimulatedUnixPlatform.macOsArm64
 
         let first =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.processId (ProcessId.parseOrFail context 500)
             |> Launched.leaderThreadId 9000UL
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
@@ -134,7 +134,7 @@ module TestMultiProcess =
     let ``Darwin refuses a process ID at PID_MAX, and stops at it rather than wrapping`` () : unit =
         let platform = SimulatedUnixPlatform.macOsArm64
 
-        UnixSystem.initial<int, string, unit> platform
+        UnixSystem.initial platform
         |> UnixBootImage.tryWithProcessId (ProcessId.parseOrFail context ProcessIdTable.darwinPidMax)
         |> Result.map ignore
         |> shouldEqual (
@@ -147,7 +147,7 @@ module TestMultiProcess =
         )
 
         let first =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.processId (ProcessId.parseOrFail context (ProcessIdTable.darwinPidMax - 1))
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -162,7 +162,7 @@ module TestMultiProcess =
         // The leader takes UInt64.MaxValue - 1, so the counter is left at
         // UInt64.MaxValue, beyond which what Darwin does is unmeasured.
         let first =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.leaderThreadId (System.UInt64.MaxValue - 1UL)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -172,7 +172,7 @@ module TestMultiProcess =
 
         // One below, the launch takes the counter's last ID, and the next is refused.
         let first =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.leaderThreadId (System.UInt64.MaxValue - 2UL)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
@@ -195,7 +195,7 @@ module TestMultiProcess =
 
         // pid_max 301 leaves 300 alone free once the first process is 299.
         let first =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.processId (ProcessId.parseOrFail context 299)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> UnixSystem.writePidMaxSysctl 301

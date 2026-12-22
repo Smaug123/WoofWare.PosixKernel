@@ -19,8 +19,8 @@ module TestClock =
     let private flavours : SimulatedUnixFlavour list =
         [ SimulatedUnixFlavour.Linux ; SimulatedUnixFlavour.Darwin ]
 
-    let private imageOn (flavour : SimulatedUnixFlavour) : UnixBootImage<int, string, unit> =
-        UnixSystem.initial<int, string, unit> (HostPlatform.platformOf flavour)
+    let private imageOn (flavour : SimulatedUnixFlavour) : UnixBootImage =
+        UnixSystem.initial (HostPlatform.platformOf flavour)
 
     let private systemOn (flavour : SimulatedUnixFlavour) : UnixSystem<int, string, unit> =
         (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)) (imageOn flavour)
@@ -276,7 +276,7 @@ module TestClock =
     let ``withBootTime's boundaries`` () : unit =
         let outcome (flavour : SimulatedUnixFlavour) (seconds : int64) (nanos : int) : Result<unit, BootTimeRefusal> =
             UnixBootImage.tryWithBootTime (UnixTimestamp.createOrFail "TestClock" seconds nanos) (imageOn flavour)
-            |> Result.map ignore<UnixBootImage<int, string, unit>>
+            |> Result.map ignore<UnixBootImage>
 
         let latest = UnixMachineState.maxBootTimeSeconds
 

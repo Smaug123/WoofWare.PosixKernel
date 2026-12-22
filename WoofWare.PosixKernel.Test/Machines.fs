@@ -184,14 +184,14 @@ module internal Machines =
     /// with `count` processes, the first booted and the rest launched, each
     /// with threads 0 to `threads - 1`, and their process IDs in that order.
     let withThreadsOn
-        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
+        (configure : UnixBootImage -> UnixBootImage)
         (platform : SimulatedUnixPlatform)
         (count : int)
         (threads : int)
         : ProcessId list * UnixSystem<int, string, unit>
         =
         let first =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> configure
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 

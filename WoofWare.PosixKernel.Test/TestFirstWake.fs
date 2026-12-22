@@ -257,7 +257,7 @@ module TestFirstWake =
         let milliseconds = if timed then 100 else -1
 
         let system =
-            UnixSystem.initial<int, string, unit> (HostPlatform.platformOf flavour)
+            UnixSystem.initial (HostPlatform.platformOf flavour)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.spawn 1
             |> Threads.spawn 2
@@ -698,7 +698,7 @@ module TestFirstWake =
     [<Test>]
     let ``an interrupted Darwin flock takes no lock`` () : unit =
         let system =
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
+            UnixSystem.initial SimulatedUnixPlatform.macOsArm64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.spawn 1
             |> installed Signal.SIGUSR1 (SignalDisposition.Catch (SignalCatch.ofHandler "h1"))

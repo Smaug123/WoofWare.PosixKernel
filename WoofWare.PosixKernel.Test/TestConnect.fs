@@ -29,7 +29,7 @@ module TestConnect =
     /// happened to it, on a machine with no local routes, booted from an image
     /// `configure` configured.
     let private systemOnWith
-        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
+        (configure : UnixBootImage -> UnixBootImage)
         (platform : SimulatedUnixPlatform)
         : UnixSystem<int, string, unit>
         =

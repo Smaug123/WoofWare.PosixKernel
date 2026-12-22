@@ -670,7 +670,7 @@ module TestDatagramSleepersProbe =
     /// The model's run of `row`, and where it parted from the row.
     let private replayRow (platform : SimulatedUnixPlatform) (row : Row) : Run * string list =
         let system =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams leader (CpuId 0)
 
         let usr1 =

@@ -20,12 +20,13 @@ open WoofWare.PosixKernel
 [<Parallelizable(ParallelScope.All)>]
 module TestBootImage =
 
-    let private library : Assembly = typeof<UnixBootImage<int, string, unit>>.Assembly
+    let private library : Assembly = typeof<UnixBootImage>.Assembly
 
     let private isGenericOf (definition : Type) (candidate : Type) : bool =
-        candidate.IsGenericType && candidate.GetGenericTypeDefinition () = definition
+        candidate = definition
+        || (candidate.IsGenericType && candidate.GetGenericTypeDefinition () = definition)
 
-    let private imageType : Type = typedefof<UnixBootImage<int, string, unit>>
+    let private imageType : Type = typeof<UnixBootImage>
     let private systemType : Type = typedefof<UnixSystem<int, string, unit>>
 
     /// Every public static method of every public type in the library: an F#
@@ -38,7 +39,7 @@ module TestBootImage =
         |> List.ofSeq
 
     let private describe (m : MethodInfo) : string =
-        $"%s{m.DeclaringType.FullName}.%s{m.Name}"
+        $"%s{LibraryNames.dottedName m.DeclaringType}.%s{m.Name}"
 
     let private launchType : Type = typedefof<ProcessLaunch<int>>
 
@@ -74,7 +75,7 @@ module TestBootImage =
     let ``every public setter configures a boot image or a process launch`` () : unit =
         let declaredIn (moduleName : string) : MethodInfo list =
             setters
-            |> List.filter (fun m -> m.DeclaringType.FullName = $"WoofWare.PosixKernel.%s{moduleName}")
+            |> List.filter (fun m -> LibraryNames.dottedName m.DeclaringType = moduleName)
 
         // The ones there are, so that this cannot pass by finding none.
         let names (methods : MethodInfo list) : string =
@@ -157,11 +158,7 @@ module TestBootImage =
         |> List.filter (fun m -> takes imageType m && makesSystem m)
         |> List.map describe
         |> List.sort
-        |> shouldEqual
-            [
-                "WoofWare.PosixKernel.UnixBootImage.boot"
-                "WoofWare.PosixKernel.UnixBootImage.tryBoot"
-            ]
+        |> shouldEqual [ "UnixBootImage.boot" ; "UnixBootImage.tryBoot" ]
 
         publicFunctions
         |> List.filter (fun m -> takes systemType m && isGenericOf imageType m.ReturnType)
@@ -186,16 +183,16 @@ module TestBootImage =
         |> List.sort
         |> shouldEqual
             [
-                "WoofWare.PosixKernel.ProcessLaunch.leader"
-                "WoofWare.PosixKernel.UnixBootImage.boot"
-                "WoofWare.PosixKernel.UnixBootImage.tryBoot"
-                "WoofWare.PosixKernel.UnixSystem.launch"
-                "WoofWare.PosixKernel.UnixSystem.tryLaunch"
+                "ProcessLaunch.leader"
+                "UnixBootImage.boot"
+                "UnixBootImage.tryBoot"
+                "UnixSystem.launch"
+                "UnixSystem.tryLaunch"
             ]
 
     [<Test>]
     let ``a boot image is opaque`` () : unit =
-        let t = typeof<UnixBootImage<int, string, unit>>
+        let t = typeof<UnixBootImage>
 
         FSharpType.IsRecord (t, BindingFlags.Public) |> shouldEqual false
         t.GetProperties (BindingFlags.Public ||| BindingFlags.Instance) |> shouldBeEmpty

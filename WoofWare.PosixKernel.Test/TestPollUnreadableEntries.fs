@@ -215,7 +215,7 @@ module TestPollUnreadableEntries =
             else
                 launch
 
-        let image = UnixSystem.initial<int, string, unit> run.Platform
+        let image = UnixSystem.initial run.Platform
 
         let image =
             match run.AddressLimit with

@@ -31,7 +31,7 @@ module TestFutexBitset =
     /// One process with threads 0 to `threads - 1`, on a kernel with the
     /// probe's 48-bit user address space, booted at `bootNanoseconds`.
     let private bootAt (bootTime : UnixTimestamp) (threads : int) : ProcessId * UnixSystem<int, string, unit> =
-        let configure (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
+        let configure (image : UnixBootImage) : UnixBootImage =
             image
             |> UnixBootImage.withUserAddressLimit ObservedUserAddressLimit.Arm64FortyEightBit
             |> UnixBootImage.withBootTime bootTime

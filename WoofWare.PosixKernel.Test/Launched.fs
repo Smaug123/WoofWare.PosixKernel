@@ -20,28 +20,52 @@ module internal Launched =
         |> Configured.expectOk LaunchTableRefusal.describe
 
     /// `image` booted with a first process launched with `streams`, its leader
-    /// `leader` on `cpu`, as `configure` configures the launch.
-    let bootWith<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    /// `leader` on `cpu`, as `configure` configures the launch, for a client
+    /// that names its threads, handlers and addresses with any types.
+    let bootAnyWith<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (configure : ProcessLaunch<'Thread> -> ProcessLaunch<'Thread>)
         (streams : Map<int, LaunchDescriptor>)
         (leader : 'Thread)
         (cpu : CpuId)
-        (image : UnixBootImage<'Thread, 'Handler, 'Address>)
+        (image : UnixBootImage)
         : UnixSystem<'Thread, 'Handler, 'Address>
         =
         let launch = launch streams leader cpu |> configure
 
         UnixBootImage.tryBoot launch image |> Configured.expectOk BootRefusal.describe
 
-    /// `bootWith` with the launch as `ProcessLaunch.create` makes it.
-    let boot<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    /// `bootAnyWith` with the launch as `ProcessLaunch.create` makes it.
+    let bootAny<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (streams : Map<int, LaunchDescriptor>)
         (leader : 'Thread)
         (cpu : CpuId)
-        (image : UnixBootImage<'Thread, 'Handler, 'Address>)
+        (image : UnixBootImage)
         : UnixSystem<'Thread, 'Handler, 'Address>
         =
-        bootWith id streams leader cpu image
+        bootAnyWith id streams leader cpu image
+
+    /// `bootAnyWith`, for the types nearly every test uses: threads named by
+    /// numbers, handlers by strings, and one address.
+    let bootWith
+        (configure : ProcessLaunch<int> -> ProcessLaunch<int>)
+        (streams : Map<int, LaunchDescriptor>)
+        (leader : int)
+        (cpu : CpuId)
+        (image : UnixBootImage)
+        : UnixSystem<int, string, unit>
+        =
+        bootAnyWith configure streams leader cpu image
+
+    /// `bootWith` with the launch as `ProcessLaunch.create` makes it.
+    let boot
+        (streams : Map<int, LaunchDescriptor>)
+        (leader : int)
+        (cpu : CpuId)
+        (image : UnixBootImage)
+        : UnixSystem<int, string, unit>
+        =
+        bootAny streams leader cpu image
 
     /// `ProcessLaunch.withCredentials`, which the test means to admit them.
     let credentials<'Thread when 'Thread : comparison>
@@ -60,31 +84,22 @@ module internal Launched =
         ProcessLaunch.withUmask umask launch
 
     /// `UnixBootImage.withProcessId`, which the test means to admit it.
-    let processId<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
-        (pid : ProcessId)
-        (image : UnixBootImage<'Thread, 'Handler, 'Address>)
-        : UnixBootImage<'Thread, 'Handler, 'Address>
-        =
+    let processId (pid : ProcessId) (image : UnixBootImage) : UnixBootImage =
         UnixBootImage.tryWithProcessId pid image
         |> Configured.expectOk ProcessIdRefusal.describe
 
     /// `UnixBootImage.withLeaderThreadId`, which the test means to admit it.
-    let leaderThreadId<'Thread, 'Handler, 'Address
-        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
-        (id : uint64)
-        (image : UnixBootImage<'Thread, 'Handler, 'Address>)
-        : UnixBootImage<'Thread, 'Handler, 'Address>
-        =
+    let leaderThreadId (id : uint64) (image : UnixBootImage) : UnixBootImage =
         UnixBootImage.tryWithLeaderThreadId id image
         |> Configured.expectOk LeaderThreadIdRefusal.describe
 
     /// `UnixBootImage.withFileSystem`, which the test means to admit the seed.
-    let fileSystem<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    let fileSystem
         (createdAt : UnixTimestamp)
         (defaultOwner : InodeOwner)
         (seed : Map<DirectoryEntryName, SeedEntry>)
-        (image : UnixBootImage<'Thread, 'Handler, 'Address>)
-        : UnixBootImage<'Thread, 'Handler, 'Address>
+        (image : UnixBootImage)
+        : UnixBootImage
         =
         UnixBootImage.tryWithFileSystem createdAt defaultOwner seed image
         |> Configured.expectOk (sprintf "%A")

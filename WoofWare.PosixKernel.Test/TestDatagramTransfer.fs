@@ -73,7 +73,7 @@ module TestDatagramTransfer =
 
     /// A booted system of `platform`.
     let private systemOf (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
-        UnixSystem.initial<int, string, unit> platform
+        UnixSystem.initial platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     /// A UDP socket bound to `address` at port 0, and its port.

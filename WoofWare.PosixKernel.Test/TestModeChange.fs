@@ -602,7 +602,7 @@ module TestModeChange =
     let ``fchmod of a descriptor that is not open is EBADF`` () : unit =
         for platform in [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ] do
             let system =
-                UnixSystem.initial<int, string, unit> platform
+                UnixSystem.initial platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
             for fd in [ 1000 ; -1 ; 3 ] do
@@ -612,11 +612,11 @@ module TestModeChange =
     [<Test>]
     let ``fchmod of a descriptor with no inode answers as each flavour measured`` () : unit =
         let linux =
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let darwin =
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
+            UnixSystem.initial SimulatedUnixPlatform.macOsArm64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         // The flavour's own event queue: an epoll instance, or a kqueue.
@@ -707,7 +707,7 @@ module TestModeChange =
         let changesIds = creator <> caller
 
         let system =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> (Launched.bootWith
                     (Launched.credentials (if changesIds then Owners.root else creator))
                     UnixSystem.pipedStandardStreams

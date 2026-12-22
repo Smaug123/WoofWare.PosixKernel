@@ -135,7 +135,7 @@ module TestUnprivilegedPortStartMeasured =
         |> List.exists (fun line -> line = "defaults: range=32768 60999 unprivileged_start=1024")
         |> shouldEqual true
 
-        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+        UnixSystem.initial SimulatedUnixPlatform.linuxX64
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> UnixSystem.unprivilegedPortStart
         |> shouldEqual UnixSystem.defaultUnprivilegedPortStart
@@ -147,7 +147,7 @@ module TestUnprivilegedPortStartMeasured =
     /// (`docs/probes/privileged-port`), and its privileged ports end at 1024.
     [<Test>]
     let ``Darwin refuses an unprivileged port start, having no such setting`` () : unit =
-        let image = UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
+        let image = UnixSystem.initial SimulatedUnixPlatform.macOsArm64
 
         for start in [ 0us ; 1023us ; 1024us ; 1025us ; UInt16.MaxValue ] do
             match UnixBootImage.tryWithUnprivilegedPortStart start image with

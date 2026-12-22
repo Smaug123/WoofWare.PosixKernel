@@ -43,7 +43,7 @@ module TestPathCopyIn =
         (seed : Map<DirectoryEntryName, SeedEntry>)
         : UnixSystem<int, string, unit>
         =
-        let system : UnixBootImage<int, string, unit> = UnixSystem.initial platform
+        let system : UnixBootImage = UnixSystem.initial platform
 
         match UnixBootImage.tryWithFileSystem epoch (InodeOwner.ofProcess credentials) seed system with
         | Ok image ->

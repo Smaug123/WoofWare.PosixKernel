@@ -57,7 +57,7 @@ module TestEpollWait =
     /// and the epoll instance's.
     let private world : int * int * UnixSystem<int, string, unit> =
         let system =
-            (UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+            (UnixSystem.initial SimulatedUnixPlatform.linuxX64
              |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)),
              [ 1..6 ])
             ||> List.fold (fun system name -> withThread name system)
@@ -362,7 +362,7 @@ module TestEpollWait =
     [<Test>]
     let ``Darwin has no epoll, so every wait is refused`` () : unit =
         let darwin =
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
+            UnixSystem.initial SimulatedUnixPlatform.macOsArm64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> withThread thread
 

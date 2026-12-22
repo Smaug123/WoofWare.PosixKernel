@@ -137,7 +137,7 @@ module TestNonBlockingAsleepMeasured =
     /// `SA_RESTART` if `restart`, and `SIGPIPE` ignored.
     let private boot (platform : SimulatedUnixPlatform) (restart : bool) : UnixSystem<int, string, unit> =
         let system =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.spawn sleeper
 

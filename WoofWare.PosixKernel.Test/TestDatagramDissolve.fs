@@ -26,7 +26,7 @@ module TestDatagramDissolve =
     let private wildcard : Ipv4Address = Ipv4Address.any
 
     let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
-        let system : UnixBootImage<int, string, unit> = UnixSystem.initial platform
+        let system : UnixBootImage = UnixSystem.initial platform
 
 
         system

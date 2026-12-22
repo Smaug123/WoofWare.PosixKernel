@@ -62,7 +62,7 @@ module TestDeviceDescriptors =
                     )
                 ]
 
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial linux
+        let image : UnixBootImage = UnixSystem.initial linux
 
         let configure =
             if root then

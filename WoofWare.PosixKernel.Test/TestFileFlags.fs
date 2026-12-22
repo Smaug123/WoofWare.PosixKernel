@@ -61,7 +61,7 @@ module TestFileFlags =
                 "shut", directory 0o600 [ "x", directory 0o700 [] ]
             ]
 
-        let image : UnixBootImage<int, string, unit> =
+        let image : UnixBootImage =
             match mount with
             | None -> UnixSystem.initial platform
             | Some mount -> UnixSystem.initial platform |> UnixBootImage.withMount (Some mount)

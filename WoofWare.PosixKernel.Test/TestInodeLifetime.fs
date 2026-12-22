@@ -56,7 +56,7 @@ module TestInodeLifetime =
     /// A system on the tree above, standing at `dir`.
     let private standingAt (dir : string) : UnixSystem<int, string, unit> =
         match
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> UnixBootImage.tryWithFileSystem createdAt Owners.linuxDefault seed
         with
         | Ok image ->

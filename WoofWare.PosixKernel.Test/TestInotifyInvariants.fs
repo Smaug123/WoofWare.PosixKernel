@@ -37,11 +37,11 @@ module TestInotifyInvariants =
             ]
 
     let private bootWith
-        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
+        (configure : UnixBootImage -> UnixBootImage)
         (platform : SimulatedUnixPlatform)
         : UnixSystem<int, string, unit>
         =
-        UnixSystem.initial<int, string, unit> platform
+        UnixSystem.initial platform
         |> configure
         |> Launched.fileSystem
             (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
@@ -56,11 +56,7 @@ module TestInotifyInvariants =
     let private linux : UnixSystem<int, string, unit> =
         bootWith id SimulatedUnixPlatform.linuxX64
 
-    let private withLimits
-        (limits : InotifyLimits)
-        (image : UnixBootImage<int, string, unit>)
-        : UnixBootImage<int, string, unit>
-        =
+    let private withLimits (limits : InotifyLimits) (image : UnixBootImage) : UnixBootImage =
         UnixBootImage.tryWithInotifyLimits limits image
         |> Configured.expectOk InotifyLimitsRefusal.describe
 
@@ -347,7 +343,7 @@ module TestInotifyInvariants =
         | Error (SyscallRefusal.InotifyInit1 (InotifyRefusal.Flavour SimulatedUnixFlavour.Darwin)) -> ()
         | other -> failwith $"%A{Result.map Stepped.view other}"
 
-        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
+        UnixSystem.initial SimulatedUnixPlatform.macOsArm64
         |> UnixBootImage.tryWithInotifyLimits UnixSystem.defaultInotifyLimits
         |> Result.map ignore
         |> shouldEqual (Error (InotifyLimitsRefusal.NotReadOn SimulatedUnixFlavour.Darwin))
@@ -374,7 +370,7 @@ module TestInotifyInvariants =
 
     [<Test>]
     let ``the limits are boot configuration, each positive and the queue's countable`` () : unit =
-        let image = UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+        let image = UnixSystem.initial SimulatedUnixPlatform.linuxX64
 
         let limits =
             {
@@ -583,7 +579,7 @@ module TestInotifyInvariants =
     [<Test>]
     let ``every call of a generated sequence leaves the system's invariants holding`` () : unit =
         let image =
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> withLimits
                 {
                     MaxUserInstances = 3

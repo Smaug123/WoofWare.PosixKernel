@@ -325,7 +325,7 @@ module TestDatagramBlockingReceive =
 
     let private boot (flavour : SimulatedUnixFlavour) : Run =
         let system =
-            UnixSystem.initial<int, string, unit> (HostPlatform.platformOf flavour)
+            UnixSystem.initial (HostPlatform.platformOf flavour)
             |> Launched.boot UnixSystem.pipedStandardStreams leader (CpuId 0)
 
         let system =

@@ -223,7 +223,7 @@ module TestCloseDrainMeasured =
 
     /// TCP buffers as small as each flavour admits, as `TestBlockingConnection`
     /// has them.
-    let private small (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
+    let private small (image : UnixBootImage) : UnixBootImage =
         match SimulatedUnixPlatform.flavour (UnixBootImage.platform image) with
         | SimulatedUnixFlavour.Linux ->
             image
@@ -244,7 +244,7 @@ module TestCloseDrainMeasured =
     /// pipe write raises it, and a library close cannot run a handler.
     let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         let system =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> small
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> fun system -> ([ 0 ; 1 ; 2 ; 3 ], system) ||> List.foldBack Threads.ensure

@@ -51,7 +51,7 @@ module TestPosixFadvise =
 
     let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         match
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> UnixBootImage.tryWithFileSystem createdAt Owners.linuxDefault seed
         with
         | Ok image ->

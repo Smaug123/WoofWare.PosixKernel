@@ -39,7 +39,7 @@ module TestUnixProcessState =
 
     /// A freshly made process, for the setters, which configure one before it
     /// boots.
-    let private image : UnixBootImage<int, string, unit> =
+    let private image : UnixBootImage =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
 
     [<Test>]

@@ -350,7 +350,7 @@ module TestFutex =
     [<Test>]
     let ``every range row is the model's answer, under the probe's address limit`` () : unit =
         // The probe ran on an aarch64 kernel with a 48-bit user address space.
-        let configure (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
+        let configure (image : UnixBootImage) : UnixBootImage =
             UnixBootImage.withUserAddressLimit ObservedUserAddressLimit.Arm64FortyEightBit image
 
         let rows =
@@ -894,7 +894,7 @@ module TestFutex =
         : CallProgress<PausedFutexWait<int, string, unit>, SyscallOutcome * UnixSystem<int, string, unit>>
         =
         let system =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         UnixFutex.futex (Callers.leader system) at op 0 word TimespecArgument.Null UnixFutex.FutexBitsetMatchAny system
@@ -1112,7 +1112,7 @@ module TestFutex =
         // The screen comes before the word is read, so no word is consulted.
         for word in [ UserBuffer.Opaque ; UserBuffer.Addressless ; UserBuffer.Mapped () ] do
             let system =
-                UnixSystem.initial<int, string, unit> linux
+                UnixSystem.initial linux
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
             match

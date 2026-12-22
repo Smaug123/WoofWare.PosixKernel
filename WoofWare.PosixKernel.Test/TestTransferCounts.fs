@@ -69,8 +69,8 @@ module TestTransferCounts =
             SimulatedUnixPlatform.macOsArm64, None
         ]
 
-    let internal imageOn (platform : SimulatedUnixPlatform, limit : uint64 option) : UnixBootImage<int, string, unit> =
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
+    let internal imageOn (platform : SimulatedUnixPlatform, limit : uint64 option) : UnixBootImage =
+        let image : UnixBootImage = UnixSystem.initial platform
 
         match limit with
         | None -> image
@@ -1243,10 +1243,10 @@ module TestTransferCountsLarge =
         let launch = supplying (limit + 1)
 
         for platform in [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.linuxArm64 ] do
-            let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
+            let image : UnixBootImage = UnixSystem.initial platform
 
             let refusal =
-                match UnixBootImage.tryBoot launch image with
+                match UnixBootImage.tryBoot<int, string, unit> launch image with
                 | Error refusal -> BootRefusal.launch refusal
                 | Ok _ -> failwith $"%O{platform}: expected the boot to be refused, but it booted"
 
@@ -1257,11 +1257,13 @@ module TestTransferCountsLarge =
             |> ValueOption.map LaunchRefusal.setting
             |> shouldEqual (ValueSome LaunchSetting.Streams)
 
-            Assert.Throws<UnmodelledException> (fun () -> UnixBootImage.boot launch image |> ignore)
+            Assert.Throws<UnmodelledException> (fun () -> UnixBootImage.boot<int, string, unit> launch image |> ignore)
             |> ignore
 
             let first =
-                UnixBootImage.boot (ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0)) image
+                UnixBootImage.boot<int, string, unit>
+                    (ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0))
+                    image
 
             match UnixSystem.tryLaunch launch first with
             | Error refused -> ProcessCreationRefusal.launch refused |> shouldEqual refusal
@@ -1271,12 +1273,12 @@ module TestTransferCountsLarge =
             |> ignore
 
         // Darwin's one call moves INT_MAX bytes, more than any array holds.
-        UnixBootImage.boot launch (UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64)
+        UnixBootImage.boot<int, string, unit> launch (UnixSystem.initial SimulatedUnixPlatform.macOsArm64)
         |> UnixSystem.checkInvariants
         |> shouldEqual []
 
     let private launchesOneWrite (limit : int) : unit =
-        UnixBootImage.boot (supplying limit) (UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64)
+        UnixBootImage.boot<int, string, unit> (supplying limit) (UnixSystem.initial SimulatedUnixPlatform.linuxX64)
         |> UnixSystem.checkInvariants
         |> shouldEqual []
 
