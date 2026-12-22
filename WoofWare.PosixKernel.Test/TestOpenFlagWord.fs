@@ -212,7 +212,7 @@ module TestOpenFlagWord =
             | SimulatedUnixFlavour.Linux -> OpenFlagWord.Decoding.Refused (OpenRefusal.IoctlOnlyAccessMode word)
         else
 
-        let flags : OpenFlags =
+        OpenFlagWord.Decoding.Decoded
             {
                 Access =
                     match word &&& 3 with
@@ -232,14 +232,6 @@ module TestOpenFlagWord =
                 NonBlocking = has OpenFlagBit.NonBlocking
                 Directory = has OpenFlagBit.Directory
             }
-
-        if
-            flags.Directory
-            && (flags.Access <> FileAccessMode.ReadOnly || flags.Truncate || flags.NoFollow)
-        then
-            OpenFlagWord.Decoding.Refused (OpenRefusal.UnmodelledDirectoryOpen word)
-        else
-            OpenFlagWord.Decoding.Decoded flags
 
     /// A word mostly of bits `platform` defines, so that every rule is reached,
     /// with now and then an undefined one.
@@ -545,16 +537,8 @@ module TestOpenFlagWord =
                             }
         ]
 
-    /// Whether the parsed entry point answered `flags` rather than throwing:
-    /// it took `O_DIRECTORY` only alone with `O_RDONLY`.
-    let private parsedEntryPointAccepted (flags : OpenFlags) : bool =
-        not (
-            flags.Directory
-            && (flags.Access <> FileAccessMode.ReadOnly
-                || flags.Create
-                || flags.Truncate
-                || flags.NoFollow)
-        )
+    /// Whether the parsed entry point answered `flags` rather than throwing.
+    let private parsedEntryPointAccepted (flags : OpenFlags) : bool = not (flags.Directory && flags.Create)
 
     /// The entry point as it was when it took parsed flags: copy the path in,
     /// then open it.
