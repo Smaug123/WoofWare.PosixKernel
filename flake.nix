@@ -68,6 +68,38 @@
         root = ./docs;
         fileset = pkgs.lib.fileset.fileFilter (f: f.hasExt "c" || f.hasExt "h") ./docs;
       };
+      # The probe-sequencing check, for the platform that `clang`, a path, compiles for.
+      probeSequencing = name: clang:
+        pkgs.runCommand name {
+          buildInputs = [pkgs.python3 pkgs.bash];
+        }
+        ''
+          # The checker's annotations are held to its code.
+          ${pkgs.python3Packages.mypy}/bin/mypy --strict --cache-dir "$TMPDIR/mypy" \
+            ${./scripts/check-probe-sequencing.py}
+          ${pkgs.bash}/bin/bash ${./scripts/test-probe-sequencing.sh} \
+            ${./scripts/check-probe-sequencing.py} ${clang}
+          ${pkgs.python3}/bin/python3 ${./scripts/check-probe-sequencing.py} \
+            --clang ${clang} \
+            --builds ${./scripts/probe-builds.json} ${probeSources}
+          touch $out
+        '';
+      # A Clang that parses C as nixpkgs' own Clang does on an Apple silicon Mac: the same
+      # version, target, oldest macOS and SDK. It cannot link, having only the SDK's headers and
+      # stubs. The SDK is the fixed-output download nixpkgs' apple-sdk is built from, which any
+      # platform can fetch, though the package itself builds only on Darwin.
+      darwinClang = let
+        darwin = pkgs.lib.systems.elaborate "aarch64-darwin";
+        sdk =
+          (pkgs.apple-sdk.override {
+            darwinSdkMajorVersion = pkgs.lib.versions.major darwin.darwinSdkVersion;
+          }).src;
+      in
+        pkgs.writeShellScript "clang-for-darwin" ''
+          exec ${pkgs.clang.cc}/bin/clang -target ${darwin.config} \
+            -mmacos-version-min=${darwin.darwinMinVersion} -Werror=unguarded-availability \
+            -isysroot ${sdk} -resource-dir=${pkgs.clang}/resource-root "$@"
+        '';
       # The skill-frontmatter check parses each SKILL.md's frontmatter as YAML, with PyYAML.
       python3WithYaml = pkgs.python3.withPackages (ps: [ps.pyyaml]);
     in {
@@ -149,25 +181,17 @@
         # Fails `nix flake check` when a C probe under docs/ leaves the order of its effects to
         # the compiler, which C leaves it to, so that the answers a probe records could depend on
         # which compiler built it. Clang parses a probe only with its own platform's headers, so
-        # each system checks the probes it builds, and scripts/probe-builds.json names the ones it
-        # leaves to the other, and the builds of a probe that define a macro. CI's flake-check job
-        # runs it on Linux and its probe-sequencing-darwin job on macOS. Runs the checker's own
-        # contract first.
-        probe-sequencing =
-          pkgs.runCommand "probe-sequencing" {
-            buildInputs = [pkgs.python3 pkgs.bash pkgs.clang];
-          }
-          ''
-            # The checker's annotations are held to its code.
-            ${pkgs.python3Packages.mypy}/bin/mypy --strict --cache-dir "$TMPDIR/mypy" \
-              ${./scripts/check-probe-sequencing.py}
-            ${pkgs.bash}/bin/bash ${./scripts/test-probe-sequencing.sh} \
-              ${./scripts/check-probe-sequencing.py} ${pkgs.clang}/bin/clang
-            ${pkgs.python3}/bin/python3 ${./scripts/check-probe-sequencing.py} \
-              --clang ${pkgs.clang}/bin/clang \
-              --builds ${./scripts/probe-builds.json} ${probeSources}
-            touch $out
-          '';
+        # scripts/probe-builds.json names the probes that only one platform builds, and the builds
+        # of a probe that define a macro. Runs the checker's own contract first.
+        probe-sequencing = probeSequencing "probe-sequencing" "${pkgs.clang}/bin/clang";
+        # The same for Darwin, from Linux, so that `nix flake check` there, as in CI, checks every
+        # probe. Absent on a Mac, whose probe-sequencing is already for Darwin.
+        ${
+          if pkgs.stdenv.hostPlatform.isLinux
+          then "probe-sequencing-darwin"
+          else null
+        } =
+          probeSequencing "probe-sequencing-darwin" "${darwinClang}";
         # CI's `build` job fails when its test steps skipped a test that
         # `.github/expected-skips.json` does not expect skipped. The check reads the TRX files
         # those steps write, so only its contract runs here: so that a change to the checker
