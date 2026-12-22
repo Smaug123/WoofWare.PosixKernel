@@ -223,13 +223,16 @@ module TestUnblockForAnotherThread =
                     | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
                     | other -> failwith $"epoll_create1: %A{other}"
 
+                // The probe registered an empty pipe, a registration this
+                // library refuses (`EpollCtlRefusal.PipeTarget`). A listener
+                // with nothing queued is no more ready than one.
                 match
                     UnixPoll.tryEpollCtl
                         (Callers.leader system)
                         epoll
                         1
                         listener
-                        (EpollEventArgument.Readable (EpollEvents.In ||| EpollEvents.EdgeTriggered, 7UL))
+                        (EpollEventArgument.Readable (EpollEvents.In, 7UL))
                         system
                 with
                 | Ok (EpollCtlAnswer.Changed, system) -> epoll, system

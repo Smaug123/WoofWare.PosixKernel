@@ -811,8 +811,7 @@ module TestStepOracle =
 
     /// `system` with 13 an event queue watching 10 for input and 11 for
     /// output: under Linux an epoll instance, whose registrations are
-    /// edge-triggered, which is all this library models; under Darwin a
-    /// kqueue.
+    /// edge-triggered; under Darwin a kqueue.
     let private withEventQueue
         (flavour : SimulatedUnixFlavour)
         (system : UnixSystem<int, string, unit>)

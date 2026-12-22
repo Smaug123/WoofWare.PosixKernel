@@ -670,10 +670,6 @@ module TestInotifyMeasured =
         system <- s
         let actual = ResizeArray<string * string> ()
 
-        // The probe's registration is level-triggered, which this library's
-        // epoll does not model (`EpollCtlRefusal`), so it is made
-        // edge-triggered here; the rows below up to `epoll-level` read the
-        // same either way.
         let added =
             match
                 UnixPoll.tryEpollCtl
@@ -682,11 +678,7 @@ module TestInotifyMeasured =
                     1
                     fd
                     (EpollEventArgument.Readable (
-                        EpollEvents.In
-                        ||| EpollEvents.Out
-                        ||| EpollEvents.RdHup
-                        ||| EpollEvents.Pri
-                        ||| EpollEvents.EdgeTriggered,
+                        EpollEvents.In ||| EpollEvents.Out ||| EpollEvents.RdHup ||| EpollEvents.Pri,
                         7UL
                     ))
                     system
@@ -721,8 +713,12 @@ module TestInotifyMeasured =
         system <- s
         actual.Add ("poll-after-drain", pollIn fd pollAll system)
         actual.Add ("poll-out-only", pollIn fd 0x4s system)
+        system <- queue fd (event 1 create "y") system
+        let first = List.length (wait ())
+        let second = List.length (wait ())
+        actual.Add ("epoll-level", $"first=%d{first} second=%d{second}")
 
-        List.ofSeq actual |> shouldEqual (rows probe "P" [ "epoll-level" ])
+        List.ofSeq actual |> shouldEqual (rows probe "P" [])
 
     [<Test>]
     let ``section A: two instances and a dup`` () : unit =
@@ -1657,8 +1653,6 @@ module TestInotifyMeasured =
             | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
             | other -> failwith $"%A{other}"
 
-        // The probe's registration is level-triggered, which this library's
-        // epoll does not model; an edge-triggered one reports the same first.
         let every =
             0xffffffffu
             &&& ~~~(EpollEvents.Exclusive
@@ -1667,15 +1661,7 @@ module TestInotifyMeasured =
                     ||| EpollEvents.EdgeTriggered)
 
         let added, s =
-            match
-                UnixPoll.tryEpollCtl
-                    (Callers.leader s)
-                    ep
-                    1
-                    fd
-                    (EpollEventArgument.Readable (every ||| EpollEvents.EdgeTriggered, 1UL))
-                    s
-            with
+            match UnixPoll.tryEpollCtl (Callers.leader s) ep 1 fd (EpollEventArgument.Readable (every, 1UL)) s with
             | Ok (EpollCtlAnswer.Changed, s) -> "0", s
             | other -> failwith $"%A{other}"
 
