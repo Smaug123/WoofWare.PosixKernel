@@ -126,10 +126,10 @@ type internal PathRefusal =
     /// filesystem answers ENAMETOOLONG, and EPERM where it would create the
     /// name; this kernel checks the length for every filesystem at once.
     | DevfsNameTooLong of directory : InodeNumber * name : DirectoryEntryName
-    /// A privileged caller would change a name on Darwin's devfs, or link
-    /// from it, or change the mode or owner of `inode` there. devfs refuses an
-    /// unprivileged caller EPERM (measured); what it answers root has not been
-    /// measured.
+    /// A privileged caller would change a name on Darwin's devfs, or link or
+    /// clone from it, or change the mode or owner of `inode` there. An
+    /// unprivileged caller's answers there have been measured, and root's have
+    /// not.
     | DevfsPrivilegedCaller of inode : InodeNumber
     /// The call would bind `name` in `directory`, on the device filesystem,
     /// as a process allowed to write there may on a real devtmpfs. This
@@ -165,7 +165,7 @@ module internal PathRefusal =
         | PathRefusal.DevfsNameTooLong (directory, name) ->
             $"the path looks up \"%s{DirectoryEntryName.toEscaped name}\", longer than NAME_MAX, in inode %O{directory}, on Darwin's devfs. devfs leaves the length to its lookup, so a real kernel answers ENOENT, or EPERM where the call would create the name, where every other filesystem answers ENAMETOOLONG; this kernel checks the length for every filesystem at once."
         | PathRefusal.DevfsPrivilegedCaller inode ->
-            $"a privileged caller would change a name on Darwin's devfs, link from it, or change the mode or owner of inode %O{inode} there. devfs refuses an unprivileged caller EPERM (measured on Darwin 27.0); what it answers root has not been measured."
+            $"a privileged caller would change a name on Darwin's devfs, link or clone from it, or change the mode or owner of inode %O{inode} there. An unprivileged caller's answers there were measured on Darwin 27.0, and root's have not been."
         | PathRefusal.DeviceFileSystemNewName (directory, name) ->
             $"the call would bind \"%s{DirectoryEntryName.toEscaped name}\" in inode %O{directory}, on the device filesystem, as a process allowed to write there may on a real devtmpfs. This kernel's device filesystem holds what its configuration says, and nothing a process adds to it."
         | PathRefusal.UnmodelledStartingObject fd ->

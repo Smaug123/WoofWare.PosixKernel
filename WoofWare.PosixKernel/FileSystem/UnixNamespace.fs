@@ -799,8 +799,8 @@ module internal OpenFlagWord =
 /// symbolic link far down a chain of links.
 ///
 /// The device filesystem has refusals of its own, for some calls that would
-/// create, remove or rename a name there; "Flavours and divergence from host
-/// platforms" in the README says which.
+/// create, remove or rename a name there, or link or clone a node from there;
+/// "Flavours and divergence from host platforms" in the README says which.
 [<RequireQualifiedAccess>]
 module UnixNamespace =
 
@@ -835,10 +835,10 @@ module UnixNamespace =
         | ResolvedTarget.Entry (directory, _, existing) -> directory :: Option.toList existing
 
     /// The refusal owed a privileged caller whose call reached `inodes`, if
-    /// one is on Darwin's devfs, where the call would change a name, link
-    /// from one, or change a mode or owner. devfs refuses an unprivileged
-    /// caller EPERM (measured), and what it answers root has not been
-    /// measured, so it is refused once the call's walks have resolved.
+    /// one is on Darwin's devfs, where the call would change a name, link or
+    /// clone from one, or change a mode or owner. An unprivileged caller's
+    /// answers there have been measured, and root's have not, so root is
+    /// refused once the call's walks have resolved.
     let private devfsPrivilegedCaller
         (credentials : Credentials)
         (inodes : InodeNumber list)
@@ -3275,6 +3275,12 @@ module UnixNamespace =
         | Error (PathFailure.Refused refusal) -> Error (CloneFileRefusal.Path refusal)
         | Ok inode ->
 
+        // Asked here, and not with the destination's, because this is where an
+        // unprivileged caller's clone of a node ends (EINVAL, below).
+        match devfsPrivilegedCaller system.Process.Credentials [ inode ] system.Machine.FileSystem with
+        | Some refusal -> Error (CloneFileRefusal.Path refusal)
+        | None ->
+
         match VirtualFileSystem.tryGetContent inode system.Machine.FileSystem with
         | Some (InodeContent.Directory _) -> Error (CloneFileRefusal.DirectorySource inode)
         | Some (InodeContent.RegularFile _) ->
@@ -3386,6 +3392,10 @@ module UnixNamespace =
         | Error (PathFailure.Errno error) -> failed error
         | Error (PathFailure.Refused refusal) -> Error (CloneFileRefusal.Path refusal)
         | Ok resolution ->
+
+        match devfsPrivilegedCaller credentials (resolvedInodes resolution) system.Machine.FileSystem with
+        | Some refusal -> Error (CloneFileRefusal.Path refusal)
+        | None ->
 
         match
             NewNameRules.verdict
