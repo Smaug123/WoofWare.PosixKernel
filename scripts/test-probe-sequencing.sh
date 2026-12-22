@@ -12,7 +12,7 @@
 # branches on.
 #
 # Every probe here includes only headers Linux and Darwin both have, so that
-# the contract runs on either.
+# the contract runs with a Clang that compiles for either.
 set -euo pipefail
 
 # The checker is normally its sibling; the flake check passes it in from the
@@ -623,12 +623,17 @@ int main(void)
 }
 EOF
 
-# The check runs on Linux and on Darwin; "elsewhere" is the other one.
-case "$(uname -s)" in
-  Linux) here=linux; elsewhere=darwin ;;
-  Darwin) here=darwin; elsewhere=linux ;;
-  *) echo "FAIL: the contract runs only on Linux or Darwin" >&2; exit 1 ;;
-esac
+# The check is for the platform Clang compiles for, "here"; "elsewhere" is the other one.
+# The names are quoted because GNU C predefines `linux` as a macro.
+cat > "$tmp/here.c" <<'EOF'
+#if defined(__linux__)
+here="linux" elsewhere="darwin"
+#elif defined(__APPLE__)
+here="darwin" elsewhere="linux"
+#endif
+EOF
+eval "$("$clang" -E -P "$tmp/here.c")"
+if [ -z "${here:-}" ]; then echo "FAIL: the contract needs a Clang that compiles for Linux or Darwin" >&2; exit 1; fi
 # list <file> <linux paths, space-separated> <darwin paths, space-separated> [<extra builds, as JSON>]
 list() {
   python3 -c 'import json, sys; print(json.dumps({"linux": sys.argv[1].split(), "darwin": sys.argv[2].split(), "defines": json.loads(sys.argv[3])}))' \
@@ -692,7 +697,7 @@ printf '#include <unistd.h>\nint main(void) { return close(3); }\n' > "$platform
 # A probe listed for the other platform, which does not parse here, is passed over.
 listing "" "sub/elsewhere.c"
 run "$platforms"
-if [ "$run_status" -ne 0 ] || ! grep -q "sequenced in the 1 C files that build on $here" <<<"$run_out"; then
+if [ "$run_status" -ne 0 ] || ! grep -q "sequenced in the 1 C files that build for $here" <<<"$run_out"; then
   echo "FAIL: expected a probe listed for $elsewhere to be passed over on $here, got exit $run_status: $run_out" >&2
   fail=1
 fi
@@ -700,7 +705,7 @@ fi
 for here_list in "" "sub/elsewhere.c"; do
   listing "$here_list" ""
   run "$platforms"
-  if [ "$run_status" -ne 1 ] || ! grep -q "sub/elsewhere.c: Clang cannot parse it on $here, and it is not listed as built only on $elsewhere: .*built elsewhere" <<<"$run_out"; then
+  if [ "$run_status" -ne 1 ] || ! grep -q "sub/elsewhere.c: Clang cannot parse it for $here, and it is not listed as built only for $elsewhere: .*built elsewhere" <<<"$run_out"; then
     echo "FAIL: expected a probe that does not parse, listed as [$here_list] for $here, to be reported, got exit $run_status: $run_out" >&2
     fail=1
   fi
@@ -709,7 +714,7 @@ done
 printf 'int main(void) { return undeclared_function(); }\n' > "$platforms/undeclared.c"
 listing "" ""
 run "$platforms"
-if [ "$run_status" -ne 1 ] || ! grep -q "undeclared.c: Clang cannot parse it on $here" <<<"$run_out"; then
+if [ "$run_status" -ne 1 ] || ! grep -q "undeclared.c: Clang cannot parse it for $here" <<<"$run_out"; then
   echo "FAIL: expected a call to an undeclared function not to parse, got exit $run_status: $run_out" >&2
   fail=1
 fi
@@ -717,7 +722,7 @@ rm "$platforms/undeclared.c"
 # A probe listed for the other platform that parses here is reported, so that the list shrinks.
 listing "" "sub/elsewhere.c fine.c"
 run "$platforms"
-if [ "$run_status" -ne 1 ] || ! grep -q "fine.c: listed as built only on $elsewhere, but Clang parses it on $here" <<<"$run_out"; then
+if [ "$run_status" -ne 1 ] || ! grep -q "fine.c: listed as built only for $elsewhere, but Clang parses it for $here" <<<"$run_out"; then
   echo "FAIL: expected a probe listed for $elsewhere that parses on $here to be reported, got exit $run_status: $run_out" >&2
   fail=1
 fi
@@ -725,12 +730,47 @@ fi
 printf '#ifdef BROKEN\n#error broken build\n#endif\nint main(void) { return 0; }\n' > "$platforms/variant.c"
 listing "" "sub/elsewhere.c" '{"variant.c": ["BROKEN"], "sub/elsewhere.c": ["OTHER"]}'
 run "$platforms"
-if [ "$run_status" -ne 1 ] || ! grep -q "variant.c: Clang cannot parse it on $here with -DBROKEN: .*broken build" <<<"$run_out" \
+if [ "$run_status" -ne 1 ] || ! grep -q "variant.c: Clang cannot parse it for $here with -DBROKEN: .*broken build" <<<"$run_out" \
   || grep -q "elsewhere.c" <<<"$run_out"; then
   echo "FAIL: expected only the extra build that does not parse to be reported, got exit $run_status: $run_out" >&2
   fail=1
 fi
 rm "$platforms/variant.c"
+# The platform is the one Clang compiles for, not the one the check runs on: with a Clang whose
+# predefined macros are the other platform's, the other platform's list is the one that excuses.
+retarget() {
+  printf '#!%s\nexec "%s" -U__linux__ -U__APPLE__ %s "$@"\n' "$BASH" "$clang" "$1" > "$tmp/retargeted"
+  chmod +x "$tmp/retargeted"
+}
+run_retargeted() {
+  set +e
+  run_out="$(python3 "$checker" --clang "$tmp/retargeted" --builds "$tmp/list.json" "$platforms" 2>&1)"
+  run_status=$?
+  set -e
+}
+if [ "$elsewhere" = linux ]; then retarget -D__linux__=1; else retarget -D__APPLE__=1; fi
+printf 'int main(void) { return 0; }\n' > "$platforms/fine.c"
+listing "sub/elsewhere.c" ""
+run_retargeted
+if [ "$run_status" -ne 0 ] || ! grep -q "sequenced in the 1 C files that build for $elsewhere" <<<"$run_out"; then
+  echo "FAIL: expected a Clang for $elsewhere to be checked for $elsewhere, got exit $run_status: $run_out" >&2
+  fail=1
+fi
+# A Clang for neither platform, for both, or that does not run, is a usage error.
+for flags in "" "-D__linux__=1 -D__APPLE__=1" "--no-such-flag"; do
+  retarget "$flags"
+  run_retargeted
+  if [ "$run_status" -ne 2 ] || ! grep -q "compiles for neither Linux nor Darwin" <<<"$run_out"; then
+    echo "FAIL: expected exit 2 from a Clang given [$flags], got $run_status: $run_out" >&2
+    fail=1
+  fi
+done
+rm "$tmp/retargeted"
+run_retargeted
+if [ "$run_status" -ne 2 ]; then
+  echo "FAIL: expected exit 2 with no Clang to run, got $run_status: $run_out" >&2
+  fail=1
+fi
 # A list that does not say exactly which probes is a usage error.
 # Each is wrong in one way only: the rest is a valid list.
 for bad in '[]' '{"linux": [], "darwin": []}' '{"linux": [], "darwin": [], "defines": {}, "windows": []}' \

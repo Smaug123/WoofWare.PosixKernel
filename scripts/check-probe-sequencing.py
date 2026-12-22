@@ -122,16 +122,17 @@ it fixes the rest. What it does not see, accepted deliberately:
   * A function another library replaces when the probe runs, as
     `LD_PRELOAD` or a Darwin interposer's `__DATA,__interpose` table does: the
     check trusts READER_FUNCTIONS and VALUE_FUNCTIONS by name.
-  * Code that Clang does not parse on this platform: the other branch of an
+  * Code that Clang does not parse for this platform: the other branch of an
     `#ifdef __APPLE__`, and the probes that only the other platform builds.
-    Those are checked where they parse, so the check runs on both.
+    Those are checked where they parse, so the check runs for both.
   * Code that only a build defining a macro compiles, unless the list names
     that build.
 
-Clang parses a probe only with its platform's headers. The list given with
-`--builds` names, under "linux" and "darwin", the probes that only that
-platform builds, as paths relative to the probes directory. On the platform
-the check runs on, it reports a probe it cannot parse that is not listed for
+Clang parses a probe only with its platform's headers. The platform checked is
+the one the Clang given with `--clang` compiles for, whatever it runs on. The
+list given with `--builds` names, under "linux" and "darwin", the probes that
+only that platform builds, as paths relative to the probes directory. For the
+platform checked, it reports a probe it cannot parse that is not listed for
 the other platform, and a probe listed for the other platform that it can
 parse, so that the list stays exactly the probes it excuses. Under "defines"
 it names, for a probe, each macro one of its documented builds defines, as
@@ -150,7 +151,7 @@ It exits 1 on a problem, and 2 on a usage error: no `.c` files, a list that
 is not a JSON object of exactly "linux", "darwin" and "defines" (the first
 two lists of distinct paths to `.c` files under the probes directory spelled
 as the check finds them, the last an object from such paths to lists of
-distinct macros), or a platform that is neither.
+distinct macros), or a Clang that does not run or compiles for neither.
 
 Usage:  check-probe-sequencing.py [--clang <clang>] --builds <list.json> <probes-dir>
 """
@@ -767,6 +768,20 @@ def findings(ast: Node, root: Path) -> list[Finding]:
     return sorted(found)
 
 
+def target_platform(clang: str) -> str | None:
+    """Answer which of PLATFORMS `clang` compiles for, by the macros it predefines, which are what
+    a probe's own `#ifdef`s ask; None if it is neither, or does not run."""
+    try:
+        result = subprocess.run([clang, "-dM", "-E", "-x", "c", os.devnull], capture_output=True, text=True)
+    except OSError:
+        return None
+    if result.returncode != 0:
+        return None
+    macros = {line.split()[1] for line in result.stdout.splitlines() if line.startswith("#define ")}
+    targets = [platform for macro, platform in (("__linux__", "linux"), ("__APPLE__", "darwin")) if macro in macros]
+    return targets[0] if len(targets) == 1 else None
+
+
 def scan(clang: str, path: Path, root: Path, define: str | None = None) -> list[Finding] | str:
     """Answer the findings of one build of one file, or Clang's first error if it cannot parse it. `root` is the probes' directory. `define` is a macro the build defines, as
     `NAME` or `NAME=value`."""
@@ -894,9 +909,9 @@ def main() -> int:
     parser.add_argument("probes_dir", type=Path)
     args = parser.parse_args()
 
-    here = {"linux": "linux", "darwin": "darwin"}.get(sys.platform)
+    here = target_platform(args.clang)
     if here is None:
-        print(f"Probe sequencing: cannot run on {sys.platform}, which is neither Linux nor Darwin", file=sys.stderr)
+        print(f"Probe sequencing: {args.clang} does not run, or compiles for neither Linux nor Darwin", file=sys.stderr)
         return 2
     other = "darwin" if here == "linux" else "linux"
 
@@ -935,14 +950,14 @@ def main() -> int:
         relative = source.relative_to(args.probes_dir).as_posix()
         if define is not None:
             if isinstance(result, str):
-                hits.append(f"{source}: Clang cannot parse it on {here} with -D{define}: {result}")
+                hits.append(f"{source}: Clang cannot parse it for {here} with -D{define}: {result}")
             else:
                 problems.update(result)
         elif relative in elsewhere:
             if not isinstance(result, str):
-                hits.append(f"{source}: listed as built only on {other}, but Clang parses it on {here}")
+                hits.append(f"{source}: listed as built only for {other}, but Clang parses it for {here}")
         elif isinstance(result, str):
-            hits.append(f"{source}: Clang cannot parse it on {here}, and it is not listed as built only on {other}: {result}")
+            hits.append(f"{source}: Clang cannot parse it for {here}, and it is not listed as built only for {other}: {result}")
         else:
             scanned += 1
             problems.update(result)
@@ -959,7 +974,7 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
-    print(f"Probe sequencing: every call sequenced in the {scanned} C files that build on {here}.")
+    print(f"Probe sequencing: every call sequenced in the {scanned} C files that build for {here}.")
     return 0
 
 

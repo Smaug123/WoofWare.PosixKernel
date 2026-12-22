@@ -115,9 +115,9 @@ the probes are written in, its `DIALECT`, and reports anything else, such as a
 block or a vector: write the probe without it, or teach the check the construct
 and what it evaluates, with a case in its contract. It guards against mistakes,
 not a probe written to get past it. Clang parses a probe
-only with its own platform's headers, so each platform checks the probes it
-builds. `scripts/probe-builds.json` lists the probes only one platform builds,
-and each build of a probe that defines a macro, such as `-DINTERPOSE`: list a
-new one there, or the check does not see the code it guards. `nix flake check`
-runs it, on Linux in CI's `flake-check` job and on macOS in its
-`probe-sequencing-darwin` job.
+only with its own platform's headers, so the check runs once for each platform,
+on the probes it builds. `scripts/probe-builds.json` lists the probes only one
+platform builds, and each build of a probe that defines a macro, such as
+`-DINTERPOSE`: list a new one there, or the check does not see the code it
+guards. On Linux, as in CI, `nix flake check` runs it for both, for Darwin with
+Apple's SDK; on a Mac, only for Darwin.
