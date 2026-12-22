@@ -4,7 +4,7 @@ namespace WoofWare.PosixKernel
 [<RequireQualifiedAccess>]
 type DirectorySourceRefusal =
     /// EPERM as soon as the source has resolved, before the new pathname is
-    /// copied in. Darwin.
+    /// copied in, whoever the caller is. Darwin.
     | BeforeDestination
     /// EPERM only once every other check has passed, the write check's EACCES
     /// included. Linux.

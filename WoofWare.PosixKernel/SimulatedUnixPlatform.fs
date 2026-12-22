@@ -1063,7 +1063,8 @@ module SimulatedUnixPlatform =
     /// see `LinkRules`.
     let linkRules (platform : SimulatedUnixPlatform) : LinkRules =
         // Measured by `link-symlink.c` (LINKSRC, LINKDST) and `link-rules.c`
-        // (ORDER, DESTORDER) on Linux 6.18.5 and Darwin 27.0.
+        // (ORDER, DESTORDER) on Linux 6.18.5 and Darwin 27.0, and as Darwin's
+        // root by `docs/probes/darwin-root/directory-links.c` on 27.3.
         match flavour platform with
         | SimulatedUnixFlavour.Linux ->
             {
