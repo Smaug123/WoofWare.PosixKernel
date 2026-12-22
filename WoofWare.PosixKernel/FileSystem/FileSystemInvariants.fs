@@ -82,7 +82,7 @@ type VirtualFileSystemDefect =
     /// number of an inode in the graph.
     | CoveredInodeInUse of root : InodeNumber * covered : InodeNumber
     /// An inode holds a kind of content that nothing in this version makes:
-    /// `InodeContent.Socket` or `InodeContent.Fifo`.
+    /// `InodeContent.Socket`.
     | ReservedContent of inode : InodeNumber
     /// `directory`, on a filesystem that matches names by canonical
     /// equivalence, binds both `first` and `second`, which might be two
@@ -331,16 +331,15 @@ module internal FileSystemInvariants =
             |> List.filter (fun inode -> not (Set.contains inode pinned))
             |> List.map VirtualFileSystemDefect.UnreachableFromRoot
 
-        // Nothing in this version makes a socket inode or a FIFO inode:
-        // `mknodat` of `S_IFSOCK` or `S_IFIFO`, and a Unix-domain `bind`, all
-        // refuse. So one here came from a bug.
+        // Nothing in this version makes a socket inode: `mknodat` of `S_IFSOCK`
+        // and a Unix-domain `bind` both refuse. So one here came from a bug.
         let reservedContent =
             vfs.Inodes
             |> Map.toList
             |> List.choose (fun (inode, entry) ->
                 match entry.Content with
-                | InodeContent.Socket _
-                | InodeContent.Fifo _ -> Some (VirtualFileSystemDefect.ReservedContent inode)
+                | InodeContent.Socket _ -> Some (VirtualFileSystemDefect.ReservedContent inode)
+                | InodeContent.Fifo _
                 | InodeContent.CharacterDevice _
                 | InodeContent.RegularFile _
                 | InodeContent.Directory _

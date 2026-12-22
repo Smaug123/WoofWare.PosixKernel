@@ -201,8 +201,7 @@ type DirectoryEntryKind =
     /// `DT_SOCK`: an entry naming an `InodeContent.Socket`, which nothing in
     /// this version makes.
     | Socket
-    /// `DT_FIFO`: an entry naming an `InodeContent.Fifo`, which nothing in
-    /// this version makes.
+    /// `DT_FIFO`: an entry naming an `InodeContent.Fifo`.
     | Fifo
 
 [<RequireQualifiedAccess>]
@@ -575,6 +574,10 @@ type internal OpenRefusal =
     /// passed, so what happens next is the driver's. Nothing was read or
     /// changed.
     | UndrivenDevice of inode : InodeNumber * number : DeviceNumber
+    /// The path names `inode`, a FIFO, which this kernel does not open. The
+    /// walk succeeded; the FIFO's permission bits have not been consulted.
+    /// Nothing was read or changed.
+    | Fifo of inode : InodeNumber
 
 [<RequireQualifiedAccess>]
 module internal OpenRefusal =
@@ -590,6 +593,8 @@ module internal OpenRefusal =
         | OpenRefusal.IoctlOnlyAccessMode flags ->
             $"flags 0x%x{flags} ask for access mode 3, which Linux opens (demanding the read and write permission bits) as a descriptor that can neither read nor write: read, write and flock answer EBADF, ftruncate EINVAL, and only ioctl and the calls that need no access mode succeed. This kernel's descriptions permit reading, writing or both; model the fourth before answering."
         | OpenRefusal.Path refusal -> PathRefusal.describe refusal
+        | OpenRefusal.Fifo inode ->
+            $"the path names inode %O{inode}, a FIFO. An open of one end sleeps until the other is opened, or answers ENXIO, and what it opens is a pipe of its own kind; this kernel makes FIFOs and does not yet open them."
         | OpenRefusal.UndrivenDevice (inode, number) ->
             $"the path names inode %O{inode}, a character device node holding device number %O{number}, which this kernel has no driver for. The open passed every check a kernel makes before it reaches the driver, so what it answers is that driver's."
 
@@ -601,6 +606,7 @@ module internal OpenRefusal =
         | OpenRefusal.IoctlOnlyAccessMode _ -> RefusalKind.Unmodelled
         | OpenRefusal.Path inner -> PathRefusal.kind inner
         | OpenRefusal.UndrivenDevice _ -> RefusalKind.Unmodelled
+        | OpenRefusal.Fifo _ -> RefusalKind.Unmodelled
 
 /// `open(2)`'s flag word, in the simulated flavour's own `<fcntl.h>`
 /// numbering, read as the kernel reads it.
@@ -1025,7 +1031,7 @@ module UnixNamespace =
                         $"UnixNamespace.openPath: inode %O{inode} is a socket. Nothing in this version makes one: InodeContent.Socket is unreachable until pathname sockets are modelled (this is a bug in this library)."
                 | Some (InodeContent.Fifo _) ->
                     failwith
-                        $"UnixNamespace.openPath: inode %O{inode} is a FIFO. Nothing in this version makes one: InodeContent.Fifo is unreachable until FIFOs are modelled (this is a bug in this library)."
+                        $"UnixNamespace.openPath: inode %O{inode} is a FIFO, whose open is refused before a descriptor is made (this is a bug in this library)."
                 | Some (InodeContent.RegularFile _)
                 | Some (InodeContent.Symlink _)
                 | None ->
@@ -1162,9 +1168,7 @@ module UnixNamespace =
         | InodeContent.Socket _ ->
             failwith
                 $"UnixNamespace.openPath: resolution returned inode %O{inode}, which is a socket. Nothing in this version makes one: InodeContent.Socket is unreachable until pathname sockets are modelled (this is a bug in this library)."
-        | InodeContent.Fifo _ ->
-            failwith
-                $"UnixNamespace.openPath: resolution returned inode %O{inode}, which is a FIFO. Nothing in this version makes one: InodeContent.Fifo is unreachable until FIFOs are modelled (this is a bug in this library)."
+        | InodeContent.Fifo _ -> Error (OpenRefusal.Fifo inode)
         | InodeContent.RegularFile _
         | InodeContent.Directory _
         | InodeContent.CharacterDevice _ ->
@@ -1246,7 +1250,7 @@ module UnixNamespace =
                     $"UnixNamespace.openPath: inode %O{inode} is a socket. Nothing in this version makes one: InodeContent.Socket is unreachable until pathname sockets are modelled (this is a bug in this library)."
             | InodeContent.Fifo _ ->
                 failwith
-                    $"UnixNamespace.openPath: inode %O{inode} is a FIFO. Nothing in this version makes one: InodeContent.Fifo is unreachable until FIFOs are modelled (this is a bug in this library)."
+                    $"UnixNamespace.openPath: inode %O{inode} is a FIFO, whose open is refused before anything is truncated (this is a bug in this library)."
 
         truncated
         |> Result.bind (fun (truncatedExisting, system) -> opened truncatedExisting through inode system)
@@ -1330,7 +1334,7 @@ module UnixNamespace =
     ///
     /// The answer is an `OpenOutcome` because an open can sleep on a real
     /// kernel: a blocking open of one end of a FIFO waits until the other end
-    /// is opened. Nothing in this version makes a FIFO, so every open is
+    /// is opened. This version refuses to open a FIFO, so every open is
     /// answered at once (`OpenOutcome.Answered`), and never `WouldBlock`.
     /// `caller` must be one of the process's threads, and must not already be
     /// parked: a thread blocks in one syscall at a time.
@@ -1373,7 +1377,9 @@ module UnixNamespace =
     ///  * for a character device node for which this kernel has no driver,
     ///    once every other check has passed. On Darwin that is every node,
     ///    `/dev/null` included; on Linux, every node but those of the devices
-    ///    in `CharacterDevice.all`.
+    ///    in `CharacterDevice.all`;
+    ///  * for a FIFO, once the walk has found it and neither `O_DIRECTORY`
+    ///    nor `O_CREAT|O_EXCL` has failed the call.
     ///
     /// Every other outcome is a descriptor or an errno.
     let openPath<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
@@ -2097,6 +2103,51 @@ module UnixNamespace =
         tryMkdirat caller dirfd path mode system
         |> Refusal.orRaise "UnixNamespace.mkdirat" PathRefusal.kind PathRefusal.describe
 
+    /// Bind a new FIFO under `name` in `directory`, for a `mknod` of `mode`
+    /// whose every other check has passed.
+    let private createFifo<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (operation : string)
+        (directory : InodeNumber)
+        (name : DirectoryEntryName)
+        (mode : int)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, MkNodRefusal>
+        =
+        let platform = system.Machine.UnixPlatform
+        let credentials = system.Process.Credentials
+        let parent = VirtualFileSystem.get operation directory system.Machine.FileSystem
+        let owner = newInodeOwner operation directory system
+
+        match
+            MkNodRules.fifoMode
+                (SimulatedUnixPlatform.mkNodRules platform)
+                (SimulatedUnixPlatform.creatingOpenRules platform)
+                credentials
+                (Standing.toward credentials parent.Owner)
+                (Inode.permissions parent)
+                owner
+                system.Process.Umask
+                mode
+        with
+        | FifoMode.Fails error -> Ok (SyscallAnswer.Failed error, system)
+        | FifoMode.Refused refusal -> Error refusal
+        | FifoMode.Made permissions ->
+
+        let now = UnixMachineState.realtime system.Scheduling system.Machine
+
+        match VirtualFileSystem.createFifo directory name permissions owner now system.Machine.FileSystem with
+        | Error error ->
+            failwith
+                $"%s{operation}: creating the FIFO \"%s{DirectoryEntryName.toEscaped name}\" in inode %O{directory} was refused with %O{error}, but the walk had just established that the directory exists and does not hold that name (this is a bug in this library)."
+        | Ok (_, mutation) ->
+            Ok (
+                SyscallAnswer.Completed 0L,
+                { system with
+                    Machine = UnixMachineState.commitFileSystem ChangeNotice.Names mutation system.Machine
+                }
+            )
+
     let private mknodFrom<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (directory : AtDirectory)
@@ -2111,7 +2162,6 @@ module UnixNamespace =
 
         match MkNodRules.screen (SimulatedUnixPlatform.mkNodRules platform) credentials mode dev with
         | MkNodScreen.Fails error -> Ok (SyscallAnswer.Failed error, system)
-        | MkNodScreen.Refused refusal -> Error refusal
         | MkNodScreen.Walks node ->
 
         match UnixPathResolution.copyIn path system with
@@ -2164,6 +2214,10 @@ module UnixNamespace =
 
             let _, system = createRegularFile "UnixNamespace.mknod" directory name mode system
             Ok (SyscallAnswer.Completed 0L, system)
+        | MkNodVerdict.CreateFifo (directory, name) ->
+            match deviceFileSystemNewName directory name system.Machine.FileSystem with
+            | Some refusal -> Error (MkNodRefusal.Path refusal)
+            | None -> createFifo "UnixNamespace.mknod" directory name mode system
 
     /// `tryMknod` once `Entry` has admitted its caller.
     let private tryMknodIn<'Thread, 'Handler, 'Address
@@ -2260,11 +2314,18 @@ module UnixNamespace =
     /// walk differs: on Linux a trailing separator is resolved as `mkdir`
     /// resolves it, so `"f/"` is EEXIST where `open` answers EISDIR.
     ///
+    /// A FIFO (`S_IFIFO`) is what `mkfifo(3)` and `mkfifoat(3)` make, and
+    /// `openat` refuses to open one. Its path is decided as a regular file's
+    /// is. On Linux so are its permission bits. On Darwin it keeps the
+    /// set-user-ID, set-group-ID and sticky bits which the umask leaves, where
+    /// a file loses them; but where a set-group-ID bit would be left on a FIFO
+    /// of a group the caller is not in, the call is EPERM, after every other
+    /// check, and refused for a privileged caller.
+    ///
     /// Refuses, once every check that would fail the call has passed, to
-    /// make a FIFO, a socket or a device node, none of which this library
+    /// make a socket or a device node, neither of which this library
     /// models, but answers Linux's EPERM to a caller without privilege who
-    /// asks for a device. Refuses an unprivileged Darwin FIFO, which is
-    /// `mkfifo(2)`, before the path is read.
+    /// asks for a device.
     let mknodat<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (dirfd : int)
@@ -3217,8 +3278,8 @@ module UnixNamespace =
             failwith
                 $"UnixNamespace.cloneFileWithSource: the source resolved to inode %O{inode}, which is a socket. Nothing in this version makes one: InodeContent.Socket is unreachable until pathname sockets are modelled (this is a bug in this library)."
         | Some (InodeContent.Fifo _) ->
-            failwith
-                $"UnixNamespace.cloneFileWithSource: the source resolved to inode %O{inode}, which is a FIFO. Nothing in this version makes one: InodeContent.Fifo is unreachable until FIFOs are modelled (this is a bug in this library)."
+            // Measured on Darwin 27.3 (`fifo-inode.c`, CALL).
+            Ok (CallProgress.Answered (SyscallAnswer.Failed UnixError.EINVAL, system))
         | Some (InodeContent.Symlink _)
         | None ->
             failwith

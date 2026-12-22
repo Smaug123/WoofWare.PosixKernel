@@ -349,8 +349,8 @@ module TestProtectedFiles =
 
     [<Test>]
     let ``a FIFO is screened exactly as a regular file is, value for value`` () =
-        // Nothing in this version makes a FIFO inode, so `ProtectedFiles.Fifos`
-        // decides nothing yet; this holds its documented meaning to the probe.
+        // An open of a FIFO which `ProtectedFiles.Fifos` admits is refused by
+        // this library, so only the screen itself can be held to the probe.
         let shared =
             [
                 "open"

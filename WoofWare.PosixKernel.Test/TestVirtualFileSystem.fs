@@ -1168,7 +1168,7 @@ module TestVirtualFileSystem =
         |> shouldHaveDefects [ VirtualFileSystemDefect.ReservedContent two ]
 
     [<Test>]
-    let ``ReservedContent: a FIFO inode, which nothing in this version makes`` () : unit =
+    let ``a FIFO inode is sound`` () : unit =
         VirtualFileSystem.Unchecked.ofParts
             EntryNameMatching.Bytes
             (Map.ofList
@@ -1178,7 +1178,7 @@ module TestVirtualFileSystem =
                 ])
             one
             three
-        |> shouldHaveDefects [ VirtualFileSystemDefect.ReservedContent two ]
+        |> shouldHaveDefects []
 
     [<Test>]
     let ``a device node holding any number is sound, whether or not a driver is registered under it`` () : unit =

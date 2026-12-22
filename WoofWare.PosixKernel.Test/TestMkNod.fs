@@ -385,7 +385,7 @@ module TestMkNod =
 
     let private mknodRefusal (refusal : MkNodRefusal) : string =
         match refusal with
-        | MkNodRefusal.Fifo -> "refused:fifo"
+        | MkNodRefusal.PrivilegedSetGroupIdFifo -> "refused:fifo"
         | MkNodRefusal.Socket -> "refused:sock"
         | MkNodRefusal.CharacterDevice dev -> $"refused:chr:0x%x{dev}"
         | MkNodRefusal.BlockDevice dev -> $"refused:blk:0x%x{dev}"
@@ -401,19 +401,13 @@ module TestMkNod =
         | SimulatedUnixFlavour.Darwin -> 0x1000003u
 
     /// What this library must answer where the probe answered `probe` to a
-    /// `mknod` of `mode` and `dev`: the same, except that wherever the probe
-    /// made something other than a regular file this library refuses, naming
-    /// it, and that Darwin's FIFO, which is `mkfifo(2)`, is refused whatever
-    /// the probe answered.
-    let private expected (envelope : Envelope) (mode : int) (dev : uint32) (probe : string) : string =
-        match flavourOf envelope, NodeTypeField.ofMode mode with
-        | SimulatedUnixFlavour.Darwin, NodeTypeField.Fifo -> "refused:fifo"
-        | _ ->
-            if probe.StartsWith "ok:fifo" then "refused:fifo"
-            elif probe.StartsWith "ok:sock" then "refused:sock"
-            elif probe.StartsWith "ok:chr" then $"refused:chr:0x%x{dev}"
-            elif probe.StartsWith "ok:blk" then $"refused:blk:0x%x{dev}"
-            else probe
+    /// `mknod` of `dev`: the same, except that wherever the probe made a
+    /// socket or a device this library refuses, naming it.
+    let private expected (dev : uint32) (probe : string) : string =
+        if probe.StartsWith "ok:sock" then "refused:sock"
+        elif probe.StartsWith "ok:chr" then $"refused:chr:0x%x{dev}"
+        elif probe.StartsWith "ok:blk" then $"refused:blk:0x%x{dev}"
+        else probe
 
     // ------------------------------------------------------------ the rows
 
@@ -446,7 +440,7 @@ module TestMkNod =
                     UnixNamespace.tryMknodat (Callers.leader system) fd path mode 0u system
                     |> rendered syscallFailure mknodRefusal system
 
-                if actual <> expected envelope mode 0u at then
+                if actual <> expected 0u at then
                     yield $"%s{row}: the probe's mknodat answered %s{at}, this library %s{actual}"
 
                 let system = cell envelope "/c/w/d" umask
@@ -455,7 +449,7 @@ module TestMkNod =
                     UnixNamespace.tryMknod (Callers.leader system) path mode 0u system
                     |> rendered syscallFailure mknodRefusal system
 
-                if actual <> expected envelope mode 0u plain then
+                if actual <> expected 0u plain then
                     yield $"%s{row}: the probe's mknod answered %s{plain}, this library %s{actual}"
 
                 let actual =
@@ -566,7 +560,7 @@ module TestMkNod =
                             UnixNamespace.tryMknod (Callers.leader system) (pathOf label) mode dev system
                             |> rendered syscallFailure mknodRefusal system
 
-                        let want = expected envelope mode dev probe
+                        let want = expected dev probe
 
                         if actual <> want then
                             yield
@@ -631,7 +625,7 @@ module TestMkNod =
                                 UnixNamespace.tryMknod (Callers.leader system) (pathOf target) mode dev system
                                 |> rendered syscallFailure mknodRefusal system
 
-                        let want = expected envelope mode dev probe
+                        let want = expected dev probe
 
                         if actual <> want then
                             yield
@@ -665,7 +659,7 @@ module TestMkNod =
                             UnixNamespace.tryMknod (Callers.leader system) (PathArg.ofText "nx") mode 0u system
                             |> rendered syscallFailure mknodRefusal system
 
-                        let want = expected envelope mode 0u probe
+                        let want = expected 0u probe
 
                         if actual <> want then
                             yield
@@ -716,7 +710,7 @@ module TestMkNod =
                             UnixNamespace.tryMknodat (Callers.leader system) dirfd path mode dev system
                             |> rendered syscallFailure mknodRefusal system
 
-                        let want = expected envelope mode dev probe
+                        let want = expected dev probe
 
                         if actual <> want then
                             yield
@@ -838,7 +832,7 @@ module TestMkNod =
         let canonical (probe : string) : string =
             match probe with
             | "ok(type=0100000 perm=0644 rdev=0)" -> "ok:reg:mode=0644"
-            | "ok(type=010000 perm=0644 rdev=0)" -> "ok:fifo"
+            | "ok(type=010000 perm=0644 rdev=0)" -> "ok:fifo:mode=0644"
             | "ok(type=0140000 perm=0644 rdev=0)" -> "ok:sock"
             | "ok(type=020000 perm=0644 rdev=259)" -> "ok:chr"
             | "ok(type=060000 perm=0644 rdev=259)" -> "ok:blk"
@@ -880,7 +874,7 @@ module TestMkNod =
                                 |> rendered syscallFailure mknodRefusal system
                                 |> stripped
 
-                            let want = expected envelope mode dev (canonical probe)
+                            let want = expected dev (canonical probe)
 
                             if actual <> want then
                                 yield
@@ -909,10 +903,9 @@ module TestMkNod =
         // name in a 0777 directory root owns ("new"), an existing file, a
         // missing parent, a trailing separator, the empty path and NULL.
         // Root's path is walked first; then a FIFO, a character device and a
-        // block device are made (nodes this library does not model, so
-        // refused), and every other type is EINVAL. uid 501 is EPERM for every
-        // type but a FIFO before the path is read; its FIFO is mkfifo(2)'s,
-        // whose rules are not modelled, and is refused before the path.
+        // block device are made (the devices are nodes this library does not
+        // model, so refused), and every other type is EINVAL. uid 501 is EPERM
+        // for every type but a FIFO before the path is read.
         let darwin = SimulatedUnixPlatform.macOsArm64
 
         let rootOwner : InodeOwner =
@@ -993,7 +986,6 @@ module TestMkNod =
 
             let unmodelledNode : MkNodRefusal option =
                 match NodeTypeField.ofMode mode with
-                | NodeTypeField.Fifo -> Some MkNodRefusal.Fifo
                 | NodeTypeField.CharacterDevice -> Some (MkNodRefusal.CharacterDevice dev)
                 | NodeTypeField.BlockDevice -> Some (MkNodRefusal.BlockDevice dev)
                 | _ -> None
@@ -1001,12 +993,12 @@ module TestMkNod =
             let expected =
                 match row.[5], unmodelledNode with
                 | "-> ok", Some refusal -> Error refusal
-                | _, Some MkNodRefusal.Fifo when row.[0] = "u501" -> Error MkNodRefusal.Fifo
                 | answer, _ -> Ok answer
 
             let actual =
                 match UnixNamespace.tryMknod (Callers.leader system) path mode dev system with
                 | Ok (SyscallAnswer.Failed error, _) -> Ok $"-> %s{string<UnixError> error}"
+                | Ok (SyscallAnswer.Completed 0L, _) -> Ok "-> ok"
                 | Ok (answer, _) -> Ok $"-> %A{answer}"
                 | Error refusal -> Error refusal
 

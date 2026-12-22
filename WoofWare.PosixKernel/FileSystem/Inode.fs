@@ -250,8 +250,8 @@ type InodeContent =
     /// <c>S_IFIFO</c>.
     /// </summary>
     /// <remarks>
-    /// Reserved: nothing in this version makes one. A real kernel makes one for <c>mkfifo</c>, or for
-    /// <c>mknod(2)</c> of <c>S_IFIFO</c>, which this library refuses.
+    /// <c>mknod(2)</c> of <c>S_IFIFO</c> makes one, which is what <c>mkfifo</c> asks for. This library
+    /// refuses to open one.
     /// <para />
     /// The bytes in transit are not part of the content: they live only while
     /// some end of the FIFO is open, and go at the last close.

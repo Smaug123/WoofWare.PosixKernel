@@ -2421,7 +2421,7 @@ module UnixReadWrite =
                 $"UnixSystem.%s{syscall}: fd %d{fd} names inode %O{inode}, which is a socket. Nothing in this version makes one: InodeContent.Socket is unreachable until pathname sockets are modelled (this is a bug in this library)."
         | InodeContent.Fifo _ ->
             failwith
-                $"UnixSystem.%s{syscall}: fd %d{fd} names inode %O{inode}, which is a FIFO. Nothing in this version makes one: InodeContent.Fifo is unreachable until FIFOs are modelled (this is a bug in this library)."
+                $"UnixSystem.%s{syscall}: fd %d{fd} names inode %O{inode}, which is a FIFO, and this kernel opens none (this is a bug in this library)."
         | InodeContent.RegularFile (contents, _) ->
 
         let transfer =
