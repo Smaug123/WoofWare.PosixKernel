@@ -394,7 +394,7 @@ In a pattern, a case that carries nothing, named without its union, is a variabl
 From version 1.0, adding a case to any union whose cases are public is a breaking change, and comes only in a major version.
 F# code compiled against a union dispatches on its case numbers, so code built against an older version can silently run the wrong arm for a new case.
 The model will still grow: a refusal becomes an answer once its behaviour is measured, and each newly measured difference between Linux and Darwin adds a place that throws `UnmodelledException` (see "Answers, and what this library will not answer"), which needs no new case.
-Cases that are certain to appear are already present, and nothing produces them yet: `InodeContent.Socket`, `InodeContent.Fifo`, `DirectoryEntryKind.Socket`, `DirectoryEntryKind.Fifo`, `CharacterDevice.Zero`, `CharacterDevice.Random`, `CharacterDevice.Tty`, `OpenFileTarget.Fifo`, `ParkedSyscall.Sleep`, `ParkedSyscall.FifoOpen`, `ParkedSyscall.Select`, `ParkedSyscall.SignalWait`, `ParkedSyscall.DatagramSend`, `ParkedSyscall.Connect`, `FinishedCall.Sleep`, `FinishedCall.FifoOpen`, `FinishedCall.Select`, `FinishedCall.SignalWait`, `FinishedCall.DatagramSend`, `FinishedCall.Connect`, `SocketPhase.Connecting`, `WakePrimitive.FifoPartnerOpened`, `WakePrimitive.AwaitedSignalPending`, `WakePrimitive.AcceptQueueHasRoom` and `TerminalAttributesAnswer.Attributes`.
+Cases that are certain to appear are already present, and nothing produces them yet: `InodeContent.Socket`, `DirectoryEntryKind.Socket`, `CharacterDevice.Zero`, `CharacterDevice.Random`, `CharacterDevice.Tty`, `OpenFileTarget.Fifo`, `ParkedSyscall.Sleep`, `ParkedSyscall.FifoOpen`, `ParkedSyscall.Select`, `ParkedSyscall.SignalWait`, `ParkedSyscall.DatagramSend`, `ParkedSyscall.Connect`, `FinishedCall.Sleep`, `FinishedCall.FifoOpen`, `FinishedCall.Select`, `FinishedCall.SignalWait`, `FinishedCall.DatagramSend`, `FinishedCall.Connect`, `SocketPhase.Connecting`, `WakePrimitive.FifoPartnerOpened`, `WakePrimitive.AwaitedSignalPending`, `WakePrimitive.AcceptQueueHasRoom` and `TerminalAttributesAnswer.Attributes`.
 So are the cases of the calls not modelled yet that `Syscall` and `SteppedCall` reserve, eight in each (see "One entry point"), from `Syscall.Nanosleep` and `SteppedCall.Nanosleep` to `Syscall.RecvMsg` and `SteppedCall.RecvMsg`; and since `Syscall` has a case for every call a thread makes, a call this library comes to model, such as `fork`, is a new case of each.
 Removing a case, changing a case's fields, or changing the shape of any other type is breaking too.
 
@@ -477,8 +477,8 @@ Darwin's C library implements it with `setattrlist(2)` instead, which answers a 
 | one entry of `getdents(2)` or `getdirentries(2)`, without its byte layout | `UnixNamespace.readDirectoryEntry (caller : Caller) (fd : int)` | `ReadDirectoryAnswer * UnixSystem` |
 | `mkdir(2)` | `UnixNamespace.mkdir (caller : Caller) (path : PathArgumentBytes) (mode : int)` | `SyscallAnswer * UnixSystem` |
 | `mkdirat(2)` | `UnixNamespace.mkdirat (caller : Caller) (dirfd : int) (path : PathArgumentBytes) (mode : int)` | `SyscallAnswer * UnixSystem` |
-| `mknod(2)`, regular files only | `UnixNamespace.mknod (caller : Caller) (path : PathArgumentBytes) (mode : int) (dev : uint32)` | `SyscallAnswer * UnixSystem` |
-| `mknodat(2)`, regular files only | `UnixNamespace.mknodat (caller : Caller) (dirfd : int) (path : PathArgumentBytes) (mode : int) (dev : uint32)` | `SyscallAnswer * UnixSystem` |
+| `mknod(2)`, regular files and FIFOs only | `UnixNamespace.mknod (caller : Caller) (path : PathArgumentBytes) (mode : int) (dev : uint32)` | `SyscallAnswer * UnixSystem` |
+| `mknodat(2)`, regular files and FIFOs only | `UnixNamespace.mknodat (caller : Caller) (dirfd : int) (path : PathArgumentBytes) (mode : int) (dev : uint32)` | `SyscallAnswer * UnixSystem` |
 | `unlink(2)` | `UnixNamespace.unlink (caller : Caller) (path : PathArgumentBytes)` | `SyscallAnswer * UnixSystem` |
 | `rmdir(2)` | `UnixNamespace.rmdir (caller : Caller) (path : PathArgumentBytes)` | `SyscallAnswer * UnixSystem` |
 | `unlinkat(2)` | `UnixNamespace.unlinkat (caller : Caller) (dirfd : int) (path : PathArgumentBytes) (flags : int)` | `SyscallAnswer * UnixSystem` |
@@ -496,7 +496,7 @@ Darwin's C library implements it with `setattrlist(2)` instead, which answers a 
 | `link(2)` or `linkat(2)`, given the new path | `UnixNamespace.linkWithDestination (newpath : PathArgumentBytes) (paused : PausedLink)` | `SyscallAnswer * UnixSystem` |
 
 `UnixNamespace.openPath` and `UnixNamespace.openat` answer an `OpenOutcome` because an open can sleep: a blocking open of one end of a FIFO waits until the other end is opened.
-Nothing makes a FIFO yet, so both always answer `OpenOutcome.Answered`.
+Both refuse to open a FIFO yet, so they always answer `OpenOutcome.Answered`.
 
 A Linux directory compares names byte for byte.
 Darwin's APFS takes a name as reaching the entry bound under any canonically equivalent Unicode spelling of it: `é` as U+00E9 and as `e` followed by U+0301, or `K` and U+212A KELVIN SIGN.
@@ -505,9 +505,12 @@ This library holds no Unicode tables, so on Darwin a call throws `UnmodelledExce
 Two names might be equivalent when they decompose to the same ASCII, or when each holds a character whose decomposition is not ASCII and their ASCII ends do not tell them apart: the longest run of ASCII each ends with is the same, and the longest run of ASCII one begins with begins the other's, reading U+037E, U+1FEF and U+212A as the ASCII they decompose to.
 So `café.txt` and `naïve.txt` can share a Darwin directory, but `é` and `中` cannot.
 
-An inode may be a socket file (`InodeContent.Socket`), which a directory entry reports as `DirectoryEntryKind.Socket`, or a FIFO (`InodeContent.Fifo`), which a directory entry reports as `DirectoryEntryKind.Fifo`.
-Nothing produces either yet: `mknod` of `S_IFSOCK` or `S_IFIFO`, and a Unix-domain `bind`, are refused.
-The cases exist so that a client's matches already handle them when pathname sockets and FIFOs arrive.
+`mknod` of `S_IFIFO`, which is what a C library's `mkfifo` makes, makes a FIFO (`InodeContent.Fifo`), which a directory entry reports as `DirectoryEntryKind.Fifo`.
+Opening one is refused, and so is the question whether Darwin's root may execute one (`X_OK`), which has not been measured; the other calls that take a path answer for it.
+
+An inode may also be a socket file (`InodeContent.Socket`), which a directory entry reports as `DirectoryEntryKind.Socket`.
+Nothing produces one yet: `mknod` of `S_IFSOCK`, and a Unix-domain `bind`, are refused.
+The cases exist so that a client's matches already handle them when pathname sockets arrive.
 
 #### Reading and writing
 

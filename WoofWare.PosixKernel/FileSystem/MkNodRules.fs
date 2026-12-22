@@ -45,8 +45,8 @@ module internal NodeTypeField =
 /// How a flavour's `mknod(2)` treats the type of node it is asked for, and so
 /// what it does before it reads its path.
 ///
-/// Of the nodes `mknod(2)` can make, this library makes only a regular file.
-/// Wherever a call would make a FIFO, a socket, a character device or a block
+/// Of the nodes `mknod(2)` can make, this library makes a regular file and a
+/// FIFO. Wherever a call would make a socket, a character device or a block
 /// device, this library refuses it. Each case below says where in the call
 /// that happens.
 ///
@@ -64,16 +64,22 @@ type MkNodRules =
     /// and checks the new name as `open(O_CREAT|O_EXCL)` checks it. A character
     /// or block device needs privilege only once its name has been found free
     /// and its directory writable, except that anyone may make a character
-    /// device numbered 0. This library refuses any node but a regular
-    /// file only after all these checks have passed.
+    /// device numbered 0. This library refuses the nodes it does not make
+    /// only after all these checks have passed. A FIFO's permission bits are
+    /// those a file made by `open(O_CREAT|O_EXCL)` would have.
     | TypeBeforePath
     /// Darwin's. For a caller without privilege, the kernel answers EPERM for
     /// every type but a FIFO, a regular file included, before it copies the path
-    /// in. This library refuses a FIFO at that point, because Darwin then
-    /// behaves as `mkfifo(2)`, whose rules have not been measured. For a
-    /// privileged caller, the kernel first walks the path as
-    /// `open(O_CREAT|O_EXCL)` walks it. Then any type but a FIFO, a character
-    /// device or a block device is EINVAL, and this library refuses those three.
+    /// in. For a FIFO, and for a privileged caller whatever the type, the
+    /// kernel walks the path as `open(O_CREAT|O_EXCL)` walks it. Then any type
+    /// but a FIFO, a character device or a block device is EINVAL, and this
+    /// library refuses the two devices.
+    ///
+    /// A FIFO keeps all twelve permission bits of its mode under the umask,
+    /// where a file keeps nine. If a set-group-ID bit is among them, a caller
+    /// without privilege who is not in the FIFO's group, which is its
+    /// directory's, is answered EPERM, after every other check but EILSEQ's. This library
+    /// refuses a privileged caller there.
     | PrivilegeBeforePath
 
 /// What `mknod(2)` goes on to make once the type field has passed its
@@ -99,11 +105,11 @@ type internal MkNodNode =
 type internal MkNodRefusal =
     /// This kernel will not resolve the pathname.
     | Path of refusal : PathRefusal
-    /// The call would make a FIFO, which this library does not model. On
-    /// Linux every check that would fail the call has already passed. On
-    /// Darwin the call is `mkfifo(2)`, whose rules this library has not
-    /// measured, and it is refused before the path is read.
-    | Fifo
+    /// The call, by a privileged caller on Darwin, would make a FIFO with a
+    /// set-group-ID bit in a group the caller is not in. Without privilege that
+    /// is EPERM; with it, the answer has not been measured. Every other check
+    /// that would fail the call has already passed.
+    | PrivilegedSetGroupIdFifo
     /// The call would make a socket inode, which this library does not model.
     /// Every check that would fail the call has already passed.
     | Socket
@@ -124,7 +130,8 @@ module internal MkNodRefusal =
     let describe (refusal : MkNodRefusal) : string =
         match refusal with
         | MkNodRefusal.Path refusal -> PathRefusal.describe refusal
-        | MkNodRefusal.Fifo -> "the call would make a FIFO, which this library does not model."
+        | MkNodRefusal.PrivilegedSetGroupIdFifo ->
+            "the call would make a FIFO with a set-group-ID bit in a group the caller is not in, on Darwin with privilege. Measured on Darwin 27.3, a caller without privilege is answered EPERM there; what a privileged one is answered is not measured."
         | MkNodRefusal.Socket -> "the call would make a socket inode, which this library does not model."
         | MkNodRefusal.CharacterDevice dev ->
             $"the call would make a character device node for device 0x%x{dev}, which this library does not model."
@@ -135,7 +142,7 @@ module internal MkNodRefusal =
     let kind (refusal : MkNodRefusal) : RefusalKind =
         match refusal with
         | MkNodRefusal.Path inner -> PathRefusal.kind inner
-        | MkNodRefusal.Fifo -> RefusalKind.Unmodelled
+        | MkNodRefusal.PrivilegedSetGroupIdFifo -> RefusalKind.Unmodelled
         | MkNodRefusal.Socket -> RefusalKind.Unmodelled
         | MkNodRefusal.CharacterDevice _ -> RefusalKind.Unmodelled
         | MkNodRefusal.BlockDevice _ -> RefusalKind.Unmodelled
@@ -145,8 +152,6 @@ module internal MkNodRefusal =
 type internal MkNodScreen =
     /// Answer with this errno. The path is never read.
     | Fails of error : UnixError
-    /// This kernel will not answer. The path is never read.
-    | Refused of refusal : MkNodRefusal
     /// Copy the path in and walk it, to make `node` if `MkNodRules.verdict`
     /// says so.
     | Walks of node : MkNodNode
@@ -158,6 +163,18 @@ type internal MkNodVerdict =
     | Refuse of error : UnixError
     /// Bind a new empty regular file under `name` in `directory`.
     | CreateRegularFile of directory : InodeNumber * name : DirectoryEntryName
+    /// Bind a new FIFO under `name` in `directory`, if `MkNodRules.fifoMode`
+    /// allows its mode.
+    | CreateFifo of directory : InodeNumber * name : DirectoryEntryName
+    /// This kernel will not answer.
+    | Refused of refusal : MkNodRefusal
+
+/// The permission bits of a FIFO a `mknod(2)` is about to make.
+[<RequireQualifiedAccess>]
+type internal FifoMode =
+    | Made of PermissionBits
+    /// Answer the caller with this errno, making nothing.
+    | Fails of error : UnixError
     /// This kernel will not answer.
     | Refused of refusal : MkNodRefusal
 
@@ -192,7 +209,9 @@ module internal MkNodRules =
             match CallerPrivilege.ofCredentials credentials with
             | CallerPrivilege.Unprivileged ->
                 match field with
-                | NodeTypeField.Fifo -> MkNodScreen.Refused MkNodRefusal.Fifo
+                // `mkfifo(2)`: `mknodat-rules.c`'s ORDER and PATHTYPE rows give
+                // it every answer they give `open(O_CREAT|O_EXCL)`.
+                | NodeTypeField.Fifo -> MkNodScreen.Walks MkNodNode.Fifo
                 | NodeTypeField.Unset
                 | NodeTypeField.Regular
                 | NodeTypeField.Socket
@@ -227,8 +246,8 @@ module internal MkNodRules =
     /// existing name or a path naming no final component is EEXIST, a free
     /// name with a trailing separator is ENOENT, an orphaned directory is
     /// ENOENT, and an unwritable directory EACCES. Only then does the type
-    /// matter: a regular file is made, a character or block device by a
-    /// caller without privilege is EPERM, an invalid type is EINVAL, and
+    /// matter: a regular file or a FIFO is made, a character or block device
+    /// by a caller without privilege is EPERM, an invalid type is EINVAL, and
     /// anything else is a node this library does not model.
     let verdict (credentials : Credentials) (node : MkNodNode) (creation : CreatingOpenVerdict) : MkNodVerdict =
         // Measured by `mknodat-rules.c` (PATH, PATHTYPE, TYPE) on Linux 6.18.5,
@@ -245,7 +264,7 @@ module internal MkNodRules =
 
         match node with
         | MkNodNode.RegularFile -> MkNodVerdict.CreateRegularFile (directory, name)
-        | MkNodNode.Fifo -> MkNodVerdict.Refused MkNodRefusal.Fifo
+        | MkNodNode.Fifo -> MkNodVerdict.CreateFifo (directory, name)
         | MkNodNode.Socket -> MkNodVerdict.Refused MkNodRefusal.Socket
         | MkNodNode.CharacterDevice dev ->
             match CallerPrivilege.ofCredentials credentials with
@@ -257,3 +276,43 @@ module internal MkNodRules =
             | CallerPrivilege.Unprivileged -> MkNodVerdict.Refuse UnixError.EPERM
             | CallerPrivilege.Privileged -> MkNodVerdict.Refused (MkNodRefusal.BlockDevice dev)
         | MkNodNode.Invalid -> MkNodVerdict.Refuse UnixError.EINVAL
+
+    /// The mode of a FIFO which a caller with `credentials` makes under `rules`
+    /// for the raw `mode`, in a directory with `parentPermissions` towards
+    /// which the caller stands as `parentStanding`, where the FIFO's owner will
+    /// be `owner`. `creating` is the same flavour's rules for a file.
+    let fifoMode
+        (rules : MkNodRules)
+        (creating : CreatingOpenRules)
+        (credentials : Credentials)
+        (parentStanding : Standing)
+        (parentPermissions : PermissionBits)
+        (owner : InodeOwner)
+        (umask : PermissionBits)
+        (mode : int)
+        : FifoMode
+        =
+        // Measured by `fifo-inode.c` (MODE) for ten modes under seven umasks, in
+        // plain and set-group-ID directories of the caller's group and of
+        // another: on Linux 6.18.5, root and uid 1000, a FIFO always has the
+        // mode a file has; on Darwin 27.3, uid 501, it has every bit the umask
+        // leaves, or EPERM. ORDER: that EPERM comes ahead of EILSEQ and after EEXIST, ENOENT,
+        // ENOTDIR and EACCES, and leaves no name.
+        match rules with
+        | MkNodRules.TypeBeforePath ->
+            CreatingOpenRules.createdPermissions creating parentStanding parentPermissions umask mode
+            |> FifoMode.Made
+        | MkNodRules.PrivilegeBeforePath ->
+            let every = PermissionBits.parseOrFail "MkNodRules.fifoMode" 0o7777
+            let made = PermissionBits.fromCreationMode every umask mode
+            let standing = Standing.toward credentials owner
+
+            if
+                PermissionBits.toInt made &&& PermissionBits.setGroupId <> 0
+                && not standing.InGroup
+            then
+                match standing.Privilege with
+                | CallerPrivilege.Unprivileged -> FifoMode.Fails UnixError.EPERM
+                | CallerPrivilege.Privileged -> FifoMode.Refused MkNodRefusal.PrivilegedSetGroupIdFifo
+            else
+                FifoMode.Made made

@@ -1,0 +1,351 @@
+KERNEL	Darwin 27.3.0 arm64	uid=501
+DIR	own	0777	the caller's
+DIR	ownsg	2777	the caller's
+DIR	far	0777	another
+DIR	farsg	0777	another
+MODE	own	00000	0022	0000/both	0000/both
+MODE	own	00000	0000	0000/both	0000/both
+MODE	own	00000	0077	0000/both	0000/both
+MODE	own	00000	0111	0000/both	0000/both
+MODE	own	00000	0777	0000/both	0000/both
+MODE	own	00000	2000	0000/both	0000/both
+MODE	own	00000	7000	0000/both	0000/both
+MODE	own	00644	0022	0644/both	0644/both
+MODE	own	00644	0000	0644/both	0644/both
+MODE	own	00644	0077	0600/both	0600/both
+MODE	own	00644	0111	0644/both	0644/both
+MODE	own	00644	0777	0000/both	0000/both
+MODE	own	00644	2000	0644/both	0644/both
+MODE	own	00644	7000	0644/both	0644/both
+MODE	own	00777	0022	0755/both	0755/both
+MODE	own	00777	0000	0777/both	0777/both
+MODE	own	00777	0077	0700/both	0700/both
+MODE	own	00777	0111	0666/both	0666/both
+MODE	own	00777	0777	0000/both	0000/both
+MODE	own	00777	2000	0777/both	0777/both
+MODE	own	00777	7000	0777/both	0777/both
+MODE	own	01777	0022	1755/both	0755/both
+MODE	own	01777	0000	1777/both	0777/both
+MODE	own	01777	0077	1700/both	0700/both
+MODE	own	01777	0111	1666/both	0666/both
+MODE	own	01777	0777	1000/both	0000/both
+MODE	own	01777	2000	1777/both	0777/both
+MODE	own	01777	7000	0777/both	0777/both
+MODE	own	02777	0022	2755/both	0755/both
+MODE	own	02777	0000	2777/both	0777/both
+MODE	own	02777	0077	2700/both	0700/both
+MODE	own	02777	0111	2666/both	0666/both
+MODE	own	02777	0777	2000/both	0000/both
+MODE	own	02777	2000	0777/both	0777/both
+MODE	own	02777	7000	0777/both	0777/both
+MODE	own	04777	0022	4755/both	0755/both
+MODE	own	04777	0000	4777/both	0777/both
+MODE	own	04777	0077	4700/both	0700/both
+MODE	own	04777	0111	4666/both	0666/both
+MODE	own	04777	0777	4000/both	0000/both
+MODE	own	04777	2000	4777/both	0777/both
+MODE	own	04777	7000	0777/both	0777/both
+MODE	own	07777	0022	7755/both	0755/both
+MODE	own	07777	0000	7777/both	0777/both
+MODE	own	07777	0077	7700/both	0700/both
+MODE	own	07777	0111	7666/both	0666/both
+MODE	own	07777	0777	7000/both	0000/both
+MODE	own	07777	2000	5777/both	0777/both
+MODE	own	07777	7000	0777/both	0777/both
+MODE	own	02644	0022	2644/both	0644/both
+MODE	own	02644	0000	2644/both	0644/both
+MODE	own	02644	0077	2600/both	0600/both
+MODE	own	02644	0111	2644/both	0644/both
+MODE	own	02644	0777	2000/both	0000/both
+MODE	own	02644	2000	0644/both	0644/both
+MODE	own	02644	7000	0644/both	0644/both
+MODE	own	02010	0022	2010/both	0010/both
+MODE	own	02010	0000	2010/both	0010/both
+MODE	own	02010	0077	2000/both	0000/both
+MODE	own	02010	0111	2000/both	0000/both
+MODE	own	02010	0777	2000/both	0000/both
+MODE	own	02010	2000	0010/both	0010/both
+MODE	own	02010	7000	0010/both	0010/both
+MODE	own	06000	0022	6000/both	0000/both
+MODE	own	06000	0000	6000/both	0000/both
+MODE	own	06000	0077	6000/both	0000/both
+MODE	own	06000	0111	6000/both	0000/both
+MODE	own	06000	0777	6000/both	0000/both
+MODE	own	06000	2000	4000/both	0000/both
+MODE	own	06000	7000	0000/both	0000/both
+MODE	ownsg	00000	0022	0000/both	0000/both
+MODE	ownsg	00000	0000	0000/both	0000/both
+MODE	ownsg	00000	0077	0000/both	0000/both
+MODE	ownsg	00000	0111	0000/both	0000/both
+MODE	ownsg	00000	0777	0000/both	0000/both
+MODE	ownsg	00000	2000	0000/both	0000/both
+MODE	ownsg	00000	7000	0000/both	0000/both
+MODE	ownsg	00644	0022	0644/both	0644/both
+MODE	ownsg	00644	0000	0644/both	0644/both
+MODE	ownsg	00644	0077	0600/both	0600/both
+MODE	ownsg	00644	0111	0644/both	0644/both
+MODE	ownsg	00644	0777	0000/both	0000/both
+MODE	ownsg	00644	2000	0644/both	0644/both
+MODE	ownsg	00644	7000	0644/both	0644/both
+MODE	ownsg	00777	0022	0755/both	0755/both
+MODE	ownsg	00777	0000	0777/both	0777/both
+MODE	ownsg	00777	0077	0700/both	0700/both
+MODE	ownsg	00777	0111	0666/both	0666/both
+MODE	ownsg	00777	0777	0000/both	0000/both
+MODE	ownsg	00777	2000	0777/both	0777/both
+MODE	ownsg	00777	7000	0777/both	0777/both
+MODE	ownsg	01777	0022	1755/both	0755/both
+MODE	ownsg	01777	0000	1777/both	0777/both
+MODE	ownsg	01777	0077	1700/both	0700/both
+MODE	ownsg	01777	0111	1666/both	0666/both
+MODE	ownsg	01777	0777	1000/both	0000/both
+MODE	ownsg	01777	2000	1777/both	0777/both
+MODE	ownsg	01777	7000	0777/both	0777/both
+MODE	ownsg	02777	0022	2755/both	0755/both
+MODE	ownsg	02777	0000	2777/both	0777/both
+MODE	ownsg	02777	0077	2700/both	0700/both
+MODE	ownsg	02777	0111	2666/both	0666/both
+MODE	ownsg	02777	0777	2000/both	0000/both
+MODE	ownsg	02777	2000	0777/both	0777/both
+MODE	ownsg	02777	7000	0777/both	0777/both
+MODE	ownsg	04777	0022	4755/both	0755/both
+MODE	ownsg	04777	0000	4777/both	0777/both
+MODE	ownsg	04777	0077	4700/both	0700/both
+MODE	ownsg	04777	0111	4666/both	0666/both
+MODE	ownsg	04777	0777	4000/both	0000/both
+MODE	ownsg	04777	2000	4777/both	0777/both
+MODE	ownsg	04777	7000	0777/both	0777/both
+MODE	ownsg	07777	0022	7755/both	0755/both
+MODE	ownsg	07777	0000	7777/both	0777/both
+MODE	ownsg	07777	0077	7700/both	0700/both
+MODE	ownsg	07777	0111	7666/both	0666/both
+MODE	ownsg	07777	0777	7000/both	0000/both
+MODE	ownsg	07777	2000	5777/both	0777/both
+MODE	ownsg	07777	7000	0777/both	0777/both
+MODE	ownsg	02644	0022	2644/both	0644/both
+MODE	ownsg	02644	0000	2644/both	0644/both
+MODE	ownsg	02644	0077	2600/both	0600/both
+MODE	ownsg	02644	0111	2644/both	0644/both
+MODE	ownsg	02644	0777	2000/both	0000/both
+MODE	ownsg	02644	2000	0644/both	0644/both
+MODE	ownsg	02644	7000	0644/both	0644/both
+MODE	ownsg	02010	0022	2010/both	0010/both
+MODE	ownsg	02010	0000	2010/both	0010/both
+MODE	ownsg	02010	0077	2000/both	0000/both
+MODE	ownsg	02010	0111	2000/both	0000/both
+MODE	ownsg	02010	0777	2000/both	0000/both
+MODE	ownsg	02010	2000	0010/both	0010/both
+MODE	ownsg	02010	7000	0010/both	0010/both
+MODE	ownsg	06000	0022	6000/both	0000/both
+MODE	ownsg	06000	0000	6000/both	0000/both
+MODE	ownsg	06000	0077	6000/both	0000/both
+MODE	ownsg	06000	0111	6000/both	0000/both
+MODE	ownsg	06000	0777	6000/both	0000/both
+MODE	ownsg	06000	2000	4000/both	0000/both
+MODE	ownsg	06000	7000	0000/both	0000/both
+MODE	far	00000	0022	0000/parent	0000/parent
+MODE	far	00000	0000	0000/parent	0000/parent
+MODE	far	00000	0077	0000/parent	0000/parent
+MODE	far	00000	0111	0000/parent	0000/parent
+MODE	far	00000	0777	0000/parent	0000/parent
+MODE	far	00000	2000	0000/parent	0000/parent
+MODE	far	00000	7000	0000/parent	0000/parent
+MODE	far	00644	0022	0644/parent	0644/parent
+MODE	far	00644	0000	0644/parent	0644/parent
+MODE	far	00644	0077	0600/parent	0600/parent
+MODE	far	00644	0111	0644/parent	0644/parent
+MODE	far	00644	0777	0000/parent	0000/parent
+MODE	far	00644	2000	0644/parent	0644/parent
+MODE	far	00644	7000	0644/parent	0644/parent
+MODE	far	00777	0022	0755/parent	0755/parent
+MODE	far	00777	0000	0777/parent	0777/parent
+MODE	far	00777	0077	0700/parent	0700/parent
+MODE	far	00777	0111	0666/parent	0666/parent
+MODE	far	00777	0777	0000/parent	0000/parent
+MODE	far	00777	2000	0777/parent	0777/parent
+MODE	far	00777	7000	0777/parent	0777/parent
+MODE	far	01777	0022	1755/parent	0755/parent
+MODE	far	01777	0000	1777/parent	0777/parent
+MODE	far	01777	0077	1700/parent	0700/parent
+MODE	far	01777	0111	1666/parent	0666/parent
+MODE	far	01777	0777	1000/parent	0000/parent
+MODE	far	01777	2000	1777/parent	0777/parent
+MODE	far	01777	7000	0777/parent	0777/parent
+MODE	far	02777	0022	EPERM	0755/parent
+MODE	far	02777	0000	EPERM	0777/parent
+MODE	far	02777	0077	EPERM	0700/parent
+MODE	far	02777	0111	EPERM	0666/parent
+MODE	far	02777	0777	EPERM	0000/parent
+MODE	far	02777	2000	0777/parent	0777/parent
+MODE	far	02777	7000	0777/parent	0777/parent
+MODE	far	04777	0022	4755/parent	0755/parent
+MODE	far	04777	0000	4777/parent	0777/parent
+MODE	far	04777	0077	4700/parent	0700/parent
+MODE	far	04777	0111	4666/parent	0666/parent
+MODE	far	04777	0777	4000/parent	0000/parent
+MODE	far	04777	2000	4777/parent	0777/parent
+MODE	far	04777	7000	0777/parent	0777/parent
+MODE	far	07777	0022	EPERM	0755/parent
+MODE	far	07777	0000	EPERM	0777/parent
+MODE	far	07777	0077	EPERM	0700/parent
+MODE	far	07777	0111	EPERM	0666/parent
+MODE	far	07777	0777	EPERM	0000/parent
+MODE	far	07777	2000	5777/parent	0777/parent
+MODE	far	07777	7000	0777/parent	0777/parent
+MODE	far	02644	0022	EPERM	0644/parent
+MODE	far	02644	0000	EPERM	0644/parent
+MODE	far	02644	0077	EPERM	0600/parent
+MODE	far	02644	0111	EPERM	0644/parent
+MODE	far	02644	0777	EPERM	0000/parent
+MODE	far	02644	2000	0644/parent	0644/parent
+MODE	far	02644	7000	0644/parent	0644/parent
+MODE	far	02010	0022	EPERM	0010/parent
+MODE	far	02010	0000	EPERM	0010/parent
+MODE	far	02010	0077	EPERM	0000/parent
+MODE	far	02010	0111	EPERM	0000/parent
+MODE	far	02010	0777	EPERM	0000/parent
+MODE	far	02010	2000	0010/parent	0010/parent
+MODE	far	02010	7000	0010/parent	0010/parent
+MODE	far	06000	0022	EPERM	0000/parent
+MODE	far	06000	0000	EPERM	0000/parent
+MODE	far	06000	0077	EPERM	0000/parent
+MODE	far	06000	0111	EPERM	0000/parent
+MODE	far	06000	0777	EPERM	0000/parent
+MODE	far	06000	2000	4000/parent	0000/parent
+MODE	far	06000	7000	0000/parent	0000/parent
+MODE	farsg	00000	0022	0000/parent	0000/parent
+MODE	farsg	00000	0000	0000/parent	0000/parent
+MODE	farsg	00000	0077	0000/parent	0000/parent
+MODE	farsg	00000	0111	0000/parent	0000/parent
+MODE	farsg	00000	0777	0000/parent	0000/parent
+MODE	farsg	00000	2000	0000/parent	0000/parent
+MODE	farsg	00000	7000	0000/parent	0000/parent
+MODE	farsg	00644	0022	0644/parent	0644/parent
+MODE	farsg	00644	0000	0644/parent	0644/parent
+MODE	farsg	00644	0077	0600/parent	0600/parent
+MODE	farsg	00644	0111	0644/parent	0644/parent
+MODE	farsg	00644	0777	0000/parent	0000/parent
+MODE	farsg	00644	2000	0644/parent	0644/parent
+MODE	farsg	00644	7000	0644/parent	0644/parent
+MODE	farsg	00777	0022	0755/parent	0755/parent
+MODE	farsg	00777	0000	0777/parent	0777/parent
+MODE	farsg	00777	0077	0700/parent	0700/parent
+MODE	farsg	00777	0111	0666/parent	0666/parent
+MODE	farsg	00777	0777	0000/parent	0000/parent
+MODE	farsg	00777	2000	0777/parent	0777/parent
+MODE	farsg	00777	7000	0777/parent	0777/parent
+MODE	farsg	01777	0022	1755/parent	0755/parent
+MODE	farsg	01777	0000	1777/parent	0777/parent
+MODE	farsg	01777	0077	1700/parent	0700/parent
+MODE	farsg	01777	0111	1666/parent	0666/parent
+MODE	farsg	01777	0777	1000/parent	0000/parent
+MODE	farsg	01777	2000	1777/parent	0777/parent
+MODE	farsg	01777	7000	0777/parent	0777/parent
+MODE	farsg	02777	0022	EPERM	0755/parent
+MODE	farsg	02777	0000	EPERM	0777/parent
+MODE	farsg	02777	0077	EPERM	0700/parent
+MODE	farsg	02777	0111	EPERM	0666/parent
+MODE	farsg	02777	0777	EPERM	0000/parent
+MODE	farsg	02777	2000	0777/parent	0777/parent
+MODE	farsg	02777	7000	0777/parent	0777/parent
+MODE	farsg	04777	0022	4755/parent	0755/parent
+MODE	farsg	04777	0000	4777/parent	0777/parent
+MODE	farsg	04777	0077	4700/parent	0700/parent
+MODE	farsg	04777	0111	4666/parent	0666/parent
+MODE	farsg	04777	0777	4000/parent	0000/parent
+MODE	farsg	04777	2000	4777/parent	0777/parent
+MODE	farsg	04777	7000	0777/parent	0777/parent
+MODE	farsg	07777	0022	EPERM	0755/parent
+MODE	farsg	07777	0000	EPERM	0777/parent
+MODE	farsg	07777	0077	EPERM	0700/parent
+MODE	farsg	07777	0111	EPERM	0666/parent
+MODE	farsg	07777	0777	EPERM	0000/parent
+MODE	farsg	07777	2000	5777/parent	0777/parent
+MODE	farsg	07777	7000	0777/parent	0777/parent
+MODE	farsg	02644	0022	EPERM	0644/parent
+MODE	farsg	02644	0000	EPERM	0644/parent
+MODE	farsg	02644	0077	EPERM	0600/parent
+MODE	farsg	02644	0111	EPERM	0644/parent
+MODE	farsg	02644	0777	EPERM	0000/parent
+MODE	farsg	02644	2000	0644/parent	0644/parent
+MODE	farsg	02644	7000	0644/parent	0644/parent
+MODE	farsg	02010	0022	EPERM	0010/parent
+MODE	farsg	02010	0000	EPERM	0010/parent
+MODE	farsg	02010	0077	EPERM	0000/parent
+MODE	farsg	02010	0111	EPERM	0000/parent
+MODE	farsg	02010	0777	EPERM	0000/parent
+MODE	farsg	02010	2000	0010/parent	0010/parent
+MODE	farsg	02010	7000	0010/parent	0010/parent
+MODE	farsg	06000	0022	EPERM	0000/parent
+MODE	farsg	06000	0000	EPERM	0000/parent
+MODE	farsg	06000	0077	EPERM	0000/parent
+MODE	farsg	06000	0111	EPERM	0000/parent
+MODE	farsg	06000	0777	EPERM	0000/parent
+MODE	farsg	06000	2000	4000/parent	0000/parent
+MODE	farsg	06000	7000	0000/parent	0000/parent
+ORDER	far/n	00644	ok	there
+ORDER	far/n	02644	EPERM	nothing
+ORDER	far/n	02755	EPERM	nothing
+ORDER	far/n/	00644	ENOENT	nothing
+ORDER	far/n/	02644	ENOENT	nothing
+ORDER	far/n/	02755	ENOENT	nothing
+ORDER	far/f	00644	EEXIST	there
+ORDER	far/f	02644	EEXIST	there
+ORDER	far/f	02755	EEXIST	there
+ORDER	far/f/	00644	ENOTDIR	nothing
+ORDER	far/f/	02644	ENOTDIR	nothing
+ORDER	far/f/	02755	ENOTDIR	nothing
+ORDER	far/d	00644	EEXIST	there
+ORDER	far/d	02644	EEXIST	there
+ORDER	far/d	02755	EEXIST	there
+ORDER	far/shut/n	00644	EACCES	nothing
+ORDER	far/shut/n	02644	EACCES	nothing
+ORDER	far/shut/n	02755	EACCES	nothing
+ORDER	far/none/n	00644	ENOENT	nothing
+ORDER	far/none/n	02644	ENOENT	nothing
+ORDER	far/none/n	02755	ENOENT	nothing
+ORDER	far/f/n	00644	ENOTDIR	nothing
+ORDER	far/f/n	02644	ENOTDIR	nothing
+ORDER	far/f/n	02755	ENOTDIR	nothing
+ORDER	far/<ff>	00644	EILSEQ	nothing
+ORDER	far/<ff>	02644	EPERM	nothing
+ORDER	far/<ff>	02755	EPERM	nothing
+CALL	stat	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	chmod7777	ok:type=1,mode=7777,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=7777,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	chmod2755	ok:type=1,mode=2755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=2755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	chmod1644	ok:type=1,mode=1644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=1644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	chown-self@6755	ok:type=1,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	chown-self@2644	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	chgrp-self@6755	ok:type=1,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	access-r	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	access-w	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	access-x	EACCES:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EACCES:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	access-x@0755	ok:type=1,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	access-x@0010	EACCES:type=1,mode=0010,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EACCES:type=10,mode=0010,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	access-rw@0200	EACCES:type=1,mode=0200,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EACCES:type=10,mode=0200,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	access-r@0000	EACCES:type=1,mode=0000,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EACCES:type=10,mode=0000,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	access-w@0000	EACCES:type=1,mode=0000,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EACCES:type=10,mode=0000,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	utimes	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1500000000,mtime=1600000000	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1500000000,mtime=1600000000
+CALL	utimes@0000	ok:type=1,mode=0000,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1500000000,mtime=1600000000	ok:type=10,mode=0000,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1500000000,mtime=1600000000
+CALL	link	ok:type=1,mode=0644,nlink=2,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0644,nlink=2,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	rename	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	rename-over-file	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	file-over	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000001,mtime=1200000001	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000001,mtime=1200000001
+CALL	rename-over-dir	EISDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EISDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	dir-over	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	unlink	ok:gone	ok:gone
+CALL	rmdir	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	mkdir	EEXIST:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EEXIST:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	symlink	EEXIST:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EEXIST:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	readlink	EINVAL:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EINVAL:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	chdir	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	opendir	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	truncate	EINVAL:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=now
+CALL	stat-under	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	stat-slash	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	creat-excl	EEXIST:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EEXIST:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	open-directory	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	open-nofollow-directory	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	clonefile	EINVAL:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	d_type	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000,d_type=1	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000,d_type=8
+DONE

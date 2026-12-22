@@ -813,9 +813,6 @@ module TestDevfs =
                     // A missing source answers first, as measured.
                     elif navigationDestination call && not (call.StartsWith "rename(/dev/nope") then
                         Some "refused: the destination is inode"
-                    // This library makes no FIFO on Darwin, anywhere.
-                    elif call.StartsWith "mkfifo" || call.Contains "S_IFIFO" then
-                        Some "refused: the call would make a FIFO"
                     else
                         None
 

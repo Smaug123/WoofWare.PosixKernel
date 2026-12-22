@@ -1087,6 +1087,26 @@ module VirtualFileSystem =
         bind directory name inode now allocated
         |> Result.map (fun after -> inode, mutation vfs after [ FsChange.EntryAdded (directory, name, inode) ])
 
+    /// Create a FIFO owned by `owner`. Fails as `createFile` does when
+    /// `directory` cannot take the name.
+    let internal createFifo
+        (directory : InodeNumber)
+        (name : DirectoryEntryName)
+        (permissions : PermissionBits)
+        (owner : InodeOwner)
+        (now : UnixTimestamp)
+        (vfs : VirtualFileSystem)
+        : Result<InodeNumber * VfsMutation, UnixError>
+        =
+        match ensureBindable directory name vfs with
+        | Error error -> Error error
+        | Ok () ->
+
+        let inode, allocated = allocate (InodeContent.Fifo permissions) owner now vfs
+
+        bind directory name inode now allocated
+        |> Result.map (fun after -> inode, mutation vfs after [ FsChange.EntryAdded (directory, name, inode) ])
+
     /// Create a regular file under `name` in `directory` holding the contents of
     /// the regular file at `source`, with `permissions` and owned by `owner`,
     /// whose `atime`, `mtime` and birth time are `source`'s and whose `ctime`
@@ -2196,7 +2216,7 @@ module VirtualFileSystem =
                    Content = InodeContent.Fifo _
                } ->
             failwith
-                $"VirtualFileSystem.writeFile: inode %O{inode} is a FIFO. Nothing in this version makes one: InodeContent.Fifo is unreachable until FIFOs are modelled (this is a bug in the caller)."
+                $"VirtualFileSystem.writeFile: inode %O{inode} is a FIFO, whose bytes are not its inode's (this is a bug in the caller)."
         | Some ({
                     Content = InodeContent.RegularFile (contents, permissions)
                 } as entry) ->
@@ -2407,7 +2427,7 @@ module VirtualFileSystem =
                    Content = InodeContent.Fifo _
                } ->
             failwith
-                $"VirtualFileSystem.truncateFile: inode %O{inode} is a FIFO. Nothing in this version makes one: InodeContent.Fifo is unreachable until FIFOs are modelled (this is a bug in the caller)."
+                $"VirtualFileSystem.truncateFile: inode %O{inode} is a FIFO, which has no length to change (this is a bug in the caller)."
         | Some ({
                     Content = InodeContent.RegularFile (contents, permissions)
                 } as entry) ->
