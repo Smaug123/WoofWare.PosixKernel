@@ -211,7 +211,12 @@ module TestOpenDirectory =
                             | Ok (DescriptorAnswer.Returned fd, system) ->
                                 Some ($"ok/%s{statusFlags fd system}", after row.Object system)
                             // Darwin's devices have nodes and no driver here.
-                            | Error (OpenRefusal.UndrivenDevice _) when row.Object = "null" && not row.Directory -> None
+                            | Error (OpenRefusal.UndrivenDevice _) when
+                                SimulatedUnixPlatform.flavour platform = SimulatedUnixFlavour.Darwin
+                                && row.Object = "null"
+                                && not row.Directory
+                                ->
+                                None
                             | Error refusal -> Some ($"refused (%s{OpenRefusal.describe refusal})", "")
 
                         match modelled with
