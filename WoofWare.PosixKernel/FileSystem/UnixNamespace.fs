@@ -116,7 +116,7 @@ type internal OpenFlags =
         /// it. What it does instead is demand the write permission bit.
         Truncate : bool
         /// `O_NOFOLLOW`: do not follow a symbolic link in the final position,
-        /// which makes opening one ELOOP.
+        /// which makes opening one ELOOP, or ENOTDIR with `Directory`.
         NoFollow : bool
         /// `O_CLOEXEC`: give the new descriptor `FD_CLOEXEC`.
         CloseOnExec : bool
@@ -139,12 +139,8 @@ type internal OpenFlags =
         /// (`devices.c`). A FIFO, whose open it does change, is not opened by
         /// this kernel.
         NonBlocking : bool
-        /// `O_DIRECTORY`: fail ENOTDIR unless the path names a directory.
-        ///
-        /// Modelled only as `opendir(3)` uses it: with `O_RDONLY`, and without
-        /// `O_TRUNC` or `O_NOFOLLOW` (`O_CREAT` with it is EINVAL). The decoder
-        /// refuses every other combination, whose check order against those
-        /// flags is unmodelled.
+        /// `O_DIRECTORY`: fail ENOTDIR unless the path names a directory. Never
+        /// set beside `Create`, for which the decoder answers EINVAL.
         Directory : bool
     }
 
@@ -572,11 +568,6 @@ type internal OpenRefusal =
     /// and the calls that need no access mode. This kernel's descriptions
     /// permit reading, writing or both. Nothing was read or changed.
     | IoctlOnlyAccessMode of flags : int
-    /// The flag word `flags` asks for `O_DIRECTORY` with a write access mode,
-    /// `O_TRUNC` or `O_NOFOLLOW`. This kernel models `O_DIRECTORY` only as
-    /// `opendir(3)` uses it, alone with `O_RDONLY`. Nothing was read or
-    /// changed.
-    | UnmodelledDirectoryOpen of flags : int
     /// This kernel will not resolve the path. Nothing was read or changed.
     | Path of PathRefusal
     /// The path names `inode`, a character device node holding `number`, for
@@ -598,8 +589,6 @@ module internal OpenRefusal =
             $"flags 0x%x{flags} hold %s{names}, which this platform defines and this kernel does not model; model them before answering."
         | OpenRefusal.IoctlOnlyAccessMode flags ->
             $"flags 0x%x{flags} ask for access mode 3, which Linux opens (demanding the read and write permission bits) as a descriptor that can neither read nor write: read, write and flock answer EBADF, ftruncate EINVAL, and only ioctl and the calls that need no access mode succeed. This kernel's descriptions permit reading, writing or both; model the fourth before answering."
-        | OpenRefusal.UnmodelledDirectoryOpen flags ->
-            $"flags 0x%x{flags} ask for O_DIRECTORY with a write access mode, O_TRUNC or O_NOFOLLOW. Only O_DIRECTORY|O_RDONLY (what opendir(3) opens with) is modelled; where ENOTDIR falls among EISDIR, EACCES and ELOOP for any other combination is not."
         | OpenRefusal.Path refusal -> PathRefusal.describe refusal
         | OpenRefusal.UndrivenDevice (inode, number) ->
             $"the path names inode %O{inode}, a character device node holding device number %O{number}, which this kernel has no driver for. The open passed every check a kernel makes before it reaches the driver, so what it answers is that driver's."
@@ -610,7 +599,6 @@ module internal OpenRefusal =
         | OpenRefusal.DescriptorLimit _ -> RefusalKind.Unmodelled
         | OpenRefusal.UnmodelledFlags _ -> RefusalKind.Unmodelled
         | OpenRefusal.IoctlOnlyAccessMode _ -> RefusalKind.Unmodelled
-        | OpenRefusal.UnmodelledDirectoryOpen _ -> RefusalKind.Unmodelled
         | OpenRefusal.Path inner -> PathRefusal.kind inner
         | OpenRefusal.UndrivenDevice _ -> RefusalKind.Unmodelled
 
@@ -766,7 +754,7 @@ module internal OpenFlagWord =
             | SimulatedUnixFlavour.Linux -> Decoding.Refused (OpenRefusal.IoctlOnlyAccessMode flags)
         | access ->
 
-        let decoded : OpenFlags =
+        Decoding.Decoded
             {
                 Access =
                     match access with
@@ -786,16 +774,6 @@ module internal OpenFlagWord =
                 NonBlocking = has Meaning.NonBlocking
                 Directory = has Meaning.Directory
             }
-
-        if
-            decoded.Directory
-            && (decoded.Access <> FileAccessMode.ReadOnly
-                || decoded.Truncate
-                || decoded.NoFollow)
-        then
-            Decoding.Refused (OpenRefusal.UnmodelledDirectoryOpen flags)
-        else
-            Decoding.Decoded decoded
 
 /// The syscalls that open, list, create, remove, rename and link names in the
 /// filesystem.
@@ -1066,26 +1044,22 @@ module UnixNamespace =
             | Ok (fd, registry) ->
                 Ok (DescriptorAnswer.Returned fd, UnixSystemState.withFileDescriptors registry system)
 
-        if
-            flags.Directory
-            && (flags.Access <> FileAccessMode.ReadOnly
-                || flags.Create
-                || flags.Truncate
-                || flags.NoFollow)
-        then
+        if flags.Directory && flags.Create then
             failwith
-                $"UnixNamespace.openPath: O_DIRECTORY with %A{flags}, a combination OpenFlagWord.decode refuses or answers EINVAL before the path is read (this is a bug in this library)."
+                $"UnixNamespace.openPath: O_DIRECTORY with %A{flags}, a combination OpenFlagWord.decode answers EINVAL before the path is read (this is a bug in this library)."
 
         if flags.Directory then
-            // `opendir(3)` is exactly this open, and its rows are measured on
-            // both kernels, which agree in every one: a final symlink is
-            // followed, a trailing separator changes nothing, being a file beats
-            // being unreadable, and it is the read bit rather than the search
-            // bit that is demanded. `OpenDirRules` holds them.
+            // Both kernels agree in every row measured (`opendir-word.c`,
+            // `open-directory.c`): `O_EXCL` does nothing, a trailing separator
+            // follows a final symlink even under `O_NOFOLLOW`, and a refused
+            // open truncates nothing. `OpenDirRules` holds the rest.
             match
                 UnixPathResolution.resolvePathFull
                     directory
-                    SymlinkPolicy.Follow
+                    (if flags.NoFollow then
+                         SymlinkPolicy.NoFollowFinal
+                     else
+                         SymlinkPolicy.Follow)
                     TrailingSeparatorPolicy.Demand
                     path
                     system
@@ -1094,7 +1068,9 @@ module UnixNamespace =
             | Error (PathFailure.Refused refusal) -> Error (OpenRefusal.Path refusal)
             | Ok resolution ->
 
-            match OpenDirRules.verdict credentials resolution system.Machine.FileSystem with
+            let alters = FileAccessMode.permitsWrite flags.Access || flags.Truncate
+
+            match OpenDirRules.verdict credentials alters resolution system.Machine.FileSystem with
             | OpenDirVerdict.Refuse error -> Ok (DescriptorAnswer.Failed error, system)
             | OpenDirVerdict.Open inode ->
                 opened false (ReachedThrough.ofResolved resolution.Target system.Machine.FileSystem) inode system
@@ -1386,8 +1362,7 @@ module UnixNamespace =
     ///
     /// Refused:
     ///  * before anything is read or changed, for a flag word holding a bit
-    ///    which this kernel does not model, for Linux's access mode 3, and for
-    ///    `O_DIRECTORY` with a write access mode, `O_TRUNC` or `O_NOFOLLOW`;
+    ///    which this kernel does not model, and for Linux's access mode 3;
     ///  * when no descriptor below the bound
     ///    (`SimulatedUnixPlatform.descriptorBound`) is free: under Darwin
     ///    ahead of every errno, and under Linux after the flag word's and the

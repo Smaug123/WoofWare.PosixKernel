@@ -463,28 +463,35 @@ type RmDirRules =
         RemovedDirectoryEffect : UnbindTargetEffect
     }
 
-/// What `opendir(3)` should do next, once its path has been resolved.
+/// What an `open(2)` with `O_DIRECTORY`, `opendir(3)`'s among them, should do
+/// next, once its path has been resolved.
 [<RequireQualifiedAccess>]
 type internal OpenDirVerdict =
-    /// Answer the caller with this errno, and a NULL `DIR*`.
+    /// Answer the caller with this errno.
     | Refuse of error : UnixError
-    /// Open a stream over this directory.
+    /// Open this directory.
     | Open of directory : InodeNumber
 
 [<RequireQualifiedAccess>]
 module internal OpenDirRules =
-    /// `opendir(3)`, transcribed from the measured ordering. Each arm beats the
+    /// `open(2)` with `O_DIRECTORY`, transcribed from the measured ordering.
+    /// `alters` says whether it also has a write access mode or `O_TRUNC`;
+    /// `opendir(3)`'s has neither. Each arm beats the
     /// ones below it, and each bullet is a row measured on **both** kernels —
     /// there is no flavour parameter because there is no row they disagree on,
     /// which is why this takes none rather than defaulting one:
     ///
-    ///  * A name nothing binds is ENOENT, and so is a dangling symlink: the walk
-    ///    follows the final link, so there is nothing left to open.
-    ///  * A target that is not a directory is ENOTDIR, and that beats the
+    ///  * A name nothing binds is ENOENT, and so is a dangling symlink where the
+    ///    walk follows the final link, so there is nothing left to open.
+    ///  * A target that is not a directory is ENOTDIR, a symlink included where
+    ///    `O_NOFOLLOW` stopped the walk at it (ELOOP is for an open without
+    ///    `O_DIRECTORY`), whether it dangles, loops or leads to a directory.
+    ///    That beats the
     ///    permission check. The row proving it is a **mode-0000 regular file**,
     ///    which is ENOTDIR rather than EACCES — with and without a trailing
-    ///    separator, and through a symlink to one. Pleasingly symmetric with
-    ///    `open`'s own measured "EISDIR beats EACCES".
+    ///    separator, and through a symlink to one.
+    ///  * A directory is EISDIR if the open `alters`, whatever its mode, as it
+    ///    is for an open without `O_DIRECTORY`.
     ///  * A directory that refuses this caller the **read** bit is EACCES. Read,
     ///    not search, and this is the first place in this codebase where the two
     ///    come apart: a `0o111` directory (search, no read) is EACCES, while a
@@ -500,7 +507,13 @@ module internal OpenDirRules =
     /// There is no root-navigation arm either, and `rmdir`'s three are the
     /// reason to say so rather than leave it implied: `opendir("/")`,
     /// `opendir("d/.")` and `opendir("d/..")` all simply succeed, on both.
-    let verdict (credentials : Credentials) (resolution : Resolution) (vfs : VirtualFileSystem) : OpenDirVerdict =
+    let verdict
+        (credentials : Credentials)
+        (alters : bool)
+        (resolution : Resolution)
+        (vfs : VirtualFileSystem)
+        : OpenDirVerdict
+        =
         match PathWalk.existingOf resolution.Target with
         | Error error -> OpenDirVerdict.Refuse error
         | Ok inode ->
@@ -512,11 +525,8 @@ module internal OpenDirRules =
         | InodeContent.CharacterDevice _
         | InodeContent.Socket _
         | InodeContent.Fifo _
-        | InodeContent.Symlink _ ->
-            // The symlink arm is unreachable through the resolver, which
-            // followed every final link and answered ENOENT for a dangling one.
-            // It is the same answer either way, so there is nothing to refuse.
-            OpenDirVerdict.Refuse UnixError.ENOTDIR
+        | InodeContent.Symlink _ -> OpenDirVerdict.Refuse UnixError.ENOTDIR
+        | InodeContent.Directory _ when alters -> OpenDirVerdict.Refuse UnixError.EISDIR
         | InodeContent.Directory content ->
 
         if
