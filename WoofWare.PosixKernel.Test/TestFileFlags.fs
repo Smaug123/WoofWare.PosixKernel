@@ -279,8 +279,15 @@ module TestFileFlags =
             | Ok (answer, system) ->
                 let after =
                     match UnixPathResolution.tryFstat (Callers.leader system) fd (UserBuffer.Mapped ()) system with
-                    | Ok (FileStatusAnswer.Reported status) -> status.FileFlags |> Option.defaultValue 0u
-                    | _ -> 0u
+                    | Ok (FileStatusAnswer.Reported status) ->
+                        match status.FileFlags with
+                        | Some flags -> flags
+                        | None -> failwith $"%s{context}: %s{row.Head} reports no flags"
+                    // The probe printed 0 for a descriptor `fstat` told it
+                    // nothing about, none of which fchflags changed.
+                    | Ok (FileStatusAnswer.Failed _)
+                    | Error _ when answerName answer <> "ok" -> 0u
+                    | other -> failwith $"%s{context}: fstat of %s{row.Head}: %A{other}"
 
                 [ row.Head ; answerName answer ; $"0x%08x{after}" ] |> shouldEqual row
 

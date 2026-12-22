@@ -25,7 +25,10 @@
 //          number not held and -1.
 //
 //   cc -Wall -O0 -o chflags-darwin chflags-darwin.c
-//   (cd "$(mktemp -d /private/tmp/chflags-darwin.XXXXXX)" && /path/to/chflags-darwin)
+//   ./chflags-darwin "$(mktemp -d /private/tmp/chflags-darwin.XXXXXX)"
+//
+// It removes and replaces files in the directory it is given, so it refuses one
+// that is not empty.
 //
 // Measured 2026-12-22 on Darwin 27.3 arm64 (uid 501, APFS); the output is
 // beside this file, and WoofWare.PosixKernel.Test/TestFileFlags.fs replays it.
@@ -34,6 +37,7 @@
 // 7; bits 30 and 31 are ignored; a word with bit 7 or any of bits 16 to 29 is
 // EPERM. The path's errors come first. The status-change time always moves, and
 // no other. The flags belong to the inode, and clonefile copies them.
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -155,7 +159,25 @@ static void fd_row(const char *label, int fd, uint32_t word) {
     printf("FD\t%s\t%s\t0x%08x\n", label, name, statted == 0 ? st.st_flags : 0);
 }
 
-int main(void) {
+static void enter_empty(const char *directory) {
+    if (chdir(directory) != 0) die("chdir");
+    DIR *stream = opendir(".");
+    if (stream == NULL) die("opendir");
+    struct dirent *entry;
+    while ((entry = readdir(stream)) != NULL) {
+        if (strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0) {
+            fprintf(stderr, "%s is not empty\n", directory);
+            exit(2);
+        }
+    }
+    closedir(stream);
+}
+
+int main(int argc, char **argv) {
+    if (argc != 2) {
+        fprintf(stderr, "usage: %s <empty-scratch-dir>\n", argv[0]);
+        return 2;
+    }
     struct utsname u;
     uname(&u);
     int uid = (int)geteuid();
@@ -163,6 +185,7 @@ int main(void) {
         fprintf(stderr, "run this as an ordinary user\n");
         return 2;
     }
+    enter_empty(argv[1]);
     printf("KERNEL\t%s %s %s\tuid=%d\n", u.sysname, u.release, u.machine, uid);
     umask(022);
 
@@ -245,7 +268,11 @@ int main(void) {
     fd_row("/dev/null", n, 0);
     fresh("gone");
     int gone = open("gone", O_RDONLY);
-    unlink("gone");
+    if (gone < 0) die("open gone");
+    if (unlink("gone") != 0) die("unlink gone");
+    struct stat unlinked;
+    if (fstat(gone, &unlinked) != 0) die("fstat gone");
+    if (unlinked.st_nlink != 0) die("gone still has a name");
     fd_row("unlinked", gone, UF_HIDDEN);
     int ends[2], pair[2];
     if (pipe(ends) != 0) die("pipe");
