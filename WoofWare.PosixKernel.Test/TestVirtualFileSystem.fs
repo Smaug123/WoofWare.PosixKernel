@@ -81,6 +81,7 @@ module TestVirtualFileSystem =
             Content = content
             Times = InodeTimes.createdAt buildTime
             Owner = Owners.linuxDefault
+            Hidden = false
         }
 
     let private regularFileInode : Inode =

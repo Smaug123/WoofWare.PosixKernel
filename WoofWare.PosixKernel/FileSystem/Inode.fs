@@ -386,6 +386,9 @@ type Inode =
         /// Who owns this inode.
         /// </summary>
         Owner : InodeOwner
+        /// Whether the inode holds Darwin's `UF_HIDDEN`, the one BSD file flag
+        /// this library models. Always false on Linux, which has none.
+        Hidden : bool
     }
 
 [<RequireQualifiedAccess>]

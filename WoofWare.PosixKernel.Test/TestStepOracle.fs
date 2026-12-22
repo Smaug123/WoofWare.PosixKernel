@@ -172,6 +172,14 @@ module TestStepOracle =
             UnixPathResolution.tryFutimens caller fd times system
             |> Result.map SteppedCall.FUTimens
             |> Result.mapError SyscallRefusal.FUTimens
+        | Syscall.LChFlags (path, flags) ->
+            UnixPathResolution.tryLchflags caller path flags system
+            |> Result.map SteppedCall.LChFlags
+            |> Result.mapError SyscallRefusal.LChFlags
+        | Syscall.FChFlags (fd, flags) ->
+            UnixPathResolution.tryFchflags caller fd flags system
+            |> Result.map SteppedCall.FChFlags
+            |> Result.mapError SyscallRefusal.FChFlags
         | Syscall.StatFs (path, destination) ->
             UnixPathResolution.tryStatfs caller path destination system
             |> Result.map SteppedCall.StatFs
@@ -1114,6 +1122,19 @@ module TestStepOracle =
                     (1L <<< 30) - 1L
                 ])
 
+    let private fileFlagsGen : Gen<uint32> =
+        Gen.elements
+            [
+                0u
+                0x8000u
+                0x1u
+                0x2u
+                0x80u
+                0x18000u
+                0x40008000u
+                UInt32.MaxValue
+            ]
+
     let private timesGen : Gen<TimesArgument> =
         Gen.frequency
             [
@@ -1615,6 +1636,8 @@ module TestStepOracle =
                 return Syscall.UTimensAt (dirfd, path, times, flags)
             }
             "FUTimens", Gen.map2 (fun fd times -> Syscall.FUTimens (fd, times)) fd timesGen
+            "LChFlags", Gen.map2 (fun path flags -> Syscall.LChFlags (path, flags)) pathGen fileFlagsGen
+            "FChFlags", Gen.map2 (fun fd flags -> Syscall.FChFlags (fd, flags)) fd fileFlagsGen
             "StatFs", Gen.map2 (fun path destination -> Syscall.StatFs (path, destination)) pathGen userBufferGen
             "FStatFs", Gen.map2 (fun fd destination -> Syscall.FStatFs (fd, destination)) fd userBufferGen
             "GetCwd",

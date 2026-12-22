@@ -102,8 +102,9 @@ type FileStatus =
         /// `st_flags`, the BSD file flags `chflags(2)` sets, or `None` on a
         /// flavour whose `stat(2)` has no such field.
         ///
-        /// 0 for everything on a flavour that has the field: a new file has
-        /// none set, and this kernel has no `chflags(2)` to set one.
+        /// On a flavour that has the field it is 0 for a new file, and
+        /// `UF_HIDDEN` (0x8000) for one which `lchflags` or `fchflags` has given
+        /// that flag, the only one this kernel models.
         FileFlags : uint32 option
     }
 
@@ -521,6 +522,55 @@ module internal UTimensAtRefusal =
         | UTimensAtRefusal.UnmeasuredFileSystem _ -> RefusalKind.Unmodelled
         | UTimensAtRefusal.DevfsTimes _ -> RefusalKind.Unmodelled
 
+/// Why this kernel will not answer an `lchflags(2)` or an `fchflags(2)`.
+[<RequireQualifiedAccess>]
+type internal ChFlagsRefusal =
+    /// This kernel is not Darwin-flavoured, and only Darwin has file flags.
+    | UnmodelledFlavour of flavour : SimulatedUnixFlavour
+    /// This kernel will not resolve the path.
+    | Path of PathRefusal
+    /// The caller owns the object, and `flags` would give it flags other than
+    /// `UF_HIDDEN`, some of which change what other calls do to it.
+    | UnmodelledFlags of flags : uint32
+    /// The caller does not own `inode`, or is privileged. Neither has been
+    /// measured, but that an unprivileged caller may give another user's object
+    /// the flags it already has.
+    | UnmeasuredCaller of inode : InodeNumber
+    /// The object is `inode`, on Darwin's devfs, where only a few rows have been
+    /// measured.
+    | Devfs of inode : InodeNumber
+    /// The object is a file of this filesystem, whose server decides which flags
+    /// it keeps.
+    | UnmeasuredFileSystem of fileSystem : EmulatedFileSystemType
+
+[<RequireQualifiedAccess>]
+module internal ChFlagsRefusal =
+    /// What this kernel knows about why it will not answer. A client adds which
+    /// entry point asked, and of what.
+    let describe (refusal : ChFlagsRefusal) : string =
+        match refusal with
+        | ChFlagsRefusal.UnmodelledFlavour flavour ->
+            $"this kernel is %O{flavour}-flavoured, and file flags exist on Darwin only."
+        | ChFlagsRefusal.Path refusal -> PathRefusal.describe refusal
+        | ChFlagsRefusal.UnmodelledFlags flags ->
+            $"flags 0x%x{flags} hold flags other than UF_HIDDEN (0x8000), which this kernel does not model. UF_IMMUTABLE, UF_APPEND and UF_NOUNLINK change what every later call may do to the object."
+        | ChFlagsRefusal.UnmeasuredCaller inode ->
+            $"the caller does not own inode %O{inode}, or is privileged. Darwin's manual page gives EPERM for a caller who neither owns the object nor is privileged, but Darwin 27.3 lets one set the flags the object already has; what it answers otherwise is not measured."
+        | ChFlagsRefusal.Devfs inode ->
+            $"the object is inode %O{inode}, on Darwin's devfs. Measured on Darwin 27.3, fchflags of /dev/null is ENOTSUP, but no rule for the rest is known."
+        | ChFlagsRefusal.UnmeasuredFileSystem fileSystem ->
+            $"the object is on a %O{fileSystem} mount, whose server decides which file flags it keeps; only APFS has been measured."
+
+    /// Which exception a public entry point raises this refusal as.
+    let kind (refusal : ChFlagsRefusal) : RefusalKind =
+        match refusal with
+        | ChFlagsRefusal.UnmodelledFlavour _ -> RefusalKind.NotOnPlatform
+        | ChFlagsRefusal.Path inner -> PathRefusal.kind inner
+        | ChFlagsRefusal.UnmodelledFlags _ -> RefusalKind.Unmodelled
+        | ChFlagsRefusal.UnmeasuredCaller _ -> RefusalKind.Unmodelled
+        | ChFlagsRefusal.Devfs _ -> RefusalKind.Unmodelled
+        | ChFlagsRefusal.UnmeasuredFileSystem _ -> RefusalKind.Unmodelled
+
 /// Why this kernel will not answer a `futimens(3)`.
 [<RequireQualifiedAccess>]
 type internal FUTimensRefusal =
@@ -902,13 +952,12 @@ module UnixPathResolution =
         | Some ceiling -> min ceiling count
         | None -> count
 
-    /// `st_flags` for anything this kernel holds, which nothing can have set.
-    /// Measured 2026-10-02 by `stat-fields.c` on Darwin 27.0: 0 for a fresh
+    /// `st_flags` for an object which holds `UF_HIDDEN` if `hidden`. Measured 2026-10-02 by `stat-fields.c` on Darwin 27.0: 0 for a fresh
     /// regular file (a dot-file too), directory, symbolic link, FIFO and pipe,
     /// where `chflags(UF_HIDDEN)` on the same file does then report it.
-    let private newFileFlags (platform : SimulatedUnixPlatform) : uint32 option =
+    let private fileFlags (platform : SimulatedUnixPlatform) (hidden : bool) : uint32 option =
         if SimulatedUnixPlatform.reportsFileFlags platform then
-            Some 0u
+            Some (if hidden then FileFlagRules.Hidden else 0u)
         else
             None
 
@@ -1034,7 +1083,7 @@ module UnixPathResolution =
                                 $"UnixPathResolution.statOf: inode %O{inode} is a socket. Nothing in this version makes one: InodeContent.Socket is unreachable until pathname sockets are modelled (this is a bug in this library)."
                     IoBlockSize = ioBlockSize
                     AllocatedBlocks = allocatedBlocks
-                    FileFlags = newFileFlags system.Machine.UnixPlatform
+                    FileFlags = fileFlags system.Machine.UnixPlatform entry.Hidden
                 }
         )
 
@@ -1289,7 +1338,7 @@ module UnixPathResolution =
                 SpecialFileDevice = 0L
                 IoBlockSize = Some ioBlockSize
                 AllocatedBlocks = Some allocatedBlocks
-                FileFlags = newFileFlags system.Machine.UnixPlatform
+                FileFlags = fileFlags system.Machine.UnixPlatform false
             }
             |> FileStatusAnswer.Reported
             |> Ok
@@ -2780,6 +2829,163 @@ module UnixPathResolution =
         =
         tryFutimens caller fd times system
         |> Refusal.orRaise "UnixPathResolution.futimens" FUTimensRefusal.kind FUTimensRefusal.describe
+
+    /// What `lchflags(2)` and `fchflags(2)` do to the inode they reached.
+    let private changeFlagsOf<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (through : ReachedThrough)
+        (inode : InodeNumber)
+        (flags : uint32)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ChFlagsRefusal>
+        =
+        match UnixMachineState.fileSystemOf inode system.Machine with
+        | InodeFileSystem.Devfs -> Error (ChFlagsRefusal.Devfs inode)
+        | InodeFileSystem.Typed (EmulatedFileSystemType.Nfs as fileSystem)
+        | InodeFileSystem.Typed (EmulatedFileSystemType.Tmpfs as fileSystem) ->
+            Error (ChFlagsRefusal.UnmeasuredFileSystem fileSystem)
+        | InodeFileSystem.Typed EmulatedFileSystemType.Apfs ->
+
+        let entry =
+            VirtualFileSystem.get "UnixPathResolution.changeFlagsOf" inode system.Machine.FileSystem
+
+        match FileFlagRules.change (Standing.toward system.Process.Credentials entry.Owner) flags with
+        | FileFlagChange.Fails error -> Ok (SyscallAnswer.Failed error, system)
+        | FileFlagChange.UnmodelledFlags -> Error (ChFlagsRefusal.UnmodelledFlags flags)
+        | FileFlagChange.UnmeasuredCaller -> Error (ChFlagsRefusal.UnmeasuredCaller inode)
+        | FileFlagChange.SetHidden hidden ->
+
+        let now = UnixMachineState.realtime system.Scheduling system.Machine
+
+        Ok (
+            SyscallAnswer.Completed 0L,
+            { system with
+                Machine =
+                    UnixMachineState.commitFileSystem
+                        (ChangeNotice.SetAttributes (through, AttributesSet.none))
+                        (VirtualFileSystem.setHidden inode hidden now system.Machine.FileSystem)
+                        system.Machine
+            }
+        )
+
+    /// `tryLchflags` once `Entry` has admitted its caller.
+    let private tryLchflagsIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (path : PathArgumentBytes)
+        (flags : uint32)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ChFlagsRefusal>
+        =
+        match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
+        | SimulatedUnixFlavour.Linux -> Error (ChFlagsRefusal.UnmodelledFlavour SimulatedUnixFlavour.Linux)
+        | SimulatedUnixFlavour.Darwin ->
+
+        // Measured by `chflags-darwin.c` (PATH): the copy-in and the walk
+        // answer ahead of the word, and a final link is the object itself,
+        // unless a trailing separator asks for what it leads to.
+        match copyIn path system with
+        | Error error -> Ok (SyscallAnswer.Failed error, system)
+        | Ok path ->
+
+        match resolvePathReached AtDirectory.CurrentDirectory SymlinkPolicy.NoFollowFinal path system with
+        | Error (PathFailure.Errno error) -> Ok (SyscallAnswer.Failed error, system)
+        | Error (PathFailure.Refused refusal) -> Error (ChFlagsRefusal.Path refusal)
+        | Ok (inode, through) -> changeFlagsOf through inode flags system
+
+    /// `lchflags`, with a refusal answered as the `Error` rather than raised.
+    let internal tryLchflags<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (path : PathArgumentBytes)
+        (flags : uint32)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, ChFlagsRefusal>
+        =
+        Entry.call
+            "UnixPathResolution.lchflags"
+            CallerRequirement.Running
+            caller
+            (Shape.result Shape.withSystem)
+            (tryLchflagsIn path flags)
+            system
+
+    /// Darwin's `lchflags(2)`: give the object `path` names the BSD file flags
+    /// `flags`, in place of those it has. A final symbolic link is not
+    /// followed.
+    ///
+    /// `flags` is raw, in Darwin's `<sys/stat.h>` numbering. Its top two bits
+    /// are ignored, and a word holding a flag only a privileged process may set
+    /// is EPERM, once the path has been copied in and walked. The status-change
+    /// time moves whether or not the flags change, and no other time does.
+    ///
+    /// Refuses a word that would set any flag but `UF_HIDDEN` (0x8000), a caller
+    /// who does not own the object or is privileged, an object on the device
+    /// filesystem or an NFS mount, a path this kernel will not resolve, and any
+    /// call on Linux, which has no file flags.
+    let lchflags<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (path : PathArgumentBytes)
+        (flags : uint32)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+        =
+        tryLchflags caller path flags system
+        |> Refusal.orRaise "UnixPathResolution.lchflags" ChFlagsRefusal.kind ChFlagsRefusal.describe
+
+    /// `tryFchflags` once `Entry` has admitted its caller.
+    let private tryFchflagsIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (fd : int)
+        (flags : uint32)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, ChFlagsRefusal>
+        =
+        match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
+        | SimulatedUnixFlavour.Linux -> Error (ChFlagsRefusal.UnmodelledFlavour SimulatedUnixFlavour.Linux)
+        | SimulatedUnixFlavour.Darwin ->
+
+        // Measured by `chflags-darwin.c` (FD): the descriptor's access mode does
+        // not matter; a pipe, a socket and a kqueue are EINVAL.
+        match objectReached fd system with
+        | None -> Ok (SyscallAnswer.Failed UnixError.EBADF, system)
+        | Some (reached, OpenFileObject.File inode) ->
+            changeFlagsOf (ReachedDescription.through "UnixPathResolution.fchflags" reached) inode flags system
+        | Some (_, OpenFileObject.Pipe _)
+        | Some (_, OpenFileObject.Socket _)
+        | Some (_, OpenFileObject.Kqueue _) -> Ok (SyscallAnswer.Failed UnixError.EINVAL, system)
+        | Some (_, OpenFileObject.AnonymousInode) ->
+            failwith
+                "UnixPathResolution.fchflags: a descriptor names an anonymous inode on Darwin, where nothing makes one (this is a bug in this library)."
+
+    /// `fchflags`, with a refusal answered as the `Error` rather than raised.
+    let internal tryFchflags<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (flags : uint32)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, ChFlagsRefusal>
+        =
+        Entry.call
+            "UnixPathResolution.fchflags"
+            CallerRequirement.Running
+            caller
+            (Shape.result Shape.withSystem)
+            (tryFchflagsIn fd flags)
+            system
+
+    /// Darwin's `fchflags(2)`: `lchflags` of the object `fd` names. A descriptor
+    /// on a pipe, a socket or a kqueue is EINVAL, and one not held EBADF. It
+    /// refuses what `lchflags` refuses, but for the path.
+    let fchflags<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (flags : uint32)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+        =
+        tryFchflags caller fd flags system
+        |> Refusal.orRaise "UnixPathResolution.fchflags" ChFlagsRefusal.kind ChFlagsRefusal.describe
 
     /// What `statfs(2)` reports for the filesystem `inode` is on.
     let private statisticsOfInode<'Thread, 'Handler, 'Address
