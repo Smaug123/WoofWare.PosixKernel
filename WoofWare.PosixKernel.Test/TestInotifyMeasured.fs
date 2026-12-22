@@ -101,7 +101,7 @@ module TestInotifyMeasured =
     /// VM's `fs.inotify` sysctls, `seed` at the root, and a process of
     /// `credentials` with threads 0 to 2.
     let private boot (credentials : Credentials) (seed : (string * SeedEntry) list) : UnixSystem<int, string, unit> =
-        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxArm64
+        UnixSystem.initial SimulatedUnixPlatform.linuxArm64
         |> UnixBootImage.tryWithInotifyLimits
             {
                 MaxUserInstances = 128

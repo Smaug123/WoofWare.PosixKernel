@@ -39,7 +39,7 @@ module TestFileSystemType =
     /// The machine a simulated process boots with on `flavour`'s platform,
     /// configured with the mount `mount`.
     let private machineMounting (flavour : SimulatedUnixFlavour) (mount : EmulatedMount option) : UnixMachineState =
-        (UnixSystem.initial<int, string, unit> (HostPlatform.platformOf flavour)
+        (UnixSystem.initial (HostPlatform.platformOf flavour)
          |> UnixBootImage.tryWithMount mount
          |> Configured.expectOk MountRefusal.describe
          |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
@@ -227,7 +227,7 @@ module TestFileSystemType =
             ]
 
     let private systemWith (platform : SimulatedUnixPlatform) (mount : EmulatedMount) : UnixSystem<int, string, unit> =
-        let image : UnixBootImage<int, string, unit> =
+        let image : UnixBootImage =
             UnixSystem.initial platform
             |> UnixBootImage.tryWithMount (Some mount)
             |> Configured.expectOk MountRefusal.describe
@@ -435,9 +435,9 @@ module TestFileSystemType =
         // Both directions, because a guard that only ever refused one of them
         // would leave the other pair silently constructible.
         for flavour, fsType in everyIncoherentPair do
-            UnixSystem.initial<int, string, unit> (HostPlatform.platformOf flavour)
+            UnixSystem.initial (HostPlatform.platformOf flavour)
             |> UnixBootImage.tryWithMount (Some (EmulatedMount.defaultOf fsType))
-            |> Result.map ignore<UnixBootImage<int, string, unit>>
+            |> Result.map ignore<UnixBootImage>
             |> shouldEqual (Error (MountRefusal.NotReportableUnder (fsType, flavour)))
 
     [<Test>]

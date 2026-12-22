@@ -23,7 +23,7 @@ module TestPthreadKill =
     let private worker : int = 1
 
     let private systemOnWith
-        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
+        (configure : UnixBootImage -> UnixBootImage)
         (flavour : SimulatedUnixFlavour)
         : UnixSystem<int, string, unit>
         =

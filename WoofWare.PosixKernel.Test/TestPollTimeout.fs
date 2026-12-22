@@ -46,7 +46,7 @@ module TestPollTimeout =
     /// empty accept queue, and the descriptor onto it.
     let private world : int * UnixSystem<int, string, unit> =
         let system =
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let system = Threads.spawn thread system

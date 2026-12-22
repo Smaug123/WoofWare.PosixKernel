@@ -28,8 +28,8 @@ module TestParkedAddress =
         : int * int * UnixSystem<int, string, 'Address>
         =
         let system =
-            UnixSystem.initial<int, string, 'Address> SimulatedUnixPlatform.linuxArm64
-            |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+            UnixSystem.initial SimulatedUnixPlatform.linuxArm64
+            |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.ensure 1
 
         let leader = Callers.leader system

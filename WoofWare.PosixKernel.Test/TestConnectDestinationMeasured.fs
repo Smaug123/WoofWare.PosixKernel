@@ -335,7 +335,7 @@ module TestConnectDestinationMeasured =
                 failwith $"unparsed probe line: %s{line}"
 
             let system =
-                UnixSystem.initial<int, string, unit> platform
+                UnixSystem.initial platform
                 |> UnixBootImage.withLocalIpv4Addresses [ Ipv4Address.loopback ; iface ] []
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 

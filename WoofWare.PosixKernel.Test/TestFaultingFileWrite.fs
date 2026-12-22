@@ -254,7 +254,7 @@ module TestFaultingFileWrite =
                 ]
 
         let system =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.fileSystem
                 (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
                 {

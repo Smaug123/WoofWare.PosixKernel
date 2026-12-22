@@ -775,12 +775,9 @@ type internal RootFileSystemSeed =
 /// `UnixBootImage` configure and `UnixBootImage.boot` turns, by launching that
 /// first process (`ProcessLaunch`), into the `UnixSystem` that syscalls take.
 ///
-/// Generic in the thread and handler types of the system it boots into.
-///
 /// Opaque, so that the only way to a system from it is `boot`, after which no
 /// setter applies.
-type UnixBootImage<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
-    =
+type UnixBootImage =
     internal
         {
             Machine : UnixMachineState

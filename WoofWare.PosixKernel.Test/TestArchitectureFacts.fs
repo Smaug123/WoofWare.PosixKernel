@@ -388,7 +388,7 @@ module TestArchitectureFacts =
     let ``no machine mixes one architecture's address limit with another's`` () : unit =
         for platform, expected in presetChecks do
             let system =
-                UnixSystem.initial<int, string, unit> platform
+                UnixSystem.initial platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
             UnixMachineState.userBufferCheck (Kernel.machine system) |> shouldEqual expected
@@ -403,7 +403,7 @@ module TestArchitectureFacts =
                 ]
 
         let property (platform : SimulatedUnixPlatform, limit : uint64) : unit =
-            let image = UnixSystem.initial<int, string, unit> platform
+            let image = UnixSystem.initial platform
 
             let flavour = SimulatedUnixPlatform.flavour platform
             let architecture = SimulatedUnixPlatform.architecture platform
@@ -454,7 +454,7 @@ module TestArchitectureFacts =
 
         let property (platform : SimulatedUnixPlatform, check : UserBufferCheck) : unit =
             let system =
-                UnixSystem.initial<int, string, unit> platform
+                UnixSystem.initial platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
             let forged =

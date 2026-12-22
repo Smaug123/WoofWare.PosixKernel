@@ -77,7 +77,7 @@ module TestCopyFileSyscalls =
             (VirtualFileSystem.empty EntryNameMatching.Bytes epoch (owner 0u 0u))
 
     let private systemOnWith
-        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
+        (configure : UnixBootImage -> UnixBootImage)
         (platform : SimulatedUnixPlatform)
         (credentials : Credentials)
         (vfs : VirtualFileSystem)
@@ -236,10 +236,7 @@ module TestCopyFileSyscalls =
         | "fd9999" -> 9999, system
         | other -> failwith $"unknown kind %s{other}"
 
-    let private kindsSystemWith
-        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
-        : UnixSystem<int, string, unit>
-        =
+    let private kindsSystemWith (configure : UnixBootImage -> UnixBootImage) : UnixSystem<int, string, unit> =
         systemOnWith
             configure
             SimulatedUnixPlatform.linuxX64

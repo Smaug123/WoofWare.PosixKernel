@@ -142,7 +142,7 @@ module TestDatagramSendToProbe =
         | WriteAnswer.Failed error -> $"-1 %O{error}"
 
     let private boot (platform : SimulatedUnixPlatform) : World =
-        UnixSystem.initial<int, string, unit> platform
+        UnixSystem.initial platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     let private udp (system : World) : int * World =

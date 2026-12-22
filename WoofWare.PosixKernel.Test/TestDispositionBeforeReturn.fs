@@ -444,7 +444,7 @@ module TestDispositionBeforeReturn =
         (milliseconds : int)
         : UnixSystem<int, string, unit>
         =
-        UnixSystem.initial<int, string, unit> (platformOf flavour)
+        UnixSystem.initial (platformOf flavour)
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> Threads.spawn sleeper
         |> install (handler "h1" restart)
@@ -689,7 +689,7 @@ module TestDispositionBeforeReturn =
     [<Test>]
     let ``a Linux pause that restarts sleeps again when it is made again`` () : unit =
         let system =
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.spawn sleeper
             |> install (handler "h1" false)

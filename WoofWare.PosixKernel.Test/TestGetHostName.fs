@@ -36,10 +36,9 @@ module TestGetHostName =
     /// `length` bytes of 'h', the name the probe sets.
     let private hs (length : int) : UnixByteString = nameOf (Array.create length (byte 'h'))
 
-    let private imageOn (platform : SimulatedUnixPlatform) : UnixBootImage<int, string, unit> =
-        UnixSystem.initial platform
+    let private imageOn (platform : SimulatedUnixPlatform) : UnixBootImage = UnixSystem.initial platform
 
-    let private boot (image : UnixBootImage<int, string, unit>) : UnixSystem<int, string, unit> =
+    let private boot (image : UnixBootImage) : UnixSystem<int, string, unit> =
         Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
 
     let private bootNamed (platform : SimulatedUnixPlatform) (name : UnixByteString) : UnixSystem<int, string, unit> =

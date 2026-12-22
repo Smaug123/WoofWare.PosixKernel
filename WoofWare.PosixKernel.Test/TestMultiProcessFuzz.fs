@@ -2461,7 +2461,7 @@ module TestMultiProcessFuzz =
 
     /// TCP buffers far smaller than the defaults, so that a few writes fill
     /// them: as small as each flavour admits.
-    let private smallBuffers (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
+    let private smallBuffers (image : UnixBootImage) : UnixBootImage =
         match SimulatedUnixPlatform.flavour (UnixBootImage.platform image) with
         | SimulatedUnixFlavour.Linux ->
             image
@@ -2613,7 +2613,7 @@ module TestMultiProcessFuzz =
     /// step and the world it left, and the world `observe` answers the one the
     /// run goes on in.
     let private runThreading
-        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
+        (configure : UnixBootImage -> UnixBootImage)
         (observe : Step -> World -> World)
         (cover : FuzzLabel -> unit)
         (log : (unit -> string) -> unit)
@@ -2725,7 +2725,7 @@ module TestMultiProcessFuzz =
     /// `case` run on a machine `configure` made, with `observe` shown each
     /// step and the world it left.
     let private runObserving
-        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
+        (configure : UnixBootImage -> UnixBootImage)
         (observe : Step -> World -> unit)
         (cover : FuzzLabel -> unit)
         (log : (unit -> string) -> unit)
@@ -2881,7 +2881,7 @@ module TestMultiProcessFuzz =
                 }
         }
 
-    let private twoProcessors (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
+    let private twoProcessors (image : UnixBootImage) : UnixBootImage =
         smallBuffers image
         |> UnixBootImage.tryWithProcessorCount 2
         |> Configured.expectOk ProcessorCountRefusal.describe

@@ -627,7 +627,7 @@ module TestNamespaceSequence =
             | Configuration.LinuxUser
             | Configuration.Darwin -> launch
 
-        UnixSystem.initial<int, string, unit> platform
+        UnixSystem.initial platform
         |> Launched.fileSystem
             (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
             {

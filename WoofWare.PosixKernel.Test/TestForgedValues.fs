@@ -20,7 +20,7 @@ module TestForgedValues =
     let private launch : ProcessLaunch<int> =
         ProcessLaunch.create UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
-    let private image () : UnixBootImage<int, string, unit> = UnixSystem.initial platform
+    let private image () : UnixBootImage = UnixSystem.initial platform
 
     let private root : Credentials =
         Credentials.ofIds UserId.root (GroupId.parseOrFail "TestForgedValues" 0u) []
@@ -47,10 +47,7 @@ module TestForgedValues =
         rejects<ArgumentNullException>
             "platform"
             "UnixSystem.initial"
-            (fun () ->
-                UnixSystem.initial<int, string, unit> forged
-                |> ignore<UnixBootImage<int, string, unit>>
-            )
+            (fun () -> UnixSystem.initial forged |> ignore<UnixBootImage>)
 
         rejects<ArgumentNullException>
             "platform"
@@ -90,7 +87,7 @@ module TestForgedValues =
             "UnixBootImage.withProcessId"
             (fun () ->
                 UnixBootImage.withProcessId Unchecked.defaultof<ProcessId> (image ())
-                |> ignore<UnixBootImage<int, string, unit>>
+                |> ignore<UnixBootImage>
             )
 
         let forgedLink = SeedEntry.Symlink (Unchecked.defaultof<SymlinkTarget>, None)
@@ -120,12 +117,12 @@ module TestForgedValues =
                 "UnixBootImage.withFileSystem"
                 (fun () ->
                     UnixBootImage.withFileSystem UnixTimestamp.epoch (InodeOwner.ofProcess root) seed (image ())
-                    |> ignore<UnixBootImage<int, string, unit>>
+                    |> ignore<UnixBootImage>
                 )
 
     [<Test>]
     let ``forged path limits are the caller's mistake`` () : unit =
-        let system = image () |> UnixBootImage.boot launch
+        let system = image () |> UnixBootImage.boot<int, string, unit> launch
 
         rejects<ArgumentException>
             "limits"

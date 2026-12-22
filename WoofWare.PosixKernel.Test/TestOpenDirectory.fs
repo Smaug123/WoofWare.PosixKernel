@@ -111,7 +111,7 @@ module TestOpenDirectory =
             ]
             |> Map.ofList
 
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
+        let image : UnixBootImage = UnixSystem.initial platform
 
         match
             UnixBootImage.tryWithFileSystem

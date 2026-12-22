@@ -114,7 +114,7 @@ module TestStartingDirectory =
             ]
 
     let private boot (envelope : Envelope) : UnixSystem<int, string, unit> =
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial envelope.Platform
+        let image : UnixBootImage = UnixSystem.initial envelope.Platform
 
         match UnixBootImage.tryWithFileSystem epoch (InodeOwner.ofProcess envelope.Credentials) seed image with
         | Ok image ->
@@ -1156,7 +1156,7 @@ module TestStartingDirectory =
                         ]
                 ]
 
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial envelope.Platform
+        let image : UnixBootImage = UnixSystem.initial envelope.Platform
 
         match UnixBootImage.tryWithFileSystem epoch owner seed image with
         | Ok image ->
@@ -1593,7 +1593,7 @@ module TestStartingDirectory =
                         ]
                 ]
 
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial envelope.Platform
+        let image : UnixBootImage = UnixSystem.initial envelope.Platform
 
         match UnixBootImage.tryWithFileSystem epoch caller seed image with
         | Ok image ->
@@ -2051,7 +2051,7 @@ module TestStartingDirectory =
                         ]
                 ]
 
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial envelope.Platform
+        let image : UnixBootImage = UnixSystem.initial envelope.Platform
 
         let system =
             match UnixBootImage.tryWithFileSystem epoch caller seed image with
@@ -2856,7 +2856,7 @@ module TestStartingDirectory =
         (cwd : string)
         : UnixSystem<int, string, unit>
         =
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
+        let image : UnixBootImage = UnixSystem.initial platform
 
         let system =
             match UnixBootImage.tryWithFileSystem epoch (InodeOwner.ofProcess credentials) walkSeed image with

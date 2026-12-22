@@ -16,17 +16,17 @@ open WoofWare.PosixKernel
 [<Parallelizable(ParallelScope.All)>]
 module TestThreadIds =
 
-    let private linuxImage : UnixBootImage<int, string, unit> =
+    let private linuxImage : UnixBootImage =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
 
-    let private darwinImage : UnixBootImage<int, string, unit> =
+    let private darwinImage : UnixBootImage =
         UnixSystem.initial SimulatedUnixPlatform.macOsArm64
 
     let private linux : UnixSystem<int, string, unit> =
-        Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) linuxImage
+        Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0) linuxImage
 
     let private darwin : UnixSystem<int, string, unit> =
-        Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) darwinImage
+        Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0) darwinImage
 
     let private pid (value : int32) : ProcessId = ProcessId.parseOrFail "test" value
 
@@ -77,7 +77,7 @@ module TestThreadIds =
             UnixSystem.initial SimulatedUnixPlatform.linuxArm64
             |> UnixBootImage.tryWithProcessorCount 4
             |> Configured.expectOk ProcessorCountRefusal.describe
-            |> Launched.boot UnixSystem.pipedStandardStreams "main" (CpuId 3)
+            |> Launched.bootAny UnixSystem.pipedStandardStreams "main" (CpuId 3)
 
         Lone.leader system |> shouldEqual "main"
 
@@ -89,7 +89,7 @@ module TestThreadIds =
         // concurrent threads 9..16; eight created and joined one at a time, 17..24.
         let system =
             Launched.processId (pid 8) linuxImage
-            |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+            |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         idOf 0 system |> shouldEqual 8UL
 
@@ -119,7 +119,7 @@ module TestThreadIds =
             darwinImage
             |> Launched.processId (pid 58948)
             |> Launched.leaderThreadId 2897490UL
-            |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+            |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         UnixSystem.processIds system |> shouldEqual (Set.singleton (pid 58948))
         idOf 0 system |> shouldEqual 2897490UL
@@ -144,13 +144,13 @@ module TestThreadIds =
     let ``Darwin: the process ID does not move the thread IDs, and the counter crosses 32 bits`` () : unit =
         let image = darwinImage |> Launched.processId (pid 100)
 
-        idOf 0 (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image)
+        idOf 0 (Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0) image)
         |> shouldEqual (uint64 (ProcessId.toInt32 UnixSystem.defaultProcessId))
 
         let system =
             image
             |> Launched.leaderThreadId 0xFFFF_FFFFUL
-            |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+            |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let id, system = spawnOrFail 1 system
         id |> shouldEqual 0x1_0000_0000UL
@@ -177,7 +177,7 @@ module TestThreadIds =
         let system =
             linuxImage
             |> Launched.processId (pid 9)
-            |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+            |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> UnixSystem.writePidMaxSysctl 1000
 
         // "skip first_wrap from=999 to=300"
@@ -240,7 +240,7 @@ module TestThreadIds =
         let system =
             linuxImage
             |> Launched.processId (pid 5000)
-            |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+            |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         // "child held_tid 5001"
         let held, system = spawnOrFail 1 system
@@ -304,7 +304,7 @@ module TestThreadIds =
             try
                 linuxImage
                 |> Launched.processId (pid 8)
-                |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+                |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
                 |> UnixSystem.writePidMaxSysctl value
                 |> ignore<UnixSystem<int, string, unit>>
 
@@ -364,12 +364,12 @@ module TestThreadIds =
         refuses
             (fun () ->
                 Launched.processId (pid 4194304) linuxImage
-                |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+                |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
             )
             "not below pid_max"
 
         Launched.processId (pid 4194303) linuxImage
-        |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+        |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> idOf 0
         |> shouldEqual 4194303UL
 
@@ -377,7 +377,7 @@ module TestThreadIds =
         refuses
             (fun () ->
                 Launched.leaderThreadId 7UL linuxImage
-                |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+                |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
             )
             "the process ID"
 
@@ -391,14 +391,14 @@ module TestThreadIds =
         refuses
             (fun () ->
                 Launched.leaderThreadId 0UL darwinImage
-                |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+                |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
             )
             "Darwin counter"
 
         refuses
             (fun () ->
                 Launched.leaderThreadId System.UInt64.MaxValue darwinImage
-                |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+                |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
             )
             "Darwin counter"
 
@@ -407,7 +407,7 @@ module TestThreadIds =
         let system =
             linuxImage
             |> Launched.processId (pid 500)
-            |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+            |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         idOf 0 system |> shouldEqual 500UL
         spawnOrFail 1 system |> fst |> shouldEqual 501UL
@@ -582,7 +582,7 @@ module TestThreadIds =
         let system =
             darwinImage
             |> Launched.leaderThreadId (System.UInt64.MaxValue - 1UL)
-            |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+            |> Launched.bootAny<int, string, unit> UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         UnixThreadLifecycle.trySpawn (Callers.thread 0 system) 1 (CpuId 0) system
         |> shouldEqual (Error SpawnRefusal.ThreadIdCounterExhausted)
@@ -600,7 +600,7 @@ module TestThreadIds =
         let system =
             darwinImage
             |> Launched.leaderThreadId (System.UInt64.MaxValue - 2UL)
-            |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+            |> Launched.bootAny<int, string, unit> UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let id, system = spawnOrFail 1 system
         id |> shouldEqual (System.UInt64.MaxValue - 1UL)
@@ -748,13 +748,13 @@ module TestThreadIds =
 
                 linuxImage
                 |> Launched.processId (pid pidValue)
-                |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+                |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
                 |> UnixSystem.writePidMaxSysctl pidMax,
                 Model.Linux (pidValue + 1, pidMax)
             | Setup.Darwin first ->
                 darwinImage
                 |> Launched.leaderThreadId first
-                |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)),
+                |> (Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)),
                 Model.Darwin (first + 1UL)
 
         // The leader's id: the pid on Linux, the configured start on Darwin.

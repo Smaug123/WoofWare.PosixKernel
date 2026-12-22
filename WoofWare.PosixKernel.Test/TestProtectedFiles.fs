@@ -1292,8 +1292,7 @@ module TestProtectedFiles =
 
     [<Test>]
     let ``a Darwin machine refuses every sysctl but Off`` () =
-        let image : UnixBootImage<int, string, unit> =
-            UnixSystem.initial SimulatedUnixPlatform.macOsArm64
+        let image : UnixBootImage = UnixSystem.initial SimulatedUnixPlatform.macOsArm64
 
         let system = Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
 
@@ -1318,7 +1317,7 @@ module TestProtectedFiles =
 
                         if protection <> ProtectedFiles.off then
                             UnixBootImage.tryWithProtectedFiles protection image
-                            |> Result.map ignore<UnixBootImage<int, string, unit>>
+                            |> Result.map ignore<UnixBootImage>
                             |> shouldEqual (
                                 Error (ProtectedFilesRefusal.NoSuchSysctls (protection, SimulatedUnixFlavour.Darwin))
                             )
@@ -1339,7 +1338,7 @@ module TestProtectedFiles =
 
     [<Test>]
     let ``a Linux machine starts with every sysctl Off and admits any setting`` () =
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial linux
+        let image : UnixBootImage = UnixSystem.initial linux
 
         UnixSystem.protectedFiles (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image)
         |> shouldEqual ProtectedFiles.off

@@ -119,8 +119,8 @@ module TestTcpSendMsgProbe =
     /// A system on `platform` with `SIGPIPE` caught, as the probe has it.
     let private boot (platform : SimulatedUnixPlatform) : World =
         let system =
-            UnixSystem.initial<int, string, int> platform
-            |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
+            UnixSystem.initial platform
+            |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.ensure 1
 
         system

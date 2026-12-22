@@ -106,7 +106,7 @@ module TestLink =
         (seed : Map<DirectoryEntryName, SeedEntry>)
         : UnixSystem<int, string, unit>
         =
-        let image : UnixBootImage<int, string, unit> =
+        let image : UnixBootImage =
             UnixSystem.initial platform
             |> UnixBootImage.tryWithProtectedFiles
                 { ProtectedFiles.off with
@@ -922,7 +922,7 @@ module TestLink =
 
     [<Test>]
     let ``a link on NFS is refused`` () : unit =
-        let image : UnixBootImage<int, string, unit> =
+        let image : UnixBootImage =
             UnixSystem.initial linux
             |> UnixBootImage.tryWithMount (Some EmulatedMount.Nfs)
             |> Configured.expectOk MountRefusal.describe

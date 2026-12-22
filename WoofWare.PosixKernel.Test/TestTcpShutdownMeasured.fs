@@ -51,7 +51,7 @@ module TestTcpShutdownMeasured =
             | SimulatedUnixFlavour.Darwin -> SimulatedUnixPlatform.macOsArm64
 
         let mutable transfer : TcpTransfer =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> fun system -> TcpBufferSizing.newTransfer SocketDomain.Inet (Kernel.machine system)
 

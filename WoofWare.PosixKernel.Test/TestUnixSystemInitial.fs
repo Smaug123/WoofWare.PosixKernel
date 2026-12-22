@@ -72,7 +72,7 @@ module TestUnixSystemInitial =
     /// is carried as given.
     [<TestCaseSource(nameof platforms)>]
     let ``withSoMaxConn None takes the machine's own flavour's default`` (platform : SimulatedUnixPlatform) : unit =
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
+        let image : UnixBootImage = UnixSystem.initial platform
 
         let flavour = SimulatedUnixPlatform.flavour platform
 
@@ -98,8 +98,8 @@ module TestUnixSystemInitial =
     let ``a forged platform is refused by the constructor`` () : unit =
         let exn =
             Assert.Throws<System.ArgumentNullException> (fun () ->
-                UnixSystem.initial<int, string, unit> Unchecked.defaultof<SimulatedUnixPlatform>
-                |> ignore<UnixBootImage<int, string, unit>>
+                UnixSystem.initial Unchecked.defaultof<SimulatedUnixPlatform>
+                |> ignore<UnixBootImage>
             )
 
         exn.Message |> shouldContainText "UnixSystem.initial"
@@ -123,7 +123,7 @@ module TestUnixSystemInitial =
     [<Test>]
     let ``the buffer check follows the platform's architecture`` () : unit =
         let checkOn (platform : SimulatedUnixPlatform) : UserBufferCheck =
-            (UnixSystem.initial<int, string, unit> platform
+            (UnixSystem.initial platform
              |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
              |> UnixSystem.userBufferCheck)
 
@@ -397,7 +397,7 @@ module TestUnixSystemInitial =
     let ``a launch table naming a negative descriptor is refused`` () : unit =
         let exn =
             Assert.Throws (fun () ->
-                UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+                UnixSystem.initial SimulatedUnixPlatform.linuxX64
                 |> Launched.boot (Map.ofList [ -1, LaunchDescriptor.Drained ]) 0 (CpuId 0)
                 |> ignore
             )

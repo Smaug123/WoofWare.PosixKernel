@@ -32,7 +32,7 @@ module TestMacOsProductVersion =
             SimulatedPageSize.SixteenKiB
             "26.0.0"
 
-    let private boot (image : UnixBootImage<int, string, unit>) : UnixSystem<int, string, unit> =
+    let private boot (image : UnixBootImage) : UnixSystem<int, string, unit> =
         Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
 
     let private versionOf (major : uint32, minor : uint32, patch : uint32) : MacOsProductVersion =
@@ -97,13 +97,13 @@ module TestMacOsProductVersion =
 
             UnixSystem.initial platform
             |> UnixBootImage.tryWithMacOsProductVersion version
-            |> Result.map ignore<UnixBootImage<int, string, unit>>
+            |> Result.map ignore<UnixBootImage>
             |> shouldEqual (Error (MacOsProductVersionRefusal.OnLinux version))
 
             Assert.Throws<ArgumentException> (fun () ->
                 UnixSystem.initial platform
                 |> UnixBootImage.withMacOsProductVersion version
-                |> ignore<UnixBootImage<int, string, unit>>
+                |> ignore<UnixBootImage>
             )
             |> ignore<ArgumentException>
 
@@ -146,18 +146,18 @@ module TestMacOsProductVersion =
     [<Test>]
     let ``a null product version is refused naming the parameter`` () : unit =
         for platform in [ SimulatedUnixPlatform.macOsArm64 ; SimulatedUnixPlatform.linuxX64 ] do
-            let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
+            let image : UnixBootImage = UnixSystem.initial platform
 
             image
             |> UnixBootImage.tryWithMacOsProductVersion Unchecked.defaultof<MacOsProductVersion>
-            |> Result.map ignore<UnixBootImage<int, string, unit>>
+            |> Result.map ignore<UnixBootImage>
             |> shouldEqual (Error MacOsProductVersionRefusal.Null)
 
             let raised =
                 Assert.Throws<ArgumentNullException> (fun () ->
                     image
                     |> UnixBootImage.withMacOsProductVersion Unchecked.defaultof<MacOsProductVersion>
-                    |> ignore<UnixBootImage<int, string, unit>>
+                    |> ignore<UnixBootImage>
                 )
 
             raised.ParamName |> shouldEqual "version"

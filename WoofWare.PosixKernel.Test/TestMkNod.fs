@@ -182,7 +182,7 @@ module TestMkNod =
                         ]
                 ]
 
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial envelope.Platform
+        let image : UnixBootImage = UnixSystem.initial envelope.Platform
 
         match UnixBootImage.tryWithFileSystem epoch owner seed image with
         | Ok image ->

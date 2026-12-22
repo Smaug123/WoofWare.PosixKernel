@@ -75,7 +75,7 @@ module TestTcpBufferSizing =
         )
 
     let private machine (platform : SimulatedUnixPlatform) : UnixMachineState =
-        (UnixSystem.initial<int, string, unit> platform
+        (UnixSystem.initial platform
          |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
          |> Kernel.machine)
 
@@ -158,7 +158,7 @@ module TestTcpBufferSizing =
 
     [<Test>]
     let ``withTcpReceiveSpace admits on Darwin exactly the sizes whose buffer the handshake settles`` () =
-        let darwin = UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
+        let darwin = UnixSystem.initial SimulatedUnixPlatform.macOsArm64
 
         let admitted (value : int) : bool =
             match darwin |> UnixBootImage.tryWithTcpReceiveSpace (Some value) with
@@ -188,8 +188,7 @@ module TestTcpBufferSizing =
 
     [<Test>]
     let ``the TCP buffer sysctls default per flavour and refuse what nothing reads`` () =
-        let image (platform : SimulatedUnixPlatform) =
-            UnixSystem.initial<int, string, unit> platform
+        let image (platform : SimulatedUnixPlatform) = UnixSystem.initial platform
 
         let linux = image SimulatedUnixPlatform.linuxX64
         let darwin = image SimulatedUnixPlatform.macOsArm64

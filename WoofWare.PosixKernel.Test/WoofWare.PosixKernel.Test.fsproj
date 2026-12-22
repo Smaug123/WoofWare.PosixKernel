@@ -118,6 +118,7 @@
     <Compile Include="TestClockAgainstHost.fs" />
         <Compile Include="TestUnixSystemStep.fs" />
     <Compile Include="TestUnixSystemInitial.fs" />
+    <Compile Include="LibraryNames.fs" />
     <Compile Include="TestBootImage.fs" />
     <Compile Include="TestMachineSetterRefusals.fs" />
     <Compile Include="TestLaunchRefusals.fs" />
@@ -135,7 +136,6 @@
     <Compile Include="TestTotalComparison.fs" />
     <Compile Include="TestPublicSurface.fs" />
     <Compile Include="TestTotalQueries.fs" />
-    <Compile Include="LibraryNames.fs" />
     <Compile Include="TestXmlDocumentation.fs" />
     <Compile Include="TestReadme.fs" />
     <Compile Include="TestOpenDefects.fs" />

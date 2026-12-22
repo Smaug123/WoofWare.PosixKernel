@@ -105,7 +105,7 @@ module TestSyscallInterruption =
     /// `holder`.
     let private worldOn (platform : SimulatedUnixPlatform) : World =
         let system =
-            (UnixSystem.initial<int, string, unit> platform
+            (UnixSystem.initial platform
              |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)),
              [ 1..3 ])
             ||> List.fold (fun system name -> Threads.ensure name system)

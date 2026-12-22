@@ -1052,7 +1052,7 @@ module TestBlockingConnection =
         }
 
     /// TCP buffers as small as each flavour admits.
-    let private small (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
+    let private small (image : UnixBootImage) : UnixBootImage =
         match SimulatedUnixPlatform.flavour (UnixBootImage.platform image) with
         | SimulatedUnixFlavour.Linux ->
             image
@@ -1072,7 +1072,7 @@ module TestBlockingConnection =
     /// and TCP buffers as small as the flavour admits.
     let private systemOn (platform : SimulatedUnixPlatform) (restart : bool) : UnixSystem<int, string, unit> =
         let system =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> small
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> fun system -> (threads, system) ||> List.foldBack Threads.ensure
@@ -3802,7 +3802,7 @@ module TestBlockingConnection =
     /// progress.
     [<Test>]
     let ``a Linux writer is not woken by a full buffer that is two thirds full`` () : unit =
-        let tiny (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
+        let tiny (image : UnixBootImage) : UnixBootImage =
             image
             |> UnixBootImage.tryWithTcpSendSpaceMax (Some 1)
             |> Configured.expectOk TcpSendSpaceMaxRefusal.describe
@@ -3810,7 +3810,7 @@ module TestBlockingConnection =
             |> Configured.expectOk TcpReceiveSpaceRefusal.describe
 
         let system =
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> tiny
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> fun system -> (threads, system) ||> List.foldBack Threads.ensure

@@ -167,11 +167,11 @@ module internal FcntlWorld =
                     )
                 ]
 
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial run.Platform
+        let image : UnixBootImage = UnixSystem.initial run.Platform
 
         match UnixBootImage.tryWithFileSystem (UnixTimestamp.ofMillisecondsSinceEpoch 0L) root seed image with
         | Ok image ->
-            (Launched.bootWith
+            (Launched.bootAnyWith
                 (Launched.credentials run.Caller
                  >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/w"))
                 UnixSystem.pipedStandardStreams

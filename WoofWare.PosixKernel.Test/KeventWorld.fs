@@ -15,11 +15,8 @@ module KeventWorld =
 
     /// A Darwin system with threads 1 to 4, booted from an image `configure`
     /// configured.
-    let darwinWith
-        (configure : UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>)
-        : UnixSystem<int, string, unit>
-        =
-        UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.macOsArm64
+    let darwinWith (configure : UnixBootImage -> UnixBootImage) : UnixSystem<int, string, unit> =
+        UnixSystem.initial SimulatedUnixPlatform.macOsArm64
         |> configure
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> fun system -> ([ 1..4 ], system) ||> List.foldBack Threads.ensure

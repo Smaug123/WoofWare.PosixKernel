@@ -315,7 +315,7 @@ module TestUnixWaitFinish =
         let platform = HostPlatform.platformOf case.Flavour
 
         let system =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.spawn sleeper
             |> install Signal.SIGUSR1 (handler case.Restart)
@@ -955,7 +955,7 @@ module TestUnixWaitFinish =
     let ``finish refuses a thread woken in a reserved call`` () : unit =
         for flavour in [ SimulatedUnixFlavour.Linux ; SimulatedUnixFlavour.Darwin ] do
             let awake =
-                UnixSystem.initial<int, string, unit> (HostPlatform.platformOf flavour)
+                UnixSystem.initial (HostPlatform.platformOf flavour)
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
                 |> Threads.spawn sleeper
 
@@ -1011,7 +1011,7 @@ module TestUnixWaitFinish =
 
         let futexWait =
             let system =
-                UnixSystem.initial<int, string, unit> (HostPlatform.platformOf SimulatedUnixFlavour.Linux)
+                UnixSystem.initial (HostPlatform.platformOf SimulatedUnixFlavour.Linux)
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
                 |> Threads.spawn sleeper
                 |> install Signal.SIGUSR1 (handler false)
@@ -1110,7 +1110,7 @@ module TestUnixWaitFinish =
             [
                 for flavour in [ SimulatedUnixFlavour.Linux ; SimulatedUnixFlavour.Darwin ] do
                     let awake =
-                        UnixSystem.initial<int, string, unit> (HostPlatform.platformOf flavour)
+                        UnixSystem.initial (HostPlatform.platformOf flavour)
                         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
                         |> Threads.spawn sleeper
 

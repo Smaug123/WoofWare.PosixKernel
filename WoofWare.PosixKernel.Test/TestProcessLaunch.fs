@@ -29,8 +29,8 @@ module TestProcessLaunch =
         (launch : ProcessLaunch<int>)
         : (ProcessId * UnixSystem<int, string, unit>) list
         =
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
-        let first = UnixBootImage.boot launch image
+        let image : UnixBootImage = UnixSystem.initial platform
+        let first = UnixBootImage.boot<int, string, unit> launch image
         [ Lone.pid first, first ; UnixSystem.launch launch first ]
 
     [<Test>]
@@ -95,12 +95,12 @@ module TestProcessLaunch =
         (launch : ProcessLaunch<int>)
         : unit
         =
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
-        let first = UnixBootImage.boot (create ()) image
+        let image : UnixBootImage = UnixSystem.initial platform
+        let first = UnixBootImage.boot<int, string, unit> (create ()) image
 
         let operations : (string * (unit -> unit)) list =
             [
-                "UnixBootImage.boot", (fun () -> UnixBootImage.boot launch image |> ignore)
+                "UnixBootImage.boot", (fun () -> UnixBootImage.boot<int, string, unit> launch image |> ignore)
                 "UnixSystem.launch", (fun () -> UnixSystem.launch launch first |> ignore)
             ]
 

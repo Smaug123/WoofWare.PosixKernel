@@ -966,7 +966,7 @@ module TestStepOracle =
             | other -> failwith $"setting up, open(%s{path}): %A{other}"
 
         let system =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.fileSystem (UnixTimestamp.ofMillisecondsSinceEpoch 0L) (InodeOwner.ofProcess ordinary) seed
             |> Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> opened "/f" 2

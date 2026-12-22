@@ -4804,10 +4804,7 @@ module UnixSystem =
     ///
     /// Throws `ArgumentNullException` for a null `platform`, which only
     /// `Unchecked.defaultof` or C# `default` makes.
-    let initial<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
-        (platform : SimulatedUnixPlatform)
-        : UnixBootImage<'Thread, 'Handler, 'Address>
-        =
+    let initial (platform : SimulatedUnixPlatform) : UnixBootImage =
         // `SimulatedUnixPlatform.create` validates at construction, so a value
         // of the type is already a platform some Unix could be; this catches
         // the one value that bypasses that, the forged `Unchecked.defaultof`,

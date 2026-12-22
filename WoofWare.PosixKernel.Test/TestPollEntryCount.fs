@@ -310,7 +310,7 @@ module TestPollEntryCount =
                 launch
 
         let system =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.bootWith configure UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.ensure thread
 

@@ -268,7 +268,7 @@ module TestDatagramTransferAgainstHost =
         : int list * UnixSystem<int, string, unit>
         =
         let mutable system =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> UnixBootImage.withUdpReceiveSpace (Some receiveBuffer)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 

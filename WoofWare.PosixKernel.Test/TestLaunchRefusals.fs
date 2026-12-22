@@ -94,8 +94,8 @@ module TestLaunchRefusals =
 
     /// A machine of `platform` with `count` logical processors and `seed` as
     /// its filesystem.
-    let private imageOf (platform : SimulatedUnixPlatform) (count : int) : UnixBootImage<int, string, unit> =
-        UnixSystem.initial<int, string, unit> platform
+    let private imageOf (platform : SimulatedUnixPlatform) (count : int) : UnixBootImage =
+        UnixSystem.initial platform
         |> UnixBootImage.withProcessorCount count
         |> UnixBootImage.withFileSystem createdAt Owners.linuxDefault seed
 
@@ -369,7 +369,8 @@ module TestLaunchRefusals =
     /// The first process booted onto `imageOf platform count` as
     /// `ProcessLaunch.create` makes it.
     let private bootedOn (platform : SimulatedUnixPlatform) (count : int) : UnixSystem<int, string, unit> =
-        imageOf platform count |> UnixBootImage.boot (Machines.defaultLaunch ())
+        imageOf platform count
+        |> UnixBootImage.boot<int, string, unit> (Machines.defaultLaunch ())
 
     [<Test>]
     let ``Every setting but the environment, the process path and core dumps is refusable on some flavour`` () : unit =
@@ -417,7 +418,7 @@ module TestLaunchRefusals =
         let property (cover : SimulatedUnixFlavour -> unit) (platform : SimulatedUnixPlatform, count : int, spec) =
             cover (SimulatedUnixPlatform.flavour platform)
 
-            match UnixBootImage.tryBoot (toLaunch spec) (imageOf platform count) with
+            match UnixBootImage.tryBoot<int, string, unit> (toLaunch spec) (imageOf platform count) with
             | Ok _ -> failwith $"%O{setting}: booted %A{spec}"
             | Error refusal ->
                 match BootRefusal.launch refusal with
@@ -461,7 +462,7 @@ module TestLaunchRefusals =
             }
 
         let property (platform : SimulatedUnixPlatform, count : int, spec : LaunchSpec) : unit =
-            match UnixBootImage.tryBoot (toLaunch spec) (imageOf platform count) with
+            match UnixBootImage.tryBoot<int, string, unit> (toLaunch spec) (imageOf platform count) with
             | Error refusal -> failwith $"boot refused %A{spec}: %s{BootRefusal.describe refusal}"
             | Ok system -> UnixSystem.checkInvariants system |> shouldEqual []
 
@@ -495,11 +496,11 @@ module TestLaunchRefusals =
 
             let raised =
                 try
-                    Ok (UnixBootImage.boot launch image)
+                    Ok (UnixBootImage.boot<int, string, unit> launch image)
                 with e ->
                     Error e
 
-            match UnixBootImage.tryBoot launch image, raised with
+            match UnixBootImage.tryBoot<int, string, unit> launch image, raised with
             | Ok answered, Ok booted ->
                 cover Outcome.Admitted
                 booted |> shouldEqual answered

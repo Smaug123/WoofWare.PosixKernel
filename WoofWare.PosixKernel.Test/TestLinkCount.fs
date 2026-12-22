@@ -85,7 +85,7 @@ module TestLinkCount =
 
     /// A fresh system on `platform`, its filesystem the flavour's default.
     let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
-        let system : UnixBootImage<int, string, unit> = UnixSystem.initial platform
+        let system : UnixBootImage = UnixSystem.initial platform
 
 
         let fsType =

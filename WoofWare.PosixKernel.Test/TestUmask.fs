@@ -223,7 +223,7 @@ module TestUmask =
 
                 if storable then
                     let system =
-                        UnixSystem.initial<int, string, unit> platform
+                        UnixSystem.initial platform
                         |> Launched.bootWith (Launched.umask (mode bits)) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
                     (Lone.proc system).Umask |> shouldEqual (mode bits)
@@ -231,7 +231,7 @@ module TestUmask =
                 else
                     Launched.launch UnixSystem.pipedStandardStreams 0 (CpuId 0)
                     |> ProcessLaunch.withUmask (mode bits)
-                    |> fun launch -> UnixBootImage.tryBoot launch (UnixSystem.initial<int, string, unit> platform)
+                    |> fun launch -> UnixBootImage.tryBoot<int, string, unit> launch (UnixSystem.initial platform)
                     |> Result.map ignore
                     |> shouldEqual (
                         Error (

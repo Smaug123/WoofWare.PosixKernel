@@ -266,13 +266,13 @@ module TestDescriptorBound =
 
             let launch = Map.ofList [ bound - 1, LaunchDescriptor.Drained ]
 
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.boot launch 0 (CpuId 0)
             |> UnixSystem.checkInvariants
             |> shouldEqual []
 
             ProcessLaunch.create (Map.ofList [ bound, LaunchDescriptor.Drained ]) 0 (CpuId 0)
-            |> fun launch -> UnixBootImage.tryBoot launch (UnixSystem.initial<int, string, unit> platform)
+            |> fun launch -> UnixBootImage.tryBoot<int, string, unit> launch (UnixSystem.initial platform)
             |> Result.map ignore
             |> shouldEqual (Error (BootRefusal.Launch (LaunchRefusal.DescriptorAtOrAboveBound (bound, bound))))
 

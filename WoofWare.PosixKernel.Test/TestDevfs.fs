@@ -1187,7 +1187,7 @@ module TestDevfs =
 
     [<Test>]
     let ``devfs contents a Darwin kernel could not hold are refused`` () : unit =
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial darwin
+        let image : UnixBootImage = UnixSystem.initial darwin
 
         let refused (contents : Map<DirectoryEntryName, SeedEntry>) =
             UnixBootImage.tryWithDeviceFileSystem contents image |> Result.map ignore
@@ -1224,7 +1224,7 @@ module TestDevfs =
         // On Linux, a devtmpfs takes 255 bytes and any number.
         UnixBootImage.tryWithDeviceFileSystem
             (Map.ofList [ long, SeedEntry.CharacterDevice (DeviceNumber (256u, 0u), bits 0o666, None) ])
-            (UnixSystem.initial<int, string, unit> linux)
+            (UnixSystem.initial linux)
         |> Result.isOk
         |> shouldEqual true
 
@@ -1233,7 +1233,7 @@ module TestDevfs =
         let property (contents : Map<DirectoryEntryName, SeedEntry>, seconds : int64, order : int) =
             let boot = UnixTimestamp.ofSeconds seconds
 
-            let steps : (UnixBootImage<int, string, unit> -> UnixBootImage<int, string, unit>) list =
+            let steps : (UnixBootImage -> UnixBootImage) list =
                 [
                     UnixBootImage.withBootTime boot
                     Launched.fileSystem boot rootOwner probedSeed

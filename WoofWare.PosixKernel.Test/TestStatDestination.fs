@@ -86,8 +86,7 @@ module TestStatDestination =
     let private probeOn (flavour : SimulatedUnixFlavour) : Probe =
         let credentials = credentialsOf flavour
 
-        let image : UnixBootImage<int, string, unit> =
-            UnixSystem.initial (platformOf flavour)
+        let image : UnixBootImage = UnixSystem.initial (platformOf flavour)
 
         let system =
             match UnixBootImage.tryWithFileSystem epoch (InodeOwner.ofProcess credentials) seed image with

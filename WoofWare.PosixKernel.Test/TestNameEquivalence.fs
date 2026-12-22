@@ -129,7 +129,7 @@ module TestNameEquivalence =
     let private seeded
         (platform : SimulatedUnixPlatform)
         (seed : Map<DirectoryEntryName, SeedEntry>)
-        : Result<UnixBootImage<int, string, unit>, FileSystemSeedFault>
+        : Result<UnixBootImage, FileSystemSeedFault>
         =
         UnixSystem.initial platform
         |> UnixBootImage.tryWithFileSystem (UnixTimestamp.ofMillisecondsSinceEpoch 0L) Owners.linuxDefault seed

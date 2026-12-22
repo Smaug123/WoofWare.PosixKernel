@@ -54,7 +54,7 @@ module TestListenerTeardown =
 
     /// A booted system of `platform`, with threads 1 to 4.
     let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
-        UnixSystem.initial<int, string, unit> platform
+        UnixSystem.initial platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> fun system -> ([ 1..4 ], system) ||> List.foldBack Threads.ensure
 

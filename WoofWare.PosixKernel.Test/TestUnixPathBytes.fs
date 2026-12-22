@@ -20,10 +20,10 @@ module TestUnixPathBytes =
 
     let private config : Config = Config.QuickThrowOnFailure.WithMaxTest 500
 
-    let private linuxImage : UnixBootImage<int, string, unit> =
+    let private linuxImage : UnixBootImage =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
 
-    let private darwinImage : UnixBootImage<int, string, unit> =
+    let private darwinImage : UnixBootImage =
         UnixSystem.initial SimulatedUnixPlatform.macOsArm64
 
     let private linux : UnixSystem<int, string, unit> =
@@ -181,7 +181,7 @@ module TestUnixPathBytes =
     /// `image` booted with its filesystem `seed`, and the root as its current
     /// directory. There is no `symlink` syscall, so seeding is how a link comes
     /// to exist.
-    let private seeded (seed : (DirectoryEntryName * SeedEntry) list) (image : UnixBootImage<int, string, unit>) =
+    let private seeded (seed : (DirectoryEntryName * SeedEntry) list) (image : UnixBootImage) =
         match
             UnixBootImage.tryWithFileSystem
                 epoch
@@ -274,7 +274,7 @@ module TestUnixPathBytes =
             "rename", BindingProbeCall.Rename (text "f", name)
         ]
 
-    let private withFile (image : UnixBootImage<int, string, unit>) : UnixSystem<int, string, unit> =
+    let private withFile (image : UnixBootImage) : UnixSystem<int, string, unit> =
         seeded
             [
                 DirectoryEntryName.parseOrFail "test" "f", SeedEntry.file ImmutableArray.Empty

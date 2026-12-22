@@ -136,7 +136,7 @@ module TestBindingCount =
             SimulatedUnixPlatform.macOsArm64, EmulatedFileSystemType.Nfs
         ]
         |> List.map (fun (platform, fsType) ->
-            let system : UnixBootImage<int, string, unit> = UnixSystem.initial platform
+            let system : UnixBootImage = UnixSystem.initial platform
 
 
             platform,

@@ -72,7 +72,7 @@ module TestDeviceFileSystem =
                     name "d", SeedEntry.Directory (Map.empty, PermissionBits.parseOrFail context 0o777, None)
                 ]
 
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial platform
+        let image : UnixBootImage = UnixSystem.initial platform
 
         match UnixBootImage.tryWithFileSystem bootTime rootOwner seed image with
         | Ok image -> Launched.bootWith configure UnixSystem.pipedStandardStreams 0 (CpuId 0) image
@@ -309,14 +309,14 @@ module TestDeviceFileSystem =
             ]
             |> Map.ofList
 
-        let withSeed (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
+        let withSeed (image : UnixBootImage) : UnixBootImage =
             Launched.fileSystem createdAt rootOwner seed image
 
-        let withBootTime (image : UnixBootImage<int, string, unit>) : UnixBootImage<int, string, unit> =
+        let withBootTime (image : UnixBootImage) : UnixBootImage =
             UnixBootImage.tryWithBootTime bootTime image
             |> Configured.expectOk BootTimeRefusal.describe
 
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial linux
+        let image : UnixBootImage = UnixSystem.initial linux
 
         let image =
             match order with
@@ -1119,14 +1119,14 @@ module TestDeviceFileSystem =
             UnixSystem.checkInvariants (booted platform) |> shouldEqual []
 
             UnixSystem.checkInvariants (
-                UnixSystem.initial<int, string, unit> platform
+                UnixSystem.initial platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             )
             |> shouldEqual []
 
     [<Test>]
     let ``a seed's empty dev is the directory the mount covers, and a populated one is refused`` () : unit =
-        let system : UnixBootImage<int, string, unit> = UnixSystem.initial linux
+        let system : UnixBootImage = UnixSystem.initial linux
 
         let epoch = UnixTimestamp.ofSeconds 0L
 
@@ -1287,8 +1287,8 @@ module TestDeviceFileSystem =
     let private configured
         (seed : Map<DirectoryEntryName, SeedEntry>)
         (contents : Map<DirectoryEntryName, SeedEntry>)
-        (image : UnixBootImage<int, string, unit>)
-        : UnixBootImage<int, string, unit>
+        (image : UnixBootImage)
+        : UnixBootImage
         =
         image
         |> Launched.fileSystem UnixTimestamp.epoch rootOwner seed
@@ -1514,7 +1514,7 @@ module TestDeviceFileSystem =
                 contents : Map<DirectoryEntryName, SeedEntry>
             )
             =
-            let image : UnixBootImage<int, string, unit> = UnixSystem.initial linux
+            let image : UnixBootImage = UnixSystem.initial linux
 
             let devicesLast = configured seed contents image
 
@@ -1531,7 +1531,7 @@ module TestDeviceFileSystem =
                 |> Configured.expectOk DeviceFileSystemFault.describe
                 |> configured seed contents
 
-            let fileSystemOf (image : UnixBootImage<int, string, unit>) : VirtualFileSystem =
+            let fileSystemOf (image : UnixBootImage) : VirtualFileSystem =
                 Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
                 |> UnixSystem.fileSystem
 
@@ -1558,7 +1558,7 @@ module TestDeviceFileSystem =
                 else
                     Map.add (name "Holder") (SeedEntry.directory (plant (depth - 1) Map.empty)) contents
 
-            let image : UnixBootImage<int, string, unit> = UnixSystem.initial linux
+            let image : UnixBootImage = UnixSystem.initial linux
 
             UnixBootImage.tryWithDeviceFileSystem (plant depth contents) image
             |> Result.map ignore
@@ -1576,7 +1576,7 @@ module TestDeviceFileSystem =
             Prop.forAll (Arb.fromGen (Gen.zip3 (deviceContentsGen 1) offenderGen (Gen.choose (0, 3)))) property
         )
 
-        let image : UnixBootImage<int, string, unit> = UnixSystem.initial linux
+        let image : UnixBootImage = UnixSystem.initial linux
         let long = name (System.String ('a', 256))
 
         UnixBootImage.tryWithDeviceFileSystem (Map.ofList [ long, SeedEntry.directory Map.empty ]) image
@@ -1607,7 +1607,7 @@ module TestDeviceFileSystem =
                     UnixTimestamp.epoch
                     rootOwner
                     (plant depth)
-                    (UnixSystem.initial<int, string, unit> platform)
+                    (UnixSystem.initial platform)
                 |> Result.map ignore
                 |> shouldEqual (Error (FileSystemSeedFault.SeedHoldsDeviceNode (name "node")))
 

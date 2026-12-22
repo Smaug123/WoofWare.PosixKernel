@@ -45,7 +45,7 @@ module TestCpuRange =
 
     let private inRange (count : int) (cpu : int) : bool = cpu >= 0 && cpu < count
 
-    let private imageWith (platform : SimulatedUnixPlatform) (count : int) : UnixBootImage<int, string, unit> =
+    let private imageWith (platform : SimulatedUnixPlatform) (count : int) : UnixBootImage =
         UnixSystem.initial platform
         |> UnixBootImage.tryWithProcessorCount count
         |> Configured.expectOk ProcessorCountRefusal.describe
@@ -102,7 +102,7 @@ module TestCpuRange =
         let property (cover : Side -> unit) (platform : SimulatedUnixPlatform, count : int, cpu : int) : unit =
             let launch = Launched.launch UnixSystem.pipedStandardStreams 0 (CpuId cpu)
 
-            match UnixBootImage.tryBoot launch (imageWith platform count), inRange count cpu with
+            match UnixBootImage.tryBoot<int, string, unit> launch (imageWith platform count), inRange count cpu with
             | Ok system, true ->
                 cover Side.Inside
                 (Lone.thread 0 system).Cpu |> shouldEqual (CpuId cpu)

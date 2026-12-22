@@ -72,7 +72,7 @@ module TestBlockingAccept =
     /// port 5000: its descriptor.
     let private world (platform : SimulatedUnixPlatform) : int * UnixSystem<int, string, unit> =
         let system =
-            (UnixSystem.initial<int, string, unit> platform
+            (UnixSystem.initial platform
              |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)),
              [ 1..6 ])
             ||> List.fold (fun system name -> Threads.ensure name system)

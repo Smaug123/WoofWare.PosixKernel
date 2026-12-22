@@ -122,7 +122,7 @@ module TestFileSystemCommitCost =
 
     /// A machine of `platform` before boot, which on Linux lets one user hold
     /// an inotify instance in every process of the largest machine here.
-    let private image (platform : SimulatedUnixPlatform) : UnixBootImage<int, unit, unit> =
+    let private image (platform : SimulatedUnixPlatform) : UnixBootImage =
         match SimulatedUnixPlatform.flavour platform with
         | SimulatedUnixFlavour.Darwin -> UnixSystem.initial platform
         | SimulatedUnixFlavour.Linux ->

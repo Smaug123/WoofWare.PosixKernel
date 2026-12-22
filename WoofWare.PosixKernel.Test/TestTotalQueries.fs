@@ -64,7 +64,7 @@ module TestTotalQueries =
     let ``every public reader of a bare inode answers for an inode the filesystem does not hold`` () : unit =
         for platform in [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ] do
             let vfs =
-                UnixSystem.initial<int, string, unit> platform
+                UnixSystem.initial platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
                 |> UnixSystem.fileSystem
 

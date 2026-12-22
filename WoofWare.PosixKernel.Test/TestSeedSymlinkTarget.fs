@@ -46,21 +46,21 @@ module TestSeedSymlinkTarget =
         |> List.filter (EmulatedFileSystemType.isReportableUnder flavour)
         |> List.map EmulatedMount.defaultOf
 
-    let private image (platform : SimulatedUnixPlatform) (mount : EmulatedMount) : UnixBootImage<int, string, unit> =
-        UnixSystem.initial<int, string, unit> platform
+    let private image (platform : SimulatedUnixPlatform) (mount : EmulatedMount) : UnixBootImage =
+        UnixSystem.initial platform
         |> UnixBootImage.tryWithMount (Some mount)
         |> Configured.expectOk MountRefusal.describe
 
     let private trySeed
         (entries : Map<DirectoryEntryName, SeedEntry>)
-        (image : UnixBootImage<int, string, unit>)
-        : Result<UnixBootImage<int, string, unit>, FileSystemSeedFault>
+        (image : UnixBootImage)
+        : Result<UnixBootImage, FileSystemSeedFault>
         =
         UnixBootImage.tryWithFileSystem createdAt Owners.linuxDefault entries image
 
     /// Whether the seed holding just `/l` with a target of `length` bytes is
     /// admitted, as "ok", or the fault it is refused with.
-    let private seedAnswer (length : int) (image : UnixBootImage<int, string, unit>) : string =
+    let private seedAnswer (length : int) (image : UnixBootImage) : string =
         match trySeed (Map.ofList [ name "l", SeedEntry.Symlink (targetOfLength length, None) ]) image with
         | Ok _ -> "ok"
         | Error fault -> $"%A{fault}"
@@ -68,7 +68,7 @@ module TestSeedSymlinkTarget =
     /// What the `symlink(2)` or `symlinkat(2)` (from `AT_FDCWD`) of a target
     /// of `length` bytes at `/l` answers on a booted machine, as the probe
     /// prints it: "ok" with the link's `readlink` and `st_size`, or the errno.
-    let private syscallAnswer (at : bool) (length : int) (image : UnixBootImage<int, string, unit>) : string =
+    let private syscallAnswer (at : bool) (length : int) (image : UnixBootImage) : string =
         let system = Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
 
         let target = PathArg.ofText (String ('a', length))
@@ -268,7 +268,7 @@ module TestSeedSymlinkTarget =
                 ]
 
         for platform, flavour in flavours do
-            let image = UnixSystem.initial<int, string, unit> platform
+            let image = UnixSystem.initial platform
             let pathMax = PathLimits.pathMaxBytes (SimulatedUnixPlatform.pathLimits platform)
 
             trySeed (nested pathMax) image

@@ -349,7 +349,7 @@ module TestDirectorySize =
         (fsType : EmulatedFileSystemType)
         : int * UnixSystem<int, string, unit>
         =
-        let system : UnixBootImage<int, string, unit> = UnixSystem.initial platform
+        let system : UnixBootImage = UnixSystem.initial platform
 
 
         let system =

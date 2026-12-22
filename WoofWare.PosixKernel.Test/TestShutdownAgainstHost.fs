@@ -1938,7 +1938,7 @@ module TestShutdownAgainstHost =
     /// ignored, as the test host and the .NET runtime ignore it.
     let private kernelSystem (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         let system =
-            UnixSystem.initial<int, string, unit> platform
+            UnixSystem.initial platform
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.ensure 1
 

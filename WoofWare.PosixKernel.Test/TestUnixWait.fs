@@ -35,7 +35,7 @@ module TestUnixWait =
     /// anonymous inode, with an exclusive lock held through `locker`; and threads 1 to 4.
     let private world : UnixSystem<int, string, unit> * int * OpenFileDescriptionId * OpenFileDescriptionId =
         let system =
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let lockerFd, registry =
@@ -289,7 +289,7 @@ module TestUnixWait =
     [<Test>]
     let ``a woken waiter holds its exclusive queue until it finishes, whatever the client remembers`` () : unit =
         let system =
-            UnixSystem.initial<int, string, unit> SimulatedUnixPlatform.linuxX64
+            UnixSystem.initial SimulatedUnixPlatform.linuxX64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.ensure 1
             |> Threads.ensure 2
@@ -741,7 +741,7 @@ module TestUnixWait =
 
         for platform in [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ] do
             let system =
-                UnixSystem.initial<int, string, unit> platform
+                UnixSystem.initial platform
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
             let readFd, writeFd, system =

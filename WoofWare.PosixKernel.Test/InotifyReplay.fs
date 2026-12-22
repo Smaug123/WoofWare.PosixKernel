@@ -109,7 +109,7 @@ module internal InotifyReplay =
         (seed : (string * SeedEntry) list)
         : UnixSystem<int, string, unit>
         =
-        UnixSystem.initial<int, string, unit> platform
+        UnixSystem.initial platform
         |> UnixBootImage.tryWithInotifyLimits
             {
                 MaxUserInstances = 128

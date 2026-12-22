@@ -274,7 +274,7 @@ module TestUnmodelledException =
     let private platformGen : Gen<SimulatedUnixPlatform> = Gen.elements platforms
 
     let private booted (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
-        UnixSystem.initial<int, string, unit> platform
+        UnixSystem.initial platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     let private smallInt : Gen<int> = Gen.choose (-3, 40)
@@ -440,7 +440,7 @@ module TestUnmodelledException =
             600
             gen
             (fun (platform, choice, a, b, present) ->
-                let image = UnixSystem.initial<int, string, unit> platform
+                let image = UnixSystem.initial platform
 
                 match choice with
                 | 0 ->
