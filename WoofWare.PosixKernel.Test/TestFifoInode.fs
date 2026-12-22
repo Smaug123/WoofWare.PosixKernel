@@ -147,13 +147,18 @@ module TestFifoInode =
             (CpuId 0))
             image
 
+    let private pathOf (path : string) : PathArgumentBytes =
+        match path with
+        | "far/<ff>" -> PathArg.ofBytes [ byte 'f' ; byte 'a' ; byte 'r' ; byte '/' ; 0xffuy ]
+        | path -> PathArg.ofText path
+
     let private mkfifo
         (path : string)
         (mode : int)
         (system : UnixSystem<int, string, unit>)
         : SyscallAnswer * UnixSystem<int, string, unit>
         =
-        match UnixNamespace.tryMknod (Callers.leader system) (PathArg.ofText path) (fifoType ||| mode) 0u system with
+        match UnixNamespace.tryMknod (Callers.leader system) (pathOf path) (fifoType ||| mode) 0u system with
         | Ok answer -> answer
         | Error refusal -> failwith $"%s{context}: mkfifo(%s{path}) was refused: %s{MkNodRefusal.describe refusal}"
 
@@ -167,7 +172,7 @@ module TestFifoInode =
             UnixPathResolution.tryStat
                 (Callers.leader system)
                 SymlinkPolicy.NoFollowFinal
-                (PathArg.ofText path)
+                (pathOf path)
                 (UserBuffer.Mapped ())
                 system
         with
@@ -221,7 +226,7 @@ module TestFifoInode =
     let ``ORDER: a pathname that fails does so ahead of the mode, and leaves nothing`` () : unit =
         for envelope in envelopes do
             let rows = rows envelope "ORDER"
-            rows.Length |> shouldEqual (8 * 3)
+            rows.Length |> shouldEqual (9 * 3)
 
             for row in rows do
                 match row with
@@ -245,16 +250,45 @@ module TestFifoInode =
         let system = boot envelope 0
 
         let attempt (path : string) (mode : int) =
-            UnixNamespace.tryMknod (Callers.leader system) (PathArg.ofText path) (fifoType ||| mode) 0u system
+            UnixNamespace.tryMknod (Callers.leader system) (pathOf path) (fifoType ||| mode) 0u system
             |> Result.map fst
 
         attempt "far/n" 0o2644
+        |> shouldEqual (Error MkNodRefusal.PrivilegedSetGroupIdFifo)
+
+        attempt "far/<ff>" 0o2644
         |> shouldEqual (Error MkNodRefusal.PrivilegedSetGroupIdFifo)
 
         attempt "far/n" 0o644 |> shouldEqual (Ok (SyscallAnswer.Completed 0L))
         attempt "own/n" 0o2644 |> shouldEqual (Ok (SyscallAnswer.Completed 0L))
 
     // ------------------------------------------------------------ calls on one
+
+    let private setTimes
+        (envelope : Envelope)
+        (path : string)
+        (access : int64)
+        (modification : int64)
+        (system : UnixSystem<int, string, unit>)
+        : UnixSystem<int, string, unit>
+        =
+        let at (seconds : int64) : TimespecFields =
+            {
+                Seconds = seconds
+                Nanoseconds = 0L
+            }
+
+        match
+            UnixPathResolution.tryUtimensat
+                (Callers.leader system)
+                (AtDirectory.atFdCwd (SimulatedUnixPlatform.flavour envelope.Platform))
+                (NullablePathArgument.NotNull (PathArg.ofText path))
+                (TimesArgument.Fields (at access, at modification))
+                0
+                system
+        with
+        | Ok (SyscallAnswer.Completed _, system) -> system
+        | other -> failwith $"%s{context}: utimensat(%s{path}): %A{other}"
 
     /// Makes the probe's call `label` of `p`: its answer, the system after it,
     /// and where the object is then. `None` where this library has no such
@@ -407,7 +441,17 @@ module TestFifoInode =
                         | Ok (SyscallAnswer.Completed _, system) -> system
                         | other -> failwith $"%s{context}: chmod: %A{other}"
 
-                    let before = (lstat "p" system).Value
+                    // The times the probe set, a second apart on the FIFO and
+                    // on what stands beside it, and then a clock which has
+                    // moved on, so that no call's "now" is one of them.
+                    let system =
+                        [ "p", 0L ; "other", 1L ; "dir", 1L ]
+                        |> List.fold
+                            (fun system (path, later) ->
+                                setTimes envelope path (1_000_000_000L + later) (1_200_000_000L + later) system
+                            )
+                            system
+                        |> UnixSystem.advanceClock 1_800_000_000_000_000_000L
 
                     match call envelope label system with
                     | None -> ()
@@ -419,24 +463,16 @@ module TestFifoInode =
                         match lstat look after with
                         | None -> "gone"
                         | Some status ->
-                            let atime =
-                                if status.AccessTime = before.AccessTime then
-                                    0L
-                                else
-                                    UnixTimestamp.seconds status.AccessTime
-
-                            let mtime =
-                                if status.ModificationTime = before.ModificationTime then
-                                    "same"
-                                else
-                                    "moved"
+                            let time (time : UnixTimestamp) : string =
+                                let seconds = UnixTimestamp.seconds time
+                                if seconds > 1_700_000_000L then "now" else $"%d{seconds}"
 
                             let fileType = Convert.ToString (status.Mode >>> 12, 8)
                             let mode = Convert.ToString(status.Mode &&& 0o7777, 8).PadLeft (4, '0')
 
                             // This library reports no `st_blocks`, which was 0
                             // in every row.
-                            $"type=%s{fileType},mode=%s{mode},nlink=%d{status.LinkCount},size=%d{status.Size},blocks=0,blksize=%d{status.IoBlockSize |> Option.defaultValue -1L},rdev=%d{status.SpecialFileDevice},atime=%d{atime},mtime=%s{mtime}"
+                            $"type=%s{fileType},mode=%s{mode},nlink=%d{status.LinkCount},size=%d{status.Size},blocks=0,blksize=%d{status.IoBlockSize |> Option.defaultValue -1L},rdev=%d{status.SpecialFileDevice},atime=%s{time status.AccessTime},mtime=%s{time status.ModificationTime}"
 
                     (envelope.Resource, label, $"%s{answer}:%s{state}")
                     |> shouldEqual (envelope.Resource, label, measured)

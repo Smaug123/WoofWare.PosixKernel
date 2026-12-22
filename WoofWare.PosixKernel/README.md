@@ -476,8 +476,8 @@ Darwin's C library implements it with `setattrlist(2)` instead, which answers a 
 | one entry of `getdents(2)` or `getdirentries(2)`, without its byte layout | `UnixNamespace.readDirectoryEntry (caller : Caller) (fd : int)` | `ReadDirectoryAnswer * UnixSystem` |
 | `mkdir(2)` | `UnixNamespace.mkdir (caller : Caller) (path : PathArgumentBytes) (mode : int)` | `SyscallAnswer * UnixSystem` |
 | `mkdirat(2)` | `UnixNamespace.mkdirat (caller : Caller) (dirfd : int) (path : PathArgumentBytes) (mode : int)` | `SyscallAnswer * UnixSystem` |
-| `mknod(2)`, regular files only | `UnixNamespace.mknod (caller : Caller) (path : PathArgumentBytes) (mode : int) (dev : uint32)` | `SyscallAnswer * UnixSystem` |
-| `mknodat(2)`, regular files only | `UnixNamespace.mknodat (caller : Caller) (dirfd : int) (path : PathArgumentBytes) (mode : int) (dev : uint32)` | `SyscallAnswer * UnixSystem` |
+| `mknod(2)`, regular files and FIFOs only | `UnixNamespace.mknod (caller : Caller) (path : PathArgumentBytes) (mode : int) (dev : uint32)` | `SyscallAnswer * UnixSystem` |
+| `mknodat(2)`, regular files and FIFOs only | `UnixNamespace.mknodat (caller : Caller) (dirfd : int) (path : PathArgumentBytes) (mode : int) (dev : uint32)` | `SyscallAnswer * UnixSystem` |
 | `unlink(2)` | `UnixNamespace.unlink (caller : Caller) (path : PathArgumentBytes)` | `SyscallAnswer * UnixSystem` |
 | `rmdir(2)` | `UnixNamespace.rmdir (caller : Caller) (path : PathArgumentBytes)` | `SyscallAnswer * UnixSystem` |
 | `unlinkat(2)` | `UnixNamespace.unlinkat (caller : Caller) (dirfd : int) (path : PathArgumentBytes) (flags : int)` | `SyscallAnswer * UnixSystem` |
@@ -505,7 +505,7 @@ Two names might be equivalent when they decompose to the same ASCII, or when eac
 So `café.txt` and `naïve.txt` can share a Darwin directory, but `é` and `中` cannot.
 
 `mknod` of `S_IFIFO`, which is what a C library's `mkfifo` makes, makes a FIFO (`InodeContent.Fifo`), which a directory entry reports as `DirectoryEntryKind.Fifo`.
-Every call that names one but `open` treats it as a real kernel does; opening one is refused.
+Opening one is refused, and so is the question whether Darwin's root may execute one (`X_OK`), which has not been measured; the other calls that take a path answer for it.
 
 An inode may also be a socket file (`InodeContent.Socket`), which a directory entry reports as `DirectoryEntryKind.Socket`.
 Nothing produces one yet: `mknod` of `S_IFSOCK`, and a Unix-domain `bind`, are refused.

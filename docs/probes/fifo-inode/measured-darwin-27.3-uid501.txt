@@ -227,42 +227,45 @@ ORDER	far/none/n	02755	ENOENT	nothing
 ORDER	far/f/n	00644	ENOTDIR	nothing
 ORDER	far/f/n	02644	ENOTDIR	nothing
 ORDER	far/f/n	02755	ENOTDIR	nothing
-CALL	stat	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	chmod7777	ok:type=1,mode=5777,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ok:type=10,mode=5777,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	chmod2755	ok:type=1,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ok:type=10,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	chmod1644	ok:type=1,mode=1644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ok:type=10,mode=1644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	chown-self@6755	ok:type=1,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ok:type=10,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	chown-self@2644	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	chgrp-self@6755	ok:type=1,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ok:type=10,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	access-r	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	access-w	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	access-x	EACCES:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	EACCES:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	access-x@0755	ok:type=1,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ok:type=10,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	access-x@0010	EACCES:type=1,mode=0010,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	EACCES:type=10,mode=0010,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	access-rw@0200	EACCES:type=1,mode=0200,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	EACCES:type=10,mode=0200,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	access-r@0000	EACCES:type=1,mode=0000,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	EACCES:type=10,mode=0000,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	access-w@0000	EACCES:type=1,mode=0000,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	EACCES:type=10,mode=0000,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	utimes	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1500000000,mtime=moved	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1500000000,mtime=moved
-CALL	utimes@0000	ok:type=1,mode=0000,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1500000000,mtime=moved	ok:type=10,mode=0000,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1500000000,mtime=moved
-CALL	link	ok:type=1,mode=0644,nlink=2,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ok:type=10,mode=0644,nlink=2,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	rename	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	rename-over-file	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	file-over	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	rename-over-dir	EISDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	EISDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	dir-over	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
+ORDER	far/<ff>	00644	EILSEQ	nothing
+ORDER	far/<ff>	02644	EPERM	nothing
+ORDER	far/<ff>	02755	EPERM	nothing
+CALL	stat	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	chmod7777	ok:type=1,mode=5777,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=5777,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	chmod2755	ok:type=1,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	chmod1644	ok:type=1,mode=1644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=1644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	chown-self@6755	ok:type=1,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	chown-self@2644	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	chgrp-self@6755	ok:type=1,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	access-r	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	access-w	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	access-x	EACCES:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EACCES:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	access-x@0755	ok:type=1,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0755,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	access-x@0010	EACCES:type=1,mode=0010,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EACCES:type=10,mode=0010,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	access-rw@0200	EACCES:type=1,mode=0200,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EACCES:type=10,mode=0200,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	access-r@0000	EACCES:type=1,mode=0000,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EACCES:type=10,mode=0000,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	access-w@0000	EACCES:type=1,mode=0000,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EACCES:type=10,mode=0000,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	utimes	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1500000000,mtime=1600000000	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1500000000,mtime=1600000000
+CALL	utimes@0000	ok:type=1,mode=0000,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1500000000,mtime=1600000000	ok:type=10,mode=0000,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1500000000,mtime=1600000000
+CALL	link	ok:type=1,mode=0644,nlink=2,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0644,nlink=2,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	rename	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	rename-over-file	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	file-over	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000001,mtime=1200000001	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000001,mtime=1200000001
+CALL	rename-over-dir	EISDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EISDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	dir-over	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
 CALL	unlink	ok:gone	ok:gone
-CALL	rmdir	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	mkdir	EEXIST:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	EEXIST:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	symlink	EEXIST:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	EEXIST:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	readlink	EINVAL:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	EINVAL:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	chdir	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	opendir	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	truncate	EINVAL:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	stat-under	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	stat-slash	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	creat-excl	EEXIST:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	EEXIST:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	open-directory	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	open-nofollow-directory	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	clonefile	EINVAL:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same
-CALL	d_type	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same,d_type=1	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=0,mtime=same,d_type=8
+CALL	rmdir	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	mkdir	EEXIST:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EEXIST:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	symlink	EEXIST:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EEXIST:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	readlink	EINVAL:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EINVAL:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	chdir	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	opendir	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	truncate	EINVAL:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=now
+CALL	stat-under	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	stat-slash	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	creat-excl	EEXIST:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	EEXIST:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	open-directory	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	open-nofollow-directory	ENOTDIR:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ENOTDIR:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	clonefile	EINVAL:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000
+CALL	d_type	ok:type=1,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000,d_type=1	ok:type=10,mode=0644,nlink=1,size=0,blocks=0,blksize=4096,rdev=0,atime=1000000000,mtime=1200000000,d_type=8
 DONE

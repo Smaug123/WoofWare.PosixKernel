@@ -2104,7 +2104,8 @@ module UnixNamespace =
         |> Refusal.orRaise "UnixNamespace.mkdirat" PathRefusal.kind PathRefusal.describe
 
     /// Bind a new FIFO under `name` in `directory`, for a `mknod` of `mode`
-    /// whose every other check has passed.
+    /// whose checks have passed, but for its mode's and then whether the
+    /// filesystem admits `name`.
     let private createFifo<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (operation : string)
@@ -2133,6 +2134,10 @@ module UnixNamespace =
         | FifoMode.Fails error -> Ok (SyscallAnswer.Failed error, system)
         | FifoMode.Refused refusal -> Error refusal
         | FifoMode.Made permissions ->
+
+        if not (BindableEntryNames.admits (SimulatedUnixPlatform.bindableEntryNames platform) name) then
+            Ok (SyscallAnswer.Failed UnixError.EILSEQ, system)
+        else
 
         let now = UnixMachineState.realtime system.Scheduling system.Machine
 
@@ -2192,12 +2197,24 @@ module UnixNamespace =
 
         // Measured (`mknodat-rules.c`, PATH and MODE): past the walk, a
         // regular file is decided, and made, exactly as `open(O_CREAT|O_EXCL)`
-        // decides and makes it.
+        // decides and makes it. So is a FIFO, but that its mode comes ahead of
+        // the last of those checks, whether the filesystem admits the name
+        // (`fifo-inode.c`, ORDER): Darwin's EPERM for the mode beats EILSEQ.
+        // `createFifo` makes that check.
+        let bindable =
+            match node with
+            | MkNodNode.Fifo -> BindableEntryNames.AnyBytes
+            | MkNodNode.RegularFile
+            | MkNodNode.Socket
+            | MkNodNode.CharacterDevice _
+            | MkNodNode.BlockDevice _
+            | MkNodNode.Invalid -> SimulatedUnixPlatform.bindableEntryNames platform
+
         let creation =
             CreatingOpenRules.verdict
                 rules
                 system.Machine.ProtectedFiles
-                (SimulatedUnixPlatform.bindableEntryNames platform)
+                bindable
                 credentials
                 true
                 true
@@ -2320,7 +2337,8 @@ module UnixNamespace =
     /// set-user-ID, set-group-ID and sticky bits which the umask leaves, where
     /// a file loses them; but where a set-group-ID bit would be left on a FIFO
     /// of a group the caller is not in, the call is EPERM, after every other
-    /// check, and refused for a privileged caller.
+    /// check but that of the name's encoding (EILSEQ), and refused for a
+    /// privileged caller.
     ///
     /// Refuses, once every check that would fail the call has passed, to
     /// make a socket or a device node, neither of which this library

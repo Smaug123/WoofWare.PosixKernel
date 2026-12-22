@@ -78,7 +78,7 @@ type MkNodRules =
     /// A FIFO keeps all twelve permission bits of its mode under the umask,
     /// where a file keeps nine. If a set-group-ID bit is among them, a caller
     /// without privilege who is not in the FIFO's group, which is its
-    /// directory's, is answered EPERM, after every other check. This library
+    /// directory's, is answered EPERM, after every other check but EILSEQ's. This library
     /// refuses a privileged caller there.
     | PrivilegeBeforePath
 
@@ -296,7 +296,7 @@ module internal MkNodRules =
         // plain and set-group-ID directories of the caller's group and of
         // another: on Linux 6.18.5, root and uid 1000, a FIFO always has the
         // mode a file has; on Darwin 27.3, uid 501, it has every bit the umask
-        // leaves, or EPERM. ORDER: that EPERM comes after EEXIST, ENOENT,
+        // leaves, or EPERM. ORDER: that EPERM comes ahead of EILSEQ and after EEXIST, ENOENT,
         // ENOTDIR and EACCES, and leaves no name.
         match rules with
         | MkNodRules.TypeBeforePath ->

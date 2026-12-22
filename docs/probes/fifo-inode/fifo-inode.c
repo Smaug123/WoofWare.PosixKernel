@@ -15,14 +15,17 @@
 //   CALL <call> <fifo> <file>
 //       A call on an object of mode 0644, or of the mode after an "@", made
 //       afresh: "ok" or the errno's name, then what lstat reports after it.
-//       atime is 0 where the call did not move it.
+//       Before the call the object's access time is set to 1000000000 and its
+//       modification time to 1200000000, and those of the file and directory
+//       beside it to 1000000001 and 1200000001; "now" is a time the call set
+//       from the clock.
 //
 //   ORDER <path> <mode> <fifo> <left>
 //       mkfifo under umask 0 of pathnames that fail for a reason of their own,
 //       in a directory whose group the caller is not in, with and without a
 //       set-group-ID bit in the mode; and whether lstat finds anything there
 //       afterwards. far/shut is a directory of mode 0555, far/d one of mode
-//       0777, far/f a file.
+//       0777, far/f a file, and "far/<ff>" a name that is one byte 0xff.
 //
 // On Linux far/ and farsg/ must exist, mode 0777 and 02777, before the probe
 // runs, with a group the caller is not in. Darwin gives a directory the group
@@ -43,8 +46,8 @@
 // What they say: on Linux a FIFO has the mode a file made by the same call
 // would have. On Darwin it keeps every permission bit the umask leaves, where
 // a file loses the set-ID and sticky bits, but a set-group-ID bit left in a
-// group the caller is not in is EPERM, after every other check, and makes
-// nothing. After that a FIFO answers every call here as a file does, but
+// group the caller is not in is EPERM, after every other check but EILSEQ's,
+// and makes nothing. After that a FIFO answers every call here as a file does, but
 // truncate and clonefile, which are EINVAL.
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -81,6 +84,7 @@ static const char *en(int e) {
     case ENOTDIR: return "ENOTDIR";
     case EISDIR: return "EISDIR";
     case EINVAL: return "EINVAL";
+    case EILSEQ: return "EILSEQ";
     case ELOOP: return "ELOOP";
     case ENXIO: return "ENXIO";
     case ESPIPE: return "ESPIPE";
@@ -213,6 +217,15 @@ static int make_call(const char *n, const char **look, char *extra, size_t extra
     exit(2);
 }
 
+// A time the probe set, or "now" for any later one.
+static void seconds(char *out, size_t size, struct timespec time) {
+    if (time.tv_sec > 1700000000) {
+        snprintf(out, size, "now");
+    } else {
+        snprintf(out, size, "%lld", (long long)time.tv_sec);
+    }
+}
+
 static void call_answer(int fifo, const struct call *c, char *out, size_t size) {
     int error = make(fifo, "p", 0600);
     if (error != 0) {
@@ -226,8 +239,11 @@ static void call_answer(int fifo, const struct call *c, char *out, size_t size) 
         die("make other");
     }
     if (mkdir("dir", 0755) != 0) die("mkdir dir");
-    struct stat before, after;
-    if (lstat("p", &before) != 0) die("lstat p");
+    struct timespec mine[2] = {{1000000000, 0}, {1200000000, 0}}, beside[2] = {{1000000001, 0}, {1200000001, 0}};
+    if (utimensat(AT_FDCWD, "p", mine, 0) != 0) die("times of p");
+    if (utimensat(AT_FDCWD, "other", beside, 0) != 0) die("times of other");
+    if (utimensat(AT_FDCWD, "dir", beside, 0) != 0) die("times of dir");
+    struct stat after;
 
     const char *look = "p";
     char extra[32] = "";
@@ -239,9 +255,10 @@ static void call_answer(int fifo, const struct call *c, char *out, size_t size) 
     if (lstat(look, &after) != 0) {
         snprintf(out, size, "%s:gone", answer);
     } else {
-        long long atime = after.ATIME.tv_sec == before.ATIME.tv_sec ? 0 : (long long)after.ATIME.tv_sec;
-        const char *mtime = after.MTIME.tv_sec == before.MTIME.tv_sec ? "same" : "moved";
-        snprintf(out, size, "%s:type=%o,mode=%04o,nlink=%d,size=%lld,blocks=%lld,blksize=%ld,rdev=%lld,atime=%lld,mtime=%s%s",
+        char atime[32], mtime[32];
+        seconds(atime, sizeof atime, after.ATIME);
+        seconds(mtime, sizeof mtime, after.MTIME);
+        snprintf(out, size, "%s:type=%o,mode=%04o,nlink=%d,size=%lld,blocks=%lld,blksize=%ld,rdev=%lld,atime=%s,mtime=%s%s",
                  answer, (unsigned)(after.st_mode >> 12), (unsigned)(after.st_mode & 07777), (int)after.st_nlink,
                  (long long)after.st_size, (long long)after.st_blocks, (long)after.st_blksize,
                  (long long)after.st_rdev, atime, mtime, extra);
@@ -298,7 +315,7 @@ int main(void) {
     if (mkdir("far/d", 0777) != 0) die("mkdir far/d");
     int seeded = make(0, "far/f", 0644);
     if (seeded != 0) die("make far/f");
-    static const char *paths[] = {"far/n", "far/n/", "far/f", "far/f/", "far/d", "far/shut/n", "far/none/n", "far/f/n"};
+    static const char *paths[] = {"far/n", "far/n/", "far/f", "far/f/", "far/d", "far/shut/n", "far/none/n", "far/f/n", "far/\xff"};
     static const mode_t order_modes[] = {0644, 02644, 02755};
     for (size_t p = 0; p < sizeof paths / sizeof *paths; p++) {
         for (size_t m = 0; m < sizeof order_modes / sizeof *order_modes; m++) {
@@ -306,7 +323,8 @@ int main(void) {
             struct stat left;
             int found = lstat(paths[p], &left);
             const char *answer = en(error);
-            printf("ORDER\t%s\t%05o\t%s\t%s\n", paths[p], (unsigned)order_modes[m], answer,
+            const char *shown = strcmp(paths[p], "far/\xff") == 0 ? "far/<ff>" : paths[p];
+            printf("ORDER\t%s\t%05o\t%s\t%s\n", shown, (unsigned)order_modes[m], answer,
                    found == 0 ? "there" : "nothing");
             if (error == 0) unlink(paths[p]);
         }
