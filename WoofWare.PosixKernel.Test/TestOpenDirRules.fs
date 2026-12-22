@@ -130,7 +130,7 @@ module TestOpenDirRules =
             |> Answered.errno
         with
         | Error error -> OpenDirVerdict.Refuse error
-        | Ok resolution -> OpenDirRules.verdict (Owners.caller privilege) resolution tree
+        | Ok resolution -> OpenDirRules.verdict (Owners.caller privilege) false resolution tree
 
     let private linux : SimulatedUnixPlatform = SimulatedUnixPlatform.linuxX64
 

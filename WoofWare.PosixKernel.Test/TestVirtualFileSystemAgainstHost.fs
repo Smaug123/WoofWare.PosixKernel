@@ -2269,7 +2269,7 @@ module TestVirtualFileSystemAgainstHost =
         | Error error -> OpenDirOutcome.Failed (hostErrno error)
         | Ok resolution ->
 
-        match OpenDirRules.verdict (Owners.caller (hostPrivilege ())) resolution vfs with
+        match OpenDirRules.verdict (Owners.caller (hostPrivilege ())) false resolution vfs with
         | OpenDirVerdict.Refuse error -> OpenDirOutcome.Failed (hostErrno error)
         | OpenDirVerdict.Open _ -> OpenDirOutcome.Opened
 
