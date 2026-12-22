@@ -81,6 +81,7 @@
     "probes/darwin-root/credentials.c",
     "probes/darwin-root/port-range.c",
     "probes/darwin-root/root-files.c",
+    "probes/darwin-chflags/chflags-darwin.c",
     "probes/darwin-futimens/futimens-darwin.c",
     "probes/devfs-darwin/devfs-darwin.c",
     "probes/kevent-size/kevent-size.c",

@@ -693,6 +693,12 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
     /// `times` holds the fields the caller stored. On Linux `futimens` is a
     /// `UTimensAt`.
     | FUTimens of fd : int * times : TimesArgument
+    /// Darwin's `lchflags(2)`, as `UnixPathResolution.lchflags` makes it.
+    /// `flags` is raw.
+    | LChFlags of path : PathArgumentBytes * flags : uint32
+    /// Darwin's `fchflags(2)`, as `UnixPathResolution.fchflags` makes it.
+    /// `flags` is raw.
+    | FChFlags of fd : int * flags : uint32
 
 /// What `UnixSystem.step` answers for a `Syscall.Nanosleep`: what
 /// `SteppedCall.Nanosleep` holds.
@@ -1075,6 +1081,10 @@ type SteppedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Hand
     | GetHostName of answer : GetHostNameAnswer
     /// What `UnixPathResolution.futimens` answers.
     | FUTimens of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
+    /// What `UnixPathResolution.lchflags` answers.
+    | LChFlags of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
+    /// What `UnixPathResolution.fchflags` answers.
+    | FChFlags of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
 
 [<RequireQualifiedAccess>]
 module SteppedCall =
@@ -1123,6 +1133,8 @@ module SteppedCall =
         | SteppedCall.FChOwnAt (_, system)
         | SteppedCall.UTimensAt (_, system)
         | SteppedCall.FUTimens (_, system)
+        | SteppedCall.LChFlags (_, system)
+        | SteppedCall.FChFlags (_, system)
         | SteppedCall.ChDir (_, system)
         | SteppedCall.Open (_, system)
         | SteppedCall.OpenAt (_, system)

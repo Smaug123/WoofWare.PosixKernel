@@ -449,6 +449,8 @@ A `DescriptorAnswer` is the descriptor a call that makes one returns (`Descripto
 | `fchownat(2)` | `UnixPathResolution.fchownat (caller : Caller) (dirfd : int) (path : PathArgumentBytes) (user : UserId option) (group : GroupId option) (flags : int)` | `SyscallAnswer * UnixSystem` |
 | `utimensat(2)`, and Linux's `futimens(3)` | `UnixPathResolution.utimensat (caller : Caller) (dirfd : int) (path : NullablePathArgument) (times : TimesArgument) (flags : int)` | `SyscallAnswer * UnixSystem` |
 | Darwin's `futimens(3)` | `UnixPathResolution.futimens (caller : Caller) (fd : int) (times : TimesArgument)` | `SyscallAnswer * UnixSystem` |
+| Darwin's `lchflags(2)`, of `UF_HIDDEN` only | `UnixPathResolution.lchflags (caller : Caller) (path : PathArgumentBytes) (flags : uint32)` | `SyscallAnswer * UnixSystem` |
+| Darwin's `fchflags(2)`, of `UF_HIDDEN` only | `UnixPathResolution.fchflags (caller : Caller) (fd : int) (flags : uint32)` | `SyscallAnswer * UnixSystem` |
 | `statfs(2)` | `UnixPathResolution.statfs (caller : Caller) (path : PathArgumentBytes) (destination : UserBuffer)` | `FileSystemStatisticsAnswer` |
 | `fstatfs(2)` | `UnixPathResolution.fstatfs (caller : Caller) (fd : int) (destination : UserBuffer)` | `FileSystemStatisticsAnswer` |
 | `getcwd(3)` | `UnixPathResolution.getcwd (caller : Caller) (destination : UserBuffer) (capacity : uint64)` | `GetCwdAnswer` |

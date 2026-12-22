@@ -1686,12 +1686,14 @@ module TestUnixSystemStep =
                                         }
                                 Times = InodeTimes.createdAt epoch
                                 Owner = owner
+                                Hidden = false
                             }
                             fifo,
                             {
                                 Content = InodeContent.Fifo (PermissionBits.parseOrFail context 0o640)
                                 Times = InodeTimes.createdAt epoch
                                 Owner = owner
+                                Hidden = false
                             }
                         ])
                     rootInode

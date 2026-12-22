@@ -84,6 +84,7 @@
     <Compile Include="FileSystem\AccessRules.fs"/>
     <Compile Include="FileSystem\AttributeChangeRules.fs"/>
     <Compile Include="FileSystem\TimestampChangeRules.fs"/>
+    <Compile Include="FileSystem\FileFlagRules.fs"/>
     <Compile Include="FileSystem\OwnerChangeRules.fs"/>
     <Compile Include="Networking\UnconnectedSocketRules.fs"/>
     <Compile Include="SimulatedUnixPlatform.fs" />

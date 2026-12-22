@@ -475,6 +475,7 @@ module VirtualFileSystem =
                                     }
                             Times = InodeTimes.createdAt now
                             Owner = rootOwner
+                            Hidden = false
                         }
                     ]
             Root = firstInode
@@ -831,6 +832,7 @@ module VirtualFileSystem =
                             Content = content
                             Times = InodeTimes.createdAt now
                             Owner = owner
+                            Hidden = false
                         }
                         vfs.Inodes
                 NextInode = InodeNumber (raw + 1L)
@@ -1019,6 +1021,7 @@ module VirtualFileSystem =
                             }
                     Times = InodeTimes.contentsChangedAt now existing.Times
                     Owner = existing.Owner
+                    Hidden = existing.Hidden
                 }
 
             Ok
@@ -1109,8 +1112,8 @@ module VirtualFileSystem =
 
     /// Create a regular file under `name` in `directory` holding the contents of
     /// the regular file at `source`, with `permissions` and owned by `owner`,
-    /// whose `atime`, `mtime` and birth time are `source`'s and whose `ctime`
-    /// is `now`. `source` itself does not change.
+    /// whose `atime`, `mtime`, birth time and `UF_HIDDEN` are `source`'s and
+    /// whose `ctime` is `now`. `source` itself does not change.
     ///
     /// Partial in `source`, which must name a regular file this filesystem
     /// contains. Fails as `createFile` does when `directory` cannot take the
@@ -1125,12 +1128,13 @@ module VirtualFileSystem =
         (vfs : VirtualFileSystem)
         : Result<InodeNumber * VfsMutation, UnixError>
         =
-        let contents, sourceTimes =
+        let contents, sourceTimes, hidden =
             match Map.tryFind source vfs.Inodes with
             | Some {
                        Content = InodeContent.RegularFile (contents, _)
                        Times = times
-                   } -> contents, times
+                       Hidden = hidden
+                   } -> contents, times, hidden
             | Some _ ->
                 failwith
                     $"VirtualFileSystem.cloneFile: inode %O{source} is not a regular file; only a regular file's contents can be cloned here (this is a bug in the caller)."
@@ -1159,6 +1163,7 @@ module VirtualFileSystem =
                                         StatusChange = now
                                         Birth = sourceTimes.Birth
                                     }
+                                Hidden = hidden
                             }
                         ))
                         allocated.Inodes
@@ -1346,6 +1351,7 @@ module VirtualFileSystem =
                         }
                 Times = InodeTimes.contentsChangedAt now existing.Times
                 Owner = existing.Owner
+                Hidden = existing.Hidden
             }
 
         let inodes = Map.add directory updated vfs.Inodes
@@ -1657,6 +1663,7 @@ module VirtualFileSystem =
                                 }
                         Times = InodeTimes.contentsChangedAt now existing.Times
                         Owner = existing.Owner
+                        Hidden = existing.Hidden
                     }
                     vfs.Inodes
             else
@@ -1675,6 +1682,7 @@ module VirtualFileSystem =
                             }
                     Times = InodeTimes.contentsChangedAt now source.Times
                     Owner = source.Owner
+                    Hidden = source.Hidden
                 }
             |> Map.add
                 destinationDirectory
@@ -1686,6 +1694,7 @@ module VirtualFileSystem =
                             }
                     Times = InodeTimes.contentsChangedAt now destination.Times
                     Owner = destination.Owner
+                    Hidden = destination.Hidden
                 }
 
         // The moved inode's `ctime` moves and its `mtime` does not: what changed
@@ -1722,6 +1731,7 @@ module VirtualFileSystem =
                     Content = content
                     Times = InodeTimes.statusChangedAt now existing.Times
                     Owner = existing.Owner
+                    Hidden = existing.Hidden
                 }
                 inodes
 
@@ -2552,6 +2562,39 @@ module VirtualFileSystem =
                             Times = InodeTimes.statusChangedAt now entry.Times
                         }
                         vfs.Inodes
+            }
+            [ FsChange.AttributesChanged inode ]
+
+    /// Give the inode at `inode` this `UF_HIDDEN`, moving its status-change time
+    /// to `now` and no other time.
+    ///
+    /// Partial in the inode, which must be one this filesystem contains.
+    let internal setHidden
+        (inode : InodeNumber)
+        (hidden : bool)
+        (now : UnixTimestamp)
+        (vfs : VirtualFileSystem)
+        : VfsMutation
+        =
+        match Map.tryFind inode vfs.Inodes with
+        | None ->
+            failwith
+                $"VirtualFileSystem.setHidden: inode %O{inode} is not in this filesystem. The caller resolved a path or a descriptor to it, and a descriptor outliving its inode means an unlink removed a still-open file (this is a bug in the caller)."
+        | Some entry ->
+
+        let changed =
+            { entry with
+                Hidden = hidden
+                Times =
+                    { entry.Times with
+                        StatusChange = now
+                    }
+            }
+
+        mutation
+            vfs
+            { vfs with
+                Inodes = Map.add inode changed vfs.Inodes
             }
             [ FsChange.AttributesChanged inode ]
 

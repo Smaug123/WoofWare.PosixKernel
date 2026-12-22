@@ -33,6 +33,8 @@ type internal SyscallRefusal<'Thread, 'Address> =
     | FChOwnAt of FChOwnAtRefusal
     | UTimensAt of UTimensAtRefusal
     | FUTimens of FUTimensRefusal
+    | LChFlags of ChFlagsRefusal
+    | FChFlags of ChFlagsRefusal
     | StatFs of StatFsRefusal
     | GetCwd of GetCwdRefusal
     | ChDir of PathRefusal
@@ -144,6 +146,8 @@ module internal SyscallRefusal =
         | SyscallRefusal.FChOwnAt refusal -> $"fchownat: %s{FChOwnAtRefusal.describe refusal}"
         | SyscallRefusal.UTimensAt refusal -> $"utimensat: %s{UTimensAtRefusal.describe refusal}"
         | SyscallRefusal.FUTimens refusal -> $"futimens: %s{FUTimensRefusal.describe refusal}"
+        | SyscallRefusal.LChFlags refusal -> $"lchflags: %s{ChFlagsRefusal.describe refusal}"
+        | SyscallRefusal.FChFlags refusal -> $"fchflags: %s{ChFlagsRefusal.describe refusal}"
         | SyscallRefusal.StatFs refusal -> $"statfs: %s{StatFsRefusal.describe refusal}"
         | SyscallRefusal.GetCwd refusal -> $"getcwd: %s{GetCwdRefusal.describe refusal}"
         | SyscallRefusal.ChDir refusal -> $"chdir: %s{PathRefusal.describe refusal}"
@@ -251,6 +255,8 @@ module internal SyscallRefusal =
         | SyscallRefusal.FChOwnAt inner -> FChOwnAtRefusal.kind inner
         | SyscallRefusal.UTimensAt inner -> UTimensAtRefusal.kind inner
         | SyscallRefusal.FUTimens inner -> FUTimensRefusal.kind inner
+        | SyscallRefusal.LChFlags inner -> ChFlagsRefusal.kind inner
+        | SyscallRefusal.FChFlags inner -> ChFlagsRefusal.kind inner
         | SyscallRefusal.StatFs inner -> StatFsRefusal.kind inner
         | SyscallRefusal.GetCwd inner -> GetCwdRefusal.kind inner
         | SyscallRefusal.ChDir inner -> PathRefusal.kind inner
@@ -1832,6 +1838,14 @@ module UnixSystem =
             UnixPathResolution.tryFutimens caller fd times system
             |> Result.map SteppedCall.FUTimens
             |> Result.mapError SyscallRefusal.FUTimens
+        | Syscall.LChFlags (path, flags) ->
+            UnixPathResolution.tryLchflags caller path flags system
+            |> Result.map SteppedCall.LChFlags
+            |> Result.mapError SyscallRefusal.LChFlags
+        | Syscall.FChFlags (fd, flags) ->
+            UnixPathResolution.tryFchflags caller fd flags system
+            |> Result.map SteppedCall.FChFlags
+            |> Result.mapError SyscallRefusal.FChFlags
         | Syscall.StatFs (path, destination) ->
             UnixPathResolution.tryStatfs caller path destination system
             |> Result.map SteppedCall.StatFs
