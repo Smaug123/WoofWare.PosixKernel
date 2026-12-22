@@ -147,6 +147,13 @@ module TestFifoInode =
             (CpuId 0))
             image
 
+    /// As the probe's own `umask(2)` did, which keeps the bits its flavour
+    /// keeps.
+    let private setUmask (mask : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+        match UnixSystem.step (Callers.leader system) (Syscall.UMask mask) system with
+        | SteppedCall.UMask (_, system) -> system
+        | other -> failwith $"%s{context}: umask: %A{other}"
+
     let private pathOf (path : string) : PathArgumentBytes =
         match path with
         | "far/<ff>" -> PathArg.ofBytes [ byte 'f' ; byte 'a' ; byte 'r' ; byte '/' ; 0xffuy ]
@@ -184,14 +191,16 @@ module TestFifoInode =
     let ``MODE: a FIFO has the mode and group the probe saw`` () : unit =
         for envelope in envelopes do
             let rows = rows envelope "MODE"
-            // Four directories, ten modes and five umasks.
-            rows.Length |> shouldEqual (4 * 10 * 5)
+            // Four directories, ten modes and seven umasks.
+            rows.Length |> shouldEqual (4 * 10 * 7)
 
             for row in rows do
                 match row with
                 | [ directory ; mode ; umask ; measured ; _ ] ->
                     let answer, system =
-                        boot envelope (octal umask) |> mkfifo $"%s{directory}/n" (octal mode)
+                        boot envelope 0
+                        |> setUmask (octal umask)
+                        |> mkfifo $"%s{directory}/n" (octal mode)
 
                     let modelled =
                         match answer, lstat $"%s{directory}/n" system with
@@ -437,9 +446,24 @@ module TestFifoInode =
                     answer |> shouldEqual (SyscallAnswer.Completed 0L)
 
                     let system =
+                        match
+                            UnixPathResolution.tryChown
+                                (Callers.leader system)
+                                (PathArg.ofText "p")
+                                None
+                                (Some (gid envelope.Group))
+                                system
+                        with
+                        | Ok (SyscallAnswer.Completed _, system) -> system
+                        | other -> failwith $"%s{context}: chown: %A{other}"
+
+                    let system =
                         match UnixPathResolution.tryChmod (Callers.leader system) (PathArg.ofText "p") mode system with
                         | Ok (SyscallAnswer.Completed _, system) -> system
                         | other -> failwith $"%s{context}: chmod: %A{other}"
+
+                    // No set-ID bit was dropped on the way to the call.
+                    (lstat "p" system).Value.Mode &&& 0o7777 |> shouldEqual mode
 
                     // The times the probe set, a second apart on the FIFO and
                     // on what stands beside it, and then a clock which has

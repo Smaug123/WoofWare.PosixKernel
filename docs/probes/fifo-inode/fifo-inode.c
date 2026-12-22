@@ -13,7 +13,7 @@
 //       own/ (0777) and ownsg/ (02777) have the caller's group; far/ and
 //       farsg/ one the caller is not in.
 //   CALL <call> <fifo> <file>
-//       A call on an object of mode 0644, or of the mode after an "@", made
+//       A call on an object of the caller's group and of mode 0644, or of the mode after an "@", made
 //       afresh: "ok" or the errno's name, then what lstat reports after it.
 //       Before the call the object's access time is set to 1000000000 and its
 //       modification time to 1200000000, and those of the file and directory
@@ -232,7 +232,16 @@ static void call_answer(int fifo, const struct call *c, char *out, size_t size) 
         errno = error;
         die("make p");
     }
+    // Darwin gives "p" its directory's group, which the caller may not be in,
+    // and chmod would then drop a set-group-ID bit.
+    if (chown("p", (uid_t)-1, getegid()) != 0) die("chgrp p");
     if (chmod("p", c->mode) != 0) die("chmod p");
+    struct stat made;
+    if (lstat("p", &made) != 0) die("lstat p");
+    if ((made.st_mode & 07777) != c->mode) {
+        fprintf(stderr, "%s: p has mode %o\n", c->name, (unsigned)(made.st_mode & 07777));
+        exit(2);
+    }
     error = make(0, "other", 0644);
     if (error != 0) {
         errno = error;
@@ -297,7 +306,7 @@ int main(void) {
     }
 
     static const mode_t modes[] = {0, 0644, 0777, 01777, 02777, 04777, 07777, 02644, 02010, 06000};
-    static const mode_t umasks[] = {022, 0, 077, 0111, 0777};
+    static const mode_t umasks[] = {022, 0, 077, 0111, 0777, 02000, 07000};
     for (size_t d = 0; d < sizeof dirs / sizeof *dirs; d++) {
         for (size_t m = 0; m < sizeof modes / sizeof *modes; m++) {
             for (size_t k = 0; k < sizeof umasks / sizeof *umasks; k++) {

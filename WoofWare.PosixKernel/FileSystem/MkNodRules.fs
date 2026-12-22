@@ -292,7 +292,7 @@ module internal MkNodRules =
         (mode : int)
         : FifoMode
         =
-        // Measured by `fifo-inode.c` (MODE) for ten modes under five umasks, in
+        // Measured by `fifo-inode.c` (MODE) for ten modes under seven umasks, in
         // plain and set-group-ID directories of the caller's group and of
         // another: on Linux 6.18.5, root and uid 1000, a FIFO always has the
         // mode a file has; on Darwin 27.3, uid 501, it has every bit the umask
