@@ -167,17 +167,17 @@ module TestSymlink =
         =
         let image : UnixBootImage = UnixSystem.initial envelope.Platform
 
-        match UnixBootImage.tryWithFileSystem epoch (InodeOwner.ofProcess envelope.Credentials) seed image with
-        | Ok image ->
-            (Launched.bootWith
-                (Launched.credentials envelope.Credentials
-                 >> Launched.umask (bits umask)
-                 >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/c"))
-                UnixSystem.pipedStandardStreams
-                0
-                (CpuId 0))
-                image
-        | Error fault -> failwith $"%s{context}: could not build the probe's cell: %A{fault}"
+        let image =
+            UnixBootImage.withFileSystem epoch (InodeOwner.ofProcess envelope.Credentials) seed image
+
+        (Launched.bootWith
+            (Launched.credentials envelope.Credentials
+             >> Launched.umask (bits umask)
+             >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/c"))
+            UnixSystem.pipedStandardStreams
+            0
+            (CpuId 0))
+            image
 
     let private probeCell (envelope : Envelope) : UnixSystem<int, string, unit> = boot envelope 0o022 (cell None 0o755)
 

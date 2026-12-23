@@ -55,18 +55,16 @@ module TestInodeLifetime =
 
     /// A system on the tree above, standing at `dir`.
     let private standingAt (dir : string) : UnixSystem<int, string, unit> =
-        match
+        let image =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
-            |> UnixBootImage.tryWithFileSystem createdAt Owners.linuxDefault seed
-        with
-        | Ok image ->
-            (Launched.bootWith
-                (ProcessLaunch.withCurrentDirectory (absolute dir))
-                UnixSystem.pipedStandardStreams
-                0
-                (CpuId 0))
-                image
-        | Error fault -> failwith $"the fixture's own seed did not boot at %s{dir}: %O{fault}."
+            |> UnixBootImage.withFileSystem createdAt Owners.linuxDefault seed
+
+        (Launched.bootWith
+            (ProcessLaunch.withCurrentDirectory (absolute dir))
+            UnixSystem.pipedStandardStreams
+            0
+            (CpuId 0))
+            image
 
     let private kernel () : UnixSystem<int, string, unit> = standingAt "/outer/inner"
 

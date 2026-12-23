@@ -107,8 +107,7 @@ type internal UnixMachineState =
             /// The machine's rather than a process's, because on both flavours the
             /// counter is shared by every process on the machine, and an id one
             /// process's thread holds is not handed to another's. Set by
-            /// `UnixSystem.initial`, `UnixBootImage.withProcessId`,
-            /// `UnixBootImage.withLeaderThreadId` and `UnixSystem.writePidMaxSysctl`;
+            /// `UnixBootImage.boot` and `UnixSystem.writePidMaxSysctl`;
             /// advanced only by `UnixThreadLifecycle.spawn`, and an id is freed by its
             /// thread's exit (`UnixThreadLifecycle.exitThread`, and the end of the
             /// process). `UnixSystem.checkInvariants` holds the live ids to the
@@ -245,8 +244,8 @@ type internal UnixMachineState =
             BootTime : UnixTimestamp
             /// The kernel's entropy pool, which every random-bytes syscall draws
             /// from: `getrandom(2)` on Linux, `getentropy(2)` on Darwin. Seeded
-            /// by `UnixSystem.initial` from `UnixSystem.defaultEntropySeed`, or by
-            /// `UnixBootImage.withEntropySeed` from another.
+            /// at boot from `UnixSystem.defaultEntropySeed`, or the seed
+            /// `UnixBootImage.withEntropySeed` set.
             EntropyPool : EntropyPool
             /// Number of logical processors the machine reports to the simulated
             /// process. Deliberately a value in kernel state rather than a host
@@ -257,16 +256,17 @@ type internal UnixMachineState =
             /// nondeterminism for a simulation whose purpose is bit-for-bit replay.
             ///
             /// Defaults to `UnixSystem.defaultProcessorCount`; a client chooses a
-            /// different value with `UnixBootImage.withProcessorCount`, which
-            /// refuses anything below 1, since programs divide by it.
+            /// different value with `UnixBootImage.withProcessorCount`, and
+            /// `UnixBootImage.boot` refuses anything below 1, since programs
+            /// divide by it.
             ProcessorCount : int
             /// The name `gethostname(3)` reports. Machine configuration rather
             /// than a fact of the platform, since two machines running one
             /// kernel image are named apart; never a host read.
             ///
             /// Defaults to `UnixSystem.defaultHostName`; a client chooses a
-            /// different name with `UnixBootImage.withHostName`, which refuses
-            /// one longer than the flavour holds.
+            /// different name with `UnixBootImage.withHostName`, and
+            /// `UnixBootImage.boot` refuses one longer than the flavour holds.
             HostName : UnixByteString
             /// The macOS product version the machine reports. Machine
             /// configuration rather than a fact of the platform, since two
@@ -275,8 +275,8 @@ type internal UnixMachineState =
             ///
             /// Defaults to `MacOsProductVersion.defaultFor` the platform; a client
             /// chooses a different version with
-            /// `UnixBootImage.withMacOsProductVersion`, which refuses one on
-            /// Linux. `None` on Linux, which has none, and on a Darwin machine
+            /// `UnixBootImage.withMacOsProductVersion`, which
+            /// `UnixBootImage.boot` refuses on Linux. `None` on Linux, which has none, and on a Darwin machine
             /// whose kernel has no default and whose client chose none.
             MacOsProductVersion : MacOsProductVersion option
             /// Whether this machine's kernel screens a read or write buffer before
@@ -292,9 +292,8 @@ type internal UnixMachineState =
             /// image were measured disagreeing, so no value derived from the kernel
             /// could be right everywhere.
             ///
-            /// `UnixSystem.initial` sets the platform's default, and
-            /// `UnixBootImage.withUserAddressLimit` another limit the platform's
-            /// architecture has. `UnixSystem.checkInvariants` reports a check that
+            /// The platform's default, unless `UnixBootImage.withUserAddressLimit`
+            /// set another limit that the platform's architecture has. `UnixSystem.checkInvariants` reports a check that
             /// disagrees with the platform (`UnixSystemDefect.UserBufferCheckNotOfPlatform`).
             UserBufferCheck : UserBufferCheck
             /// Unix-shaped platform identity the simulated process reports, as
@@ -321,22 +320,21 @@ type internal UnixMachineState =
             /// `SEEK_END` lands on a directory.
             ///
             /// Fixed for the run: this library models no `mount(2)`, so nothing
-            /// a process does can change it. Derived from the flavour by
-            /// `UnixSystem.initial` and set only by `withMount`, which refuses a
-            /// type this machine's flavour cannot report.
+            /// a process does can change it. The flavour's default, unless
+            /// `UnixBootImage.withMount` set another; `UnixBootImage.boot`
+            /// refuses a type this machine's flavour cannot report.
             Mount : EmulatedMount
             /// The filesystem mounted at `/dev`, which the kernel mounts at boot
             /// over the root's entry `dev`. What `stat(2)` and `statfs(2)` report
             /// about it and the device nodes on it comes from here.
             ///
-            /// Fixed for the run, and derived from the flavour by
-            /// `UnixSystem.initial`.
+            /// Fixed for the run, and derived from the flavour at boot.
             DeviceMount : DeviceFileSystemMount
             /// Linux's `fs.protected_symlinks`, `fs.protected_regular` and
             /// `fs.protected_fifos` sysctls.
             ///
-            /// `UnixSystem.initial` sets `ProtectedFiles.off`, the kernel's own
-            /// default, and `UnixBootImage.withProtectedFiles` any other. Only
+            /// `ProtectedFiles.off`, the kernel's own default, unless
+            /// `UnixBootImage.withProtectedFiles` set another. Only
             /// `ProtectedFiles.off` is admitted on Darwin, which has no such
             /// settings (`UnixSystemDefect.ProtectedFilesNotOfFlavour`).
             ProtectedFiles : ProtectedFiles
@@ -359,8 +357,8 @@ type internal EphemeralPortUse =
     | ConnectTo of destination : Ipv4Endpoint
 
 /// Constants about the simulated machine: the defaults that a boot image takes
-/// for what the client does not configure, the bounds that `UnixBootImage`'s
-/// setters check (such as `isProtectedFilesOf`), and a few measured sizes.
+/// for what the client does not configure, the bounds that `UnixBootImage.boot`
+/// checks (such as `isProtectedFilesOf`), and a few measured sizes.
 ///
 /// The machine's state itself is internal to this library. A client reads a
 /// running machine through `UnixSystem`'s queries.
@@ -377,7 +375,7 @@ module UnixMachineState =
             SimulatedUnixPlatform.screensUserBufferUpFront platform
             && ObservedUserAddressLimit.architectureOf limit = Some (SimulatedUnixPlatform.architecture platform)
 
-    /// The latest boot time that `UnixBootImage.withBootTime` accepts, in whole
+    /// The latest boot time that `UnixBootImage.boot` accepts, in whole
     /// seconds since the Unix epoch. From any later boot time, the realtime
     /// clock could leave `time_t` if the machine stayed up long enough. It is the
     /// largest `time_t`, less the whole seconds in the longest uptime the clock
@@ -1454,8 +1452,7 @@ module UnixMachineState =
     /// The most a Darwin socket buffer can hold, in bytes: the default of the
     /// `kern.ipc.maxsockbuf` sysctl, measured on Darwin 27.0.0. Darwin caps any
     /// buffer at it, and answers ERANGE for a larger `net.inet.tcp.sendspace`,
-    /// so `UnixBootImage.withTcpSendSpace` does not accept one for a Darwin
-    /// machine.
+    /// so `UnixBootImage.boot` refuses one for a Darwin machine.
     let darwinSocketBufferMax : int = 8388608
 
     /// The realtime clock's reading, to the nanosecond, on `machine` when

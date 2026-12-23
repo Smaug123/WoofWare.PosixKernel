@@ -332,7 +332,7 @@ module TestStreamReaderGone =
             for disposition in dispositions do
                 let system =
                     UnixSystem.initial platform
-                    |> Launched.processId (ProcessId.parseOrFail "test" 1)
+                    |> UnixBootImage.withProcessId (ProcessId.parseOrFail "test" 1)
                     |> Launched.boot (launch (Set.singleton 1)) 0 (CpuId 0)
                     |> withSigPipe disposition
 

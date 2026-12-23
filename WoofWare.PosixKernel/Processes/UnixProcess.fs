@@ -110,8 +110,9 @@ type internal UnixProcessState<'Thread, 'Handler, 'Address
             /// The ID `getpid(2)` reports for the simulated process.
             ///
             /// Fixed for the whole run: a process keeps its ID from `fork` to exit.
-            /// `UnixBootImage.withProcessId` sets it before the process has created a
-            /// thread.
+            /// The first process's is the machine's configuration
+            /// (`UnixBootImage.withProcessId`), and the kernel chooses every
+            /// later one's.
             ProcessId : ProcessId
             /// Pure data model of the simulated process's signal dispositions,
             /// each thread's handler frames, and pending-signal queue.

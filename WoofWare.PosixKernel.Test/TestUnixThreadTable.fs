@@ -20,8 +20,7 @@ module TestUnixThreadTable =
     /// machine with four processors.
     let private initial : UnixSystem<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
-        |> UnixBootImage.tryWithProcessorCount 4
-        |> Configured.expectOk ProcessorCountRefusal.describe
+        |> UnixBootImage.withProcessorCount 4
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     let private withThread

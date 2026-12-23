@@ -415,24 +415,25 @@ module TestArchitectureFacts =
                 |> List.tryFind (fun (observed, _) -> observed = limit)
                 |> Option.map snd
 
-            let expected : Result<unit, UserAddressLimitRefusal> =
+            let expected : RefusalKind option =
                 match flavour with
-                | SimulatedUnixFlavour.Darwin -> Error (UserAddressLimitRefusal.NoUpFrontScreen flavour)
+                | SimulatedUnixFlavour.Darwin -> Some RefusalKind.NotOnPlatform
                 | SimulatedUnixFlavour.Linux ->
                     if observedOn = Some architecture then
-                        Ok ()
+                        None
                     else
-                        Error (UserAddressLimitRefusal.NotObservedOn (limit, architecture, observedOn))
+                        Some RefusalKind.Unmodelled
 
-            match UnixBootImage.tryWithUserAddressLimit limit image with
-            | Ok image ->
-                expected |> shouldEqual (Ok ())
+            let image = UnixBootImage.withUserAddressLimit limit image
 
+            Configured.refusal image
+            |> shouldEqual (expected |> Option.map (fun kind -> MachineSetting.UserAddressLimit, kind))
+
+            if expected.IsNone then
                 UnixMachineState.userBufferCheck (
                     Kernel.machine (image |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
                 )
                 |> shouldEqual (UserBufferCheck.BeforeOperation limit)
-            | Error refusal -> Error refusal |> shouldEqual expected
 
         let gen = Gen.zip (Gen.elements (presetChecks |> List.map fst)) limitGen
 

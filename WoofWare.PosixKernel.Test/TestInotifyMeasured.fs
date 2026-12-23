@@ -102,14 +102,13 @@ module TestInotifyMeasured =
     /// `credentials` with threads 0 to 2.
     let private boot (credentials : Credentials) (seed : (string * SeedEntry) list) : UnixSystem<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.linuxArm64
-        |> UnixBootImage.tryWithInotifyLimits
+        |> UnixBootImage.withInotifyLimits
             {
                 MaxUserInstances = 128
                 MaxUserWatches = 8982
                 MaxQueuedEvents = 16384
             }
-        |> Configured.expectOk InotifyLimitsRefusal.describe
-        |> Launched.fileSystem
+        |> UnixBootImage.withFileSystem
             (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
             rootOwner
             (seed |> List.map (fun (n, e) -> name n, e) |> Map.ofList)

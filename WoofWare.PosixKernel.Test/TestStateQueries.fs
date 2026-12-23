@@ -44,8 +44,7 @@ module TestStateQueries =
 
         let property (platform : SimulatedUnixPlatform, count : int) : unit =
             imageOn platform
-            |> UnixBootImage.tryWithProcessorCount count
-            |> Configured.expectOk ProcessorCountRefusal.describe
+            |> UnixBootImage.withProcessorCount count
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> fun system -> UnixMachineState.processorCount (Kernel.machine system)
             |> shouldEqual count
@@ -171,8 +170,7 @@ module TestStateQueries =
         for platform in platforms do
             let system =
                 imageOn platform
-                |> UnixBootImage.tryWithProcessorCount 3
-                |> Configured.expectOk ProcessorCountRefusal.describe
+                |> UnixBootImage.withProcessorCount 3
                 |> (Launched.bootWith
                         (ProcessLaunch.withEnvironment context [ entry ]
                          >> ProcessLaunch.withProcessPath context (Some path))

@@ -89,16 +89,16 @@ module TestStatDestination =
         let image : UnixBootImage = UnixSystem.initial (platformOf flavour)
 
         let system =
-            match UnixBootImage.tryWithFileSystem epoch (InodeOwner.ofProcess credentials) seed image with
-            | Ok image ->
-                Launched.bootWith
-                    (Launched.credentials credentials
-                     >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/"))
-                    UnixSystem.pipedStandardStreams
-                    0
-                    (CpuId 0)
-                    image
-            | Error fault -> failwith $"could not build the probe's directory: %A{fault}"
+            let image =
+                UnixBootImage.withFileSystem epoch (InodeOwner.ofProcess credentials) seed image
+
+            Launched.bootWith
+                (Launched.credentials credentials
+                 >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/"))
+                UnixSystem.pipedStandardStreams
+                0
+                (CpuId 0)
+                image
 
         let flags (access : FileAccessMode) (directory : bool) : OpenFlags =
             {

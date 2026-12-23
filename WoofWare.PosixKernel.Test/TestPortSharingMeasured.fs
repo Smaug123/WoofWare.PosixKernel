@@ -200,8 +200,7 @@ module TestPortSharingMeasured =
         let system =
             UnixSystem.initial platform
             |> UnixBootImage.withLocalIpv4Addresses addresses UnixSystem.defaultLocalRoutes
-            |> UnixBootImage.tryWithEphemeralPortRange (row.Port, row.Port)
-            |> Configured.expectOk EphemeralPortRangeRefusal.describe
+            |> UnixBootImage.withEphemeralPortRange (row.Port, row.Port)
             |> Launched.bootWith (Launched.credentials (credentials 1000u)) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let holderPid = Lone.pid system

@@ -41,8 +41,8 @@ type SeedEntry =
     | Symlink of target : SymlinkTarget * owner : InodeOwner option
     /// A character device node holding `number`, by which `open(2)` looks up
     /// the driver. Only the device filesystem's contents may hold one
-    /// (`UnixBootImage.withDeviceFileSystem`): `UnixBootImage.withFileSystem`
-    /// refuses a seed that does.
+    /// (`UnixBootImage.withDeviceFileSystem`): `UnixBootImage.boot` refuses a
+    /// root filesystem's seed that does.
     | CharacterDevice of number : DeviceNumber * permissions : PermissionBits * owner : InodeOwner option
 
 [<RequireQualifiedAccess>]

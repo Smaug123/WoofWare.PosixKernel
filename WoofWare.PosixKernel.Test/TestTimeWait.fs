@@ -16,8 +16,7 @@ module TestTimeWait =
 
     let private systemOn (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         UnixSystem.initial platform
-        |> UnixBootImage.tryWithEphemeralPortRange (40000us, 40003us)
-        |> Configured.expectOk EphemeralPortRangeRefusal.describe
+        |> UnixBootImage.withEphemeralPortRange (40000us, 40003us)
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     /// A client connected to a listener at `listenerPort` and accepted, the

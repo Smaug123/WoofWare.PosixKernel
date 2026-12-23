@@ -111,17 +111,12 @@ module TestOpenDirectory =
             ]
             |> Map.ofList
 
-        let image : UnixBootImage = UnixSystem.initial platform
-
-        match
-            UnixBootImage.tryWithFileSystem
+        let image =
+            UnixSystem.initial platform
+            |> UnixBootImage.withFileSystem
                 (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
                 (InodeOwner.ofProcess caller)
                 (Map.ofList [ name "p", SeedEntry.Directory (objects, bits 0o700, None) ])
-                image
-        with
-        | Error fault -> failwith $"could not build the system: %A{fault}"
-        | Ok image ->
 
         (Launched.bootWith
             (Launched.credentials caller

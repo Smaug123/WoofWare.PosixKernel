@@ -2465,16 +2465,12 @@ module TestMultiProcessFuzz =
         match SimulatedUnixPlatform.flavour (UnixBootImage.platform image) with
         | SimulatedUnixFlavour.Linux ->
             image
-            |> UnixBootImage.tryWithTcpSendSpaceMax (Some 16384)
-            |> Configured.expectOk TcpSendSpaceMaxRefusal.describe
-            |> UnixBootImage.tryWithTcpReceiveSpace (Some 8192)
-            |> Configured.expectOk TcpReceiveSpaceRefusal.describe
+            |> UnixBootImage.withTcpSendSpaceMax (Some 16384)
+            |> UnixBootImage.withTcpReceiveSpace (Some 8192)
         | SimulatedUnixFlavour.Darwin ->
             image
-            |> UnixBootImage.tryWithTcpSendSpace (Some UnixMachineState.darwinLoopbackSendPipe)
-            |> Configured.expectOk TcpSendSpaceRefusal.describe
-            |> UnixBootImage.tryWithTcpReceiveSpace (Some UnixMachineState.darwinLoopbackReceivePipe)
-            |> Configured.expectOk TcpReceiveSpaceRefusal.describe
+            |> UnixBootImage.withTcpSendSpace (Some UnixMachineState.darwinLoopbackSendPipe)
+            |> UnixBootImage.withTcpReceiveSpace (Some UnixMachineState.darwinLoopbackReceivePipe)
 
     /// A connection waiting in a listener's accept queue, and which process
     /// names each of its two sockets, if one does.
@@ -2882,9 +2878,7 @@ module TestMultiProcessFuzz =
         }
 
     let private twoProcessors (image : UnixBootImage) : UnixBootImage =
-        smallBuffers image
-        |> UnixBootImage.tryWithProcessorCount 2
-        |> Configured.expectOk ProcessorCountRefusal.describe
+        smallBuffers image |> UnixBootImage.withProcessorCount 2
 
     [<Test>]
     let ``wake answers from the system's memo what the reference sweep answers, at every step of random interleavings``

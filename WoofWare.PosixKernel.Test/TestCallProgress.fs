@@ -282,6 +282,26 @@ module TestCallProgress =
             fun () ->
                 UnixReadWrite.pwriteWithBytes bytes Unchecked.defaultof<PausedPWrite<int, string, unit>>
                 |> ignore<WriteAnswer * UnixSystem<int, string, unit>>
+            "UnixReadWrite.preadvWithVectors",
+            fun () ->
+                UnixReadWrite.preadvWithVectors
+                    ImmutableArray.Empty
+                    Unchecked.defaultof<PausedPReadV<int, string, unit>>
+                |> ignore<ReadAnswer * UnixSystem<int, string, unit>>
+            "UnixReadWrite.pwritevWithVectors",
+            fun () ->
+                UnixReadWrite.pwritevWithVectors
+                    ImmutableArray.Empty
+                    Unchecked.defaultof<PausedPWriteV<int, string, unit>>
+                |> ignore<
+                    CallProgress<PausedPWriteVBytes<int, string, unit>, WriteAnswer * UnixSystem<int, string, unit>>
+                    >
+            "UnixReadWrite.pwritevWithBytes",
+            fun () ->
+                UnixReadWrite.pwritevWithBytes
+                    ImmutableArray.Empty
+                    Unchecked.defaultof<PausedPWriteVBytes<int, string, unit>>
+                |> ignore<WriteAnswer * UnixSystem<int, string, unit>>
             "UnixSocket.bindWithAddress",
             fun () ->
                 UnixSocket.bindWithAddress bytes Unchecked.defaultof<PausedBind<int, string, unit>>
@@ -352,6 +372,8 @@ module TestCallProgress =
                 && name <> "PausedRecvFrom.buffer"
                 && name <> "PausedRecvFrom.lengthCell"
                 && name <> "PausedSendMsgVectors.count"
+                && name <> "PausedPReadV.count"
+                && name <> "PausedPWriteV.count"
                 && name <> "PausedPoll.count"
                 && not (name.StartsWith ("SendMsgCopy", StringComparison.Ordinal))
                 && not (name.StartsWith ("ConnectionWriteCopy", StringComparison.Ordinal))

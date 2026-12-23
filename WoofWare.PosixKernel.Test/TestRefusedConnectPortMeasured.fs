@@ -82,8 +82,7 @@ module TestRefusedConnectPortMeasured =
 
         let system =
             UnixSystem.initial platform
-            |> UnixBootImage.tryWithEphemeralPortRange (low, high)
-            |> Configured.expectOk EphemeralPortRangeRefusal.describe
+            |> UnixBootImage.withEphemeralPortRange (low, high)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let fd, system =

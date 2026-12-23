@@ -2759,7 +2759,7 @@ module TestUnixSystemStep =
         // Away from the default, so that a primitive answering a constant fails.
         let configured =
             imageOn SimulatedUnixPlatform.linuxX64
-            |> Launched.processId (ProcessId.parseOrFail "test" 3)
+            |> UnixBootImage.withProcessId (ProcessId.parseOrFail "test" 3)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         UnixSystem.processIds configured
@@ -2778,7 +2778,7 @@ module TestUnixSystemStep =
     [<Test>]
     let ``withProcessId refuses the forged default process ID`` () : unit =
         let apply () =
-            Launched.processId Unchecked.defaultof<ProcessId> (imageOn SimulatedUnixPlatform.linuxX64)
+            UnixBootImage.withProcessId Unchecked.defaultof<ProcessId> (imageOn SimulatedUnixPlatform.linuxX64)
             |> ignore<UnixBootImage>
 
         let exn = Assert.Throws<System.ArgumentException> (TestDelegate apply)

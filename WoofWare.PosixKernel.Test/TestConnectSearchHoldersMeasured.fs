@@ -76,8 +76,7 @@ module TestConnectSearchHoldersMeasured =
             |> UnixBootImage.withLocalIpv4Addresses
                 (UnixSystem.defaultLocalIpv4Addresses @ extra)
                 UnixSystem.defaultLocalRoutes
-            |> UnixBootImage.tryWithEphemeralPortRange (low, high)
-            |> Configured.expectOk EphemeralPortRangeRefusal.describe
+            |> UnixBootImage.withEphemeralPortRange (low, high)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let listenAt (port : uint16) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =

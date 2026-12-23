@@ -70,9 +70,10 @@ module TestDeviceDescriptors =
             else
                 id
 
-        match UnixBootImage.tryWithFileSystem (UnixTimestamp.ofSeconds 1_700_000_000L) rootOwner seed image with
-        | Ok image -> Launched.bootWith configure UnixSystem.pipedStandardStreams 0 (CpuId 0) image
-        | Error fault -> failwith $"booting failed: %A{fault}"
+        let image =
+            UnixBootImage.withFileSystem (UnixTimestamp.ofSeconds 1_700_000_000L) rootOwner seed image
+
+        Launched.bootWith configure UnixSystem.pipedStandardStreams 0 (CpuId 0) image
 
     let private booted : UnixSystem<int, string, unit> = bootedAs false
 

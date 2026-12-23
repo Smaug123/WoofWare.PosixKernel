@@ -612,10 +612,7 @@ module TestConnect =
             withSocket
                 (SocketId 0L)
                 holder
-                (systemOnWith
-                    (UnixBootImage.tryWithEphemeralPortRange (40000us, 40000us)
-                     >> Configured.expectOk EphemeralPortRangeRefusal.describe)
-                    platform)
+                (systemOnWith (UnixBootImage.withEphemeralPortRange (40000us, 40000us)) platform)
 
         let fd, system =
             withSocket (SocketId 1L) (streamSocket None SocketPhase.Idle) system
@@ -631,10 +628,7 @@ module TestConnect =
     /// A system whose ephemeral range is the one port `port`, so that an
     /// implicit bind can only take that port.
     let private systemWithOnePort (platform : SimulatedUnixPlatform) (port : uint16) : UnixSystem<int, string, unit> =
-        systemOnWith
-            (UnixBootImage.tryWithEphemeralPortRange (port, port)
-             >> Configured.expectOk EphemeralPortRangeRefusal.describe)
-            platform
+        systemOnWith (UnixBootImage.withEphemeralPortRange (port, port)) platform
 
     let private nonBlocking (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         Lone.withFileDescriptors (FileDescriptorRegistry.setNonBlocking fd true (Lone.fileDescriptors system)) system
@@ -731,10 +725,7 @@ module TestConnect =
             // would have Darwin drop the SYN before any port is chosen.
             let system =
                 let system =
-                    systemOnWith
-                        (UnixBootImage.tryWithEphemeralPortRange (40000us, 40001us)
-                         >> Configured.expectOk EphemeralPortRangeRefusal.describe)
-                        platform
+                    systemOnWith (UnixBootImage.withEphemeralPortRange (40000us, 40001us)) platform
 
                 Kernel.mapMachine
                     (fun machine ->
@@ -872,10 +863,7 @@ module TestConnect =
         let platform = SimulatedUnixPlatform.linuxX64
 
         let system =
-            systemOnWith
-                (UnixBootImage.tryWithEphemeralPortRange (40000us, 40001us)
-                 >> Configured.expectOk EphemeralPortRangeRefusal.describe)
-                platform
+            systemOnWith (UnixBootImage.withEphemeralPortRange (40000us, 40001us)) platform
 
         let fd, system =
             withSocket (SocketId 0L) (streamSocket None SocketPhase.Idle) system
