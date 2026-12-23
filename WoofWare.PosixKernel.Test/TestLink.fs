@@ -983,15 +983,14 @@ module TestLink =
 
         let system =
             UnixSystem.initial darwin
-            |> Launched.fileSystem
+            |> UnixBootImage.withFileSystem
                 epoch
                 rootOwner
                 (Map.ofList [ name "c", SeedEntry.Directory (scratch, bits 0o700, mine) ])
-            |> UnixBootImage.tryWithDeviceFileSystem (
+            |> UnixBootImage.withDeviceFileSystem (
                 UnixSystem.defaultDevfsContents
                 |> Map.add (name "monotonic") (SeedEntry.Directory (Map.empty, bits 0o555, None))
             )
-            |> Configured.expectOk DeviceFileSystemFault.describe
             |> Launched.bootWith
                 (Launched.credentials run.Caller
                  >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/c"))
