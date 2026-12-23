@@ -1002,6 +1002,71 @@ module TestDevfs =
         | Ok (SyscallAnswer.Failed UnixError.ENOTDIR, _) -> ()
         | other -> failwith $"unlink through a node as root: %A{other}"
 
+    [<Test>]
+    let ``root's clone out of devfs or into it is refused, once the walks it makes have answered`` () : unit =
+        let link (target : string) : SeedEntry =
+            SeedEntry.Symlink (SymlinkTarget.parseOrFail context target, None)
+
+        let seed =
+            probedSeed
+            |> Map.add (name "node") (link "/dev/null")
+            |> Map.add (name "free") (link "/dev/n")
+
+        let system = bootedWith rootCredentials seed probedContents
+
+        let failed (error : UnixError) : Result<SyscallAnswer, CloneFileRefusal> = Ok (SyscallAnswer.Failed error)
+
+        // The refusal names the first inode on devfs that the walk reached.
+        let refused (reached : string) : Result<SyscallAnswer, CloneFileRefusal> =
+            Error (CloneFileRefusal.Path (PathRefusal.DevfsPrivilegedCaller (reported reached system).Inode))
+
+        // What each source ends the call with, before the destination is
+        // walked, or `None` for the one that can be cloned.
+        let sources : (string * Result<SyscallAnswer, CloneFileRefusal> option) list =
+            [
+                "/t/f", None
+                "/t/nope", Some (failed UnixError.ENOENT)
+                "/dev/nope", Some (failed UnixError.ENOENT)
+                "/dev/null/x", Some (failed UnixError.ENOTDIR)
+                "/dev/null", Some (refused "/dev/null")
+                "/node", Some (refused "/dev/null")
+                "/dev/monotonic", Some (refused "/dev/monotonic")
+            ]
+
+        // What each destination then answers. `clonefile` follows a final
+        // link, so one that dangles into devfs would bind a name there.
+        let destinations : (string * Result<SyscallAnswer, CloneFileRefusal>) list =
+            [
+                "/t/n", Ok (SyscallAnswer.Completed 0L)
+                "/dev/n", refused "/dev"
+                "/free", refused "/dev"
+                "/dev/null", refused "/dev"
+                "/dev/monotonic/n", refused "/dev/monotonic"
+                "/dev", refused "/dev"
+                "/dev/.", refused "/dev"
+                "/dev/nope/x", failed UnixError.ENOENT
+                "/dev/null/x", failed UnixError.ENOTDIR
+            ]
+
+        [
+            for source, ended in sources do
+                for destination, answer in destinations do
+                    let expected = Option.defaultValue answer ended
+
+                    let actual =
+                        Eager.tryCloneFileAs
+                            (Callers.leader system)
+                            (PathArg.ofText source)
+                            (PathArg.ofText destination)
+                            0
+                            system
+                        |> Result.map fst
+
+                    if actual <> expected then
+                        yield $"clonefile(%s{source}, %s{destination}): expected %A{expected}, got %A{actual}"
+        ]
+        |> shouldEqual []
+
     // ------------------------------------------------------- long names
 
     [<Test>]
