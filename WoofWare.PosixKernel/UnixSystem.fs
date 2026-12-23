@@ -63,11 +63,13 @@ type internal SyscallRefusal<'Thread, 'Address> =
     | Recv of ReceiveRefusal
     | RecvFrom of ReceiveRefusal
     | PRead of PReadRefusal
+    | PReadV of PReadVRefusal
     | Write of WriteRefusal
     | Send of SendRefusal
     | SendTo of SendRefusal
     | SendMsg of SendRefusal
     | PWrite of PWriteRefusal
+    | PWriteV of PWriteVRefusal
     | CopyFileRange of CopyFileRangeRefusal
     | Pipe2 of Pipe2Refusal
     | Socket of SocketRefusal
@@ -177,11 +179,13 @@ module internal SyscallRefusal =
         | SyscallRefusal.Recv refusal -> $"recv: %s{ReceiveRefusal.describe refusal}"
         | SyscallRefusal.RecvFrom refusal -> $"recvfrom: %s{ReceiveRefusal.describe refusal}"
         | SyscallRefusal.PRead refusal -> $"pread: %s{PReadRefusal.describe refusal}"
+        | SyscallRefusal.PReadV refusal -> $"preadv: %s{PReadVRefusal.describe refusal}"
         | SyscallRefusal.Write refusal -> $"write: %s{WriteRefusal.describe refusal}"
         | SyscallRefusal.Send refusal -> $"send: %s{SendRefusal.describe refusal}"
         | SyscallRefusal.SendTo refusal -> $"sendto: %s{SendRefusal.describe refusal}"
         | SyscallRefusal.SendMsg refusal -> $"sendmsg: %s{SendRefusal.describe refusal}"
         | SyscallRefusal.PWrite refusal -> $"pwrite: %s{PWriteRefusal.describe refusal}"
+        | SyscallRefusal.PWriteV refusal -> $"pwritev: %s{PWriteVRefusal.describe refusal}"
         | SyscallRefusal.CopyFileRange refusal -> $"copy_file_range: %s{CopyFileRangeRefusal.describe refusal}"
         | SyscallRefusal.Pipe2 refusal -> $"pipe2: %s{Pipe2Refusal.describe refusal}"
         | SyscallRefusal.Socket refusal -> $"socket: %s{SocketRefusal.describe refusal}"
@@ -285,11 +289,13 @@ module internal SyscallRefusal =
         | SyscallRefusal.Recv inner
         | SyscallRefusal.RecvFrom inner -> ReceiveRefusal.kind inner
         | SyscallRefusal.PRead inner -> PReadRefusal.kind inner
+        | SyscallRefusal.PReadV inner -> PReadVRefusal.kind inner
         | SyscallRefusal.Write inner -> WriteRefusal.kind inner
         | SyscallRefusal.Send inner
         | SyscallRefusal.SendTo inner -> SendRefusal.kind inner
         | SyscallRefusal.SendMsg inner -> SendRefusal.kind inner
         | SyscallRefusal.PWrite inner -> PWriteRefusal.kind inner
+        | SyscallRefusal.PWriteV inner -> PWriteVRefusal.kind inner
         | SyscallRefusal.CopyFileRange inner -> CopyFileRangeRefusal.kind inner
         | SyscallRefusal.Pipe2 inner -> Pipe2Refusal.kind inner
         | SyscallRefusal.Socket inner -> SocketRefusal.kind inner
@@ -1980,6 +1986,20 @@ module UnixSystem =
             UnixReadWrite.tryPread caller fd buffer count offset system
             |> Result.map SteppedCall.PRead
             |> Result.mapError SyscallRefusal.PRead
+        | Syscall.PReadV (fd, vectors, count, offset) ->
+            let operation = "UnixSystem.step of Syscall.PReadV"
+
+            CopiedArgument.copyValue
+                operation
+                (fun (contents : ImmutableArray<IoVector<'Address>>) paused ->
+                    UnixReadWrite.tryPreadvWithVectors
+                        (SentMessage.filledVectors operation (PausedPReadV.count paused) contents)
+                        paused
+                )
+                vectors
+                (fun vectors -> UnixReadWrite.tryPreadv caller fd vectors count offset system)
+            |> Result.map SteppedCall.PReadV
+            |> Result.mapError SyscallRefusal.PReadV
         | Syscall.Write (fd, buffer, count) ->
             CopiedArgument.copyBytes
                 "UnixSystem.step of Syscall.Write"
@@ -2066,14 +2086,9 @@ module UnixSystem =
                         |> copied sent
                     | SendMsgCopy.Vectors paused ->
                         let vectors = readable "iovec array" sent.SentVectors
-                        let count = PausedSendMsgVectors.count paused
-
-                        if vectors.Length < count then
-                            invalidOp
-                                $"%s{operation}: the call copies %d{count} iovecs, but the iovec array's contents (CopiedArgument.Readable) hold only %d{vectors.Length}. A readable iovec array holds every iovec the call copies (this is a bug in the caller)."
 
                         UnixReadWrite.trySendMsgWithVectors
-                            (ImmutableArray.CreateRange (Seq.map SentMessage.vector (Seq.take count vectors)))
+                            (SentMessage.vectors operation (PausedSendMsgVectors.count paused) vectors)
                             paused
                         |> copied sent
                     | SendMsgCopy.Bytes paused ->
@@ -2110,6 +2125,32 @@ module UnixSystem =
                 (fun buffer -> UnixReadWrite.tryPwrite caller fd buffer count offset system)
             |> Result.map SteppedCall.PWrite
             |> Result.mapError SyscallRefusal.PWrite
+        | Syscall.PWriteV (fd, vectors, count, offset) ->
+            let operation = "UnixSystem.step of Syscall.PWriteV"
+
+            CopiedArgument.copyValue
+                operation
+                (fun (contents : ImmutableArray<SentVector<'Address>>) paused ->
+                    UnixReadWrite.tryPwritevWithVectors
+                        (SentMessage.vectors operation (PausedPWriteV.count paused) contents)
+                        paused
+                    |> CallProgress.resumeWith (fun paused ->
+                        let ranges =
+                            PausedPWriteVBytes.copyRanges paused
+                            |> Seq.map snd
+                            |> ImmutableArray.CreateRange
+
+                        match SentMessage.bytesOf operation ranges contents with
+                        | Ok bytes -> UnixReadWrite.tryPwritevWithBytes bytes paused
+                        | Error unreadable ->
+                            failwith
+                                $"%s{operation}: the call stopped to copy an iovec's bytes, which it was given as %A{CopiedArgument.userBuffer unreadable} rather than as readable storage (this is a bug in this library)."
+                    )
+                )
+                vectors
+                (fun vectors -> UnixReadWrite.tryPwritev caller fd vectors count offset system)
+            |> Result.map SteppedCall.PWriteV
+            |> Result.mapError SyscallRefusal.PWriteV
         | Syscall.CopyFileRange (inFd, outFd, length, flags) ->
             UnixReadWrite.tryCopyFileRange caller inFd outFd length flags system
             |> Result.map SteppedCall.CopyFileRange
