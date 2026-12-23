@@ -40,13 +40,18 @@ module TestSocketType =
         UnixSystem.initial platform
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
+    /// The number the probe's header gave `option`.
     let private number (platform : SimulatedUnixPlatform) (option : string) : int =
-        match option with
-        | "SO_TYPE" -> SimulatedUnixPlatform.socketTypeOption platform
-        | "SO_ACCEPTCONN" -> SimulatedUnixPlatform.acceptsConnectionsOption platform
-        | "SO_DOMAIN" -> (SimulatedUnixPlatform.socketDomainOption platform).Value
-        | "SO_PROTOCOL" -> (SimulatedUnixPlatform.socketProtocolOption platform).Value
-        | other -> failwith other
+        let label =
+            platforms
+            |> List.pick (fun (label, model) -> if model = platform then Some label else None)
+
+        lines label
+        |> List.pick (fun line ->
+            match line.Split ' ' with
+            | [| "#" ; name ; number |] when name = option -> Some (Convert.ToInt32 (number, 16))
+            | _ -> None
+        )
 
     let private get
         (fd : int)
@@ -295,6 +300,54 @@ module TestSocketType =
 
                         (name, option, actual, stored)
                         |> shouldEqual (name, option, answer, uint32 length)
+                | _ -> failwith $"%A{row}"
+
+    [<Test>]
+    let ``each option is numbered as the probe's headers number it`` () : unit =
+        for _, model in platforms do
+            SimulatedUnixPlatform.socketTypeOption model
+            |> shouldEqual (number model "SO_TYPE")
+
+            SimulatedUnixPlatform.acceptsConnectionsOption model
+            |> shouldEqual (number model "SO_ACCEPTCONN")
+
+        let linux, darwin =
+            SimulatedUnixPlatform.linuxArm64, SimulatedUnixPlatform.macOsArm64
+
+        SimulatedUnixPlatform.socketDomainOption linux
+        |> shouldEqual (Some (number linux "SO_DOMAIN"))
+
+        SimulatedUnixPlatform.socketProtocolOption linux
+        |> shouldEqual (Some (number linux "SO_PROTOCOL"))
+
+        SimulatedUnixPlatform.socketDomainOption darwin |> shouldEqual None
+        SimulatedUnixPlatform.socketProtocolOption darwin |> shouldEqual None
+
+    [<Test>]
+    let ``the value and the length are stored in the order measured`` () : unit =
+        for platform, model in platforms do
+            let listener, system = KeventWorld.listenerAt 5000us (fresh model)
+            let measured = rows "O" platform
+            measured.Length |> shouldEqual (if platform = "linux" then 4 else 2)
+
+            for row in measured do
+                match row with
+                | [ option ; answer ; bytes ] ->
+                    let result =
+                        get listener option (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) 4u system
+
+                    let actual, _, _ = outcome 4u result
+
+                    // What four bytes that are both the value and the length are left holding.
+                    let last =
+                        match result with
+                        | GetSockOptAnswer.Reported (GetSockOptStores.LengthThenValue copied) -> Seq.toArray copied
+                        | GetSockOptAnswer.Reported (GetSockOptStores.ValueThenLength copied) ->
+                            BitConverter.GetBytes copied.Length
+                        | GetSockOptAnswer.Failed _ -> BitConverter.GetBytes 4
+
+                    (option, actual, (Convert.ToHexString last).ToLowerInvariant ())
+                    |> shouldEqual (option, answer, bytes)
                 | _ -> failwith $"%A{row}"
 
     [<Test>]

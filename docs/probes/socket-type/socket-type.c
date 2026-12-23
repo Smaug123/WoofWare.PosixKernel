@@ -14,6 +14,9 @@
 //      answer, and the length stored.
 //   Z  null buffers. Columns: the option, which of the value and the length is
 //      null, the answer, and the length stored.
+//   O  the length cell is the start of the value's buffer, and holds 4. Columns:
+//      the option, the answer, and those four bytes afterwards: whichever of
+//      the value and the length was stored last.
 //   S  setsockopt of each, on an idle TCP socket. Columns: the option, the
 //      answer, and what getsockopt reports afterwards.
 //   I  Darwin's proc_pidfdinfo. Columns: the descriptor, its state, what the call
@@ -35,6 +38,7 @@
 // What it says: each fact is fixed when the socket is made, but for whether it is
 // listening. Darwin has SO_TYPE alone of the four options, and answers ENOPROTOOPT
 // for SO_ACCEPTCONN though its header defines it; its proc_pidfdinfo has them all.
+// Every one is stored before its length is.
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <errno.h>
@@ -272,6 +276,23 @@ static void section_z(void) {
     close(fd);
 }
 
+static void section_o(void) {
+    int fd = listening();
+    for (int i = 0; i < OPTIONS; i++) {
+        union {
+            socklen_t length;
+            unsigned char bytes[4];
+        } both;
+        both.length = 4;
+        int r = getsockopt(fd, SOL_SOCKET, options[i].number, &both, &both.length);
+        int error = errno;
+        const char *answer = r == 0 ? "0" : name_of(error);
+        printf("O %s %s %02x%02x%02x%02x\n", options[i].name, answer, both.bytes[0], both.bytes[1], both.bytes[2],
+               both.bytes[3]);
+    }
+    close(fd);
+}
+
 static void section_n(void) {
     int fds[2];
     int r = pipe(fds);
@@ -334,6 +355,7 @@ int main(void) {
     section_g();
     section_t();
     section_z();
+    section_o();
     section_n();
     section_s();
     return 0;
