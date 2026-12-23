@@ -158,9 +158,8 @@ module TestDevfs =
         =
         UnixSystem.initial darwin
         |> UnixBootImage.withBootTime bootTime
-        |> Launched.fileSystem bootTime rootOwner seed
-        |> UnixBootImage.tryWithDeviceFileSystem contents
-        |> Configured.expectOk DeviceFileSystemFault.describe
+        |> UnixBootImage.withFileSystem bootTime rootOwner seed
+        |> UnixBootImage.withDeviceFileSystem contents
         |> Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     /// The probed machine, as uid 501.
@@ -1190,7 +1189,7 @@ module TestDevfs =
         let image : UnixBootImage = UnixSystem.initial darwin
 
         let refused (contents : Map<DirectoryEntryName, SeedEntry>) =
-            UnixBootImage.tryWithDeviceFileSystem contents image |> Result.map ignore
+            Configured.tryDeviceFileSystem contents image |> Result.map ignore
 
         let long = name (System.String ('a', 32))
 
@@ -1222,7 +1221,7 @@ module TestDevfs =
         | other -> failwith $"possibly equivalent names: %A{other}"
 
         // On Linux, a devtmpfs takes 255 bytes and any number.
-        UnixBootImage.tryWithDeviceFileSystem
+        Configured.tryDeviceFileSystem
             (Map.ofList [ long, SeedEntry.CharacterDevice (DeviceNumber (256u, 0u), bits 0o666, None) ])
             (UnixSystem.initial linux)
         |> Result.isOk
@@ -1236,10 +1235,8 @@ module TestDevfs =
             let steps : (UnixBootImage -> UnixBootImage) list =
                 [
                     UnixBootImage.withBootTime boot
-                    Launched.fileSystem boot rootOwner probedSeed
-                    fun image ->
-                        UnixBootImage.tryWithDeviceFileSystem contents image
-                        |> Configured.expectOk DeviceFileSystemFault.describe
+                    UnixBootImage.withFileSystem boot rootOwner probedSeed
+                    fun image -> UnixBootImage.withDeviceFileSystem contents image
                 ]
 
             let permutations =
@@ -1274,7 +1271,7 @@ module TestDevfs =
         for platform in [ darwin ; linux ] do
             let system =
                 UnixSystem.initial platform
-                |> Launched.fileSystem bootTime rootOwner probedSeed
+                |> UnixBootImage.withFileSystem bootTime rootOwner probedSeed
                 |> Launched.bootWith (Launched.credentials rootCredentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
             let rec find (path : string) (system : UnixSystem<int, string, unit>) : int =

@@ -298,8 +298,7 @@ module TestSleeperIndex =
 
     let private twoProcessors (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         UnixSystem.initial platform
-        |> UnixBootImage.tryWithProcessorCount 2
-        |> Configured.expectOk ProcessorCountRefusal.describe
+        |> UnixBootImage.withProcessorCount 2
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     /// A walk of `length` steps from a machine of `platform`, checking the

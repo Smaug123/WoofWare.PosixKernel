@@ -110,14 +110,13 @@ module internal InotifyReplay =
         : UnixSystem<int, string, unit>
         =
         UnixSystem.initial platform
-        |> UnixBootImage.tryWithInotifyLimits
+        |> UnixBootImage.withInotifyLimits
             {
                 MaxUserInstances = 128
                 MaxUserWatches = 8982
                 MaxQueuedEvents = 16384
             }
-        |> Configured.expectOk InotifyLimitsRefusal.describe
-        |> Launched.fileSystem
+        |> UnixBootImage.withFileSystem
             (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
             (owner 0u)
             (seed |> List.map (fun (n, e) -> name n, e) |> Map.ofList)

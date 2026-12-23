@@ -169,8 +169,7 @@ module TestInodeOwner =
             Map.ofList [ name "p", SeedEntry.Directory (Map.empty, mode parentMode, Some parentOwner) ]
 
         UnixSystem.initial platform
-        |> UnixBootImage.tryWithFileSystem epoch (owner 0u 0u) seed
-        |> ok
+        |> UnixBootImage.withFileSystem epoch (owner 0u 0u) seed
         |> Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     let private ownerAt (path : string) (system : UnixSystem<int, string, unit>) : InodeOwner =
@@ -306,8 +305,7 @@ module TestInodeOwner =
 
         let system =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
-            |> UnixBootImage.tryWithFileSystem epoch defaultOwner seed
-            |> ok
+            |> UnixBootImage.withFileSystem epoch defaultOwner seed
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let expected =

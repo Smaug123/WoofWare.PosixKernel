@@ -313,6 +313,9 @@ module TestCallerChecks =
                 "UnixReadWrite.pread"
                 (fun caller system -> UnixReadWrite.pread caller 0 (UserBuffer.Mapped ()) 0UL 0L system |> ignore)
             running
+                "UnixReadWrite.preadv"
+                (fun caller system -> UnixReadWrite.preadv caller 0 (UserBuffer.Mapped ()) 0 0L system |> ignore)
+            running
                 "UnixReadWrite.write"
                 (fun caller system -> UnixReadWrite.write caller 1 (UserBuffer.Mapped ()) 0UL system |> ignore)
             running
@@ -321,6 +324,9 @@ module TestCallerChecks =
             running
                 "UnixReadWrite.pwrite"
                 (fun caller system -> UnixReadWrite.pwrite caller 1 (UserBuffer.Mapped ()) 0UL 0L system |> ignore)
+            running
+                "UnixReadWrite.pwritev"
+                (fun caller system -> UnixReadWrite.pwritev caller 1 (UserBuffer.Mapped ()) 0 0L system |> ignore)
             running
                 "UnixReadWrite.copyFileRange"
                 (fun caller system -> UnixReadWrite.copyFileRange caller 0 1 0UL 0 system |> ignore)

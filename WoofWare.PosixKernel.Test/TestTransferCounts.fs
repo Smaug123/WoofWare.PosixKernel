@@ -74,10 +74,7 @@ module TestTransferCounts =
 
         match limit with
         | None -> image
-        | Some limit ->
-            image
-            |> UnixBootImage.tryWithUserAddressLimit limit
-            |> Configured.expectOk UserAddressLimitRefusal.describe
+        | Some limit -> image |> UnixBootImage.withUserAddressLimit limit
 
     let internal systemOn (machine : SimulatedUnixPlatform * uint64 option) : UnixSystem<int, string, unit> =
         imageOn machine |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
@@ -978,8 +975,7 @@ module TestTransferCounts =
             =
             let system =
                 imageOn (platform, None)
-                |> UnixBootImage.tryWithMount (Some (EmulatedMount.defaultOf fileSystem))
-                |> Configured.expectOk MountRefusal.describe
+                |> UnixBootImage.withMount (Some (EmulatedMount.defaultOf fileSystem))
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
             let fd, registry =
@@ -1245,17 +1241,15 @@ module TestTransferCountsLarge =
         for platform in [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.linuxArm64 ] do
             let image : UnixBootImage = UnixSystem.initial platform
 
-            let refusal =
-                match UnixBootImage.tryBoot<int, string, unit> launch image with
-                | Error refusal -> BootRefusal.launch refusal
-                | Ok _ -> failwith $"%O{platform}: expected the boot to be refused, but it booted"
+            let refusal = LaunchRefusal.SuppliedBeyondOneWrite (0, limit + 1, limit)
 
-            refusal
-            |> shouldEqual (ValueSome (LaunchRefusal.SuppliedBeyondOneWrite (0, limit + 1, limit)))
+            match UnixBootImage.tryBoot<int, string, unit> launch image with
+            | Error refused ->
+                refused |> shouldEqual (BootRefusal.Launch refusal)
 
-            refusal
-            |> ValueOption.map LaunchRefusal.setting
-            |> shouldEqual (ValueSome LaunchSetting.Streams)
+                BootRefusal.setting refused
+                |> shouldEqual (BootSetting.Launch LaunchSetting.Streams)
+            | Ok _ -> failwith $"%O{platform}: expected the boot to be refused, but it booted"
 
             Assert.Throws<UnmodelledException> (fun () -> UnixBootImage.boot<int, string, unit> launch image |> ignore)
             |> ignore
@@ -1266,7 +1260,7 @@ module TestTransferCountsLarge =
                     image
 
             match UnixSystem.tryLaunch launch first with
-            | Error refused -> ProcessCreationRefusal.launch refused |> shouldEqual refusal
+            | Error refused -> ProcessCreationRefusal.launch refused |> shouldEqual (ValueSome refusal)
             | Ok _ -> failwith $"%O{platform}: expected the launch to be refused, but it launched"
 
             Assert.Throws<UnmodelledException> (fun () -> UnixSystem.launch launch first |> ignore)

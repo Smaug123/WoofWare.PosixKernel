@@ -272,21 +272,18 @@ module TestUTimensAt =
             |> Map.ofList
 
         let image : UnixBootImage =
-            UnixSystem.initial caller.Platform
-            |> UnixBootImage.tryWithBootTime bootTime
-            |> Configured.expectOk BootTimeRefusal.describe
+            UnixSystem.initial caller.Platform |> UnixBootImage.withBootTime bootTime
 
         let system =
-            match UnixBootImage.tryWithFileSystem bootTime (ownedBy 0u 0u) seed image with
-            | Ok image ->
-                Launched.bootWith
-                    (Launched.credentials Owners.root
-                     >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/c/w"))
-                    UnixSystem.pipedStandardStreams
-                    0
-                    (CpuId 0)
-                    image
-            | Error fault -> failwith $"%s{context}: could not build the probe's cell: %A{fault}"
+            let image = UnixBootImage.withFileSystem bootTime (ownedBy 0u 0u) seed image
+
+            Launched.bootWith
+                (Launched.credentials Owners.root
+                 >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/c/w"))
+                UnixSystem.pipedStandardStreams
+                0
+                (CpuId 0)
+                image
 
         // Each object's initial times, as the probe's owner set them. Darwin
         // pulled each birth time back to the modification time; Linux reports
@@ -1489,8 +1486,7 @@ module TestUTimensAt =
 
             let system : UnixSystem<int, string, unit> =
                 UnixSystem.initial platform
-                |> UnixBootImage.tryWithMount (Some EmulatedMount.Nfs)
-                |> Configured.expectOk MountRefusal.describe
+                |> UnixBootImage.withMount (Some EmulatedMount.Nfs)
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
             let file, system =

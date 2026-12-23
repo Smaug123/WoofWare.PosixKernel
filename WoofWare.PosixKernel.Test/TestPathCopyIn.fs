@@ -45,16 +45,16 @@ module TestPathCopyIn =
         =
         let system : UnixBootImage = UnixSystem.initial platform
 
-        match UnixBootImage.tryWithFileSystem epoch (InodeOwner.ofProcess credentials) seed system with
-        | Ok image ->
-            (Launched.bootWith
-                (Launched.credentials credentials
-                 >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/"))
-                UnixSystem.pipedStandardStreams
-                0
-                (CpuId 0))
-                image
-        | Error fault -> failwith $"could not build the system: %A{fault}"
+        let image =
+            UnixBootImage.withFileSystem epoch (InodeOwner.ofProcess credentials) seed system
+
+        (Launched.bootWith
+            (Launched.credentials credentials
+             >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/"))
+            UnixSystem.pipedStandardStreams
+            0
+            (CpuId 0))
+            image
 
     let private name (text : string) : DirectoryEntryName =
         DirectoryEntryName.parseOrFail context text

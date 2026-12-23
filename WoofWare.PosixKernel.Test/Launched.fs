@@ -82,24 +82,3 @@ module internal Launched =
         : ProcessLaunch<'Thread>
         =
         ProcessLaunch.withUmask umask launch
-
-    /// `UnixBootImage.withProcessId`, which the test means to admit it.
-    let processId (pid : ProcessId) (image : UnixBootImage) : UnixBootImage =
-        UnixBootImage.tryWithProcessId pid image
-        |> Configured.expectOk ProcessIdRefusal.describe
-
-    /// `UnixBootImage.withLeaderThreadId`, which the test means to admit it.
-    let leaderThreadId (id : uint64) (image : UnixBootImage) : UnixBootImage =
-        UnixBootImage.tryWithLeaderThreadId id image
-        |> Configured.expectOk LeaderThreadIdRefusal.describe
-
-    /// `UnixBootImage.withFileSystem`, which the test means to admit the seed.
-    let fileSystem
-        (createdAt : UnixTimestamp)
-        (defaultOwner : InodeOwner)
-        (seed : Map<DirectoryEntryName, SeedEntry>)
-        (image : UnixBootImage)
-        : UnixBootImage
-        =
-        UnixBootImage.tryWithFileSystem createdAt defaultOwner seed image
-        |> Configured.expectOk (sprintf "%A")

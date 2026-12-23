@@ -1,0 +1,60 @@
+# directory-links: Darwin 27.3.0 arm64	uid=0 euid=0 gid=0 egid=0
+SOURCE	file	file 0:0 0644	on apfs	dir_hard_links=no
+SOURCE	missing	ENOENT
+SOURCE	own-dir	dir 0:0 0755	on apfs	dir_hard_links=no
+SOURCE	other-dir	dir 502:20 0000	on apfs	dir_hard_links=no
+SOURCE	dir-link	link 0:0 0755	on apfs	dir_hard_links=no
+SOURCE	.	dir 0:0 0700	on apfs	dir_hard_links=no
+SOURCE	/	dir 0:0 0755	on apfs	dir_hard_links=no
+SOURCE	/dev	dir 0:0 0555	on devfs	dir_hard_links=unreported
+SOURCE	/dev/monotonic	dir 0:0 0555	on devfs	dir_hard_links=unreported
+LINK	link	file	NULL	-> EFAULT
+LINK	link	file	new	-> ok
+LINK	link	missing	NULL	-> ENOENT
+LINK	link	missing	new	-> ENOENT
+LINK	link	own-dir	NULL	-> EPERM
+LINK	link	own-dir	new	-> EPERM
+LINK	link	other-dir	NULL	-> EPERM
+LINK	link	other-dir	new	-> EPERM
+LINK	link	dir-link	NULL	-> EPERM
+LINK	link	dir-link	new	-> EPERM
+LINK	link	.	NULL	-> EPERM
+LINK	link	.	new	-> EPERM
+LINK	link	/	NULL	-> EPERM
+LINK	link	/dev	NULL	-> EPERM
+LINK	link	/dev/monotonic	NULL	-> EPERM
+LINK	linkat(0)	file	NULL	-> EFAULT
+LINK	linkat(0)	file	new	-> ok
+LINK	linkat(0)	missing	NULL	-> ENOENT
+LINK	linkat(0)	missing	new	-> ENOENT
+LINK	linkat(0)	own-dir	NULL	-> EPERM
+LINK	linkat(0)	own-dir	new	-> EPERM
+LINK	linkat(0)	other-dir	NULL	-> EPERM
+LINK	linkat(0)	other-dir	new	-> EPERM
+LINK	linkat(0)	dir-link	NULL	-> EFAULT
+LINK	linkat(0)	dir-link	new	-> ok
+LINK	linkat(0)	.	NULL	-> EPERM
+LINK	linkat(0)	.	new	-> EPERM
+LINK	linkat(0)	/	NULL	-> EPERM
+LINK	linkat(0)	/dev	NULL	-> EPERM
+LINK	linkat(0)	/dev/monotonic	NULL	-> EPERM
+LINK	linkat(AT_SYMLINK_FOLLOW)	file	NULL	-> EFAULT
+LINK	linkat(AT_SYMLINK_FOLLOW)	file	new	-> ok
+LINK	linkat(AT_SYMLINK_FOLLOW)	missing	NULL	-> ENOENT
+LINK	linkat(AT_SYMLINK_FOLLOW)	missing	new	-> ENOENT
+LINK	linkat(AT_SYMLINK_FOLLOW)	own-dir	NULL	-> EPERM
+LINK	linkat(AT_SYMLINK_FOLLOW)	own-dir	new	-> EPERM
+LINK	linkat(AT_SYMLINK_FOLLOW)	other-dir	NULL	-> EPERM
+LINK	linkat(AT_SYMLINK_FOLLOW)	other-dir	new	-> EPERM
+LINK	linkat(AT_SYMLINK_FOLLOW)	dir-link	NULL	-> EPERM
+LINK	linkat(AT_SYMLINK_FOLLOW)	dir-link	new	-> EPERM
+LINK	linkat(AT_SYMLINK_FOLLOW)	.	NULL	-> EPERM
+LINK	linkat(AT_SYMLINK_FOLLOW)	.	new	-> EPERM
+LINK	linkat(AT_SYMLINK_FOLLOW)	/	NULL	-> EPERM
+LINK	linkat(AT_SYMLINK_FOLLOW)	/dev	NULL	-> EPERM
+LINK	linkat(AT_SYMLINK_FOLLOW)	/dev/monotonic	NULL	-> EPERM
+UNLINK	unlink	own-dir	-> EPERM
+UNLINK	unlinkat(0)	own-dir	-> EPERM
+UNLINK	unlink	other-dir	-> EPERM
+UNLINK	unlinkat(0)	other-dir	-> EPERM
+DONE

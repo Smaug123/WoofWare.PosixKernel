@@ -371,11 +371,7 @@ module TestCopyFileSyscalls =
         |> Result.map fst
         |> shouldEqual (Error (FileCloneRefusal.UnmodelledFlavour SimulatedUnixFlavour.Darwin))
 
-        let nfs =
-            kindsSystemWith (
-                UnixBootImage.tryWithMount (Some EmulatedMount.Nfs)
-                >> Configured.expectOk MountRefusal.describe
-            )
+        let nfs = kindsSystemWith (UnixBootImage.withMount (Some EmulatedMount.Nfs))
 
         let inFd, nfs = opened "ksrc" FileAccessMode.ReadOnly nfs
         let outFd, nfs = opened "kdst" FileAccessMode.WriteOnly nfs

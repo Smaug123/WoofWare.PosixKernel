@@ -18,10 +18,12 @@
 #      binaries into a second one only root can write.
 #   2. Makes one fresh directory under /private/tmp (mode 0711, so the probes'
 #      children can reach their files by name), in which every file probe
-#      works. Nothing outside it is created, changed or removed, except the
-#      output files below.
+#      works but directory-links, which makes a scratch directory of its own
+#      beside it and, unless it fails, removes it. Nothing outside the two is
+#      created, changed or removed, except the output files below.
 #   3. Runs, one after another:
-#        root-files.c, credentials.c, bind-uids.c, port-range.c (this directory)
+#        root-files.c, credentials.c, bind-uids.c, port-range.c,
+#        directory-links.c (this directory)
 #        ../faulting-file-write/faulting-file-write.c
 #        ../poll-entry-count/poll-entry-count.c
 #        ../privileged-port/privileged-port.c
@@ -51,10 +53,11 @@
 #
 # Measured on Darwin 27.0 (macOS 27.0.1, arm64, APFS) as root on 2026-10-18,
 # all eight probes exiting 0 and the sysctls the same before and after; the
-# outputs are committed under the names below.
+# outputs are committed under the names below. directory-links, added since,
+# was run by itself, on Darwin 27.3 on 2026-12-22.
 #
 # Outputs, when run as root (DARWIN is the kernel's release, e.g. 27.0):
-#   docs/probes/darwin-root/{root-files,credentials,bind-uids,port-range}.darwin-DARWIN-root.txt
+#   docs/probes/darwin-root/{root-files,credentials,bind-uids,port-range,directory-links}.darwin-DARWIN-root.txt
 #   docs/probes/darwin-root/run.darwin-DARWIN-root.log
 #   docs/probes/faulting-file-write/darwin-<uname -r>-arm64-apfs-root.txt
 #   docs/probes/poll-entry-count/measured-darwin-DARWIN-uid0.txt
@@ -235,12 +238,13 @@ LOG="$OUT_ROOT/run.darwin-$DARWIN-$SUFFIX.log"
 # Every probe this run makes, and its final output. Each output, and any
 # FAILED or .running file beside it from an earlier run, is removed before
 # anything runs, so whatever is under a final name afterwards is this run's.
-PROBES="root-files credentials bind-uids port-range faulting-file-write poll-entry-count privileged-port setresid"
+PROBES="root-files credentials bind-uids port-range directory-links faulting-file-write poll-entry-count privileged-port setresid"
 # One path per line, so that a path with a space in it stays one path.
 FINALS="$OUT_ROOT/root-files.darwin-$DARWIN-$SUFFIX.txt
 $OUT_ROOT/credentials.darwin-$DARWIN-$SUFFIX.txt
 $OUT_ROOT/bind-uids.darwin-$DARWIN-$SUFFIX.txt
 $OUT_ROOT/port-range.darwin-$DARWIN-$SUFFIX.txt
+$OUT_ROOT/directory-links.darwin-$DARWIN-$SUFFIX.txt
 $OUT_FW/darwin-$RELEASE-$ARCH-apfs-$SUFFIX.txt
 $POLL_OUT
 $OUT_PP/measured-darwin-$DARWIN-$SUFFIX.txt
@@ -286,6 +290,7 @@ compile root-files "$HERE/root-files.c" "-Wall -Werror -O1"
 compile credentials "$HERE/credentials.c" "-Wall -Werror -O1"
 compile bind-uids "$HERE/bind-uids.c" "-Wall -Werror -O1"
 compile port-range "$HERE/port-range.c" "-Wall -Werror -O1"
+compile directory-links "$HERE/directory-links.c" "-Wall -Werror -O1"
 compile faulting-file-write "$REPO/docs/probes/faulting-file-write/faulting-file-write.c" "-Wall -O1"
 compile poll-entry-count "$REPO/docs/probes/poll-entry-count/poll-entry-count.c" "-Wall -O1"
 compile privileged-port "$REPO/docs/probes/privileged-port/privileged-port.c" "-Wall -O1"
@@ -333,6 +338,7 @@ run root-files "$OUT_ROOT/root-files.darwin-$DARWIN-$SUFFIX.txt" "$WORK/rf"
 run credentials "$OUT_ROOT/credentials.darwin-$DARWIN-$SUFFIX.txt" "$WORK/cr"
 run bind-uids "$OUT_ROOT/bind-uids.darwin-$DARWIN-$SUFFIX.txt"
 run port-range "$OUT_ROOT/port-range.darwin-$DARWIN-$SUFFIX.txt"
+run directory-links "$OUT_ROOT/directory-links.darwin-$DARWIN-$SUFFIX.txt"
 run faulting-file-write "$OUT_FW/darwin-$RELEASE-$ARCH-apfs-$SUFFIX.txt" "$WORK/fw"
 run poll-entry-count "$POLL_OUT"
 run privileged-port "$OUT_PP/measured-darwin-$DARWIN-$SUFFIX.txt"

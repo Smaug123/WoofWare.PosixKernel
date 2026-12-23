@@ -143,18 +143,18 @@ module TestUnixSystemInvariants =
                     SeedEntry.File (ImmutableArray<byte>.Empty, PermissionBits.parseOrFail context 0o666, None)
                 ]
 
-        match UnixBootImage.tryWithFileSystem epoch Owners.linuxDefault seed (UnixSystem.initial platform) with
-        | Error fault -> failwith $"could not build the system: %A{fault}"
-        | Ok image ->
-            let system =
-                (Launched.bootWith (Launched.credentials Owners.root) UnixSystem.pipedStandardStreams 0 (CpuId 0)) image
+        let image =
+            UnixBootImage.withFileSystem epoch Owners.linuxDefault seed (UnixSystem.initial platform)
 
-            let fd, system =
-                FcntlWorld.openWith (FcntlWorld.opening FileAccessMode.ReadWrite) "f" system
+        let system =
+            (Launched.bootWith (Launched.credentials Owners.root) UnixSystem.pipedStandardStreams 0 (CpuId 0)) image
 
-            match FileDescriptorRegistry.tryFindId fd (Lone.fileDescriptors system) with
-            | Some id -> system, fd, id
-            | None -> failwith $"fd %d{fd} names no description"
+        let fd, system =
+            FcntlWorld.openWith (FcntlWorld.opening FileAccessMode.ReadWrite) "f" system
+
+        match FileDescriptorRegistry.tryFindId fd (Lone.fileDescriptors system) with
+        | Some id -> system, fd, id
+        | None -> failwith $"fd %d{fd} names no description"
 
     /// `system` with the description `id`'s status replaced by `status`.
     let private withStatus
@@ -415,18 +415,16 @@ module TestUnixSystemInvariants =
                     )
                 ]
 
-        match
+        let image =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64
-            |> UnixBootImage.tryWithFileSystem epoch Owners.linuxDefault seed
-        with
-        | Ok image ->
-            (Launched.bootWith
-                (ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/outer/inner"))
-                UnixSystem.pipedStandardStreams
-                0
-                (CpuId 0))
-                image
-        | Error fault -> failwith $"the fixture's own seed did not boot: %O{fault}."
+            |> UnixBootImage.withFileSystem epoch Owners.linuxDefault seed
+
+        (Launched.bootWith
+            (ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/outer/inner"))
+            UnixSystem.pipedStandardStreams
+            0
+            (CpuId 0))
+            image
 
     let private inodeOf (path : string) : InodeNumber =
         match
@@ -1388,7 +1386,7 @@ module TestUnixSystemInvariants =
         let withDarwinId (id : uint64) : OsThreadId * UnixSystem<int, string, unit> =
             let foreign =
                 (UnixSystem.initial SimulatedUnixPlatform.macOsArm64
-                 |> Launched.leaderThreadId id
+                 |> UnixBootImage.withLeaderThreadId id
                  |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
                 |> Lone.thread 0
                 |> UnixThreadState.osThreadId
@@ -1431,7 +1429,7 @@ module TestUnixSystemInvariants =
 
         let behind =
             (UnixSystem.initial SimulatedUnixPlatform.macOsArm64
-             |> Launched.leaderThreadId 4242UL
+             |> UnixBootImage.withLeaderThreadId 4242UL
              |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
              |> Kernel.machine)
                 .ThreadIds

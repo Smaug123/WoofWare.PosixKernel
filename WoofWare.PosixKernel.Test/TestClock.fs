@@ -83,8 +83,7 @@ module TestClock =
         : UnixSystem<int, string, unit>
         =
         imageOn flavour
-        |> UnixBootImage.tryWithBootTime bootTime
-        |> Configured.expectOk BootTimeRefusal.describe
+        |> UnixBootImage.withBootTime bootTime
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> UnixSystem.advanceClock sinceBoot
 
@@ -253,54 +252,46 @@ module TestClock =
         let property (seconds : int64, nanos : int) : unit =
             let timestamp = UnixTimestamp.createOrFail "TestClock" seconds nanos
 
-            let expected : Result<unit, BootTimeRefusal> =
-                if seconds < 0L then
-                    Error (BootTimeRefusal.BeforeEpoch timestamp)
-                elif seconds > UnixMachineState.maxBootTimeSeconds then
-                    Error (BootTimeRefusal.PastMaxBootTime (timestamp, UnixMachineState.maxBootTimeSeconds))
-                else
-                    Ok ()
+            let admissible = seconds >= 0L && seconds <= UnixMachineState.maxBootTimeSeconds
 
             for flavour in flavours do
-                match UnixBootImage.tryWithBootTime timestamp (imageOn flavour) with
-                | Ok image ->
-                    expected |> shouldEqual (Ok ())
+                let image = imageOn flavour |> UnixBootImage.withBootTime timestamp
 
+                if admissible then
                     (Kernel.machine (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image)).BootTime
                     |> shouldEqual timestamp
-                | Error refusal -> Error refusal |> shouldEqual expected
+                else
+                    Configured.refusal image
+                    |> shouldEqual (Some (MachineSetting.BootTime, RefusalKind.Unmodelled))
 
         Check.One (propertyConfig, Prop.forAll (Arb.fromGen gen) property)
 
     [<Test>]
     let ``withBootTime's boundaries`` () : unit =
-        let outcome (flavour : SimulatedUnixFlavour) (seconds : int64) (nanos : int) : Result<unit, BootTimeRefusal> =
-            UnixBootImage.tryWithBootTime (UnixTimestamp.createOrFail "TestClock" seconds nanos) (imageOn flavour)
-            |> Result.map ignore<UnixBootImage>
+        let refusal (flavour : SimulatedUnixFlavour) (seconds : int64) (nanos : int) : RefusalKind option =
+            imageOn flavour
+            |> UnixBootImage.withBootTime (UnixTimestamp.createOrFail "TestClock" seconds nanos)
+            |> Configured.refusal
+            |> Option.map (fun (setting, kind) ->
+                setting |> shouldEqual MachineSetting.BootTime
+                kind
+            )
 
         let latest = UnixMachineState.maxBootTimeSeconds
 
         for flavour in flavours do
-            outcome flavour -1L 999_999_000
-            |> shouldEqual (
-                Error (BootTimeRefusal.BeforeEpoch (UnixTimestamp.createOrFail "TestClock" -1L 999_999_000))
-            )
-
-            outcome flavour 0L 0 |> shouldEqual (Ok ())
-            outcome flavour latest 999_999_000 |> shouldEqual (Ok ())
-
-            outcome flavour (latest + 1L) 0
-            |> shouldEqual (
-                Error (BootTimeRefusal.PastMaxBootTime (UnixTimestamp.createOrFail "TestClock" (latest + 1L) 0, latest))
-            )
+            refusal flavour -1L 999_999_000 |> shouldEqual (Some RefusalKind.Unmodelled)
+            refusal flavour 0L 0 |> shouldEqual None
+            refusal flavour latest 999_999_000 |> shouldEqual None
+            refusal flavour (latest + 1L) 0 |> shouldEqual (Some RefusalKind.Unmodelled)
 
         // Before the epoch is refused as that first, even where Darwin would
         // also refuse the sub-microsecond part.
-        outcome SimulatedUnixFlavour.Darwin -1L 1
-        |> shouldEqual (Error (BootTimeRefusal.BeforeEpoch (UnixTimestamp.createOrFail "TestClock" -1L 1)))
+        refusal SimulatedUnixFlavour.Darwin -1L 1
+        |> shouldEqual (Some RefusalKind.Unmodelled)
 
-        outcome SimulatedUnixFlavour.Darwin 0L 1
-        |> shouldEqual (Error (BootTimeRefusal.FinerThanMicrosecond (UnixTimestamp.createOrFail "TestClock" 0L 1)))
+        refusal SimulatedUnixFlavour.Darwin 0L 1
+        |> shouldEqual (Some (RefusalKind.Contradictory "image"))
 
     [<Test>]
     let ``Darwin refuses a boot instant finer than a microsecond, and Linux does not`` () : unit =
@@ -314,11 +305,10 @@ module TestClock =
         let property (seconds : int64, nanos : int) : unit =
             let timestamp = UnixTimestamp.createOrFail "TestClock" seconds nanos
 
-            let outcome (flavour : SimulatedUnixFlavour) : Result<UnixTimestamp, BootTimeRefusal> =
-                UnixBootImage.tryWithBootTime timestamp (imageOn flavour)
-                |> Result.map (fun image ->
-                    (Kernel.machine (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image)).BootTime
-                )
+            let outcome (flavour : SimulatedUnixFlavour) : Result<UnixTimestamp, MachineSetting * RefusalKind> =
+                match UnixBootImage.tryMachine (imageOn flavour |> UnixBootImage.withBootTime timestamp) with
+                | Ok (machine, _) -> Ok machine.BootTime
+                | Error refusal -> Error (refusal.Setting, refusal.Kind)
 
             outcome SimulatedUnixFlavour.Linux |> shouldEqual (Ok timestamp)
 
@@ -327,7 +317,7 @@ module TestClock =
                 if nanos % 1000 = 0 then
                     Ok timestamp
                 else
-                    Error (BootTimeRefusal.FinerThanMicrosecond timestamp)
+                    Error (MachineSetting.BootTime, RefusalKind.Contradictory "image")
             )
 
         Check.One (propertyConfig, Prop.forAll (Arb.fromGen gen) property)

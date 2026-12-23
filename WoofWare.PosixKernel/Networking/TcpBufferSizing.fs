@@ -28,14 +28,14 @@ module internal TcpBufferSizing =
     /// source, in `kevent-write-data.c`.
     ///
     /// The route to 127.0.0.1 would first raise a smaller buffer to its send
-    /// pipe, but `UnixBootImage.withTcpSendSpace` admits nothing below that.
+    /// pipe, but `UnixBootImage.boot` admits nothing below that.
     let darwinSendBuffer (sendSpace : int) (domain : SocketDomain) : int =
         if
             sendSpace < UnixMachineState.darwinLoopbackSendPipe
             || sendSpace > UnixMachineState.darwinSocketBufferMax
         then
             failwith
-                $"TcpBufferSizing.darwinSendBuffer: a sendspace of %d{sendSpace}, which UnixBootImage.withTcpSendSpace refuses on Darwin (this is a bug in a caller that assembled the machine by hand)."
+                $"TcpBufferSizing.darwinSendBuffer: a sendspace of %d{sendSpace}, which UnixBootImage.boot refuses on Darwin (this is a bug in a caller that assembled the machine by hand)."
 
         min (roundUpToSegments sendSpace (darwinLoopbackSegment domain)) UnixMachineState.darwinSocketBufferMax
 
@@ -121,7 +121,7 @@ module internal TcpBufferSizing =
         match darwinReceiveSpaceRefusal recvSpace with
         | Some reason ->
             failwith
-                $"TcpBufferSizing.darwinReceiveBuffer: %s{reason} UnixBootImage.withTcpReceiveSpace refuses it on Darwin (this is a bug in a caller that assembled the machine by hand)."
+                $"TcpBufferSizing.darwinReceiveBuffer: %s{reason} UnixBootImage.boot refuses it on Darwin (this is a bug in a caller that assembled the machine by hand)."
         | None -> ()
 
         let buffer = darwinHandshakeReceiveBuffer recvSpace domain

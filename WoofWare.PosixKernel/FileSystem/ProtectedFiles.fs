@@ -124,8 +124,8 @@ type HardlinkProtection =
 /// This is machine configuration: the client sets it on a boot image with <c>UnixBootImage.withProtectedFiles</c>.
 /// A machine that the client does not configure has <c>ProtectedFiles.off</c>.
 /// <para />
-/// Darwin has none of these sysctls, so <c>UnixBootImage.withProtectedFiles</c> throws
-/// <c>ArgumentException</c> on a Darwin boot image for anything but <c>ProtectedFiles.off</c>.
+/// Darwin has none of these sysctls, so <c>UnixBootImage.boot</c> throws
+/// <c>PlatformNotSupportedException</c> for a Darwin machine set to anything but <c>ProtectedFiles.off</c>.
 /// </remarks>
 type ProtectedFiles =
     // This is machine configuration, not a fact of the kernel, because an administrator

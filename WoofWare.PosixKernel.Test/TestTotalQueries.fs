@@ -175,8 +175,7 @@ module TestTotalQueries =
             // A machine with the processor the child is created on.
             let system : UnixSystem<int, string, unit> =
                 UnixSystem.initial SimulatedUnixPlatform.linuxX64
-                |> UnixBootImage.tryWithProcessorCount (cpu.Get + 1)
-                |> Configured.expectOk ProcessorCountRefusal.describe
+                |> UnixBootImage.withProcessorCount (cpu.Get + 1)
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
             let child = 1

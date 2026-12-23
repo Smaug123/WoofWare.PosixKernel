@@ -338,22 +338,20 @@ module TestOpenFlagWord =
 
         let system : UnixBootImage = UnixSystem.initial platform
 
-        match
-            UnixBootImage.tryWithFileSystem
+        let image =
+            UnixBootImage.withFileSystem
                 (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
                 (InodeOwner.ofProcess credentials)
                 seed
                 system
-        with
-        | Ok image ->
-            (Launched.bootWith
-                (Launched.credentials caller
-                 >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/w/p"))
-                UnixSystem.pipedStandardStreams
-                0
-                (CpuId 0))
-                image
-        | Error fault -> failwith $"could not build the system: %A{fault}"
+
+        (Launched.bootWith
+            (Launched.credentials caller
+             >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/w/p"))
+            UnixSystem.pipedStandardStreams
+            0
+            (CpuId 0))
+            image
 
     /// The probe's directory, `/w/p` here: `f` holding "abc" (0644), `d`
     /// (0755), `l -> f`, and `g` and `h`, two links to one empty file on the
