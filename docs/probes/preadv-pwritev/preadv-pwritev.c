@@ -318,6 +318,20 @@ static void large(int writes, int fd, int count, size_t each, off_t offset) {
     printf("\n");
 }
 
+static struct {
+    const char *name;
+    int fd;
+} fds[20];
+static int held;
+
+static void hold(const char *name, int fd) {
+    if (held == 20) die("too many descriptors");
+    if (fd < 0 && strcmp(name, "minus-one") != 0) die(name);
+    fds[held].name = name;
+    fds[held].fd = fd;
+    held++;
+}
+
 int main(int argc, char **argv) {
     if (argc != 2 || chdir(argv[1]) != 0) die("usage: preadv-pwritev <directory>");
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -341,33 +355,28 @@ int main(int argc, char **argv) {
     int pipes[2];
     if (pipe(pipes) != 0) die("pipe");
     if (mkdir("d", 0755) != 0) die("mkdir");
-    struct {
-        const char *name;
-        int fd;
-    } fds[] = {
-        {"rdonly", open("f", O_RDONLY)},
-        {"wronly", open("f", O_WRONLY)},
-        {"rdwr", open("f", O_RDWR)},
-        {"dir", open("d", O_RDONLY)},
-        {"not-held", 999},
-        {"minus-one", -1},
-        {"pipe-read", pipes[0]},
-        {"pipe-write", pipes[1]},
-        {"socket", socket(AF_INET, SOCK_STREAM, 0)},
+    hold("rdonly", open("f", O_RDONLY));
+    hold("wronly", open("f", O_WRONLY));
+    hold("rdwr", open("f", O_RDWR));
+    hold("dir", open("d", O_RDONLY));
+    hold("not-held", 999);
+    hold("minus-one", -1);
+    hold("pipe-read", pipes[0]);
+    hold("pipe-write", pipes[1]);
+    hold("socket", socket(AF_INET, SOCK_STREAM, 0));
 #ifdef __APPLE__
-        {"queue", kqueue()},
+    hold("queue", kqueue());
 #else
-        {"queue", epoll_create1(0)},
-        {"inotify", inotify_init1(0)},
+    hold("queue", epoll_create1(0));
+    hold("inotify", inotify_init1(0));
 #endif
-        {"null", open("/dev/null", O_RDWR)},
-        {"null-rdonly", open("/dev/null", O_RDONLY)},
-        {"null-wronly", open("/dev/null", O_WRONLY)},
-        {"zero", open("/dev/zero", O_RDWR)},
-        {"urandom", open("/dev/urandom", O_RDWR)},
-    };
+    hold("null", open("/dev/null", O_RDWR));
+    hold("null-rdonly", open("/dev/null", O_RDONLY));
+    hold("null-wronly", open("/dev/null", O_WRONLY));
+    hold("zero", open("/dev/zero", O_RDWR));
+    hold("urandom", open("/dev/urandom", O_RDWR));
     for (int writes = 0; writes < 2; writes++)
-        for (int f = 0; f < (int)(sizeof fds / sizeof fds[0]); f++)
+        for (int f = 0; f < held; f++)
             for (int s = 0; s < SHAPES; s++) row(writes, fds[f].name, fds[f].fd, &shapes[s]);
 
     static const off_t at[] = {0, 4, 9, 10, 12};

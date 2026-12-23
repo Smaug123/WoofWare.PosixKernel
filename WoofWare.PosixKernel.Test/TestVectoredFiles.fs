@@ -321,9 +321,13 @@ module TestVectoredFiles =
 
                         let partial =
                             match flavour with
-                            | SimulatedUnixFlavour.Linux -> measured.Split('/').[0] = "3" || measured = "EINVAL"
+                            | SimulatedUnixFlavour.Linux -> measured.Split('/').[0] = "3"
                             | SimulatedUnixFlavour.Darwin ->
-                                measured.StartsWith ("EFAULT", StringComparison.Ordinal) || measured = "EFBIG"
+                                measured.StartsWith ("EFAULT", StringComparison.Ordinal)
+                                // The file's own limit on its length, short of
+                                // the position's, which this kernel refuses
+                                // where nothing faults.
+                                || (measured = "EFBIG" && offset < Int64.MaxValue)
 
                         if not partial then
                             failwith $"%s{context}: %s{label} was refused, where the answer measured was %s{measured}"
@@ -500,3 +504,59 @@ module TestVectoredFiles =
                 | Replayed.Answered (text, _, _) -> (row, text) |> shouldEqual (row, measured)
                 | other -> failwith $"%s{context}: %A{row}: %A{other}"
             | other -> failwith $"%s{context}: a malformed row %A{other}"
+
+    /// `pwritev` of `vectors` at offset 0 in `f`, up to its first copy of bytes.
+    let private admitted (platform : SimulatedUnixPlatform) (vectors : IoVector<unit> list) =
+        let fd, system = opened "f" 2 (boot platform)
+
+        match
+            UnixReadWrite.tryPwritev
+                (Callers.leader system)
+                fd
+                (UserBuffer.Mapped ())
+                vectors.Length
+                0L
+                system
+        with
+        | Ok (CallProgress.NeedsCopyIn paused) ->
+            UnixReadWrite.tryPwritevWithVectors (ImmutableArray.CreateRange vectors) paused
+        | other -> failwith $"%s{context}: pwritev did not stop for its iovecs: %A{other}"
+
+    [<Test>]
+    let ``Linux screens the iovecs in order, up to the first with no room for its length`` () : unit =
+        let vector (storage : UserBuffer<unit>) : IoVector<unit> =
+            {
+                VectorBase = storage
+                VectorLength = 1UL
+            }
+
+        let high = vector (UserBuffer.Unmapped UInt64.MaxValue)
+        let addressless = vector UserBuffer.Addressless
+
+        match admitted SimulatedUnixPlatform.linuxArm64 [ high ; addressless ] with
+        | Ok (CallProgress.Answered (WriteAnswer.Failed UnixError.EFAULT, _)) -> ()
+        | other -> failwith $"%s{context}: %A{other}"
+
+        match admitted SimulatedUnixPlatform.linuxArm64 [ addressless ; high ] with
+        | Error (PWriteVRefusal.PWrite (PWriteRefusal.Buffer _)) -> ()
+        | other -> failwith $"%s{context}: %A{other}"
+
+    /// Darwin admits a total of INT_MAX, which is more bytes than an array
+    /// holds, and more than a file here may have.
+    [<Test>]
+    let ``a write too long for a file is refused before its bytes are asked for`` () : unit =
+        let half : IoVector<unit> =
+            {
+                VectorBase = UserBuffer.Mapped ()
+                VectorLength = uint64 (Int32.MaxValue / 2)
+            }
+
+        let rest : IoVector<unit> =
+            { half with
+                VectorLength = 1UL
+            }
+
+        match admitted SimulatedUnixPlatform.macOsArm64 [ half ; half ; rest ] with
+        | Error (PWriteVRefusal.PWrite (PWriteRefusal.ExceedsRepresentableLength (_, 0L, count))) ->
+            count |> shouldEqual Int32.MaxValue
+        | other -> failwith $"%s{context}: %A{other}"

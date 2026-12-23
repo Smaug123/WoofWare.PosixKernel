@@ -7118,6 +7118,7 @@ module UnixReadWrite =
                 Ok (Error UnixError.EINVAL)
             else
 
+            // In order, up to the first that faults or has no answer.
             let screened =
                 vectors
                 |> Seq.map (fun vector ->
@@ -7132,22 +7133,12 @@ module UnixReadWrite =
                         vector.VectorBase
                         length
                 )
-                |> List.ofSeq
+                |> Seq.tryFind (fun screen -> screen <> Ok false)
 
-            match
-                screened
-                |> List.tryPick (fun screen ->
-                    match screen with
-                    | Error refusal -> Some refusal
-                    | Ok _ -> None
-                )
-            with
-            | Some refusal -> Error refusal
+            match screened with
+            | Some (Error refusal) -> Error refusal
+            | Some (Ok _) -> Ok (Error UnixError.EFAULT)
             | None ->
-
-            if screened |> List.contains (Ok true) then
-                Ok (Error UnixError.EFAULT)
-            else
                 let total =
                     (0UL, vectors)
                     ||> Seq.fold (fun total vector -> total + min vector.VectorLength (maxTransfer - total))
@@ -8991,6 +8982,11 @@ module UnixReadWrite =
         | SimulatedUnixFlavour.Linux
         | SimulatedUnixFlavour.Darwin ->
 
+        // Ahead of the storage: a read its position answers reaches no iovec.
+        match readAnsweredByPosition (positionCheck system.Machine.UnixPlatform paused.FileOffset (uint64 total)) with
+        | Some answer -> Ok (answer, system)
+        | None ->
+
         // How many bytes the object has to give, which decides how far into the
         // iovecs the read goes.
         let given =
@@ -9181,6 +9177,11 @@ module UnixReadWrite =
         | Ok (Error error) -> answered (WriteAnswer.Failed error)
         | Ok (Ok total) ->
 
+        // Ahead of the storage: a write its position fails reaches no iovec.
+        match writeFailedByPosition (positionCheck system.Machine.UnixPlatform paused.FileOffset (uint64 total)) with
+        | Some error -> answered (WriteAnswer.Failed error)
+        | None ->
+
         let reached =
             match target with
             | PWriteTarget.CharacterDevice (_, device, _) when not (consultsBuffer device) -> 0
@@ -9193,15 +9194,22 @@ module UnixReadWrite =
 
         admitWriteAt target buffer (uint64 total) paused.FileOffset system
         |> Result.bind (pwriteProgress paused.Thread paused.Fd paused.FileOffset system)
-        |> Result.map (fun progress ->
-            match progress with
-            | CallProgress.Answered answer -> CallProgress.Answered answer
-            | CallProgress.NeedsCopyIn gathered ->
+        |> Result.bind (fun progress ->
+            match progress, target with
+            | CallProgress.Answered answer, _ -> Ok (CallProgress.Answered answer)
+            // Before the copy, unlike `pwrite`'s: a total within `INT_MAX` can be
+            // more bytes than one array holds, so there may be no gathering them.
+            | CallProgress.NeedsCopyIn _, PWriteTarget.File (inode, _) when
+                paused.FileOffset > VirtualFileSystem.maxFileLength - int64 total
+                ->
+                Error (PWriteRefusal.ExceedsRepresentableLength (inode, paused.FileOffset, total))
+            | CallProgress.NeedsCopyIn gathered, _ ->
                 CallProgress.NeedsCopyIn
                     {
                         Gathered = gathered
                         Ranges = vectorRanges (cutVectors total vectors) gathered.Range
                     }
+                |> Ok
         )
         |> Result.mapError PWriteVRefusal.PWrite
 
