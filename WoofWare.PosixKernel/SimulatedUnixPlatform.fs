@@ -1787,6 +1787,36 @@ module SimulatedUnixPlatform =
         | SimulatedUnixFlavour.Linux -> 4
         | SimulatedUnixFlavour.Darwin -> 0x1007
 
+    /// `SO_TYPE`, at `socketOptionLevel`, in the platform's own numbering: 3 on
+    /// Linux, `0x1008` on Darwin. Measured.
+    let socketTypeOption (platform : SimulatedUnixPlatform) : int =
+        match flavour platform with
+        | SimulatedUnixFlavour.Linux -> 3
+        | SimulatedUnixFlavour.Darwin -> 0x1008
+
+    /// `SO_ACCEPTCONN`, at `socketOptionLevel`, in the platform's own numbering:
+    /// 30 on Linux, 2 on Darwin. Measured. Darwin's `getsockopt(2)` has no such
+    /// option, although its header defines the number: the kernel reports it only
+    /// among a socket's flags (`ProcSocketInfo.SoiOptions`).
+    let acceptsConnectionsOption (platform : SimulatedUnixPlatform) : int =
+        match flavour platform with
+        | SimulatedUnixFlavour.Linux -> 30
+        | SimulatedUnixFlavour.Darwin -> 2
+
+    /// Linux's `SO_DOMAIN`, at `socketOptionLevel`: 39. Measured. Darwin has no
+    /// such option.
+    let socketDomainOption (platform : SimulatedUnixPlatform) : int option =
+        match flavour platform with
+        | SimulatedUnixFlavour.Linux -> Some 39
+        | SimulatedUnixFlavour.Darwin -> None
+
+    /// Linux's `SO_PROTOCOL`, at `socketOptionLevel`: 38. Measured. Darwin has no
+    /// such option.
+    let socketProtocolOption (platform : SimulatedUnixPlatform) : int option =
+        match flavour platform with
+        | SimulatedUnixFlavour.Linux -> Some 38
+        | SimulatedUnixFlavour.Darwin -> None
+
     /// `IPPROTO_TCP`, the `level` at which `setsockopt(2)` and `getsockopt(2)`
     /// name TCP's own options: 6 on both. Measured.
     let tcpOptionLevel (_ : SimulatedUnixPlatform) : int = 6

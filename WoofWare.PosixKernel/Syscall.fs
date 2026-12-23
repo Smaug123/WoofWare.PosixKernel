@@ -766,6 +766,9 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
         vectors : CopiedArgument<'Address, ImmutableArray<SentVector<'Address>>> *
         count : int *
         offset : int64
+    /// Darwin's `proc_pidfdinfo(PROC_PIDFDSOCKETINFO)`, as
+    /// `UnixSocket.procPidFdSocketInfo` makes it.
+    | ProcPidFdSocketInfo of fd : int
 
 /// What `UnixSystem.step` answers for a `Syscall.Nanosleep`: what
 /// `SteppedCall.Nanosleep` holds.
@@ -1158,6 +1161,8 @@ type SteppedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Hand
     /// What `UnixReadWrite.pwritev` answers, or `UnixReadWrite.pwritevWithVectors`
     /// or `UnixReadWrite.pwritevWithBytes` after it.
     | PWriteV of answer : WriteAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
+    /// What `UnixSocket.procPidFdSocketInfo` answers.
+    | ProcPidFdSocketInfo of answer : ProcSocketInfoAnswer
 
 [<RequireQualifiedAccess>]
 module SteppedCall =
@@ -1295,6 +1300,7 @@ module SteppedCall =
         | SteppedCall.ReadLinkAt _
         | SteppedCall.GetSockName _
         | SteppedCall.GetPeerName _
+        | SteppedCall.ProcPidFdSocketInfo _
         | SteppedCall.SigPending _
         | SteppedCall.ClockGetTime _
         | SteppedCall.GetTimeOfDay _

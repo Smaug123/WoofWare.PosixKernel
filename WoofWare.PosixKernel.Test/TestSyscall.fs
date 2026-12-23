@@ -86,6 +86,7 @@ module TestSyscall =
             "UnixReadWrite.sendmsg", "SendMsg"
             "UnixReadWrite.pwrite", "PWrite"
             "UnixReadWrite.pwritev", "PWriteV"
+            "UnixSocket.procPidFdSocketInfo", "ProcPidFdSocketInfo"
             "UnixReadWrite.copyFileRange", "CopyFileRange"
             "UnixPipe.pipe2", "Pipe2"
             "UnixSocket.socket", "Socket"
@@ -251,6 +252,7 @@ module TestSyscall =
             "SendMsg"
             "PWrite"
             "PWriteV"
+            "ProcPidFdSocketInfo"
             "CopyFileRange"
             "Pipe2"
             "Socket"
@@ -370,7 +372,7 @@ module TestSyscall =
         let cases = caseOfFunction |> List.map snd
 
         cases |> List.distinct |> shouldEqual cases
-        List.length cases |> shouldEqual 115
+        List.length cases |> shouldEqual 116
         List.length reserved |> shouldEqual 8
 
         Set.intersect (Set.ofList cases) (Set.ofList reserved) |> shouldEqual Set.empty
@@ -378,7 +380,7 @@ module TestSyscall =
         Set.union (Set.ofList cases) (Set.ofList reserved)
         |> shouldEqual (Set.ofList syscallCaseNames)
 
-        List.length syscallCaseNames |> shouldEqual 123
+        List.length syscallCaseNames |> shouldEqual 124
 
     [<Test>]
     let ``SteppedCall's cases are Syscall's, in the same order`` () : unit =

@@ -1,0 +1,125 @@
+# socket-type.c: Darwin 27.3.0 arm64
+# SO_TYPE 0x1008
+# SO_ACCEPTCONN 0x2
+G inet-stream-0 idle SO_TYPE 0 1 4
+G inet-stream-0 idle SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet-stream-0 idle all 2 1 6 0
+G inet-stream-tcp idle SO_TYPE 0 1 4
+G inet-stream-tcp idle SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet-stream-tcp idle all 2 1 6 0
+G inet-dgram-0 idle SO_TYPE 0 2 4
+G inet-dgram-0 idle SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet-dgram-0 idle all 2 2 17 0
+G inet-dgram-udp idle SO_TYPE 0 2 4
+G inet-dgram-udp idle SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet-dgram-udp idle all 2 2 17 0
+G inet6-stream-0 idle SO_TYPE 0 1 4
+G inet6-stream-0 idle SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet6-stream-0 idle all 30 1 6 0
+G inet6-stream-tcp idle SO_TYPE 0 1 4
+G inet6-stream-tcp idle SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet6-stream-tcp idle all 30 1 6 0
+G inet6-dgram-0 idle SO_TYPE 0 2 4
+G inet6-dgram-0 idle SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet6-dgram-0 idle all 30 2 17 0
+G inet6-dgram-udp idle SO_TYPE 0 2 4
+G inet6-dgram-udp idle SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet6-dgram-udp idle all 30 2 17 0
+G unix-stream-0 idle SO_TYPE 0 1 4
+G unix-stream-0 idle SO_ACCEPTCONN ENOPROTOOPT -1 8
+I unix-stream-0 idle all 1 1 0 0
+# unix-stream-1: socket: errno43
+G unix-dgram-0 idle SO_TYPE 0 2 4
+G unix-dgram-0 idle SO_ACCEPTCONN ENOPROTOOPT -1 8
+I unix-dgram-0 idle all 1 2 0 0
+# unix-raw-0: socket: errno43
+# unix-seqpacket-0: socket: errno43
+G inet-stream-0 bound SO_TYPE 0 1 4
+G inet-stream-0 bound SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet-stream-0 bound all 2 1 6 0
+G inet-stream-0 listening SO_TYPE 0 1 4
+G inet-stream-0 listening SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet-stream-0 listening all 2 1 6 0x2
+G inet-stream-0 connected SO_TYPE 0 1 4
+G inet-stream-0 connected SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet-stream-0 connected all 2 1 6 0
+G inet-stream-0 accepted SO_TYPE 0 1 4
+G inet-stream-0 accepted SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet-stream-0 accepted all 2 1 6 0
+G inet-stream-0 refused SO_TYPE 0 1 4
+G inet-stream-0 refused SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet-stream-0 refused all 2 1 6 0
+G inet-dgram-0 connected SO_TYPE 0 2 4
+G inet-dgram-0 connected SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet-dgram-0 connected all 2 2 17 0
+G inet6-stream-0 bound SO_TYPE 0 1 4
+G inet6-stream-0 bound SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet6-stream-0 bound all 30 1 6 0
+G inet6-stream-0 listening SO_TYPE 0 1 4
+G inet6-stream-0 listening SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet6-stream-0 listening all 30 1 6 0x2
+G inet6-stream-0 connected SO_TYPE 0 1 4
+G inet6-stream-0 connected SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet6-stream-0 connected all 30 1 6 0
+G inet6-stream-0 accepted SO_TYPE 0 1 4
+G inet6-stream-0 accepted SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet6-stream-0 accepted all 30 1 6 0
+G inet6-stream-0 refused SO_TYPE 0 1 4
+G inet6-stream-0 refused SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet6-stream-0 refused all 30 1 6 0
+G inet6-dgram-0 connected SO_TYPE 0 2 4
+G inet6-dgram-0 connected SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet6-dgram-0 connected all 30 2 17 0
+G inet-stream-0 reuseaddr SO_TYPE 0 1 4
+G inet-stream-0 reuseaddr SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet-stream-0 reuseaddr all 2 1 6 0x4
+G inet-stream-0 linger SO_TYPE 0 1 4
+G inet-stream-0 linger SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet-stream-0 linger all 2 1 6 0x80
+G inet-stream-0 nodelay SO_TYPE 0 1 4
+G inet-stream-0 nodelay SO_ACCEPTCONN ENOPROTOOPT -1 8
+I inet-stream-0 nodelay all 2 1 6 0
+T SO_TYPE 0 0 5555555555555555 0
+T SO_TYPE 0x1 0 0155555555555555 0x1
+T SO_TYPE 0x2 0 0100555555555555 0x2
+T SO_TYPE 0x3 0 0100005555555555 0x3
+T SO_TYPE 0x4 0 0100000055555555 0x4
+T SO_TYPE 0x5 0 0100000055555555 0x4
+T SO_TYPE 0x7fffffff 0 0100000055555555 0x4
+T SO_TYPE 0x80000000 0 0100000055555555 0x4
+T SO_TYPE 0xffffffff 0 0100000055555555 0x4
+T SO_ACCEPTCONN 0 ENOPROTOOPT 5555555555555555 0
+T SO_ACCEPTCONN 0x1 ENOPROTOOPT 5555555555555555 0x1
+T SO_ACCEPTCONN 0x2 ENOPROTOOPT 5555555555555555 0x2
+T SO_ACCEPTCONN 0x3 ENOPROTOOPT 5555555555555555 0x3
+T SO_ACCEPTCONN 0x4 ENOPROTOOPT 5555555555555555 0x4
+T SO_ACCEPTCONN 0x5 ENOPROTOOPT 5555555555555555 0x5
+T SO_ACCEPTCONN 0x7fffffff ENOPROTOOPT 5555555555555555 0x7fffffff
+T SO_ACCEPTCONN 0x80000000 ENOPROTOOPT 5555555555555555 0x80000000
+T SO_ACCEPTCONN 0xffffffff ENOPROTOOPT 5555555555555555 0xffffffff
+Z SO_TYPE value 0 0
+Z SO_TYPE length EFAULT -1
+Z SO_TYPE both EFAULT -1
+Z SO_ACCEPTCONN value ENOPROTOOPT 4
+Z SO_ACCEPTCONN length EFAULT -1
+Z SO_ACCEPTCONN both ENOPROTOOPT -1
+N closed SO_TYPE EBADF 4
+N closed SO_ACCEPTCONN EBADF 4
+I closed other 0 EBADF
+N minus-one SO_TYPE EBADF 4
+N minus-one SO_ACCEPTCONN EBADF 4
+I minus-one other 0 EBADF
+N pipe SO_TYPE ENOTSOCK 4
+N pipe SO_ACCEPTCONN ENOTSOCK 4
+I pipe other 0 ENOTSOCK
+N null SO_TYPE ENOTSOCK 4
+N null SO_ACCEPTCONN ENOTSOCK 4
+I null other 0 ENOTSOCK
+N directory SO_TYPE ENOTSOCK 4
+N directory SO_ACCEPTCONN ENOTSOCK 4
+I directory other 0 ENOTSOCK
+N queue SO_TYPE ENOTSOCK 4
+N queue SO_ACCEPTCONN ENOTSOCK 4
+I queue other 0 ENOTSOCK
+S SO_TYPE ENOPROTOOPT 1
+S SO_ACCEPTCONN ENOPROTOOPT -1

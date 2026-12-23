@@ -472,6 +472,10 @@ module TestStepOracle =
             )
             |> Result.map SteppedCall.PWriteV
             |> Result.mapError SyscallRefusal.PWriteV
+        | Syscall.ProcPidFdSocketInfo fd ->
+            UnixSocket.tryProcPidFdSocketInfo caller fd system
+            |> Result.map SteppedCall.ProcPidFdSocketInfo
+            |> Result.mapError SyscallRefusal.ProcPidFdSocketInfo
         | Syscall.CopyFileRange (inFd, outFd, length, flags) ->
             UnixReadWrite.tryCopyFileRange caller inFd outFd length flags system
             |> Result.map SteppedCall.CopyFileRange
@@ -1938,6 +1942,7 @@ module TestStepOracle =
                 let! offset = offsetGen
                 return Syscall.PWriteV (fd, vectorArray, count, offset)
             }
+            "ProcPidFdSocketInfo", fd |> Gen.map Syscall.ProcPidFdSocketInfo
             "CopyFileRange",
             gen {
                 let! inFd = fd

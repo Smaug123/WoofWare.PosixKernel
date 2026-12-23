@@ -70,6 +70,7 @@ type internal SyscallRefusal<'Thread, 'Address> =
     | SendMsg of SendRefusal
     | PWrite of PWriteRefusal
     | PWriteV of PWriteVRefusal
+    | ProcPidFdSocketInfo of ProcSocketInfoRefusal
     | CopyFileRange of CopyFileRangeRefusal
     | Pipe2 of Pipe2Refusal
     | Socket of SocketRefusal
@@ -186,6 +187,7 @@ module internal SyscallRefusal =
         | SyscallRefusal.SendMsg refusal -> $"sendmsg: %s{SendRefusal.describe refusal}"
         | SyscallRefusal.PWrite refusal -> $"pwrite: %s{PWriteRefusal.describe refusal}"
         | SyscallRefusal.PWriteV refusal -> $"pwritev: %s{PWriteVRefusal.describe refusal}"
+        | SyscallRefusal.ProcPidFdSocketInfo refusal -> $"proc_pidfdinfo: %s{ProcSocketInfoRefusal.describe refusal}"
         | SyscallRefusal.CopyFileRange refusal -> $"copy_file_range: %s{CopyFileRangeRefusal.describe refusal}"
         | SyscallRefusal.Pipe2 refusal -> $"pipe2: %s{Pipe2Refusal.describe refusal}"
         | SyscallRefusal.Socket refusal -> $"socket: %s{SocketRefusal.describe refusal}"
@@ -296,6 +298,7 @@ module internal SyscallRefusal =
         | SyscallRefusal.SendMsg inner -> SendRefusal.kind inner
         | SyscallRefusal.PWrite inner -> PWriteRefusal.kind inner
         | SyscallRefusal.PWriteV inner -> PWriteVRefusal.kind inner
+        | SyscallRefusal.ProcPidFdSocketInfo inner -> ProcSocketInfoRefusal.kind inner
         | SyscallRefusal.CopyFileRange inner -> CopyFileRangeRefusal.kind inner
         | SyscallRefusal.Pipe2 inner -> Pipe2Refusal.kind inner
         | SyscallRefusal.Socket inner -> SocketRefusal.kind inner
@@ -2151,6 +2154,10 @@ module UnixSystem =
                 (fun vectors -> UnixReadWrite.tryPwritev caller fd vectors count offset system)
             |> Result.map SteppedCall.PWriteV
             |> Result.mapError SyscallRefusal.PWriteV
+        | Syscall.ProcPidFdSocketInfo fd ->
+            UnixSocket.tryProcPidFdSocketInfo caller fd system
+            |> Result.map SteppedCall.ProcPidFdSocketInfo
+            |> Result.mapError SyscallRefusal.ProcPidFdSocketInfo
         | Syscall.CopyFileRange (inFd, outFd, length, flags) ->
             UnixReadWrite.tryCopyFileRange caller inFd outFd length flags system
             |> Result.map SteppedCall.CopyFileRange
