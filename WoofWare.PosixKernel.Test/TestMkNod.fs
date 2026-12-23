@@ -184,17 +184,16 @@ module TestMkNod =
 
         let image : UnixBootImage = UnixSystem.initial envelope.Platform
 
-        match UnixBootImage.tryWithFileSystem epoch owner seed image with
-        | Ok image ->
-            Launched.bootWith
-                (Launched.credentials envelope.Credentials
-                 >> Launched.umask (perms umask)
-                 >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context cwd))
-                UnixSystem.pipedStandardStreams
-                0
-                (CpuId 0)
-                image
-        | Error fault -> failwith $"%s{context}: could not build mknodat-rules.c's cell: %A{fault}"
+        let image = UnixBootImage.withFileSystem epoch owner seed image
+
+        Launched.bootWith
+            (Launched.credentials envelope.Credentials
+             >> Launched.umask (perms umask)
+             >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context cwd))
+            UnixSystem.pipedStandardStreams
+            0
+            (CpuId 0)
+            image
 
     let private readOnly : OpenFlags =
         {

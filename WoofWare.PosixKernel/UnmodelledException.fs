@@ -76,7 +76,7 @@ type internal RefusalKind =
     /// <param name="parameter">The name of the function parameter whose value is null.</param>
     | Null of parameter : string
     /// <summary>
-    /// The user tried to call a syscall which doesn't exist on this platform.
+    /// The user tried to call a syscall, or to configure a setting, which doesn't exist on this platform.
     /// </summary>
     /// <remarks>
     /// We'll surface this to the user as <c>PlatformNotSupportedException</c>.

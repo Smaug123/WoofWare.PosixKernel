@@ -1056,16 +1056,12 @@ module TestBlockingConnection =
         match SimulatedUnixPlatform.flavour (UnixBootImage.platform image) with
         | SimulatedUnixFlavour.Linux ->
             image
-            |> UnixBootImage.tryWithTcpSendSpaceMax (Some 30000)
-            |> Configured.expectOk TcpSendSpaceMaxRefusal.describe
-            |> UnixBootImage.tryWithTcpReceiveSpace (Some 10000)
-            |> Configured.expectOk TcpReceiveSpaceRefusal.describe
+            |> UnixBootImage.withTcpSendSpaceMax (Some 30000)
+            |> UnixBootImage.withTcpReceiveSpace (Some 10000)
         | SimulatedUnixFlavour.Darwin ->
             image
-            |> UnixBootImage.tryWithTcpSendSpace (Some UnixMachineState.darwinLoopbackSendPipe)
-            |> Configured.expectOk TcpSendSpaceRefusal.describe
-            |> UnixBootImage.tryWithTcpReceiveSpace (Some UnixMachineState.darwinLoopbackReceivePipe)
-            |> Configured.expectOk TcpReceiveSpaceRefusal.describe
+            |> UnixBootImage.withTcpSendSpace (Some UnixMachineState.darwinLoopbackSendPipe)
+            |> UnixBootImage.withTcpReceiveSpace (Some UnixMachineState.darwinLoopbackReceivePipe)
 
     /// A system on `platform` with threads 0 to 3, `SIGPIPE` ignored and
     /// `SIGUSR1` caught, its handler installed with `SA_RESTART` if `restart`,
@@ -3804,10 +3800,8 @@ module TestBlockingConnection =
     let ``a Linux writer is not woken by a full buffer that is two thirds full`` () : unit =
         let tiny (image : UnixBootImage) : UnixBootImage =
             image
-            |> UnixBootImage.tryWithTcpSendSpaceMax (Some 1)
-            |> Configured.expectOk TcpSendSpaceMaxRefusal.describe
-            |> UnixBootImage.tryWithTcpReceiveSpace (Some 1)
-            |> Configured.expectOk TcpReceiveSpaceRefusal.describe
+            |> UnixBootImage.withTcpSendSpaceMax (Some 1)
+            |> UnixBootImage.withTcpReceiveSpace (Some 1)
 
         let system =
             UnixSystem.initial SimulatedUnixPlatform.linuxX64

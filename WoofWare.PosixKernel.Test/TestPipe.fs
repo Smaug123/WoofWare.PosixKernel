@@ -1731,14 +1731,13 @@ module TestPipe =
         defectsOf forged
         |> shouldEqual [ UnixSystemDefect.PipeDeviceNotOfFlavour (5L, SimulatedUnixFlavour.Darwin) ]
 
-        UnixBootImage.tryWithPipeDevice (Some 5L) (imageOn SimulatedUnixPlatform.macOsArm64)
-        |> Result.map ignore<UnixBootImage>
-        |> shouldEqual (Error (PipeDeviceRefusal.DarwinReportsZero 5L))
+        UnixBootImage.withPipeDevice (Some 5L) (imageOn SimulatedUnixPlatform.macOsArm64)
+        |> Configured.refusal
+        |> shouldEqual (Some (MachineSetting.PipeDevice, RefusalKind.NotOnPlatform))
 
         let pipeDeviceBootedWith (device : int64 option) : int64 =
             (imageOn SimulatedUnixPlatform.linuxX64
-             |> UnixBootImage.tryWithPipeDevice device
-             |> Configured.expectOk PipeDeviceRefusal.describe
+             |> UnixBootImage.withPipeDevice device
              |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
              |> Kernel.machine)
                 .PipeDevice

@@ -24,8 +24,7 @@ module internal CommittedFileSystem =
     let graph (committed : CommittedFileSystem) : VirtualFileSystem = committed.Graph
 
     /// A filesystem no syscall has changed: the graph a machine boots with
-    /// (`UnixSystem.initial`, `UnixBootImage.withFileSystem`), or one a test
-    /// forges a machine around. A syscall's change goes through `commit`.
+    /// (`UnixBootImage.boot`), or one a test forges a machine around. A syscall's change goes through `commit`.
     let initial (graph : VirtualFileSystem) : CommittedFileSystem =
         {
             Graph = graph

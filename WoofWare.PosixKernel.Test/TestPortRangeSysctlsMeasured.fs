@@ -45,10 +45,16 @@ module TestPortRangeSysctlsMeasured =
         )
         |> List.ofArray
 
-    let private attempt (platform : SimulatedUnixPlatform) (range : uint16 * uint16) =
+    /// The kind of exception `boot` refuses `range` on `platform` as, or `None`
+    /// if it admits it.
+    let private refusal (platform : SimulatedUnixPlatform) (range : uint16 * uint16) : RefusalKind option =
         UnixSystem.initial platform
-        |> UnixBootImage.tryWithEphemeralPortRange range
-        |> Result.map UnixBootImage.platform
+        |> UnixBootImage.withEphemeralPortRange range
+        |> Configured.refusal
+        |> Option.map (fun (setting, kind) ->
+            setting |> shouldEqual MachineSetting.EphemeralPortRange
+            kind
+        )
 
     [<Test>]
     let ``the probe wrote every value it meant to, as root`` () : unit =
@@ -91,10 +97,9 @@ module TestPortRangeSysctlsMeasured =
                 | Some range ->
                     replayed <- replayed + 1
 
-                    match attempt SimulatedUnixPlatform.macOsArm64 range, row.ReadBack = row.Asked with
-                    | Ok _, true -> ()
-                    | Error (EphemeralPortRangeRefusal.BelowDarwinFloor (low, high)), false when (low, high) = range ->
-                        ()
+                    match refusal SimulatedUnixPlatform.macOsArm64 range, row.ReadBack = row.Asked with
+                    | None, true -> ()
+                    | Some (RefusalKind.OutOfRange _), false -> ()
                     | other, kept ->
                         failwith
                             $"%s{row.Name}=%d{row.Asked} (read back %d{row.ReadBack}, kept %b{kept}) gave %A{other}"
@@ -104,25 +109,24 @@ module TestPortRangeSysctlsMeasured =
 
     [<Test>]
     let ``Linux keeps its own floor`` () : unit =
-        match attempt SimulatedUnixPlatform.linuxX64 (1us, 2000us) with
-        | Ok _ -> ()
-        | Error refusal -> failwith $"Linux refused (1, 2000): %s{EphemeralPortRangeRefusal.describe refusal}"
+        UnixSystem.initial SimulatedUnixPlatform.linuxX64
+        |> UnixBootImage.withUnprivilegedPortStart 1us
+        |> UnixBootImage.withEphemeralPortRange (1us, 2000us)
+        |> Configured.refusal
+        |> shouldEqual None
 
     [<Test>]
     let ``a descending range is Darwin's to search downwards, which is not modelled, and empty on Linux`` () : unit =
-        attempt SimulatedUnixPlatform.macOsArm64 (40003us, 40000us)
-        |> shouldEqual (Error (EphemeralPortRangeRefusal.Descending (40003us, 40000us)))
+        refusal SimulatedUnixPlatform.macOsArm64 (40003us, 40000us)
+        |> shouldEqual (Some RefusalKind.Unmodelled)
 
-        attempt SimulatedUnixPlatform.linuxX64 (40003us, 40000us)
-        |> shouldEqual (Error (EphemeralPortRangeRefusal.Empty (40003us, 40000us)))
+        refusal SimulatedUnixPlatform.linuxX64 (40003us, 40000us)
+        |> shouldEqual (Some (RefusalKind.Contradictory "image"))
 
         // A descending pair with an end below the floor is no Darwin range at
         // all, which `last` reads back as 1024 just as `first` does.
-        attempt SimulatedUnixPlatform.macOsArm64 (2000us, 1us)
-        |> shouldEqual (Error (EphemeralPortRangeRefusal.BelowDarwinFloor (2000us, 1us)))
-
-        EphemeralPortRangeRefusal.kind (EphemeralPortRangeRefusal.Descending (40003us, 40000us))
-        |> shouldEqual RefusalKind.Unmodelled
+        refusal SimulatedUnixPlatform.macOsArm64 (2000us, 1us)
+        |> shouldEqual (Some (RefusalKind.OutOfRange "image"))
 
     [<Test>]
     let ``a Darwin machine narrowed to four ports hands its stream binds out in order from its low end`` () : unit =
@@ -140,8 +144,7 @@ module TestPortRangeSysctlsMeasured =
 
         let system =
             UnixSystem.initial SimulatedUnixPlatform.macOsArm64
-            |> UnixBootImage.tryWithEphemeralPortRange (40000us, 40003us)
-            |> Configured.expectOk EphemeralPortRangeRefusal.describe
+            |> UnixBootImage.withEphemeralPortRange (40000us, 40003us)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let platform = SimulatedUnixPlatform.macOsArm64

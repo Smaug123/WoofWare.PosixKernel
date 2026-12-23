@@ -79,8 +79,7 @@ module TestImplicitSelfConnectMeasured =
         =
         let system =
             UnixSystem.initial platform
-            |> UnixBootImage.tryWithEphemeralPortRange (port, port)
-            |> Configured.expectOk EphemeralPortRangeRefusal.describe
+            |> UnixBootImage.withEphemeralPortRange (port, port)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         match listenerPort with
@@ -305,8 +304,7 @@ module TestImplicitSelfConnectMeasured =
             let system =
                 UnixSystem.initial platform
                 |> UnixBootImage.withLocalIpv4Addresses [ Ipv4Address.loopback ; elsewhere ] []
-                |> UnixBootImage.tryWithEphemeralPortRange (target - 1us, target + 5us)
-                |> Configured.expectOk EphemeralPortRangeRefusal.describe
+                |> UnixBootImage.withEphemeralPortRange (target - 1us, target + 5us)
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
             let holder, system = newSocket false system

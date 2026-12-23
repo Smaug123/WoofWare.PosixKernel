@@ -182,16 +182,15 @@ module TestUnixPathBytes =
     /// directory. There is no `symlink` syscall, so seeding is how a link comes
     /// to exist.
     let private seeded (seed : (DirectoryEntryName * SeedEntry) list) (image : UnixBootImage) =
-        match
-            UnixBootImage.tryWithFileSystem
+        let image =
+            UnixBootImage.withFileSystem
                 epoch
                 (InodeOwner.ofProcess
                     (Lone.proc (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image)).Credentials)
                 (Map.ofList seed)
                 image
-        with
-        | Ok image -> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
-        | Error fault -> failwith $"seeding failed: %A{fault}"
+
+        Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
 
     let private text : string -> byte list = BindingProbes.text
 

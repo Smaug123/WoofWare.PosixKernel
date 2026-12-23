@@ -196,7 +196,7 @@ module TestInotifyAgainstHost =
 
                 let initial : UnixSystem<int, string, unit> =
                     UnixSystem.initial platform
-                    |> Launched.fileSystem
+                    |> UnixBootImage.withFileSystem
                         (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
                         {
                             User = UserId.parseOrFail context uid

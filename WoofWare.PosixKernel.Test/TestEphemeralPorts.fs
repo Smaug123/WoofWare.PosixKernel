@@ -57,8 +57,7 @@ module TestEphemeralPorts =
 
 
         system
-        |> UnixBootImage.tryWithEphemeralPortRange (low, high)
-        |> Configured.expectOk EphemeralPortRangeRefusal.describe
+        |> UnixBootImage.withEphemeralPortRange (low, high)
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     let private newStream (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =

@@ -207,16 +207,13 @@ module TestAccessTime =
                     name "w", SeedEntry.Directory (Map.empty, PermissionBits.parseOrFail context 0o755, Some owner)
                 ]
 
-        let image =
-            UnixSystem.initial platform
-            |> UnixBootImage.tryWithBootTime bootTime
-            |> Configured.expectOk BootTimeRefusal.describe
+        let image = UnixSystem.initial platform |> UnixBootImage.withBootTime bootTime
 
         let system =
-            match UnixBootImage.tryWithFileSystem bootTime (InodeOwner.ofProcess Owners.root) seed image with
-            | Ok image ->
-                Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0) image
-            | Error fault -> failwith $"%s{context}: could not seed: %A{fault}"
+            let image =
+                UnixBootImage.withFileSystem bootTime (InodeOwner.ofProcess Owners.root) seed image
+
+            Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0) image
 
         let cell =
             {

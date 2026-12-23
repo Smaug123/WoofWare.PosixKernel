@@ -142,8 +142,7 @@ module TestBindingCount =
             platform,
             fsType,
             system
-            |> UnixBootImage.tryWithMount (Some (EmulatedMount.defaultOf fsType))
-            |> Configured.expectOk MountRefusal.describe
+            |> UnixBootImage.withMount (Some (EmulatedMount.defaultOf fsType))
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         )
 
