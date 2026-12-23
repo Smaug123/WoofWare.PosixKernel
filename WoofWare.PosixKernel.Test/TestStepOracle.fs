@@ -63,6 +63,14 @@ module TestStepOracle =
         | CopiedArgument.Readable (_, value) -> value
         | other -> failwith $"the call stopped to read %A{other}, which no call should read"
 
+    /// The first `count` iovecs of `vectors`, an array a client holds, for a
+    /// paused call that copies that many.
+    let private firstOf (count : int) (vectors : ImmutableArray<'T>) : ImmutableArray<'T> =
+        if count > vectors.Length then
+            raise (ShortContentsException $"the call copies %d{count} iovecs, but the array holds %d{vectors.Length}")
+
+        vectors |> Seq.take count |> ImmutableArray.CreateRange
+
     /// Each call the way a client makes it through the call's own function,
     /// and its resumptions, as the `SteppedCall` case `step` answers.
     let private reference
@@ -309,6 +317,14 @@ module TestStepOracle =
             UnixReadWrite.tryPread caller fd buffer count offset system
             |> Result.map SteppedCall.PRead
             |> Result.mapError SyscallRefusal.PRead
+        | Syscall.PReadV (fd, vectors, count, offset) ->
+            UnixReadWrite.tryPreadv caller fd (bufferOf vectors) count offset system
+            |> CallProgress.resumeWith (fun paused ->
+                let held = firstOf (PausedPReadV.count paused) (cell vectors)
+                UnixReadWrite.tryPreadvWithVectors held paused
+            )
+            |> Result.map SteppedCall.PReadV
+            |> Result.mapError SyscallRefusal.PReadV
         | Syscall.Write (fd, buffer, count) ->
             UnixReadWrite.tryWrite caller fd (bufferOf buffer) count system
             // A write answered before its copy delivers nothing.
@@ -359,18 +375,9 @@ module TestStepOracle =
                             paused
                         |> copies sent
                     | SendMsgCopy.Vectors paused ->
-                        let vectors = vectorsOf sent
-                        let count = PausedSendMsgVectors.count paused
-
-                        if count > vectors.Length then
-                            raise (
-                                ShortContentsException
-                                    $"the call copies %d{count} iovecs, but the array holds %d{vectors.Length}"
-                            )
-
                         let decoded =
-                            vectors
-                            |> Seq.take count
+                            vectorsOf sent
+                            |> firstOf (PausedSendMsgVectors.count paused)
                             |> Seq.map (fun vector ->
                                 {
                                     VectorBase = bufferOf vector.SentBase
@@ -426,6 +433,45 @@ module TestStepOracle =
             )
             |> Result.map SteppedCall.PWrite
             |> Result.mapError SyscallRefusal.PWrite
+        | Syscall.PWriteV (fd, vectors, count, offset) ->
+            UnixReadWrite.tryPwritev caller fd (bufferOf vectors) count offset system
+            |> CallProgress.resumeWith (fun paused ->
+                let held = firstOf (PausedPWriteV.count paused) (cell vectors)
+
+                let decoded =
+                    held
+                    |> Seq.map (fun vector ->
+                        {
+                            VectorBase = bufferOf vector.SentBase
+                            VectorLength = vector.SentLength
+                        }
+                    )
+                    |> ImmutableArray.CreateRange
+
+                UnixReadWrite.tryPwritevWithVectors decoded paused
+                |> CallProgress.resumeWith (fun paused ->
+                    let bytes =
+                        Seq.map2
+                            (fun (buffer : UserBuffer<unit>, range : CopyRange) (vector : SentVector<unit>) ->
+                                // Each range names its iovec's own base.
+                                if buffer <> bufferOf vector.SentBase then
+                                    failwith
+                                        $"pwritev named %A{buffer} to copy %A{range} from, where the iovec's base is %A{vector.SentBase}"
+
+                                if range.ByteCount = 0 then
+                                    ImmutableArray.Empty
+                                else
+                                    copied vector.SentBase range
+                            )
+                            (PausedPWriteVBytes.copyRanges paused)
+                            held
+                        |> ImmutableArray.CreateRange
+
+                    UnixReadWrite.tryPwritevWithBytes bytes paused
+                )
+            )
+            |> Result.map SteppedCall.PWriteV
+            |> Result.mapError SyscallRefusal.PWriteV
         | Syscall.CopyFileRange (inFd, outFd, length, flags) ->
             UnixReadWrite.tryCopyFileRange caller inFd outFd length flags system
             |> Result.map SteppedCall.CopyFileRange
@@ -1748,6 +1794,39 @@ module TestStepOracle =
                 let! offset = offsetGen
                 return Syscall.PRead (fd, buffer, count, offset)
             }
+            "PReadV",
+            gen {
+                let! fd = fd
+                let! held = Gen.choose (0, 3)
+
+                let! vectors =
+                    Gen.listOfLength
+                        held
+                        (gen {
+                            let! buffer = userBufferGen
+                            let! count = countGen
+
+                            return
+                                {
+                                    VectorBase = buffer
+                                    VectorLength = count
+                                }
+                        })
+
+                // Mostly as many iovecs as the array holds; sometimes more, or a
+                // count no call takes.
+                let! count =
+                    Gen.frequency
+                        [
+                            8, Gen.constant held
+                            1, Gen.constant (held + 1)
+                            1, Gen.elements [ -1 ; 1025 ; Int32.MaxValue ]
+                        ]
+
+                let! vectorArray = copiedGen (Gen.constant (ImmutableArray.CreateRange vectors))
+                let! offset = offsetGen
+                return Syscall.PReadV (fd, vectorArray, count, offset)
+            }
             "Write",
             gen {
                 let! fd = writableFd
@@ -1823,6 +1902,38 @@ module TestStepOracle =
                 let! buffer, count = bufferAndCountGen
                 let! offset = offsetGen
                 return Syscall.PWrite (fd, buffer, count, offset)
+            }
+            "PWriteV",
+            gen {
+                let! fd = writableFd
+                let! held = Gen.choose (0, 3)
+
+                let! vectors =
+                    Gen.listOfLength
+                        held
+                        (gen {
+                            let! buffer, count = bufferAndCountGen
+
+                            return
+                                {
+                                    SentBase = buffer
+                                    SentLength = count
+                                }
+                        })
+
+                // Mostly as many iovecs as the array holds; sometimes more, or a
+                // count no call takes.
+                let! count =
+                    Gen.frequency
+                        [
+                            8, Gen.constant held
+                            1, Gen.constant (held + 1)
+                            1, Gen.elements [ -1 ; 1025 ; Int32.MaxValue ]
+                        ]
+
+                let! vectorArray = copiedGen (Gen.constant (ImmutableArray.CreateRange vectors))
+                let! offset = offsetGen
+                return Syscall.PWriteV (fd, vectorArray, count, offset)
             }
             "CopyFileRange",
             gen {
@@ -2224,6 +2335,12 @@ module TestStepOracle =
         | Syscall.PWrite (fd, buffer, count, offset) ->
             UnixReadWrite.tryPwrite caller fd (bufferOf buffer) count offset system
             |> stopped
+        | Syscall.PReadV (fd, vectors, count, offset) ->
+            UnixReadWrite.tryPreadv caller fd (bufferOf vectors) count offset system
+            |> stopped
+        | Syscall.PWriteV (fd, vectors, count, offset) ->
+            UnixReadWrite.tryPwritev caller fd (bufferOf vectors) count offset system
+            |> stopped
         | Syscall.Bind (fd, address, declaredLength) ->
             UnixSocket.tryBind caller fd (bufferOf address) declaredLength system |> stopped
         | Syscall.Connect (fd, address, declaredLength) ->
@@ -2249,7 +2366,9 @@ module TestStepOracle =
             "SendTo"
             "SendMsg"
             "RecvFrom"
+            "PReadV"
             "PWrite"
+            "PWriteV"
             "Bind"
             "Connect"
             "SetSockOpt"
