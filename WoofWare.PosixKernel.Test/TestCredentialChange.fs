@@ -846,7 +846,7 @@ module TestCredentialChange =
 
         let system =
             UnixSystem.initial linux
-            |> Launched.fileSystem
+            |> UnixBootImage.withFileSystem
                 UnixTimestamp.epoch
                 (InodeOwner.ofProcess (Credentials.ofIds UserId.root (gid 0u) []))
                 seed

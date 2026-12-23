@@ -72,7 +72,7 @@ module TestKqueueOwner =
         let pid = ProcessId.parseOrFail "test" 77
 
         let kqueue, system =
-            KeventWorld.darwinWith (Launched.processId pid) |> KeventWorld.kqueue
+            KeventWorld.darwinWith (UnixBootImage.withProcessId pid) |> KeventWorld.kqueue
 
         match FileDescriptorRegistry.tryFindTarget kqueue (Lone.fileDescriptors system) with
         | Some (OpenFileTarget.Kqueue state) -> state.Owner |> shouldEqual pid

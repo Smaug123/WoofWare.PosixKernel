@@ -169,17 +169,17 @@ module internal FcntlWorld =
 
         let image : UnixBootImage = UnixSystem.initial run.Platform
 
-        match UnixBootImage.tryWithFileSystem (UnixTimestamp.ofMillisecondsSinceEpoch 0L) root seed image with
-        | Ok image ->
-            (Launched.bootAnyWith
-                (Launched.credentials run.Caller
-                 >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/w"))
-                UnixSystem.pipedStandardStreams
-                0
-                (CpuId 0))
-                image
-            |> fun system -> ([ 1..3 ], system) ||> List.foldBack Threads.ensure
-        | Error fault -> failwith $"could not build the system: %A{fault}"
+        let image =
+            UnixBootImage.withFileSystem (UnixTimestamp.ofMillisecondsSinceEpoch 0L) root seed image
+
+        (Launched.bootAnyWith
+            (Launched.credentials run.Caller
+             >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/w"))
+            UnixSystem.pipedStandardStreams
+            0
+            (CpuId 0))
+            image
+        |> fun system -> ([ 1..3 ], system) ||> List.foldBack Threads.ensure
 
     /// `fcntl`, which must not be refused.
     let fcntl<'Address when 'Address : equality>

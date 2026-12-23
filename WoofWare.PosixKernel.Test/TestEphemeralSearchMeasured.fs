@@ -69,8 +69,7 @@ module TestEphemeralSearchMeasured =
         let system =
             UnixSystem.initial platform
             |> UnixBootImage.withLocalIpv4Addresses UnixSystem.defaultLocalIpv4Addresses UnixSystem.defaultLocalRoutes
-            |> UnixBootImage.tryWithEphemeralPortRange (low, high)
-            |> Configured.expectOk EphemeralPortRangeRefusal.describe
+            |> UnixBootImage.withEphemeralPortRange (low, high)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         [ listenerX ; listenerY ]

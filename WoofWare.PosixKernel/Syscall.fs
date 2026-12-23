@@ -195,8 +195,9 @@ type RecvMsgArguments =
     // (`docs/design/datagram-park-options.md`).
     internal | RecvMsgArguments
 
-/// A `struct iovec` a `sendmsg(2)` sends from, with the bytes its storage
-/// held: what `SentMessage.SentVectors` holds.
+/// A `struct iovec` a `sendmsg(2)` or `pwritev(2)` takes bytes from, with the
+/// bytes its storage held: what `SentMessage.SentVectors` and `Syscall.PWriteV`
+/// hold.
 [<NoComparison>]
 type SentVector<'Address> =
     {
@@ -244,15 +245,62 @@ module internal SentMessage =
             MessageControlLength = message.SentControlLength
         }
 
-    /// The iovec `vector` is, as `UnixReadWrite.sendmsgWithVectors` takes it.
-    let vector (vector : SentVector<'Address>) : IoVector<'Address> =
-        {
-            VectorBase = CopiedArgument.userBuffer vector.SentBase
-            VectorLength = vector.SentLength
-        }
+    /// The first `count` iovecs of `vectors`, a readable iovec array's contents,
+    /// each made what a resuming function takes by `ofContents`. Fails with
+    /// `InvalidOperationException` if `vectors` is the default `ImmutableArray`
+    /// or holds fewer: `operation` names the function the client called.
+    let private firstVectors
+        (operation : string)
+        (ofContents : 'Held -> IoVector<'Address>)
+        (count : int)
+        (vectors : ImmutableArray<'Held>)
+        : ImmutableArray<IoVector<'Address>>
+        =
+        if vectors.IsDefault then
+            invalidOp
+                $"%s{operation}: the iovec array's contents (CopiedArgument.Readable) are the default ImmutableArray, whose underlying array is null. That is not an empty iovec array; pass ImmutableArray.Empty (this is a bug in the caller)."
+
+        if vectors.Length < count then
+            invalidOp
+                $"%s{operation}: the call copies %d{count} iovecs, but the iovec array's contents (CopiedArgument.Readable) hold only %d{vectors.Length}. A readable iovec array holds every iovec the call copies (this is a bug in the caller)."
+
+        vectors |> Seq.take count |> Seq.map ofContents |> ImmutableArray.CreateRange
+
+    /// The first `count` iovecs of the array a `preadv` was given, as
+    /// `UnixReadWrite.preadvWithVectors` takes them. Fails as `vectors` does.
+    let filledVectors
+        (operation : string)
+        (count : int)
+        (vectors : ImmutableArray<IoVector<'Address>>)
+        : ImmutableArray<IoVector<'Address>>
+        =
+        firstVectors operation id count vectors
+
+    /// The first `count` iovecs of the array a `sendmsg` or `pwritev` was given,
+    /// as `UnixReadWrite.sendmsgWithVectors` and `pwritevWithVectors` take them.
+    /// Fails with `InvalidOperationException` if `vectors` is the default
+    /// `ImmutableArray` or holds fewer: `operation` names the function the client
+    /// called.
+    let vectors
+        (operation : string)
+        (count : int)
+        (vectors : ImmutableArray<SentVector<'Address>>)
+        : ImmutableArray<IoVector<'Address>>
+        =
+        vectors
+        |> firstVectors
+            operation
+            (fun vector ->
+                {
+                    VectorBase = CopiedArgument.userBuffer vector.SentBase
+                    VectorLength = vector.SentLength
+                }
+            )
+            count
 
     /// The bytes each of `ranges` names of the iovec of `vectors` in the same
-    /// place, as `UnixReadWrite.sendmsgWithBytes` takes them; or the storage
+    /// place, as `UnixReadWrite.sendmsgWithBytes` and `pwritevWithBytes` take
+    /// them; or the storage
     /// of the first iovec that has bytes to copy but is not given as readable.
     /// Fails with `InvalidOperationException` if `vectors` is the default
     /// `ImmutableArray` or holds fewer iovecs than `ranges` names, or an iovec's contents end before its range does:
@@ -699,6 +747,25 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
     /// Darwin's `fchflags(2)`, as `UnixPathResolution.fchflags` makes it.
     /// `flags` is raw.
     | FChFlags of fd : int * flags : uint32
+    /// `preadv(2)`, as `UnixReadWrite.preadv` makes it, then
+    /// `UnixReadWrite.preadvWithVectors` of the iovecs it copies: of real
+    /// storage, at least as many as the call copies, which is `count` where it
+    /// copies any.
+    | PReadV of
+        fd : int *
+        vectors : CopiedArgument<'Address, ImmutableArray<IoVector<'Address>>> *
+        count : int *
+        offset : int64
+    /// `pwritev(2)`, as `UnixReadWrite.pwritev` makes it, then
+    /// `UnixReadWrite.pwritevWithVectors` of the iovecs it copies, and
+    /// `UnixReadWrite.pwritevWithBytes` of their bytes: of real storage, at
+    /// least as many iovecs as the call copies, which is `count` where it copies
+    /// any.
+    | PWriteV of
+        fd : int *
+        vectors : CopiedArgument<'Address, ImmutableArray<SentVector<'Address>>> *
+        count : int *
+        offset : int64
 
 /// What `UnixSystem.step` answers for a `Syscall.Nanosleep`: what
 /// `SteppedCall.Nanosleep` holds.
@@ -1085,6 +1152,12 @@ type SteppedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Hand
     | LChFlags of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixPathResolution.fchflags` answers.
     | FChFlags of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
+    /// What `UnixReadWrite.preadv` answers, or `UnixReadWrite.preadvWithVectors`
+    /// after it.
+    | PReadV of answer : ReadAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
+    /// What `UnixReadWrite.pwritev` answers, or `UnixReadWrite.pwritevWithVectors`
+    /// or `UnixReadWrite.pwritevWithBytes` after it.
+    | PWriteV of answer : WriteAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
 
 [<RequireQualifiedAccess>]
 module SteppedCall =
@@ -1158,7 +1231,9 @@ module SteppedCall =
         | SteppedCall.Recv (_, system)
         | SteppedCall.RecvFrom (_, system)
         | SteppedCall.PRead (_, system)
+        | SteppedCall.PReadV (_, system)
         | SteppedCall.PWrite (_, system)
+        | SteppedCall.PWriteV (_, system)
         | SteppedCall.CopyFileRange (_, system)
         | SteppedCall.Pipe2 (_, system)
         | SteppedCall.Bind (_, system)

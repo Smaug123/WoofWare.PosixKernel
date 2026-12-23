@@ -111,6 +111,15 @@ module TestForgedValues =
                     ]
             ]
 
+        let forgedFile = SeedEntry.file Unchecked.defaultof<ImmutableArray<byte>>
+
+        let seeds =
+            seeds
+            @ [
+                Map.ofList [ name "file", forgedFile ]
+                Map.ofList [ name "d", SeedEntry.directory (Map.ofList [ name "file", forgedFile ]) ]
+            ]
+
         for seed in seeds do
             rejects<ArgumentException>
                 "seed"
@@ -119,6 +128,27 @@ module TestForgedValues =
                     UnixBootImage.withFileSystem UnixTimestamp.epoch (InodeOwner.ofProcess root) seed (image ())
                     |> ignore<UnixBootImage>
                 )
+
+            rejects<ArgumentException>
+                "contents"
+                "UnixBootImage.withDeviceFileSystem"
+                (fun () -> UnixBootImage.withDeviceFileSystem seed (image ()) |> ignore<UnixBootImage>)
+
+        let nulls : (string * string * (UnixBootImage -> UnixBootImage)) list =
+            [
+                "version",
+                "withMacOsProductVersion",
+                UnixBootImage.withMacOsProductVersion Unchecked.defaultof<MacOsProductVersion>
+                "mount", "withMount", UnixBootImage.withMount (Some Unchecked.defaultof<EmulatedMount>)
+                "protection", "withProtectedFiles", UnixBootImage.withProtectedFiles Unchecked.defaultof<ProtectedFiles>
+                "limits", "withInotifyLimits", UnixBootImage.withInotifyLimits Unchecked.defaultof<InotifyLimits>
+            ]
+
+        for parameter, setter, set in nulls do
+            rejects<ArgumentNullException>
+                parameter
+                $"UnixBootImage.%s{setter}"
+                (fun () -> set (image ()) |> ignore<UnixBootImage>)
 
     [<Test>]
     let ``forged path limits are the caller's mistake`` () : unit =

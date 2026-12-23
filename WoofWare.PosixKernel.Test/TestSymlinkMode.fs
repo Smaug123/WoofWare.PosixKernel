@@ -182,22 +182,20 @@ module TestSymlinkMode =
 
         let image : UnixBootImage = UnixSystem.initial platform
 
-        match
-            UnixBootImage.tryWithFileSystem
+        let image =
+            UnixBootImage.withFileSystem
                 epoch
                 (InodeOwner.ofProcess (UnixSystem.defaultCredentials (SimulatedUnixPlatform.flavour platform)))
                 seed
                 image
-        with
-        | Ok image ->
-            (Launched.bootWith
-                (Launched.umask (bits umask)
-                 >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/"))
-                UnixSystem.pipedStandardStreams
-                0
-                (CpuId 0))
-                image
-        | Error fault -> failwith $"%s{context}: could not seed: %A{fault}"
+
+        (Launched.bootWith
+            (Launched.umask (bits umask)
+             >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/"))
+            UnixSystem.pipedStandardStreams
+            0
+            (CpuId 0))
+            image
 
     [<Test>]
     let ``a seeded link has what a link made under umask 022 has, whatever the process's umask`` () : unit =

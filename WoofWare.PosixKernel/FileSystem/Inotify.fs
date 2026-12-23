@@ -350,7 +350,7 @@ module InotifyQueue =
     let internal enqueue (maxQueuedEvents : int) (record : InotifyRecord) (queue : InotifyQueue) : InotifyQueue * bool =
         if maxQueuedEvents < 1 then
             failwith
-                $"InotifyQueue.enqueue: a limit of %d{maxQueuedEvents} records, which UnixBootImage.withInotifyLimits refuses (this is a bug in this library, or in a caller that assembled the state by hand)."
+                $"InotifyQueue.enqueue: a limit of %d{maxQueuedEvents} records, which UnixBootImage.boot refuses (this is a bug in this library, or in a caller that assembled the state by hand)."
 
         let append (record : InotifyRecord) : InotifyQueue =
             {
@@ -504,8 +504,8 @@ type InotifyState =
 ///
 /// This is machine configuration: the client sets it on a Linux boot image
 /// with `UnixBootImage.withInotifyLimits`, and a machine that the client does
-/// not configure has `UnixSystem.defaultInotifyLimits`. A Darwin boot image
-/// does not accept it, since Darwin has no inotify.
+/// not configure has `UnixSystem.defaultInotifyLimits`. `UnixBootImage.boot`
+/// refuses it on Darwin, which has no inotify.
 type InotifyLimits =
     {
         /// `fs.inotify.max_user_instances`: how many instances one user may

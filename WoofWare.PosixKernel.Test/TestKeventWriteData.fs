@@ -123,10 +123,7 @@ module TestKeventWriteData =
 
     /// `KeventWorld.darwin`, booted with the send space `sendSpace`.
     let private darwinWithSendSpace (sendSpace : int option) : UnixSystem<int, string, unit> =
-        KeventWorld.darwinWith (
-            UnixBootImage.tryWithTcpSendSpace sendSpace
-            >> Configured.expectOk TcpSendSpaceRefusal.describe
-        )
+        KeventWorld.darwinWith (UnixBootImage.withTcpSendSpace sendSpace)
 
     /// The `data` of the WRITE event registering `fd` in a new kqueue reports, under
     /// EV_CLEAR or level registration.
@@ -371,8 +368,7 @@ module TestKeventWriteData =
         (Kernel.machine (Launched.boot Map.empty 0 (CpuId 0) linux)).TcpSendSpace
         |> shouldEqual 16384
 
-        (UnixBootImage.tryWithTcpSendSpace None linux
-         |> Configured.expectOk TcpSendSpaceRefusal.describe
+        (UnixBootImage.withTcpSendSpace None linux
          |> Launched.boot Map.empty 0 (CpuId 0)
          |> Kernel.machine)
             .TcpSendSpace
@@ -403,21 +399,19 @@ module TestKeventWriteData =
         let property (size : int) : unit =
             // The bounds as numbers, so that the oracle shares no constant with
             // the setter: 3 x the loopback MTU of 16384, and kern.ipc.maxsockbuf.
-            let expected : Result<unit, TcpSendSpaceRefusal> =
-                if size > 8388608 then
-                    Error (TcpSendSpaceRefusal.AboveSocketBufferMax (size, 8388608))
-                elif size < 49152 then
-                    Error (TcpSendSpaceRefusal.BelowLoopbackSendPipe (size, 49152))
-                else
-                    Ok ()
+            let expected : RefusalKind option =
+                if size > 8388608 then Some (RefusalKind.OutOfRange "image")
+                elif size < 49152 then Some RefusalKind.Unmodelled
+                else None
 
-            match UnixBootImage.tryWithTcpSendSpace (Some size) darwin with
-            | Ok image ->
-                expected |> shouldEqual (Ok ())
+            let image = UnixBootImage.withTcpSendSpace (Some size) darwin
 
+            Configured.refusal image
+            |> shouldEqual (expected |> Option.map (fun kind -> MachineSetting.TcpSendSpace, kind))
+
+            if expected.IsNone then
                 (Kernel.machine (Launched.boot Map.empty 0 (CpuId 0) image)).TcpSendSpace
                 |> shouldEqual size
-            | Error refusal -> Error refusal |> shouldEqual expected
 
         Check.One (config, Prop.forAll (Arb.fromGen anywhere) property)
 
@@ -432,9 +426,9 @@ module TestKeventWriteData =
         let linux = UnixSystem.initial SimulatedUnixPlatform.linuxX64
 
         for size in [ Int32.MinValue ; 0 ; 16384 ; 131072 ; Int32.MaxValue ] do
-            UnixBootImage.tryWithTcpSendSpace (Some size) linux
-            |> Result.map ignore<UnixBootImage>
-            |> shouldEqual (Error (TcpSendSpaceRefusal.NotReadOn (SimulatedUnixFlavour.Linux, size)))
+            UnixBootImage.withTcpSendSpace (Some size) linux
+            |> Configured.refusal
+            |> shouldEqual (Some (MachineSetting.TcpSendSpace, RefusalKind.NotOnPlatform))
 
     [<Test>]
     let ``the send buffer is refused where Darwin's rule does not reach`` () : unit =

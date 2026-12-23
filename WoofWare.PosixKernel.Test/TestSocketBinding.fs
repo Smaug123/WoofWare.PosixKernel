@@ -42,8 +42,7 @@ module TestSocketBinding =
     /// The machine of a system booted with the ephemeral port range `range`.
     let private machineWithPortRange (range : uint16 * uint16) : UnixMachineState =
         (initialImage
-         |> UnixBootImage.tryWithEphemeralPortRange range
-         |> Configured.expectOk EphemeralPortRangeRefusal.describe
+         |> UnixBootImage.withEphemeralPortRange range
          |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
          |> Kernel.machine)
 
@@ -483,13 +482,13 @@ module TestSocketBinding =
 
     [<Test>]
     let ``an empty or zero-based ephemeral range is refused`` () : unit =
-        let refusal (low : uint16) (high : uint16) : Result<unit, EphemeralPortRangeRefusal> =
+        let refusal (low : uint16) (high : uint16) : (MachineSetting * RefusalKind) option =
             initialImage
-            |> UnixBootImage.tryWithEphemeralPortRange (low, high)
-            |> Result.map ignore<UnixBootImage>
+            |> UnixBootImage.withEphemeralPortRange (low, high)
+            |> Configured.refusal
 
         refusal 0us 100us
-        |> shouldEqual (Error (EphemeralPortRangeRefusal.LowIsZero 100us))
+        |> shouldEqual (Some (MachineSetting.EphemeralPortRange, RefusalKind.OutOfRange "image"))
 
-        refusal 100us 99us
-        |> shouldEqual (Error (EphemeralPortRangeRefusal.Empty (100us, 99us)))
+        refusal 2000us 1999us
+        |> shouldEqual (Some (MachineSetting.EphemeralPortRange, RefusalKind.Contradictory "image"))

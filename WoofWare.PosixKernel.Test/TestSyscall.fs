@@ -79,11 +79,13 @@ module TestSyscall =
             "UnixReadWrite.recv", "Recv"
             "UnixReadWrite.recvfrom", "RecvFrom"
             "UnixReadWrite.pread", "PRead"
+            "UnixReadWrite.preadv", "PReadV"
             "UnixReadWrite.write", "Write"
             "UnixReadWrite.send", "Send"
             "UnixReadWrite.sendto", "SendTo"
             "UnixReadWrite.sendmsg", "SendMsg"
             "UnixReadWrite.pwrite", "PWrite"
+            "UnixReadWrite.pwritev", "PWriteV"
             "UnixReadWrite.copyFileRange", "CopyFileRange"
             "UnixPipe.pipe2", "Pipe2"
             "UnixSocket.socket", "Socket"
@@ -242,11 +244,13 @@ module TestSyscall =
             "Recv"
             "RecvFrom"
             "PRead"
+            "PReadV"
             "Write"
             "Send"
             "SendTo"
             "SendMsg"
             "PWrite"
+            "PWriteV"
             "CopyFileRange"
             "Pipe2"
             "Socket"
@@ -366,7 +370,7 @@ module TestSyscall =
         let cases = caseOfFunction |> List.map snd
 
         cases |> List.distinct |> shouldEqual cases
-        List.length cases |> shouldEqual 113
+        List.length cases |> shouldEqual 115
         List.length reserved |> shouldEqual 8
 
         Set.intersect (Set.ofList cases) (Set.ofList reserved) |> shouldEqual Set.empty
@@ -374,7 +378,7 @@ module TestSyscall =
         Set.union (Set.ofList cases) (Set.ofList reserved)
         |> shouldEqual (Set.ofList syscallCaseNames)
 
-        List.length syscallCaseNames |> shouldEqual 121
+        List.length syscallCaseNames |> shouldEqual 123
 
     [<Test>]
     let ``SteppedCall's cases are Syscall's, in the same order`` () : unit =

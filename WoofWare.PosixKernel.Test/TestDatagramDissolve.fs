@@ -30,8 +30,7 @@ module TestDatagramDissolve =
 
 
         system
-        |> UnixBootImage.tryWithEphemeralPortRange (40000us, 40009us)
-        |> Configured.expectOk EphemeralPortRangeRefusal.describe
+        |> UnixBootImage.withEphemeralPortRange (40000us, 40009us)
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     let private socketOf (fd : int) (system : UnixSystem<int, string, unit>) : SocketId =

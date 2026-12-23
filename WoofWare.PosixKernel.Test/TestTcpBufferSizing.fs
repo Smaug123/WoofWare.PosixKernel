@@ -161,16 +161,19 @@ module TestTcpBufferSizing =
         let darwin = UnixSystem.initial SimulatedUnixPlatform.macOsArm64
 
         let admitted (value : int) : bool =
-            match darwin |> UnixBootImage.tryWithTcpReceiveSpace (Some value) with
-            | Ok image ->
-                (Kernel.machine (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image)).TcpReceiveSpace
-                |> shouldEqual value
-
+            match
+                darwin
+                |> UnixBootImage.withTcpReceiveSpace (Some value)
+                |> UnixBootImage.tryMachine
+            with
+            | Ok (machine, _) ->
+                machine.TcpReceiveSpace |> shouldEqual value
                 true
-            | Error (TcpReceiveSpaceRefusal.GrowsAfterHandshake (refused, _)) ->
-                refused |> shouldEqual value
+            | Error refusal ->
+                (refusal.Setting, refusal.Kind)
+                |> shouldEqual (MachineSetting.TcpReceiveSpace, RefusalKind.Unmodelled)
+
                 false
-            | Error refusal -> failwith $"unexpected refusal: %s{TcpReceiveSpaceRefusal.describe refusal}"
 
         for value in [ 49152 ; 65536 ; 131072 ; 244679 ] do
             admitted value |> shouldEqual true
@@ -203,41 +206,35 @@ module TestTcpBufferSizing =
         |> shouldEqual 131072
 
         (linux
-         |> UnixBootImage.tryWithTcpReceiveSpace (Some 1)
-         |> Configured.expectOk TcpReceiveSpaceRefusal.describe
+         |> UnixBootImage.withTcpReceiveSpace (Some 1)
          |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
          |> Kernel.machine)
             .TcpReceiveSpace
         |> shouldEqual 1
 
         (linux
-         |> UnixBootImage.tryWithTcpSendSpaceMax (Some 65536)
-         |> Configured.expectOk TcpSendSpaceMaxRefusal.describe
+         |> UnixBootImage.withTcpSendSpaceMax (Some 65536)
          |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
          |> Kernel.machine)
             .TcpSendSpaceMax
         |> shouldEqual 65536
 
         (linux
-         |> UnixBootImage.tryWithTcpSendSpaceMax (Some 65536)
-         |> Configured.expectOk TcpSendSpaceMaxRefusal.describe
-         |> UnixBootImage.tryWithTcpSendSpaceMax None
-         |> Configured.expectOk TcpSendSpaceMaxRefusal.describe
+         |> UnixBootImage.withTcpSendSpaceMax (Some 65536)
+         |> UnixBootImage.withTcpSendSpaceMax None
          |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
          |> Kernel.machine)
             .TcpSendSpaceMax
         |> shouldEqual 4194304
 
-        match UnixBootImage.tryWithTcpReceiveSpace (Some 0) linux with
-        | Error refusal -> refusal |> shouldEqual (TcpReceiveSpaceRefusal.NotPositive 0)
-        | Ok _ -> failwith "a non-positive Linux receive space was admitted"
+        UnixBootImage.withTcpReceiveSpace (Some 0) linux
+        |> Configured.refusal
+        |> shouldEqual (Some (MachineSetting.TcpReceiveSpace, RefusalKind.OutOfRange "image"))
 
-        match UnixBootImage.tryWithTcpSendSpaceMax (Some 0) linux with
-        | Error refusal -> refusal |> shouldEqual (TcpSendSpaceMaxRefusal.NotPositive 0)
-        | Ok _ -> failwith "a non-positive Linux send-space maximum was admitted"
+        UnixBootImage.withTcpSendSpaceMax (Some 0) linux
+        |> Configured.refusal
+        |> shouldEqual (Some (MachineSetting.TcpSendSpaceMax, RefusalKind.OutOfRange "image"))
 
-        match UnixBootImage.tryWithTcpSendSpaceMax (Some 4194304) darwin with
-        | Error refusal ->
-            refusal
-            |> shouldEqual (TcpSendSpaceMaxRefusal.NotReadOn (SimulatedUnixFlavour.Darwin, 4194304))
-        | Ok _ -> failwith "a Darwin send-space maximum, which nothing reads, was admitted"
+        UnixBootImage.withTcpSendSpaceMax (Some 4194304) darwin
+        |> Configured.refusal
+        |> shouldEqual (Some (MachineSetting.TcpSendSpaceMax, RefusalKind.NotOnPlatform))
