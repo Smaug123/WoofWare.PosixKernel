@@ -849,8 +849,7 @@ type UnixSystemDefect<'Thread, 'Address> =
         thread : Caller<'Thread> *
         description : OpenFileDescriptionId *
         target : OpenFileTarget
-    /// The machine's inotify limits are ones `UnixBootImage.withInotifyLimits`
-    /// refuses: not all positive, or a queue too long for `ioctl(FIONREAD)` to
+    /// The machine's inotify limits are ones `UnixBootImage.boot` refuses: not all positive, or a queue too long for `ioctl(FIONREAD)` to
     /// count.
     | InotifyLimitsNotAdmissible of limits : InotifyLimits
     /// `user` holds `count` inotify instances, more than the machine's
@@ -992,8 +991,9 @@ module UnixSystemDefect =
     let describe<'Thread, 'Address> (defect : UnixSystemDefect<'Thread, 'Address>) : string =
         $"the system's tables disagree with each other, in a state no kernel could be in, which is a bug in this library: %A{defect}"
 
-/// Why `UnixBootImage.withFileSystem` refuses a seed: it describes a filesystem
-/// no kernel of the machine's flavour could have mounted.
+/// Why `UnixBootImage.boot` refuses the seed that `UnixBootImage.withFileSystem`
+/// set: it describes a filesystem no kernel of the machine's flavour could have
+/// mounted.
 [<RequireQualifiedAccess>]
 type internal FileSystemSeedFault =
     /// The seed holds a directory entry whose name is past this flavour's
@@ -1052,14 +1052,15 @@ module internal FileSystemSeedFault =
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : FileSystemSeedFault) : RefusalKind =
         match refusal with
-        | FileSystemSeedFault.SeedNameTooLong _ -> RefusalKind.Contradictory "seed"
-        | FileSystemSeedFault.SeedNameNotBindable _ -> RefusalKind.Contradictory "seed"
-        | FileSystemSeedFault.SeedCoversDeviceFileSystem _ -> RefusalKind.Contradictory "seed"
+        | FileSystemSeedFault.SeedNameTooLong _ -> RefusalKind.Contradictory "image"
+        | FileSystemSeedFault.SeedNameNotBindable _ -> RefusalKind.Contradictory "image"
+        | FileSystemSeedFault.SeedCoversDeviceFileSystem _ -> RefusalKind.Contradictory "image"
         | FileSystemSeedFault.SeedNamesPossiblyEquivalent _ -> RefusalKind.Unmodelled
-        | FileSystemSeedFault.SeedSymlinkTargetTooLong _ -> RefusalKind.Contradictory "seed"
+        | FileSystemSeedFault.SeedSymlinkTargetTooLong _ -> RefusalKind.Contradictory "image"
         | FileSystemSeedFault.SeedHoldsDeviceNode _ -> RefusalKind.Unmodelled
 
-/// Why `UnixBootImage.withDeviceFileSystem` refuses the contents it was given.
+/// Why `UnixBootImage.boot` refuses the contents that
+/// `UnixBootImage.withDeviceFileSystem` set.
 [<RequireQualifiedAccess>]
 type internal DeviceFileSystemFault =
     /// The contents hold an entry whose name is longer than `limit` bytes,
@@ -1111,10 +1112,10 @@ module internal DeviceFileSystemFault =
     /// Which exception a public entry point raises this refusal as.
     let kind (fault : DeviceFileSystemFault) : RefusalKind =
         match fault with
-        | DeviceFileSystemFault.NameTooLong _ -> RefusalKind.Contradictory "contents"
+        | DeviceFileSystemFault.NameTooLong _ -> RefusalKind.Contradictory "image"
         | DeviceFileSystemFault.NotMadeByDeviceFileSystem _ -> RefusalKind.Unmodelled
         | DeviceFileSystemFault.DirectoryNotAsDevfsMakesIt _ -> RefusalKind.Unmodelled
-        | DeviceFileSystemFault.NumberNotEncodable _ -> RefusalKind.Contradictory "contents"
+        | DeviceFileSystemFault.NumberNotEncodable _ -> RefusalKind.Contradictory "image"
         | DeviceFileSystemFault.NamesPossiblyEquivalent _ -> RefusalKind.Unmodelled
 
 /// Why `UnixSystem.tryLaunch` will not start a process. Opaque:
@@ -4821,13 +4822,13 @@ module UnixSystem =
                 2, LaunchDescriptor.Drained
             ]
 
-    /// The boot image of a machine of the given platform, before anything has
-    /// happened on it: no processes, no sockets, no connections, and a
-    /// filesystem that is empty apart from the device filesystem mounted at
-    /// `/dev` (`defaultDevtmpfsContents` on Linux, `defaultDevfsContents` on
-    /// Darwin). Configure it with the setters in `UnixBootImage`, then call
-    /// `UnixBootImage.boot`, which launches its first process and answers the
-    /// system that syscalls take.
+    /// The boot image of a machine of the given platform that nothing has been
+    /// asked of yet: no processes, no sockets, no connections, and a filesystem
+    /// that is empty apart from the device filesystem mounted at `/dev`
+    /// (`defaultDevtmpfsContents` on Linux, `defaultDevfsContents` on Darwin).
+    /// Configure it with the setters in `UnixBootImage`, then call
+    /// `UnixBootImage.boot`, which checks the settings, launches the machine's
+    /// first process and answers the system that syscalls take.
     ///
     /// The first process's ID is `defaultProcessId`, and so is its leader's
     /// thread ID: on Linux because the two are always equal, and on Darwin as
@@ -4835,13 +4836,10 @@ module UnixSystem =
     /// them with `UnixBootImage.withProcessId` and
     /// `UnixBootImage.withLeaderThreadId`.
     ///
-    /// Every other setting starts at its default for the platform's flavour:
-    /// the mount, `somaxconn`, the TCP buffer sysctls, the ephemeral port range
-    /// and the buffer check among them. These defaults come from the platform
-    /// rather than from arguments, so that a fresh image is always a machine
-    /// that the flavour could be. A client changes any of them with the setters
-    /// in `UnixBootImage`, which also give the machine a filesystem and its
-    /// addresses.
+    /// Every other setting is its default for the platform's flavour until a
+    /// setter changes it: the mount, `somaxconn`, the TCP buffer sysctls, the
+    /// ephemeral port range and the buffer check among them. An image no setter
+    /// has touched is always a machine that the flavour could be.
     ///
     /// Throws `ArgumentNullException` for a null `platform`, which only
     /// `Unchecked.defaultof` or C# `default` makes.
@@ -4853,92 +4851,40 @@ module UnixSystem =
         let platform = SimulatedUnixPlatform.assertValid "UnixSystem.initial" platform
         let flavour = SimulatedUnixPlatform.flavour platform
 
-        let deviceMount = DeviceFileSystemMount.defaultFor flavour
-
-        let rootSeed : RootFileSystemSeed =
-            {
-                SeedCreatedAt = UnixTimestamp.epoch
-                SeedOwner = InodeOwner.ofProcess (defaultCredentials flavour)
-                SeedEntries = FileSystemSeed.empty
-            }
-
-        let deviceContents =
-            match deviceMount with
-            | DeviceFileSystemMount.Devtmpfs _ -> defaultDevtmpfsContents
-            | DeviceFileSystemMount.Devfs _ -> defaultDevfsContents
-
-        let filesystem =
-            match realiseFileSystem platform deviceMount UnixTimestamp.epoch rootSeed deviceContents with
-            | Ok filesystem -> filesystem
-            | Error fault ->
-                failwith
-                    $"UnixSystem.initial: mounting the device filesystem over an empty root failed with %A{fault} (this is a bug in this library)."
-
-        let threadIds, processIds =
-            match flavour with
-            | SimulatedUnixFlavour.Linux ->
-                ThreadIdAllocator.startLinux "UnixSystem.initial" defaultPidMax defaultProcessId
-                |> snd,
-                ProcessIdTable.linux
-            | SimulatedUnixFlavour.Darwin ->
-                ThreadIdAllocator.startDarwin "UnixSystem.initial" (uint64 (ProcessId.toInt32 defaultProcessId))
-                |> snd,
-                ProcessIdTable.darwinAfter defaultProcessId
-
         {
-            Machine =
-                {
-                    OpenFiles = OpenFileTable.empty
-                    Sockets = SocketTable.empty
-                    Pipes = Map.empty
-                    NextPipeId = PipeId 0L
-                    // Any start would do; one, because no filesystem hands out
-                    // inode 0.
-                    NextPipeInode = InodeNumber 1L
-                    PipeDevice = UnixMachineState.defaultPipeDevice flavour
-                    Connections = Map.empty
-                    DatagramReceivers = Map.empty
-                    ChosenDatagramReceives = Map.empty
-                    PortUnreachableReplies = PortUnreachableReplies.defaultFor flavour
-                    TimeWaits = Map.empty
-                    TcpTimeWait = UnixMachineState.defaultTcpTimeWait flavour
-                    NextConnectionId = ConnectionId 0L
-                    NextEventRegistrationOrdinal = 0L
-                    NextParkOrdinal = ParkOrdinal 0L
-                    PollQueues = PollQueueTable.empty
-                    NextPollQueueId = PollQueueId 0L
-                    ThreadIds = threadIds
-                    ProcessIds = processIds
-                    CurrentDirectories = Map.empty
-                    NextSocketId = SocketId 0L
-                    NextEphemeralPort = fst (defaultEphemeralPortRange flavour)
-                    EphemeralPortRange = defaultEphemeralPortRange flavour
-                    UnprivilegedPortStart = defaultUnprivilegedPortStart
-                    SoMaxConn = UnixMachineState.defaultSoMaxConn flavour
-                    InotifyLimits = defaultInotifyLimits
-                    TcpSendSpace = UnixMachineState.defaultTcpSendSpace flavour
-                    Ipv6OnlyByDefault = false
-                    TcpReceiveSpace = UnixMachineState.defaultTcpReceiveSpace flavour
-                    TcpSendSpaceMax = UnixMachineState.defaultTcpSendSpaceMax flavour
-                    UdpReceiveSpace = UnixMachineState.defaultUdpReceiveSpace flavour
-                    UdpSendSpace = UnixMachineState.defaultUdpSendSpace flavour
-                    LocalIpv4Addresses = defaultLocalIpv4Addresses
-                    LocalRoutes = defaultLocalRoutes
-                    BootTime = UnixTimestamp.epoch
-                    EntropyPool = EntropyPool.ofSeed defaultEntropySeed
-                    ProcessorCount = defaultProcessorCount
-                    HostName = defaultHostName
-                    MacOsProductVersion = MacOsProductVersion.defaultFor platform
-                    UserBufferCheck = defaultUserBufferCheck platform
-                    UnixPlatform = platform
-                    CommittedFileSystem = CommittedFileSystem.initial filesystem
-                    Mount = EmulatedMount.defaultFor flavour
-                    DeviceMount = deviceMount
-                    ProtectedFiles = ProtectedFiles.off
-                }
+            Platform = platform
             ProcessId = defaultProcessId
-            RootSeed = rootSeed
-            DeviceContents = deviceContents
+            LeaderThreadId = None
+            RootSeed =
+                {
+                    SeedCreatedAt = UnixTimestamp.epoch
+                    SeedOwner = InodeOwner.ofProcess (defaultCredentials flavour)
+                    SeedEntries = FileSystemSeed.empty
+                }
+            DeviceContents =
+                match flavour with
+                | SimulatedUnixFlavour.Linux -> defaultDevtmpfsContents
+                | SimulatedUnixFlavour.Darwin -> defaultDevfsContents
+            UserAddressLimit = None
+            EntropySeed = defaultEntropySeed
+            ProcessorCount = defaultProcessorCount
+            HostName = defaultHostName
+            MacOsProductVersion = None
+            EphemeralPortRange = None
+            UnprivilegedPortStart = None
+            BootTime = UnixTimestamp.epoch
+            LocalIpv4Addresses = defaultLocalIpv4Addresses
+            LocalRoutes = defaultLocalRoutes
+            Mount = None
+            ProtectedFiles = ProtectedFiles.off
+            PipeDevice = None
+            SoMaxConn = None
+            InotifyLimits = None
+            Ipv6OnlyByDefault = false
+            TcpSendSpace = None
+            TcpReceiveSpace = None
+            UdpReceiveSpace = None
+            TcpSendSpaceMax = None
         }
 
     /// The machine's administrator writes Linux's `kernel.pid_max` sysctl

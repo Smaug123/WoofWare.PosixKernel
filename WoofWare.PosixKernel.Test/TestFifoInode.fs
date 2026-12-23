@@ -126,17 +126,12 @@ module TestFifoInode =
                 "dir", directory 0o755 mine []
             ]
 
-        let image : UnixBootImage = UnixSystem.initial envelope.Platform
-
-        match
-            UnixBootImage.tryWithFileSystem
+        let image =
+            UnixSystem.initial envelope.Platform
+            |> UnixBootImage.withFileSystem
                 (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
                 (owner 0u 0u)
                 (Map.ofList [ name "w", directory 0o777 (Some envelope.Cell) cell ])
-                image
-        with
-        | Error fault -> failwith $"%s{context}: could not build the cell: %A{fault}"
-        | Ok image ->
 
         (Launched.bootWith
             (Launched.credentials (Credentials.ofIds (uid envelope.User) (gid envelope.Group) [])

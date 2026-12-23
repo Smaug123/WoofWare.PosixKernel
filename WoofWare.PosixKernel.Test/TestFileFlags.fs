@@ -61,20 +61,13 @@ module TestFileFlags =
                 "shut", directory 0o600 [ "x", directory 0o700 [] ]
             ]
 
-        let image : UnixBootImage =
-            match mount with
-            | None -> UnixSystem.initial platform
-            | Some mount -> UnixSystem.initial platform |> UnixBootImage.withMount (Some mount)
-
-        match
-            UnixBootImage.tryWithFileSystem
+        let image =
+            UnixSystem.initial platform
+            |> UnixBootImage.withMount mount
+            |> UnixBootImage.withFileSystem
                 (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
                 (InodeOwner.ofProcess (user 501u))
                 (Map.ofList [ name "w", directory 0o755 cell ])
-                image
-        with
-        | Error fault -> failwith $"%s{context}: could not build the cell: %A{fault}"
-        | Ok image ->
 
         (Launched.bootWith
             (Launched.credentials caller

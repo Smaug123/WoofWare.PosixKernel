@@ -555,8 +555,7 @@ module TestPortHolders =
             |> UnixBootImage.withLocalIpv4Addresses
                 [ Ipv4Address.loopback ; secondLoopback ]
                 UnixSystem.defaultLocalRoutes
-            |> UnixBootImage.tryWithEphemeralPortRange (40000us, high)
-            |> Configured.expectOk EphemeralPortRangeRefusal.describe
+            |> UnixBootImage.withEphemeralPortRange (40000us, high)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let listeners, system =

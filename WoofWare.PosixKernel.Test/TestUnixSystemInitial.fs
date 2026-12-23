@@ -76,18 +76,14 @@ module TestUnixSystemInitial =
 
         let flavour = SimulatedUnixPlatform.flavour platform
 
-        let configured =
-            image
-            |> UnixBootImage.tryWithSoMaxConn (Some 7)
-            |> Configured.expectOk SoMaxConnRefusal.describe
+        let configured = image |> UnixBootImage.withSoMaxConn (Some 7)
 
         UnixSystem.soMaxConn (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) configured)
         |> shouldEqual 7
 
         // Back to the default, from an image that no longer carries it.
         (configured
-         |> UnixBootImage.tryWithSoMaxConn None
-         |> Configured.expectOk SoMaxConnRefusal.describe
+         |> UnixBootImage.withSoMaxConn None
          |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
          |> UnixSystem.soMaxConn)
         |> shouldEqual (UnixMachineState.defaultSoMaxConn flavour)

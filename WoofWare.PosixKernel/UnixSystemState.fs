@@ -758,7 +758,7 @@ module internal UnixParkState =
         }
         |> OwedReturns.markIfDue thread
 
-/// The seed a boot image's root filesystem is realised from, with what
+/// The seed a machine's root filesystem is realised from, with what
 /// realising it needs beside its entries.
 type internal RootFileSystemSeed =
     {
@@ -770,29 +770,47 @@ type internal RootFileSystemSeed =
         SeedEntries : Map<DirectoryEntryName, SeedEntry>
     }
 
-/// A simulated machine before it has booted, with the ID its first process
-/// will have: what `UnixSystem.initial` makes, which the setters in
-/// `UnixBootImage` configure and `UnixBootImage.boot` turns, by launching that
-/// first process (`ProcessLaunch`), into the `UnixSystem` that syscalls take.
+/// A simulated machine before it has booted: its platform, and what has been
+/// asked of it. `UnixSystem.initial` makes one, the setters in `UnixBootImage`
+/// record what a client asks for, and `UnixBootImage.boot` checks it all,
+/// builds the machine and launches its first process (`ProcessLaunch`), to
+/// give the `UnixSystem` that syscalls take.
 ///
 /// Opaque, so that the only way to a system from it is `boot`, after which no
 /// setter applies.
 type UnixBootImage =
     internal
         {
-            Machine : UnixMachineState
-            /// The ID the first process gets. The machine's thread ID allocator
-            /// already holds its leader's thread ID as its one live ID.
+            // What was asked for, none of it yet checked against the platform:
+            // `UnixBootImage.tryMachine` is what parses it into a machine. An
+            // option is `None` until a setter asks for something, and then
+            // means the platform's own default.
+            Platform : SimulatedUnixPlatform
             ProcessId : ProcessId
-            /// What the machine's root filesystem was realised from. Kept, as
-            /// `DeviceContents` is, so that whichever of the two a setter
-            /// changes, the filesystem is realised afresh from both: the
-            /// inode numbers a process sees then do not depend on which
-            /// setter ran first.
+            LeaderThreadId : uint64 option
             RootSeed : RootFileSystemSeed
-            /// What the machine's device filesystem was realised holding:
-            /// empty for a devfs, which holds nothing this kernel models.
+            /// What the device filesystem holds.
             DeviceContents : Map<DirectoryEntryName, SeedEntry>
+            UserAddressLimit : uint64 option
+            EntropySeed : uint64
+            ProcessorCount : int
+            HostName : UnixByteString
+            MacOsProductVersion : MacOsProductVersion option
+            EphemeralPortRange : (uint16 * uint16) option
+            UnprivilegedPortStart : uint16 option
+            BootTime : UnixTimestamp
+            LocalIpv4Addresses : Ipv4Address list
+            LocalRoutes : Ipv4Prefix list
+            Mount : EmulatedMount option
+            ProtectedFiles : ProtectedFiles
+            PipeDevice : int64 option
+            SoMaxConn : int option
+            InotifyLimits : InotifyLimits option
+            Ipv6OnlyByDefault : bool
+            TcpSendSpace : int option
+            TcpReceiveSpace : int option
+            UdpReceiveSpace : int option
+            TcpSendSpaceMax : int option
         }
 
 /// What the process's call returns, for a call this library could answer: a

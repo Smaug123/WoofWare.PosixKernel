@@ -11,8 +11,9 @@ open WoofWare.PosixKernel
 /// `link(2)` and `linkat(2)`, held to every row `link-symlink.c` (LINKSRC,
 /// LINKDST, LINKDEV, LINKPERM) and `link-rules.c` (ORDER, DESTORDER,
 /// DESTMORE, STICKY, EMPTY, EMLINK) measured, under each envelope they ran
-/// in, and to `at-dirfd.c`'s flag rows. `TestStartingDirectory` replays the
-/// `linkat` rows of `at-dirfd.c`.
+/// in, to `at-dirfd.c`'s flag rows, and to `directory-links.c`, whose `unlink`
+/// rows are replayed here with its `link` ones. `TestStartingDirectory`
+/// replays the `linkat` rows of `at-dirfd.c`.
 [<TestFixture>]
 [<Parallelizable(ParallelScope.All)>]
 module TestLink =
@@ -108,22 +109,21 @@ module TestLink =
         =
         let image : UnixBootImage =
             UnixSystem.initial platform
-            |> UnixBootImage.tryWithProtectedFiles
+            |> UnixBootImage.withProtectedFiles
                 { ProtectedFiles.off with
                     Hardlinks = protection
                 }
-            |> Configured.expectOk ProtectedFilesRefusal.describe
 
-        match UnixBootImage.tryWithFileSystem epoch (InodeOwner.ofProcess credentials) seed image with
-        | Ok image ->
-            (Launched.bootWith
-                (Launched.credentials credentials
-                 >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/c"))
-                UnixSystem.pipedStandardStreams
-                0
-                (CpuId 0))
-                image
-        | Error fault -> failwith $"%s{context}: could not build the cell: %A{fault}"
+        let image =
+            UnixBootImage.withFileSystem epoch (InodeOwner.ofProcess credentials) seed image
+
+        (Launched.bootWith
+            (Launched.credentials credentials
+             >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/c"))
+            UnixSystem.pipedStandardStreams
+            0
+            (CpuId 0))
+            image
 
     let private rendered (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, LinkRefusal>) : string =
         match result with
@@ -893,6 +893,239 @@ module TestLink =
             let _, _, nlink = kindAt "f" system
             (row.[0], nlink) |> shouldEqual (row.[0], reported)
 
+    // -------------------------------------------------------- directory-links.c
+
+    /// One run of `docs/probes/darwin-root/directory-links.c`.
+    type private DirectoryLinkRun =
+        {
+            Resource : string
+            /// Who ran it.
+            Caller : Credentials
+            LinkRows : int
+            UnlinkRows : int
+        }
+
+    let private directoryLinkRuns : DirectoryLinkRun list =
+        [
+            {
+                Resource = "WoofWare.PosixKernel.Test.directoryLinks.darwin.txt"
+                Caller = Credentials.ofIds (uid 501u) (gid 20u) []
+                LinkRows = 39
+                UnlinkRows = 2
+            }
+            {
+                Resource = "WoofWare.PosixKernel.Test.directoryLinks.darwinRoot.txt"
+                Caller = Owners.root
+                LinkRows = 45
+                UnlinkRows = 4
+            }
+        ]
+
+    /// What `path` is, as a SOURCE row puts it: `lstat`'s kind, owner and mode,
+    /// and `statfs`'s filesystem.
+    let private sourceAt (path : string) (system : UnixSystem<int, string, unit>) : string list =
+        let caller = Callers.leader system
+
+        match
+            UnixPathResolution.tryStat caller SymlinkPolicy.NoFollowFinal (text path) (UserBuffer.Mapped ()) system
+        with
+        | Ok (FileStatusAnswer.Failed error) -> [ $"%A{error}" ]
+        | Ok (FileStatusAnswer.Reported status) ->
+            let kind =
+                match status.Mode &&& 0o170000 with
+                | 0o040000 -> "dir"
+                | 0o100000 -> "file"
+                | 0o120000 -> "link"
+                | other -> failwith $"%s{context}: lstat(%s{path}) reports the file type 0o%o{other}"
+
+            let fileSystem =
+                match UnixPathResolution.tryStatfs caller (text path) (UserBuffer.Mapped ()) system with
+                | Ok (FileSystemStatisticsAnswer.Reported (FileSystemStatistics.Darwin statistics)) ->
+                    UnixByteString.toEscaped statistics.TypeName
+                | other -> failwith $"%s{context}: statfs(%s{path}) answered %A{other}"
+
+            [
+                $"%s{kind} %d{UserId.toUInt32 status.UserId}:%d{GroupId.toUInt32 status.GroupId} %04o{status.Mode &&& 0o7777}"
+                $"on %s{fileSystem}"
+            ]
+        | Error refusal -> failwith $"%s{context}: lstat(%s{path}) was refused: %A{refusal}"
+
+    /// The machine `run` was made on, as its caller, with the probe's scratch
+    /// directory at `/c`. Every name the run's rows ask about is here what its
+    /// SOURCE row says it was there.
+    let private directoryLinkSystem (run : DirectoryLinkRun) : UnixSystem<int, string, unit> =
+        let me = InodeOwner.ofProcess run.Caller
+
+        // A new inode takes its directory's group, and /private/tmp's is 0.
+        let mine =
+            Some
+                { me with
+                    Group = gid 0u
+                }
+
+        let another =
+            Some
+                {
+                    User = uid 502u
+                    Group = gid 20u
+                }
+
+        let scratch =
+            Map.ofList
+                [
+                    name "file", SeedEntry.File (ImmutableArray<byte>.Empty, bits 0o644, mine)
+                    name "own-dir", SeedEntry.Directory (Map.empty, bits 0o755, mine)
+                    // Only root could make this one, and only root's rows name it.
+                    name "other-dir", SeedEntry.Directory (Map.empty, bits 0o000, another)
+                    name "dir-link", SeedEntry.Symlink (SymlinkTarget.parseOrFail context "own-dir", mine)
+                ]
+
+        let system =
+            UnixSystem.initial darwin
+            |> UnixBootImage.withFileSystem
+                epoch
+                rootOwner
+                (Map.ofList [ name "c", SeedEntry.Directory (scratch, bits 0o700, mine) ])
+            |> UnixBootImage.withDeviceFileSystem (
+                UnixSystem.defaultDevfsContents
+                |> Map.add (name "monotonic") (SeedEntry.Directory (Map.empty, bits 0o555, None))
+            )
+            |> Launched.bootWith
+                (Launched.credentials run.Caller
+                 >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/c"))
+                UnixSystem.pipedStandardStreams
+                0
+                (CpuId 0)
+
+        // The output is of a whole run, by this caller.
+        let output = lines run.Resource
+        let user = UserId.toUInt32 me.User
+        let group = GroupId.toUInt32 me.Group
+
+        output
+        |> List.head
+        |> List.tail
+        |> shouldEqual [ $"uid=%d{user} euid=%d{user} gid=%d{group} egid=%d{group}" ]
+
+        output |> List.last |> shouldEqual [ "DONE" ]
+
+        // A row's last cell is whether the volume reports that it supports hard
+        // links to directories, which nothing here models.
+        let sources = section run.Resource "SOURCE"
+
+        for row in sources do
+            let source = List.head row
+            source :: sourceAt source system |> shouldEqual (List.truncate 3 row)
+
+        let asked =
+            section run.Resource "LINK" @ section run.Resource "UNLINK"
+            |> List.map (List.item 1)
+
+        Set.ofList asked |> shouldEqual (sources |> List.map List.head |> Set.ofList)
+
+        system
+
+    /// The answer in the last cell of a LINK or UNLINK row.
+    let private measured (cell : string) : string =
+        if not (cell.StartsWith "-> ") then
+            failwith $"%s{context}: the probe's answer %s{cell} does not start \"-> \""
+
+        cell.Substring 3
+
+    [<Test>]
+    let ``Darwin's link refuses root a directory as it does anyone, before it reads the new name`` () : unit =
+        let atFdCwd = AtDirectory.atFdCwd SimulatedUnixFlavour.Darwin
+
+        [
+            for run in directoryLinkRuns do
+                let system = directoryLinkSystem run
+                let rows = section run.Resource "LINK"
+                rows.Length |> shouldEqual run.LinkRows
+
+                for row in rows do
+                    match row with
+                    | [ call ; source ; destination ; answer ] ->
+                        let caller = Callers.leader system
+
+                        let linkat (flags : int) =
+                            UnixNamespace.tryLinkat caller atFdCwd (text source) atFdCwd flags system
+
+                        let progress =
+                            match call with
+                            | "link" -> UnixNamespace.tryLink caller (text source) system
+                            | "linkat(0)" -> linkat 0
+                            | "linkat(AT_SYMLINK_FOLLOW)" -> linkat 0x40
+                            | other -> failwith $"%s{context}: the probe has no call %s{other}"
+
+                        let newPath =
+                            match destination with
+                            | "NULL" -> PathArgumentBytes.Unreadable
+                            | free -> text free
+
+                        let probe = measured answer
+
+                        let actual =
+                            progress
+                            |> CallProgress.resumeWith (UnixNamespace.tryLinkWithDestination newPath)
+                            |> rendered
+
+                        if actual <> probe then
+                            yield
+                                $"%s{run.Resource}: %s{call} of %s{source} to %s{destination}: the probe answered %s{probe}, this library %s{actual}"
+
+                        // A NULL new name is EFAULT to a call that reads it, so
+                        // a call that answered anything else did not.
+                        let reads = probe = "EFAULT"
+
+                        let asks =
+                            match progress with
+                            | Ok (CallProgress.NeedsCopyIn _) -> true
+                            | Ok (CallProgress.Answered _)
+                            | Error _ -> false
+
+                        if destination = "NULL" && asks <> reads then
+                            yield
+                                $"%s{run.Resource}: %s{call} of %s{source}: the kernel reads the new name: %b{reads}, this library asks for it: %b{asks}"
+                    | other -> failwith $"%s{context}: a LINK row of %A{other}"
+        ]
+        |> shouldEqual []
+
+    [<Test>]
+    let ``Darwin's unlink refuses root a directory as it does anyone`` () : unit =
+        let atFdCwd = AtDirectory.atFdCwd SimulatedUnixFlavour.Darwin
+
+        [
+            for run in directoryLinkRuns do
+                let system = directoryLinkSystem run
+                let rows = section run.Resource "UNLINK"
+                rows.Length |> shouldEqual run.UnlinkRows
+
+                for row in rows do
+                    match row with
+                    | [ call ; directory ; answer ] ->
+                        let answered =
+                            match call with
+                            | "unlink" ->
+                                UnixNamespace.tryUnlink (Callers.leader system) (text directory) system
+                                |> Result.mapError RemovalRefusal.describe
+                            | "unlinkat(0)" ->
+                                UnixNamespace.tryUnlinkat (Callers.leader system) atFdCwd (text directory) 0 system
+                                |> Result.mapError UnlinkAtRefusal.describe
+                            | other -> failwith $"%s{context}: the probe has no call %s{other}"
+
+                        let actual =
+                            match answered with
+                            | Ok (SyscallAnswer.Completed _, _) -> "ok"
+                            | Ok (SyscallAnswer.Failed error, _) -> $"%A{error}"
+                            | Error refusal -> $"refused: %s{refusal}"
+
+                        if actual <> measured answer then
+                            yield
+                                $"%s{run.Resource}: %s{call} of %s{directory}: the probe answered %s{measured answer}, this library %s{actual}"
+                    | other -> failwith $"%s{context}: an UNLINK row of %A{other}"
+        ]
+        |> shouldEqual []
+
     // ------------------------------------------------------------ the flag word
 
     [<Test>]
@@ -923,28 +1156,24 @@ module TestLink =
     [<Test>]
     let ``a link on NFS is refused`` () : unit =
         let image : UnixBootImage =
-            UnixSystem.initial linux
-            |> UnixBootImage.tryWithMount (Some EmulatedMount.Nfs)
-            |> Configured.expectOk MountRefusal.describe
+            UnixSystem.initial linux |> UnixBootImage.withMount (Some EmulatedMount.Nfs)
 
         let credentials = UnixSystem.defaultCredentials SimulatedUnixFlavour.Linux
 
         let system =
-            match
-                UnixBootImage.tryWithFileSystem
+            let image =
+                UnixBootImage.withFileSystem
                     epoch
                     (InodeOwner.ofProcess credentials)
                     (seedOf None [ "f", File (0o644, None) ])
                     image
-            with
-            | Ok image ->
-                (Launched.bootWith
-                    (ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/c"))
-                    UnixSystem.pipedStandardStreams
-                    0
-                    (CpuId 0))
-                    image
-            | Error fault -> failwith $"%A{fault}"
+
+            (Launched.bootWith
+                (ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/c"))
+                UnixSystem.pipedStandardStreams
+                0
+                (CpuId 0))
+                image
 
         Eager.tryLink (text "f") (text "n") system
         |> rendered

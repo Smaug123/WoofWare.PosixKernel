@@ -424,55 +424,6 @@ module TestUnmodelledException =
                 Observed.Refused RefusalKind.NotOnPlatform
             ]
 
-    [<Test>]
-    let ``the boot setters throw exactly when their try functions refuse`` () : unit =
-        let gen =
-            gen {
-                let! platform = platformGen
-                let! choice = Gen.choose (0, 2)
-                let! a = Gen.oneof [ Gen.choose (-3, 70000) ; Gen.choose (-3, 3) ]
-                let! b = Gen.oneof [ Gen.choose (-3, 70000) ; Gen.choose (-3, 3) ]
-                let! present = ArbMap.defaults |> ArbMap.generate<bool>
-                return platform, choice, a, b, present
-            }
-
-        covering
-            600
-            gen
-            (fun (platform, choice, a, b, present) ->
-                let image = UnixSystem.initial platform
-
-                match choice with
-                | 0 ->
-                    agrees
-                        ProcessorCountRefusal.kind
-                        ProcessorCountRefusal.describe
-                        (fun () -> UnixBootImage.tryWithProcessorCount a image)
-                        (fun () -> UnixBootImage.withProcessorCount a image)
-                | 1 ->
-                    let range = uint16 (abs a % 65536), uint16 (abs b % 65536)
-
-                    agrees
-                        EphemeralPortRangeRefusal.kind
-                        EphemeralPortRangeRefusal.describe
-                        (fun () -> UnixBootImage.tryWithEphemeralPortRange range image)
-                        (fun () -> UnixBootImage.withEphemeralPortRange range image)
-                | _ ->
-                    let value = if present then Some a else None
-
-                    agrees
-                        TcpSendSpaceRefusal.kind
-                        TcpSendSpaceRefusal.describe
-                        (fun () -> UnixBootImage.tryWithTcpSendSpace value image)
-                        (fun () -> UnixBootImage.withTcpSendSpace value image)
-            )
-            [
-                Observed.Answered
-                Observed.Refused RefusalKind.Unmodelled
-                Observed.Refused (RefusalKind.Contradictory "")
-                Observed.Refused (RefusalKind.OutOfRange "")
-            ]
-
     let private syscallGen : Gen<Syscall<int, string, unit>> =
         let fd = Gen.choose (-1, 5)
         let word = Gen.oneof [ Gen.choose (-3, 40) ; Gen.choose (0, 0x2000) ]

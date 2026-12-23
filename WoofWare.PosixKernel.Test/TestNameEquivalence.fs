@@ -132,7 +132,7 @@ module TestNameEquivalence =
         : Result<UnixBootImage, FileSystemSeedFault>
         =
         UnixSystem.initial platform
-        |> UnixBootImage.tryWithFileSystem (UnixTimestamp.ofMillisecondsSinceEpoch 0L) Owners.linuxDefault seed
+        |> Configured.tryFileSystem (UnixTimestamp.ofMillisecondsSinceEpoch 0L) Owners.linuxDefault seed
 
     [<Test>]
     let ``a Darwin seed holding two names that might be one is refused, in any directory`` () : unit =

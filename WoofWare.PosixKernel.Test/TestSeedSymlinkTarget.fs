@@ -47,16 +47,14 @@ module TestSeedSymlinkTarget =
         |> List.map EmulatedMount.defaultOf
 
     let private image (platform : SimulatedUnixPlatform) (mount : EmulatedMount) : UnixBootImage =
-        UnixSystem.initial platform
-        |> UnixBootImage.tryWithMount (Some mount)
-        |> Configured.expectOk MountRefusal.describe
+        UnixSystem.initial platform |> UnixBootImage.withMount (Some mount)
 
     let private trySeed
         (entries : Map<DirectoryEntryName, SeedEntry>)
         (image : UnixBootImage)
         : Result<UnixBootImage, FileSystemSeedFault>
         =
-        UnixBootImage.tryWithFileSystem createdAt Owners.linuxDefault entries image
+        Configured.tryFileSystem createdAt Owners.linuxDefault entries image
 
     /// Whether the seed holding just `/l` with a target of `length` bytes is
     /// admitted, as "ok", or the fault it is refused with.
