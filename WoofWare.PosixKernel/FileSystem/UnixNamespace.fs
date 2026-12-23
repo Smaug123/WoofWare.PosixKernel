@@ -3790,6 +3790,9 @@ module UnixNamespace =
             | Some _
             | None -> false
 
+        // Measured by `docs/probes/darwin-root/directory-links.c` on Darwin
+        // 27.3: a directory is EPERM to root as it is to uid 501, on devfs as
+        // on APFS, so `devfsPrivilegedCaller` is not asked about it here.
         match rules.DirectorySource with
         | DirectorySourceRefusal.BeforeDestination when isDirectory ->
             Ok (CallProgress.Answered (SyscallAnswer.Failed UnixError.EPERM, system))

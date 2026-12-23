@@ -1486,6 +1486,7 @@ A devfs name longer than `NAME_MAX` is refused, because devfs looks any length u
 A call that would create, remove or rename a name in it answers every check that could fail it first.
 On Linux an unprivileged process is then EACCES, as on a real machine, and root is refused.
 On Darwin an unprivileged process is EPERM, at the point in each call's checks where Darwin was measured to answer it, and root, whose answers have not been measured, is refused once its walks have answered.
+A `link` of a directory is the exception: Darwin answers it EPERM whoever the caller is, root included, before it reads the new name.
 A devfs node's mode can be changed by no unprivileged process, its owner included (EPERM); an owner change that names an ID, and setting a devfs inode's times, are refused, because devfs moves the change time by a lazy rule of its own.
 A node holds nothing but its device's number (`DeviceNumber`, the `(major, minor)` pair `stat` reports in the flavour's encoding as `st_rdev`), and opening it reaches the driver this kernel has registered under that number, as a real kernel's does.
 Opening a node gives a descriptor whose syscalls are the driver's: on Linux, `/dev/null` reads nothing and swallows every write, and `/dev/urandom` reads from the same entropy pool `getrandom` draws on.
