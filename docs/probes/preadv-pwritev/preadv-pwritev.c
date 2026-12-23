@@ -17,6 +17,8 @@
 //   N  counts too large for one call, at an offset, on /dev/null, which reads
 //      no buffer: each iovec names a mapped page however long it says it is,
 //      low enough in the address space that the whole length is below its end.
+//   F  pwritev of one iovec, a null pointer of length INT_MAX, at offset 0 of
+//      the ten-byte file: the answer and the file's length after.
 //
 // The iovec arrays, each iovec "base:length", with ok a mapped buffer, null a
 // null pointer, prot a page of PROT_NONE and high the address -1:
@@ -423,5 +425,17 @@ int main(int argc, char **argv) {
         large(writes, null, 2, (size_t)INT_MAX / 2, INT64_MAX - most);
         large(writes, null, 2, (size_t)INT_MAX / 2, INT64_MAX - most + 1);
     }
+    ten("f");
+    int file = open("f", O_WRONLY);
+    if (file < 0) die("open f");
+    struct iovec nothing = {NULL, INT_MAX};
+    errno = 0;
+    ssize_t rc = pwritev(file, &nothing, 1, 0);
+    int error = errno;
+    struct stat st;
+    if (fstat(file, &st) != 0) die("fstat f");
+    printf("F\tpwritev\tnull:INT_MAX\t0\t");
+    answer(rc, error);
+    printf("\t%lld\n", (long long)st.st_size);
     return 0;
 }

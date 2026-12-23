@@ -561,16 +561,30 @@ module TestVectoredFiles =
             count |> shouldEqual Int32.MaxValue
         | other -> failwith $"%s{context}: %A{other}"
 
-    /// Measured on Darwin 27.3: EFAULT, the file as long as it was.
-    [<Test>]
-    let ``a write that faults at its first byte writes none, however long it would have been`` () : unit =
+    [<TestCase "linux">]
+    [<TestCase "darwin">]
+    let ``a write that faults at its first byte writes none, however long it would have been``
+        (platformName : string)
+        : unit
+        =
+        let platform = platforms |> List.find (fst >> (=) platformName) |> snd
+
         let nothing : IoVector<unit> =
             {
                 VectorBase = UserBuffer.Unmapped 0UL
                 VectorLength = uint64 Int32.MaxValue
             }
 
-        match admitted SimulatedUnixPlatform.macOsArm64 [ nothing ] with
-        | Ok (CallProgress.Answered (WriteAnswer.Failed UnixError.EFAULT, system)) ->
-            (stat "f" system).Size |> shouldEqual (int64 ten.Length)
+        match admitted platform [ nothing ] with
+        | Ok (CallProgress.Answered (WriteAnswer.Failed error, system)) ->
+            [
+                [
+                    "pwritev"
+                    "null:INT_MAX"
+                    "0"
+                    $"%A{error}"
+                    string<int64> (stat "f" system).Size
+                ]
+            ]
+            |> shouldEqual (rows "F" platformName)
         | other -> failwith $"%s{context}: %A{other}"
