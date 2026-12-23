@@ -461,7 +461,7 @@ A `DescriptorAnswer` is the descriptor a call that makes one returns (`Descripto
 | Darwin's `fchflags(2)`, of `UF_HIDDEN` only | `UnixPathResolution.fchflags (caller : Caller) (fd : int) (flags : uint32)` | `SyscallAnswer * UnixSystem` |
 | `statfs(2)` | `UnixPathResolution.statfs (caller : Caller) (path : PathArgumentBytes) (destination : UserBuffer)` | `FileSystemStatisticsAnswer` |
 | `fstatfs(2)` | `UnixPathResolution.fstatfs (caller : Caller) (fd : int) (destination : UserBuffer)` | `FileSystemStatisticsAnswer` |
-| `getcwd(3)` | `UnixPathResolution.getcwd (caller : Caller) (destination : UserBuffer) (capacity : uint64)` | `GetCwdAnswer` |
+| `getcwd(3)` | `UnixPathResolution.getcwd (caller : Caller) (destination : UserBuffer) (capacity : uint64)` | `GetCwdAnswer * UnixSystem` |
 | `chdir(2)` | `UnixPathResolution.chdir (caller : Caller) (path : PathArgumentBytes)` | `SyscallAnswer * UnixSystem` |
 | `access(2)` | `UnixPathResolution.access (caller : Caller) (mode : int)` | `CallProgress<PausedAccess, SyscallAnswer>` |
 | `faccessat(2)` | `UnixPathResolution.faccessat (caller : Caller) (dirfd : int) (mode : int) (flags : int)` | `CallProgress<PausedAccess, SyscallAnswer>` |

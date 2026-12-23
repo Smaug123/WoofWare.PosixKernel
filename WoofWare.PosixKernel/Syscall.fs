@@ -944,7 +944,7 @@ type SteppedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Hand
     /// What `UnixPathResolution.fstatfs` answers.
     | FStatFs of answer : FileSystemStatisticsAnswer
     /// What `UnixPathResolution.getcwd` answers.
-    | GetCwd of answer : GetCwdAnswer
+    | GetCwd of answer : GetCwdAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixPathResolution.chdir` answers.
     | ChDir of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixPathResolution.access` answers, or
@@ -1208,6 +1208,7 @@ module SteppedCall =
         | SteppedCall.FUTimens (_, system)
         | SteppedCall.LChFlags (_, system)
         | SteppedCall.FChFlags (_, system)
+        | SteppedCall.GetCwd (_, system)
         | SteppedCall.ChDir (_, system)
         | SteppedCall.Open (_, system)
         | SteppedCall.OpenAt (_, system)
@@ -1288,7 +1289,6 @@ module SteppedCall =
         | SteppedCall.FStatAt _
         | SteppedCall.StatFs _
         | SteppedCall.FStatFs _
-        | SteppedCall.GetCwd _
         | SteppedCall.Access _
         | SteppedCall.FAccessAt _
         | SteppedCall.ReadLink _

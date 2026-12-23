@@ -66,7 +66,7 @@ module TestUnixPathBytes =
             |> completed
 
         match UnixPathResolution.tryGetcwd (Callers.leader system) (UserBuffer.Mapped ()) 4096UL system with
-        | Ok (GetCwdAnswer.Reported bytes) -> List.ofSeq bytes |> shouldEqual (directory @ [ 0uy ])
+        | Ok (GetCwdAnswer.Reported bytes, _) -> List.ofSeq bytes |> shouldEqual (directory @ [ 0uy ])
         | other -> failwith $"expected a path, got %A{other}"
 
     [<Test>]

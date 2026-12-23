@@ -4617,6 +4617,7 @@ module TestUnixSystemStep =
         : Result<GetCwdAnswer, GetCwdRefusal>
         =
         UnixPathResolution.tryGetcwd (Callers.leader system) destination capacity system
+        |> Result.map fst
 
     /// What a successful `getcwd` places: the path and the terminator that makes
     /// nine bytes an exact fit for an eight-byte path.
@@ -4629,16 +4630,16 @@ module TestUnixSystemStep =
         for system in [ atInner linux ; atInner darwin ] do
             // Nine bytes: eight of path and the NUL. A caller sizing its buffer
             // by the path alone is one short, which is the next row.
-            UnixPathResolution.tryGetcwd (Callers.leader system) (UserBuffer.Mapped ()) 9UL system
+            getcwdOf (UserBuffer.Mapped ()) 9UL system
             |> shouldEqual (Ok (GetCwdAnswer.Reported cwdBytes))
 
-            UnixPathResolution.tryGetcwd (Callers.leader system) (UserBuffer.Mapped ()) 1000UL system
+            getcwdOf (UserBuffer.Mapped ()) 1000UL system
             |> shouldEqual (Ok (GetCwdAnswer.Reported cwdBytes))
 
     [<Test>]
     let ``getcwd needs room for the terminator as well as the path`` () : unit =
         for system in [ atInner linux ; atInner darwin ] do
-            UnixPathResolution.tryGetcwd (Callers.leader system) (UserBuffer.Mapped ()) 8UL system
+            getcwdOf (UserBuffer.Mapped ()) 8UL system
             |> shouldEqual (Ok (GetCwdAnswer.Failed UnixError.ERANGE))
 
     [<Test>]
@@ -4648,7 +4649,7 @@ module TestUnixSystemStep =
         // orphaned system too, which is what says this guard comes first: with
         // the current directory removed, `getcwd(buf, 0)` is still EINVAL.
         for system in [ atInner linux ; atInner darwin ; atOrphan linux ; atOrphan darwin ] do
-            UnixPathResolution.tryGetcwd (Callers.leader system) (UserBuffer.Mapped ()) 0UL system
+            getcwdOf (UserBuffer.Mapped ()) 0UL system
             |> shouldEqual (Ok (GetCwdAnswer.Failed UnixError.EINVAL))
 
     [<Test>]
@@ -4751,8 +4752,7 @@ module TestUnixSystemStep =
         // 1 alone and a single sample cannot see that. Darwin's `getcwd` does
         // write to the destination on these paths -- a NUL at the last byte, and
         // the stale path too once the buffer reaches PATH_MAX -- and this
-        // library deliberately reports none of it: see
-        // `GetCwdOrphanAnswer.ShortestPathFirst` and
+        // library deliberately reports none of it: see `GetCwdAnswer.Failed` and
         // https://github.com/Smaug123/WoofWare.PawPrint/blob/6b4aeb4fce455e8c187157ce020d1058fb0821bf/docs/divergences.md
         for capacity in [ 2UL ; 3UL ; 8UL ; 64UL ; 1023UL ; 1024UL ; 1025UL ; 4096UL ] do
             getcwdOf (UserBuffer.Mapped ()) capacity (atOrphan darwin)

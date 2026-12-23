@@ -1119,6 +1119,7 @@ module TestTransferCounts =
 
             let actual =
                 UnixPathResolution.tryGetcwd (Callers.leader system) (UserBuffer.Mapped ()) capacity system
+                |> Result.map fst
 
             if normalise expected <> normalise actual then
                 failwith $"%A{machine} at capacity %d{capacity}: expected %A{expected}, got %A{actual}"

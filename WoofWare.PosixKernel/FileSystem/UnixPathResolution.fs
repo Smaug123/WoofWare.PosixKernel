@@ -635,9 +635,13 @@ type GetCwdAnswer =
     /// The process's call returns NULL with errno set to `error`.
     ///
     /// This says nothing about what the buffer holds afterwards. On Linux
-    /// every failure leaves it untouched, and on Darwin they do not: see
-    /// `GetCwdOrphanAnswer.ShortestPathFirst` for what was measured there, and
-    /// why this library does not reproduce it.
+    /// every failure leaves it untouched. Darwin's routine, which builds the path
+    /// backwards from the end of the buffer, does not: where it climbs (see
+    /// `UnixPathResolution.getcwd`) it leaves a NUL at the buffer's last byte and
+    /// as much of the path as it had found before it, and a capacity of
+    /// `PATH_MAX` or more can hold a stale path at the start as well. A client
+    /// that leaves the buffer alone differs there only for a process that reads
+    /// the buffer after a failure.
     | Failed of error : UnixError
 
 /// Why this kernel will not answer a `getcwd`.
@@ -660,6 +664,15 @@ type internal GetCwdRefusal =
     /// answer some cells and die in others; the measurements are in
     /// https://github.com/Smaug123/WoofWare.PawPrint/blob/6b4aeb4fce455e8c187157ce020d1058fb0821bf/docs/divergences.md
     | FatalToTheProcess
+    /// Under Linux, the current directory's path and its terminator are longer
+    /// than `PATH_MAX`.
+    ///
+    /// The kernel answers `ENAMETOOLONG`, and glibc then finds the path itself by
+    /// reading each directory above, which this library does not model there.
+    | LongerThanLinuxReports of length : int
+    /// The call opens directories, and has no descriptor below this kernel's
+    /// bound to open one at.
+    | DescriptorLimit of DescriptorLimitRefusal
 
 [<RequireQualifiedAccess>]
 module internal GetCwdRefusal =
@@ -671,12 +684,17 @@ module internal GetCwdRefusal =
         | GetCwdRefusal.Buffer refusal -> BufferRefusal.describe refusal
         | GetCwdRefusal.FatalToTheProcess ->
             "the destination names no storage this caller can write, and this platform's `getcwd(3)` assembles the path with stores executed in the caller's own context rather than copying from the kernel. Measured against a `PROT_READ` page: Darwin dies on a signal (SIGSEGV unmapped, SIGBUS read-only) where Linux answers EFAULT. It can die that way on calls that would otherwise report ERANGE or ENOENT, because it stores before it decides -- so this is reported for any capacity of two or more, which over-refuses the cells where the real call answers without storing. A dead process is not an errno, and guessing which cell this is would answer one for a call that really dies."
+        | GetCwdRefusal.LongerThanLinuxReports length ->
+            $"the current directory's path is %d{length} bytes with its terminator, more than Linux's PATH_MAX. The kernel then answers ENAMETOOLONG, and glibc finds the path itself by reading each directory above, which this library does not model."
+        | GetCwdRefusal.DescriptorLimit refusal -> DescriptorLimitRefusal.describe refusal
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : GetCwdRefusal) : RefusalKind =
         match refusal with
         | GetCwdRefusal.Buffer refusal -> BufferRefusal.kind refusal
         | GetCwdRefusal.FatalToTheProcess -> RefusalKind.Unmodelled
+        | GetCwdRefusal.LongerThanLinuxReports _ -> RefusalKind.Unmodelled
+        | GetCwdRefusal.DescriptorLimit refusal -> DescriptorLimitRefusal.kind refusal
 
 /// An `access(2)` or `faccessat(2)` whose mode and flag words this kernel has
 /// screened and accepted, paused at the point where it copies its path in.
@@ -3183,13 +3201,186 @@ module UnixPathResolution =
         =
         Entry.query "UnixPathResolution.currentDirectoryPath" pid currentDirectoryPathIn system
 
+    /// The directory `inode`, which is the current directory or one above it.
+    let private directoryOnTheWay (inode : InodeNumber) (vfs : VirtualFileSystem) : Inode * DirectoryContent =
+        let found = VirtualFileSystem.get "UnixPathResolution.getcwd" inode vfs
+
+        match found.Content with
+        | InodeContent.Directory content -> found, content
+        | other ->
+            failwith
+                $"UnixPathResolution.getcwd: inode %O{inode}, on the way up from the current directory, is %A{other}, not a directory (this is a bug in this library)."
+
+    /// Whether the process may make `request` of the directory `inode`.
+    let private directoryAllows<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (request : AccessRequest)
+        (inode : InodeNumber)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : bool
+        =
+        let found, content = directoryOnTheWay inode system.Machine.FileSystem
+
+        PermissionBits.deniedTo (Standing.toward system.Process.Credentials found.Owner) request content.Permissions
+        |> not
+
+    /// How Darwin's `getcwd(3)` finds a current directory which it cannot ask the
+    /// kernel about: by opening and reading each directory above it, and looking
+    /// there for the one it came from. `capacity` is at least 2.
+    ///
+    /// The system answered has the access times moved of the directories read.
+    //
+    // Libc's `getcwd.c`, held to `docs/probes/getcwd`: sections M, R, S, U, L and
+    // V for the answers, and A for the access times. It assembles the path from
+    // the end of the buffer backwards, so a buffer that is too small is found out
+    // at the first name which does not fit, after any error met below it.
+    let private darwinClimb<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (capacity : uint64)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<GetCwdAnswer * ProcessView<'Thread, 'Handler, 'Address>, GetCwdRefusal>
+        =
+        let vfs = system.Machine.FileSystem
+        let now = UnixMachineState.realtime system.Scheduling system.Machine
+
+        let allows (request : AccessRequest) (inode : InodeNumber) : bool = directoryAllows request inode system
+
+        /// Whether any name in `parent` but its own dots is a directory's.
+        let holdsDirectory (parent : InodeNumber) : bool =
+            (snd (directoryOnTheWay parent vfs)).Entries
+            |> Map.exists (fun _ child ->
+                match VirtualFileSystem.tryGetContent child vfs with
+                | Some (InodeContent.Directory _) -> true
+                | Some _
+                | None -> false
+            )
+
+        let fail (error : UnixError) (system : ProcessView<'Thread, 'Handler, 'Address>) =
+            Ok (GetCwdAnswer.Failed error, system)
+
+        // `free` is how many bytes of the buffer are left, and `path` the names
+        // found so far with a slash before each.
+        let rec climb
+            (current : InodeNumber)
+            (free : uint64)
+            (path : byte list)
+            (system : ProcessView<'Thread, 'Handler, 'Address>)
+            : Result<GetCwdAnswer * ProcessView<'Thread, 'Handler, 'Address>, GetCwdRefusal>
+            =
+            if current = VirtualFileSystem.root vfs then
+                let path =
+                    if path.IsEmpty then
+                        [ UnixPathText.separatorByte ]
+                    else
+                        path
+
+                Ok (GetCwdAnswer.Reported ((ImmutableArray.CreateRange path).Add 0uy), system)
+            else
+
+            let atStart = path.IsEmpty
+            let isMountedRoot = VirtualFileSystem.mountedRootOf current vfs = Some current
+
+            // The next directory up is opened as "..", from the last one opened.
+            // Measured (section V, where the covered directory was 0755), that
+            // asks nothing of the root of a mounted filesystem.
+            if
+                not atStart
+                && not isMountedRoot
+                && not (allows AccessRequest.SearchDirectory current)
+            then
+                fail UnixError.EACCES system
+            else
+
+            // It is still open while the one above it is being opened.
+            match
+                FileDescriptorRegistry.room
+                    (SimulatedUnixPlatform.descriptorBound system.Machine.UnixPlatform)
+                    0
+                    (if atStart then 1 else 2)
+                    (UnixSystemState.fileDescriptors system)
+            with
+            | Error refusal -> Error (GetCwdRefusal.DescriptorLimit refusal)
+            | Ok () ->
+
+            let parent = (snd (directoryOnTheWay current vfs)).Parent
+
+            if not (allows AccessRequest.Read parent) then
+                fail UnixError.EACCES system
+            else
+
+            let system =
+                { system with
+                    Machine = UnixMachineState.afterRead parent now system.Machine
+                }
+
+            // A directory's entries carry the inode numbers of their own
+            // filesystem, so one that has been removed, or is mounted there, is
+            // looked for by a `stat` of each subdirectory, or of each entry. A
+            // `stat` that fails is reported only if nothing is found.
+            let statsFail = not (allows AccessRequest.SearchDirectory parent)
+
+            match VirtualFileSystem.nameIn parent current vfs with
+            | Some _ when isMountedRoot && statsFail -> fail UnixError.EACCES system
+            | None when statsFail && holdsDirectory parent -> fail UnixError.EACCES system
+            | None -> fail UnixError.ENOENT system
+            | Some name ->
+
+            let name =
+                UnixByteString.toBytes (DirectoryEntryName.toByteString name) |> Seq.toList
+
+            let length = uint64 name.Length
+
+            // Room is kept for the slash the path begins with, and the slash
+            // after this name is written only now.
+            if free < length + (if atStart then 1UL else 2UL) then
+                fail UnixError.ERANGE system
+            else
+
+            climb
+                parent
+                (free - length - (if atStart then 0UL else 1UL))
+                (UnixPathText.separatorByte :: name @ path)
+                system
+
+        let cwd = system.Process.CurrentDirectoryInode
+
+        // It starts from an `lstat` of ".".
+        if not (allows AccessRequest.SearchDirectory cwd) then
+            fail UnixError.EACCES system
+        else
+            // Less the terminator.
+            climb cwd (capacity - 1UL) [] system
+
+    /// Whether Darwin's `getcwd(3)` learns the current directory's path, `path`,
+    /// from the kernel: it opens ".", asks `F_GETPATH` where that is, which
+    /// answers nothing longer than `PATH_MAX`, and checks by a `stat` that the
+    /// path still leads there.
+    let private darwinAsksKernel<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (path : AbsoluteUnixPath)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : bool
+        =
+        let root = VirtualFileSystem.root system.Machine.FileSystem
+
+        let rec reached (inode : InodeNumber) : bool =
+            directoryAllows AccessRequest.SearchDirectory inode system
+            && (inode = root
+                || reached (snd (directoryOnTheWay inode system.Machine.FileSystem)).Parent)
+
+        directoryAllows AccessRequest.Read system.Process.CurrentDirectoryInode system
+        && UnixByteString.length (AbsoluteUnixPath.toByteString path) < PathLimits.pathMaxBytes (
+            SimulatedUnixPlatform.pathLimits system.Machine.UnixPlatform
+        )
+        && reached system.Process.CurrentDirectoryInode
+
     /// `tryGetcwd` once `Entry` has admitted its caller.
     let private tryGetcwdIn<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (destination : UserBuffer<'Address>)
         (capacity : uint64)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
-        : Result<GetCwdAnswer, GetCwdRefusal>
+        : Result<GetCwdAnswer * ProcessView<'Thread, 'Handler, 'Address>, GetCwdRefusal>
         =
         // The whole measured ordering lives here, and the destination's
         // classification is consulted last on both flavours — a too-small buffer is
@@ -3199,14 +3390,18 @@ module UnixPathResolution =
         /// The destination is about to be written. Every caller of this has
         /// already decided that the bytes are wanted, so a destination that
         /// cannot take them is the last thing left to fail.
-        let transfer (onWritten : GetCwdAnswer) : Result<GetCwdAnswer, GetCwdRefusal> =
+        let transfer
+            (onWritten : GetCwdAnswer)
+            (system : ProcessView<'Thread, 'Handler, 'Address>)
+            : Result<GetCwdAnswer * ProcessView<'Thread, 'Handler, 'Address>, GetCwdRefusal>
+            =
             match destination with
-            | UserBuffer.Mapped _ -> Ok onWritten
+            | UserBuffer.Mapped _ -> Ok (onWritten, system)
             | UserBuffer.Opaque -> Error (GetCwdRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
             | UserBuffer.Addressless -> Error (GetCwdRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
             | UserBuffer.Unmapped _ ->
                 match SimulatedUnixPlatform.getCwdDestinationFault system.Machine.UnixPlatform with
-                | GetCwdDestinationFault.ReportedAsEfault -> Ok (GetCwdAnswer.Failed UnixError.EFAULT)
+                | GetCwdDestinationFault.ReportedAsEfault -> Ok (GetCwdAnswer.Failed UnixError.EFAULT, system)
                 | GetCwdDestinationFault.FatalToTheProcess -> Error GetCwdRefusal.FatalToTheProcess
 
         /// Whether a destination this caller cannot write makes the call fatal
@@ -3229,7 +3424,7 @@ module UnixPathResolution =
         // Measured first on both, and it beats the removed-directory case below:
         // with the current directory gone, `getcwd(buf, 0)` is still EINVAL.
         if capacity = 0UL then
-            Ok (GetCwdAnswer.Failed UnixError.EINVAL)
+            Ok (GetCwdAnswer.Failed UnixError.EINVAL, system)
         elif capacity >= 2UL && storeWouldBeFatal then
             // From capacity 2 up, such a flavour may have stored *before* it
             // decides which answer to give, so a destination it cannot write
@@ -3252,40 +3447,66 @@ module UnixPathResolution =
             Error GetCwdRefusal.FatalToTheProcess
         else
 
-        match currentDirectoryPathIn (ProcessReading.ofView system) with
-        | None ->
-            // No path reaches the directory the process is in, so there is
-            // nothing to measure against the buffer. What the buffer can still
-            // change is per-flavour; see `GetCwdOrphanAnswer`.
-            match SimulatedUnixPlatform.getCwdOrphanAnswer system.Machine.UnixPlatform with
-            | GetCwdOrphanAnswer.AlwaysDetached -> Ok (GetCwdAnswer.Failed UnixError.ENOENT)
-            | GetCwdOrphanAnswer.ShortestPathFirst ->
-                // Room for "/" and its terminator, which is what this flavour
-                // writes before it starts climbing. Two bytes, not the length of
-                // the path that used to be here -- and below two it writes
-                // nothing at all, which is why the refusal above starts at two.
-                if capacity < 2UL then
-                    Ok (GetCwdAnswer.Failed UnixError.ERANGE)
-                else
-                    Ok (GetCwdAnswer.Failed UnixError.ENOENT)
-        | Some path ->
+        let path = currentDirectoryPathIn (ProcessReading.ofView system)
 
         /// The bytes a successful call would place, terminator included. Also
         /// what the comparison producing ERANGE is made against, so the two
         /// cannot disagree about whether the path fits.
-        let terminated : ImmutableArray<byte> =
+        let terminated (path : AbsoluteUnixPath) : ImmutableArray<byte> =
             (UnixByteString.toBytes (AbsoluteUnixPath.toByteString path)).Add 0uy
 
-        if capacity < uint64 terminated.Length then
-            // `getcwd` needs room for the path *and* its NUL, which is why a
-            // buffer of the path's own length is one byte short rather than an
-            // exact fit. Measured with an unwritable destination too: on the
-            // flavour that copies from the kernel this answers before the
-            // destination is looked at, `getcwd((char*)123, 1)` being ERANGE
-            // rather than EFAULT.
-            Ok (GetCwdAnswer.Failed UnixError.ERANGE)
-        else
-            transfer (GetCwdAnswer.Reported terminated)
+        /// `getcwd` needs room for the path *and* its NUL, which is why a
+        /// buffer of the path's own length is one byte short rather than an
+        /// exact fit. Measured with an unwritable destination too: on the
+        /// flavour that copies from the kernel this answers before the
+        /// destination is looked at, `getcwd((char*)123, 1)` being ERANGE
+        /// rather than EFAULT.
+        let report (path : AbsoluteUnixPath) =
+            let terminated = terminated path
+
+            if capacity < uint64 terminated.Length then
+                Ok (GetCwdAnswer.Failed UnixError.ERANGE, system)
+            else
+                transfer (GetCwdAnswer.Reported terminated) system
+
+        match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform, path with
+        | SimulatedUnixFlavour.Linux, None ->
+            // `sys_getcwd` builds the path, fails because it is disconnected, and
+            // never reaches the length comparison.
+            Ok (GetCwdAnswer.Failed UnixError.ENOENT, system)
+        | SimulatedUnixFlavour.Linux, Some path ->
+            let length = (terminated path).Length
+
+            if length > PathLimits.pathMaxBytes (SimulatedUnixPlatform.pathLimits system.Machine.UnixPlatform) then
+                Error (GetCwdRefusal.LongerThanLinuxReports length)
+            else
+                report path
+        | SimulatedUnixFlavour.Darwin, _ when capacity = 1UL ->
+            // Not enough for "/" and its terminator, which the C checks before
+            // anything else.
+            Ok (GetCwdAnswer.Failed UnixError.ERANGE, system)
+        | SimulatedUnixFlavour.Darwin, Some path when darwinAsksKernel path system ->
+            // The root needs no descriptor: finding it by climbing opens nothing.
+            if system.Process.CurrentDirectoryInode = VirtualFileSystem.root system.Machine.FileSystem then
+                report path
+            else
+
+            match
+                FileDescriptorRegistry.room
+                    (SimulatedUnixPlatform.descriptorBound system.Machine.UnixPlatform)
+                    0
+                    1
+                    (UnixSystemState.fileDescriptors system)
+            with
+            | Error refusal -> Error (GetCwdRefusal.DescriptorLimit refusal)
+            | Ok () -> report path
+        | SimulatedUnixFlavour.Darwin, _ ->
+            darwinClimb capacity system
+            |> Result.bind (fun (answer, system) ->
+                match answer with
+                | GetCwdAnswer.Reported _ -> transfer answer system
+                | GetCwdAnswer.Failed _ -> Ok (answer, system)
+            )
 
     /// `getcwd`, with a refusal answered as the `Error` rather than raised.
     let internal tryGetcwd<'Thread, 'Handler, 'Address
@@ -3294,13 +3515,13 @@ module UnixPathResolution =
         (destination : UserBuffer<'Address>)
         (capacity : uint64)
         (system : UnixSystem<'Thread, 'Handler, 'Address>)
-        : Result<GetCwdAnswer, GetCwdRefusal>
+        : Result<GetCwdAnswer * UnixSystem<'Thread, 'Handler, 'Address>, GetCwdRefusal>
         =
         Entry.call
             "UnixPathResolution.getcwd"
             CallerRequirement.Running
             caller
-            Shape.answer
+            (Shape.result Shape.withSystem)
             (tryGetcwdIn destination capacity)
             system
 
@@ -3309,20 +3530,28 @@ module UnixPathResolution =
     /// into the process's buffer.
     /// </summary>
     /// <remarks>
-    /// This changes nothing, so it returns no system. This library writes nothing: on success the client
+    /// This library writes nothing into the process's memory: on success the client
     /// stores the bytes of <c>GetCwdAnswer.Reported</c> (see "What every client does" in the README).
     /// <para />
-    /// The answers, in the order the kernel decides them:
-    /// a <c>capacity</c> of 0 is <c>EINVAL</c>;
-    /// on Darwin, whose <c>getcwd</c> may store into the buffer from the process's own context before
-    /// it checks the size, an <c>Unmapped</c> destination with a capacity of 2 or more may answer an errno
-    /// or kill the process, depending on the C library's internal route, so it is refused,
-    /// whatever else the call would answer (see <c>SimulatedUnixPlatform.getCwdDestinationFault</c>);
-    /// if no path reaches the current directory any more, the call answers <c>ENOENT</c>, or <c>ERANGE</c>
-    /// on Darwin for a capacity below 2;
-    /// a capacity smaller than the path plus its NUL is <c>ERANGE</c>;
-    /// last, on Linux an <c>Unmapped</c> destination is <c>EFAULT</c>, and on either flavour an
-    /// <c>Opaque</c> or <c>Addressless</c> one is refused.
+    /// A <c>capacity</c> of 0 is <c>EINVAL</c>.
+    /// <para />
+    /// On Linux, a current directory that no path reaches any more is <c>ENOENT</c>, a <c>capacity</c>
+    /// smaller than the path plus its NUL is <c>ERANGE</c>, and last, an <c>Unmapped</c> destination is
+    /// <c>EFAULT</c>. The process needs no permission on any directory. Nothing changes. A path longer
+    /// than <c>PATH_MAX</c> is refused.
+    /// <para />
+    /// On Darwin this is a library routine, which needs permissions, and may change the access times of
+    /// directories. A <c>capacity</c> of 1 is <c>ERANGE</c>. An <c>Unmapped</c> destination with a larger
+    /// one is refused, whatever else the call would answer (see
+    /// <c>SimulatedUnixPlatform.getCwdDestinationFault</c>). A process that may read its current
+    /// directory, and search it and every directory above, gets the path, or <c>ERANGE</c> if it does not
+    /// fit. Otherwise, and if no path reaches the directory or its path is not shorter than
+    /// <c>PATH_MAX</c>, the routine climbs to the root, reading each directory above: it answers
+    /// <c>EACCES</c> for the first it may not read or search, and <c>ENOENT</c> if the current directory
+    /// has been removed. A client that keeps the system it passed in loses the access times that moves.
+    /// <para />
+    /// On either flavour an <c>Opaque</c> or <c>Addressless</c> destination is refused when there is a path
+    /// to store.
     /// </remarks>
     /// <param name="caller">
     /// The thread making the call.
@@ -3342,7 +3571,7 @@ module UnixPathResolution =
         (destination : UserBuffer<'Address>)
         (capacity : uint64)
         (system : UnixSystem<'Thread, 'Handler, 'Address>)
-        : GetCwdAnswer
+        : GetCwdAnswer * UnixSystem<'Thread, 'Handler, 'Address>
         =
         tryGetcwd caller destination capacity system
         |> Refusal.orRaise "UnixPathResolution.getcwd" GetCwdRefusal.kind GetCwdRefusal.describe

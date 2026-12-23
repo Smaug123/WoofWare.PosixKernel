@@ -780,7 +780,7 @@ module TestNamespaceSequence =
         | SteppedCall.FStat answer
         | SteppedCall.FStatAt answer -> Outcome.Status answer, before
         | SteppedCall.ReadDirectoryEntry (answer, after) -> Outcome.Directory answer, after
-        | SteppedCall.GetCwd answer -> Outcome.WorkingDirectory answer, before
+        | SteppedCall.GetCwd (answer, after) -> Outcome.WorkingDirectory answer, after
         | SteppedCall.FAccessAt answer -> Outcome.Answered answer, before
         | other -> failwith $"SteppedCall.%s{UnionCaseName.ofValue other} answers no call TestNamespaceSequence makes"
 
