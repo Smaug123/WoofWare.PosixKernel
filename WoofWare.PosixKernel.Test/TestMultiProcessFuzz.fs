@@ -13,7 +13,9 @@ open WoofWare.PosixKernel
 /// moving on, and a process ending.
 ///
 /// After every step: every invariant holds, the system's and the
-/// filesystem's; no pipe is named in two processes' tables; and no process but
+/// filesystem's; no pipe is named in two processes' tables; every
+/// level-triggered epoll registration whose target is ready is pending, so
+/// that the next wait reports it; and no process but
 /// the stepping one has moved, except where the step is the machine's (a wake
 /// pass finishes calls in whichever processes they are in, one at a time, and
 /// each finish moves its own process alone; a process's end removes its
@@ -29,11 +31,21 @@ open WoofWare.PosixKernel
 /// move bytes between processes, through buffers small enough that writes
 /// fill them, and a blocking one sleeps until the other process's transfer,
 /// close or end wakes it. A UDP socket's `recv` sleeps until a datagram,
-/// which another process may send, wakes it.
+/// which another process may send, wakes it. An epoll registration is
+/// edge-triggered or level-triggered, and where several threads sleep on one
+/// instance, a level-triggered event that one of them takes wakes the next.
 [<TestFixture>]
 [<Parallelizable(ParallelScope.All)>]
 [<Order(TestOrder.LongRunning)>]
 module TestMultiProcessFuzz =
+
+    /// How a registration with an event queue is triggered.
+    [<RequireQualifiedAccess>]
+    type private Trigger =
+        /// By each event at its target: `EPOLLET`, or `EV_CLEAR` on a kqueue.
+        | Edge
+        /// By its target's being ready, for as long as it is.
+        | Level
 
     /// One step; each index is read modulo whatever it picks from.
     [<RequireQualifiedAccess>]
@@ -81,7 +93,8 @@ module TestMultiProcessFuzz =
         | RmDir of dir : int
         | ChDir of dir : int
         | EpollCreate
-        | EpollAdd of epoll : int * fd : int
+        /// `EPOLL_CTL_ADD` of a socket.
+        | EpollAdd of epoll : int * fd : int * trigger : Trigger
         | EpollWait of epoll : int * timeout : int
         | Kqueue
         | KeventAdd of kqueue : int * fd : int * write : bool
@@ -220,7 +233,7 @@ module TestMultiProcessFuzz =
     let private epollOps : (int * Gen<Op>) list =
         [
             2, Gen.constant Op.EpollCreate
-            5, Gen.map2 (fun e f -> Op.EpollAdd (e, f)) small small
+            5, Gen.map3 (fun e f t -> Op.EpollAdd (e, f, t)) small small (Gen.elements [ Trigger.Edge ; Trigger.Level ])
             4, Gen.map2 (fun e t -> Op.EpollWait (e, t)) small timeout
         ]
 
@@ -303,8 +316,9 @@ module TestMultiProcessFuzz =
             /// Whether each process starts with a listener at a port of its
             /// own, an epoll instance or kqueue watching it, and a file another
             /// process can lock, so that the random calls after meet something
-            /// another process's calls change.
-            Prepared : bool
+            /// another process's calls change; and if so, how the watch is
+            /// triggered.
+            Prepared : Trigger option
             Steps : Step list
         }
 
@@ -335,8 +349,8 @@ module TestMultiProcessFuzz =
             let byOtherOfSecond (op : Op) : Step =
                 Step.Call (second, (secondThread + 1) % threads, op)
             // A UDP scenario, given whether one of its receives peeks. It is
-            // drawn only once the scenario is, so that without UDP the draws
-            // are as they were before UDP.
+            // drawn only once the scenario is, so that a case without UDP
+            // draws nothing for it.
             let peeking (steps : bool -> Step list) : Gen<Step list> =
                 Gen.map steps (Gen.elements [ true ; false ])
             // A prepared process holds the server end of the connection through
@@ -595,12 +609,37 @@ module TestMultiProcessFuzz =
                 )
         }
 
+    /// How a case whose listeners are watched level-triggered opens: every
+    /// thread of the first process sleeps on the epoll instance watching its
+    /// listener, the second connects to that listener, and a wake pass wakes
+    /// one of the sleepers and leaves its wait unfinished, holding the others
+    /// back. A later pass finishes that wait, and the event it took wakes
+    /// another sleeper at the pass after, with whatever calls the case draws
+    /// between them. Later in a case, several threads of one process are seldom
+    /// free to sleep at once.
+    let private sleepersOpening : Step list =
+        [
+            for thread in 0 .. threads - 1 do
+                Step.Call (0, thread, Op.EpollWait (0, -1))
+
+            Step.Call (1, 0, Op.Socket true)
+            Step.Call (1, 0, Op.Connect (0, 0))
+            Step.WakePass 0
+        ]
+
     /// Cases of two or three processes, making UDP calls if `udp`.
     let private caseGenWith (udp : bool) : Gen<Case> =
         gen {
             let! platform = Gen.elements [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ]
             let! processes = Gen.choose (2, 3)
-            let! prepared = Gen.elements [ true ; false ]
+
+            let! prepared =
+                match SimulatedUnixPlatform.flavour platform with
+                | SimulatedUnixFlavour.Linux -> Gen.elements [ Some Trigger.Edge ; Some Trigger.Level ; None ; None ]
+                // Every registration a case makes with a kqueue is `EV_CLEAR`,
+                // as `Op.KeventAdd`'s are.
+                | SimulatedUnixFlavour.Darwin -> Gen.elements [ Some Trigger.Edge ; None ]
+
             // Bias towards one process at a time or towards interleaving, so
             // both long runs within one process and constant switching occur.
             let! stickiness = Gen.choose (0, 9)
@@ -636,18 +675,24 @@ module TestMultiProcessFuzz =
 
             let! steps = steps length 0 []
 
+            let opening =
+                match prepared with
+                | Some Trigger.Level -> sleepersOpening
+                | Some Trigger.Edge
+                | None -> []
+
             return
                 {
                     Platform = platform
                     ProcessCount = processes
                     Prepared = prepared
-                    Steps = steps
+                    Steps = opening @ steps
                 }
         }
 
-    /// The cases the properties draw but the UDP one: with no UDP calls, it
-    /// makes the draws it made before UDP was drawn, so each fixed sample,
-    /// and the oracles recorded from one, are as they were.
+    /// The cases every property but the UDP one draws. They draw nothing for
+    /// UDP, so a change to the UDP calls leaves their fixed samples, and the
+    /// oracles recorded from one, as they are.
     let private caseGen : Gen<Case> = caseGenWith false
 
     /// The cases the UDP property draws, which also bind UDP sockets, sleep
@@ -663,6 +708,10 @@ module TestMultiProcessFuzz =
         | Accept
         | CrossRmDirOfStanding
         | EpollAdd
+        /// A level-triggered event that a thread asleep on an epoll instance
+        /// took as its wait finished, and that wakes the next thread asleep
+        /// there.
+        | LevelWakesNextSleeper
         | KeventAdd
         | Park
         /// A call in one process that made a call asleep in another wakeable.
@@ -792,6 +841,18 @@ module TestMultiProcessFuzz =
 
     /// Every event this kernel raises.
     let private inotifyEvents : uint32 = 0xFC6u
+
+    /// The `data` of a level-triggered registration, where an edge-triggered
+    /// one's is 0, so that a wait's answer says which of its events are
+    /// level-triggered.
+    let private levelData : uint64 = 1UL
+
+    /// What an `EPOLL_CTL_ADD` passes to be told of `interest` as `trigger`
+    /// says.
+    let private epollEvent (trigger : Trigger) (interest : uint32) : EpollEventArgument =
+        match trigger with
+        | Trigger.Edge -> EpollEventArgument.Readable (interest ||| EpollEvents.EdgeTriggered, 0UL)
+        | Trigger.Level -> EpollEventArgument.Readable (interest, levelData)
 
     /// The descriptor of `view` naming the inotify instance made last, by the
     /// order of description IDs, if it holds one.
@@ -1618,23 +1679,19 @@ module TestMultiProcessFuzz =
                 after |> shouldEqual view
                 Made.Answered after
             | Error _ -> Made.Refused
-        | Op.EpollAdd (epoll, fd) ->
+        | Op.EpollAdd (epoll, fd, trigger) ->
             match pick epoll (ofKind pid isEpoll view), pick fd sockets with
             | Some epoll, Some fd ->
+                let interest =
+                    match trigger with
+                    | Trigger.Edge -> EpollEvents.In ||| EpollEvents.Out ||| EpollEvents.RdHup
+                    // A connected socket nearly always has room to send, so
+                    // few waits would sleep on an instance watching one
+                    // level-triggered for OUT.
+                    | Trigger.Level -> EpollEvents.In ||| EpollEvents.RdHup
+
                 match
-                    UnixPoll.tryEpollCtl
-                        (Caller.make pid thread)
-                        epoll
-                        1
-                        fd
-                        (EpollEventArgument.Readable (
-                            EpollEvents.In
-                            ||| EpollEvents.Out
-                            ||| EpollEvents.RdHup
-                            ||| EpollEvents.EdgeTriggered,
-                            0UL
-                        ))
-                        view
+                    UnixPoll.tryEpollCtl (Caller.make pid thread) epoll 1 fd (epollEvent trigger interest) view
                     |> logged log
                 with
                 | Ok (EpollCtlAnswer.Changed, after) ->
@@ -1976,6 +2033,40 @@ module TestMultiProcessFuzz =
                 cover FuzzLabel.ExitRefusal
                 Made.Refused
 
+    /// The thread that something to report on the epoll instance `epoll` wakes:
+    /// of those asleep in a wait on it, the last to have parked. None while a
+    /// thread such a wake has reached is yet to finish its wait, since
+    /// `UnixWait.wake` holds the others back for it.
+    let private nextEpollSleeper
+        (epoll : OpenFileDescriptionId)
+        (machine : UnixSystem<int, string, unit>)
+        : (ProcessId * int) option
+        =
+        let waiting =
+            [
+                for pid in UnixSystem.processIds machine do
+                    for KeyValue (thread, state) in Proc.threadMap pid machine do
+                        match UnixThreadState.park state with
+                        | Some ({
+                                    Syscall = ParkedSyscall.EpollWait wait
+                                } as park) when wait.Epoll = epoll -> (pid, thread), park
+                        | Some _
+                        | None -> ()
+            ]
+
+        let woken =
+            waiting
+            |> List.exists (fun (_, park) ->
+                match park.State with
+                | ParkState.Woken fired -> Set.contains (WakePrimitive.EpollEventDeliverable epoll) fired
+                | ParkState.Asleep -> false
+            )
+
+        match waiting |> List.filter (fun (_, park) -> park.State = ParkState.Asleep) with
+        | [] -> None
+        | _ when woken -> None
+        | asleep -> asleep |> List.maxBy (fun (_, park) -> park.Ordinal) |> fst |> Some
+
     /// The call `thread` of the view `view` is asleep in, finished.
     let private finish
         (cover : FuzzLabel -> unit)
@@ -1991,9 +2082,32 @@ module TestMultiProcessFuzz =
             | Ok (AcceptOutcome.WouldBlock _, after) -> Made.Sleeps after
             | Ok (_, after) -> Made.Answered after
             | Error _ -> Made.Refused
-        | Some (ParkedSyscall.EpollWait _) ->
+        | Some (ParkedSyscall.EpollWait parked) ->
             match UnixPoll.tryFinishEpollWait (Caller.make pid thread) view |> logged log with
             | Ok (EpollWaitOutcome.WouldBlock _, after) -> Made.Sleeps after
+            | Ok (EpollWaitOutcome.Answered events, after) ->
+                // The target of a level-triggered event is as ready as the
+                // wait found it, so the event wakes the next sleeper as the
+                // wait returns (measured, `docs/probes/first-wake`, the
+                // `call=events sleepers=2` rows).
+                if events |> List.exists (fun (data, _) -> data = levelData) then
+                    match nextEpollSleeper parked.Epoll after with
+                    | None -> ()
+                    | Some next ->
+                        let wakes =
+                            Machines.wakes after
+                            |> List.exists (fun (woken, fired) ->
+                                woken = next
+                                && Set.contains (WakePrimitive.EpollEventDeliverable parked.Epoll) fired
+                            )
+
+                        if not wakes then
+                            failwith
+                                $"thread %d{thread} of process %O{pid} took a level-triggered event of epoll instance %O{parked.Epoll}, which should wake %A{next}, asleep there, and does not"
+
+                        cover FuzzLabel.LevelWakesNextSleeper
+
+                Made.Answered after
             | Ok (_, after) -> Made.Answered after
             | Error _ -> Made.Refused
         | Some (ParkedSyscall.Kevent _) ->
@@ -2116,6 +2230,32 @@ module TestMultiProcessFuzz =
 
         VirtualFileSystem.checkInvariants (ObjectLifetime.pinnedInodes machine) (UnixSystem.fileSystem machine)
         |> Expect.empty (fun () -> "the filesystem")
+
+        // A level-triggered wait reports what a `poll(2)` of the same targets
+        // for the same events would (epoll(7)), and takes it from the ready
+        // list. `ReferenceWake` asks the library itself whether a sleeping
+        // wait has anything to report, so it does not notice a registration
+        // the library has left off the list.
+        [
+            for epoll, description in OpenFileTable.toSeq (UnixSystem.openFiles machine) do
+                match description.Target with
+                | OpenFileTarget.Epoll state ->
+                    for KeyValue ((_, target as key), registration) in state.Registrations do
+                        let polled =
+                            LinuxReadiness.ofDescription target (Kernel.machine machine)
+                            &&& registration.Events
+
+                        if
+                            registration.Events &&& EpollEvents.EdgeTriggered = 0u
+                            && polled <> 0u
+                            && not (List.contains key state.Ready)
+                        then
+                            epoll, key, polled
+                | _ -> ()
+        ]
+        |> Expect.empty (fun () ->
+            "level-triggered epoll registrations whose targets are ready, but which no wait would report"
+        )
 
         // Nothing passes a descriptor to another process, so each pipe's ends
         // are one process's.
@@ -2404,8 +2544,9 @@ module TestMultiProcessFuzz =
             world
 
     /// The process's listener at `port`, the flavour's event queue watching
-    /// it, and `/f0` open.
+    /// it, triggered as `trigger` says, and `/f0` open.
     let private prepare
+        (trigger : Trigger)
         (pid : ProcessId)
         (port : uint16)
         (view : UnixSystem<int, string, unit>)
@@ -2427,7 +2568,7 @@ module TestMultiProcessFuzz =
                         epoll
                         1
                         listener
-                        (EpollEventArgument.Readable (EpollEvents.In ||| EpollEvents.EdgeTriggered, 0UL))
+                        (epollEvent trigger EpollEvents.In)
                         view
                 with
                 | Ok (EpollCtlAnswer.Changed, view) -> view
@@ -2435,14 +2576,17 @@ module TestMultiProcessFuzz =
             | SimulatedUnixFlavour.Darwin ->
                 let kq, view = KeventWorld.kqueueIn pid view
 
+                let flags =
+                    match trigger with
+                    | Trigger.Edge -> KeventFlags.Add ||| KeventFlags.Clear
+                    | Trigger.Level -> KeventFlags.Add
+
                 match
                     UnixKqueue.tryKevent
                         (Caller.make pid 0)
                         kq
                         1
-                        [
-                            KeventWorld.change listener KeventFilter.Read (KeventFlags.Add ||| KeventFlags.Clear) 0UL
-                        ]
+                        [ KeventWorld.change listener KeventFilter.Read flags 0UL ]
                         0
                         (UserBuffer.Mapped ())
                         (TimespecArgument.Readable
@@ -2624,11 +2768,12 @@ module TestMultiProcessFuzz =
             Machines.withThreadsOn configure case.Platform case.ProcessCount threads
 
         let machine =
-            if case.Prepared then
+            match case.Prepared with
+            | Some trigger ->
                 let machine =
                     (machine, List.indexed pids)
                     ||> List.fold (fun machine (i, pid) ->
-                        Machines.doIn pid (prepare pid ports.[i % ports.Length]) machine
+                        Machines.doIn pid (prepare trigger pid ports.[i % ports.Length]) machine
                     )
 
                 // Then each process connects to the next one's listener, and
@@ -2670,8 +2815,7 @@ module TestMultiProcessFuzz =
                         )
                         machine
                 )
-            else
-                machine
+            | None -> machine
 
         assertClean machine
 
@@ -2796,7 +2940,7 @@ module TestMultiProcessFuzz =
         {
             Platform = SimulatedUnixPlatform.macOsArm64
             ProcessCount = 2
-            Prepared = true
+            Prepared = Some Trigger.Edge
             Steps =
                 (asleep |> List.map (fun op -> Step.Call (1, 2, op)))
                 @ [
@@ -3143,10 +3287,10 @@ module TestMultiProcessFuzz =
         let coverage =
             CoverageSample.check (Config.QuickThrowOnFailure.WithMaxTest 300) (Arb.fromGen caseGen) property
 
-        // A third of what the fixed sample reached when these were added.
+        // A third of what the fixed sample reached when each was set.
         coverage.Count SweepLabel.Woke |> shouldBeGreaterThan 1550
         coverage.Count SweepLabel.WokenUnfinished |> shouldBeGreaterThan 160
-        coverage.Count SweepLabel.HeldByWoken |> shouldBeGreaterThan 7
+        coverage.Count SweepLabel.HeldByWoken |> shouldBeGreaterThan 236
 
     /// `UnixWait.finish` answers what the finishing function of each woken
     /// call's own family answers (`FinishOracle.agree`), at every step of the
@@ -3654,7 +3798,7 @@ module TestMultiProcessFuzz =
     let private endingsTranscriptOf (case : Case) (last : World option) : string =
         let builder = System.Text.StringBuilder ()
         let log (line : string) : unit = builder.AppendLine line |> ignore
-        log $"%A{case.Platform} %d{case.ProcessCount} %b{case.Prepared}"
+        log $"%A{case.Platform} %d{case.ProcessCount} %b{case.Prepared.IsSome}"
 
         match last with
         | None -> log "  no steps"
@@ -3710,7 +3854,7 @@ module TestMultiProcessFuzz =
     let private answerOf (case : Case) : FixedAnswer =
         let steps = System.Text.StringBuilder ()
 
-        steps.AppendLine $"%A{case.Platform} %d{case.ProcessCount} %b{case.Prepared}"
+        steps.AppendLine $"%A{case.Platform} %d{case.ProcessCount} %b{case.Prepared.IsSome}"
         |> ignore
 
         let reached = ResizeArray<FuzzLabel> ()
@@ -3923,6 +4067,7 @@ module TestMultiProcessFuzz =
         count FuzzLabel.InotifyRecordRead |> shouldBeGreaterThan 80
         count FuzzLabel.InotifyReadPark |> shouldBeGreaterThan 90
         count FuzzLabel.InotifyReadFinish |> shouldBeGreaterThan 63
+        count FuzzLabel.LevelWakesNextSleeper |> shouldBeGreaterThan 126
 
         let crossWakes (kind : string) : int = count (FuzzLabel.CrossWakeKind kind)
 
