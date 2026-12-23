@@ -91,21 +91,14 @@ module TestMacOsProductVersion =
         Check.One (config, property)
 
     [<Test>]
-    let ``a Linux machine refuses a product version as contradictory`` () : unit =
+    let ``a Linux machine refuses a product version, having none`` () : unit =
         for platform in [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.linuxArm64 ] do
             let version = versionOf (27u, 2u, 1u)
 
             UnixSystem.initial platform
-            |> UnixBootImage.tryWithMacOsProductVersion version
-            |> Result.map ignore<UnixBootImage>
-            |> shouldEqual (Error (MacOsProductVersionRefusal.OnLinux version))
-
-            Assert.Throws<ArgumentException> (fun () ->
-                UnixSystem.initial platform
-                |> UnixBootImage.withMacOsProductVersion version
-                |> ignore<UnixBootImage>
-            )
-            |> ignore<ArgumentException>
+            |> UnixBootImage.withMacOsProductVersion version
+            |> Configured.refusal
+            |> shouldEqual (Some (MachineSetting.MacOsProductVersion, RefusalKind.NotOnPlatform))
 
     [<Test>]
     let ``a product version on a Linux machine is a defect`` () : unit =
@@ -147,11 +140,6 @@ module TestMacOsProductVersion =
     let ``a null product version is refused naming the parameter`` () : unit =
         for platform in [ SimulatedUnixPlatform.macOsArm64 ; SimulatedUnixPlatform.linuxX64 ] do
             let image : UnixBootImage = UnixSystem.initial platform
-
-            image
-            |> UnixBootImage.tryWithMacOsProductVersion Unchecked.defaultof<MacOsProductVersion>
-            |> Result.map ignore<UnixBootImage>
-            |> shouldEqual (Error MacOsProductVersionRefusal.Null)
 
             let raised =
                 Assert.Throws<ArgumentNullException> (fun () ->

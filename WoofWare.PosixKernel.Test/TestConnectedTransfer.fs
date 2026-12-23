@@ -54,16 +54,12 @@ module TestConnectedTransfer =
         match SimulatedUnixPlatform.flavour (UnixBootImage.platform image) with
         | SimulatedUnixFlavour.Linux ->
             image
-            |> UnixBootImage.tryWithTcpSendSpaceMax (Some 30000)
-            |> Configured.expectOk TcpSendSpaceMaxRefusal.describe
-            |> UnixBootImage.tryWithTcpReceiveSpace (Some 10000)
-            |> Configured.expectOk TcpReceiveSpaceRefusal.describe
+            |> UnixBootImage.withTcpSendSpaceMax (Some 30000)
+            |> UnixBootImage.withTcpReceiveSpace (Some 10000)
         | SimulatedUnixFlavour.Darwin ->
             image
-            |> UnixBootImage.tryWithTcpSendSpace (Some UnixMachineState.darwinLoopbackSendPipe)
-            |> Configured.expectOk TcpSendSpaceRefusal.describe
-            |> UnixBootImage.tryWithTcpReceiveSpace (Some UnixMachineState.darwinLoopbackReceivePipe)
-            |> Configured.expectOk TcpReceiveSpaceRefusal.describe
+            |> UnixBootImage.withTcpSendSpace (Some UnixMachineState.darwinLoopbackSendPipe)
+            |> UnixBootImage.withTcpReceiveSpace (Some UnixMachineState.darwinLoopbackReceivePipe)
 
     /// A connected pair on `system`, made by a blocking connect and accept:
     /// the connecting socket, then the accepted one, each non-blocking if
@@ -1317,10 +1313,7 @@ module TestConnectedTransfer =
     let ``a reset frees its ephemeral port and four-tuple to the next connect's implicit bind`` () : unit =
         for platform in Machines.platforms do
             let system =
-                systemOn
-                    (UnixBootImage.tryWithEphemeralPortRange (40000us, 40000us)
-                     >> Configured.expectOk EphemeralPortRangeRefusal.describe)
-                    platform
+                systemOn (UnixBootImage.withEphemeralPortRange (40000us, 40000us)) platform
 
             let listener, system = KeventWorld.listenerAt port system
             let first, system = KeventWorld.stream false system
@@ -1352,10 +1345,7 @@ module TestConnectedTransfer =
     let ``a socket that closed with a reset leaves its port to the next implicit bind`` () : unit =
         for platform in Machines.platforms do
             let system =
-                systemOn
-                    (UnixBootImage.tryWithEphemeralPortRange (40000us, 40000us)
-                     >> Configured.expectOk EphemeralPortRangeRefusal.describe)
-                    platform
+                systemOn (UnixBootImage.withEphemeralPortRange (40000us, 40000us)) platform
 
             let listener, system = KeventWorld.listenerAt port system
             let client, system = KeventWorld.stream false system
@@ -1388,11 +1378,7 @@ module TestConnectedTransfer =
         for platform in Machines.platforms do
             for order in [ "passive" ; "active" ; "passive-queued" ] do
                 let system =
-                    systemOn
-                        (small
-                         >> UnixBootImage.tryWithEphemeralPortRange (40000us, 40000us)
-                         >> Configured.expectOk EphemeralPortRangeRefusal.describe)
-                        platform
+                    systemOn (small >> UnixBootImage.withEphemeralPortRange (40000us, 40000us)) platform
 
                 let client, server, system = pair true system
 
@@ -1574,10 +1560,7 @@ module TestConnectedTransfer =
     [<Test>]
     let ``a connection a Linux accept drops holds the listener's port against a connect's search`` () : unit =
         let system =
-            systemOn
-                (UnixBootImage.tryWithEphemeralPortRange (40000us, 40001us)
-                 >> Configured.expectOk EphemeralPortRangeRefusal.describe)
-                SimulatedUnixPlatform.linuxX64
+            systemOn (UnixBootImage.withEphemeralPortRange (40000us, 40001us)) SimulatedUnixPlatform.linuxX64
 
         let listener, system = KeventWorld.listenerAt 40000us system
         let _, system = KeventWorld.listenerAt port system

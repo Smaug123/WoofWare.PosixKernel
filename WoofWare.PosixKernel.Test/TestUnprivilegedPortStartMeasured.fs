@@ -39,8 +39,7 @@ module TestUnprivilegedPortStartMeasured =
     /// the default, with a process of uid 1000.
     let private machine (start : uint16) : UnixSystem<int, string, unit> =
         UnixSystem.initial SimulatedUnixPlatform.linuxX64
-        |> UnixBootImage.tryWithUnprivilegedPortStart start
-        |> Configured.expectOk UnprivilegedPortStartRefusal.describe
+        |> UnixBootImage.withUnprivilegedPortStart start
         |> Launched.bootWith (Launched.credentials unprivileged) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
     let private close (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
@@ -150,15 +149,9 @@ module TestUnprivilegedPortStartMeasured =
         let image = UnixSystem.initial SimulatedUnixPlatform.macOsArm64
 
         for start in [ 0us ; 1023us ; 1024us ; 1025us ; UInt16.MaxValue ] do
-            match UnixBootImage.tryWithUnprivilegedPortStart start image with
-            | Error refusal ->
-                refusal
-                |> shouldEqual (UnprivilegedPortStartRefusal.NoSuchSetting SimulatedUnixFlavour.Darwin)
-
-                match UnprivilegedPortStartRefusal.kind refusal with
-                | RefusalKind.Contradictory _ -> ()
-                | other -> failwith $"refused as %A{other}"
-            | Ok _ -> failwith $"Darwin took an unprivileged port start of %d{start}"
+            UnixBootImage.withUnprivilegedPortStart start image
+            |> Configured.refusal
+            |> shouldEqual (Some (MachineSetting.UnprivilegedPortStart, RefusalKind.NotOnPlatform))
 
         image
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)

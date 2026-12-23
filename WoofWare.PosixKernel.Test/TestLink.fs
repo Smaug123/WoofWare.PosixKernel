@@ -109,22 +109,21 @@ module TestLink =
         =
         let image : UnixBootImage =
             UnixSystem.initial platform
-            |> UnixBootImage.tryWithProtectedFiles
+            |> UnixBootImage.withProtectedFiles
                 { ProtectedFiles.off with
                     Hardlinks = protection
                 }
-            |> Configured.expectOk ProtectedFilesRefusal.describe
 
-        match UnixBootImage.tryWithFileSystem epoch (InodeOwner.ofProcess credentials) seed image with
-        | Ok image ->
-            (Launched.bootWith
-                (Launched.credentials credentials
-                 >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/c"))
-                UnixSystem.pipedStandardStreams
-                0
-                (CpuId 0))
-                image
-        | Error fault -> failwith $"%s{context}: could not build the cell: %A{fault}"
+        let image =
+            UnixBootImage.withFileSystem epoch (InodeOwner.ofProcess credentials) seed image
+
+        (Launched.bootWith
+            (Launched.credentials credentials
+             >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/c"))
+            UnixSystem.pipedStandardStreams
+            0
+            (CpuId 0))
+            image
 
     let private rendered (result : Result<SyscallAnswer * UnixSystem<int, string, unit>, LinkRefusal>) : string =
         match result with
@@ -1157,28 +1156,24 @@ module TestLink =
     [<Test>]
     let ``a link on NFS is refused`` () : unit =
         let image : UnixBootImage =
-            UnixSystem.initial linux
-            |> UnixBootImage.tryWithMount (Some EmulatedMount.Nfs)
-            |> Configured.expectOk MountRefusal.describe
+            UnixSystem.initial linux |> UnixBootImage.withMount (Some EmulatedMount.Nfs)
 
         let credentials = UnixSystem.defaultCredentials SimulatedUnixFlavour.Linux
 
         let system =
-            match
-                UnixBootImage.tryWithFileSystem
+            let image =
+                UnixBootImage.withFileSystem
                     epoch
                     (InodeOwner.ofProcess credentials)
                     (seedOf None [ "f", File (0o644, None) ])
                     image
-            with
-            | Ok image ->
-                (Launched.bootWith
-                    (ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/c"))
-                    UnixSystem.pipedStandardStreams
-                    0
-                    (CpuId 0))
-                    image
-            | Error fault -> failwith $"%A{fault}"
+
+            (Launched.bootWith
+                (ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/c"))
+                UnixSystem.pipedStandardStreams
+                0
+                (CpuId 0))
+                image
 
         Eager.tryLink (text "f") (text "n") system
         |> rendered

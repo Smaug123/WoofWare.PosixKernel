@@ -74,9 +74,9 @@ module TestDeviceFileSystem =
 
         let image : UnixBootImage = UnixSystem.initial platform
 
-        match UnixBootImage.tryWithFileSystem bootTime rootOwner seed image with
-        | Ok image -> Launched.bootWith configure UnixSystem.pipedStandardStreams 0 (CpuId 0) image
-        | Error fault -> failwith $"booting failed: %A{fault}"
+        let image = UnixBootImage.withFileSystem bootTime rootOwner seed image
+
+        Launched.bootWith configure UnixSystem.pipedStandardStreams 0 (CpuId 0) image
 
     /// A machine booted at `bootTime` whose root, owned by root as a real one
     /// is, holds a file `f` and a directory `d`, and whose process is the
@@ -310,11 +310,10 @@ module TestDeviceFileSystem =
             |> Map.ofList
 
         let withSeed (image : UnixBootImage) : UnixBootImage =
-            Launched.fileSystem createdAt rootOwner seed image
+            UnixBootImage.withFileSystem createdAt rootOwner seed image
 
         let withBootTime (image : UnixBootImage) : UnixBootImage =
-            UnixBootImage.tryWithBootTime bootTime image
-            |> Configured.expectOk BootTimeRefusal.describe
+            UnixBootImage.withBootTime bootTime image
 
         let image : UnixBootImage = UnixSystem.initial linux
 
@@ -1132,19 +1131,18 @@ module TestDeviceFileSystem =
 
         let emptyDev = Map.ofList [ name "dev", SeedEntry.directory Map.empty ]
 
-        match UnixBootImage.tryWithFileSystem epoch rootOwner emptyDev system with
-        | Ok image ->
-            let booted = Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
-            (reported "/dev/null" booted).Mode |> shouldEqual 0o020666
-            UnixSystem.checkInvariants booted |> shouldEqual []
-        | Error fault -> failwith $"an empty dev was refused: %A{fault}"
+        let image = UnixBootImage.withFileSystem epoch rootOwner emptyDev system
+
+        let booted = Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
+        (reported "/dev/null" booted).Mode |> shouldEqual 0o020666
+        UnixSystem.checkInvariants booted |> shouldEqual []
 
         for populated in
             [
                 SeedEntry.directory (Map.ofList [ name "x", SeedEntry.file ImmutableArray.Empty ])
                 SeedEntry.file ImmutableArray.Empty
             ] do
-            UnixBootImage.tryWithFileSystem epoch rootOwner (Map.ofList [ name "dev", populated ]) system
+            Configured.tryFileSystem epoch rootOwner (Map.ofList [ name "dev", populated ]) system
             |> Result.map ignore
             |> shouldEqual (Error (FileSystemSeedFault.SeedCoversDeviceFileSystem (name "dev")))
 
@@ -1291,9 +1289,8 @@ module TestDeviceFileSystem =
         : UnixBootImage
         =
         image
-        |> Launched.fileSystem UnixTimestamp.epoch rootOwner seed
-        |> UnixBootImage.tryWithDeviceFileSystem contents
-        |> Configured.expectOk DeviceFileSystemFault.describe
+        |> UnixBootImage.withFileSystem UnixTimestamp.epoch rootOwner seed
+        |> UnixBootImage.withDeviceFileSystem contents
 
     /// A Linux machine whose root holds `seed` and whose devtmpfs holds
     /// `contents`, its process root.
@@ -1520,16 +1517,12 @@ module TestDeviceFileSystem =
 
             let devicesFirst =
                 image
-                |> UnixBootImage.tryWithDeviceFileSystem contents
-                |> Configured.expectOk DeviceFileSystemFault.describe
-                |> Launched.fileSystem UnixTimestamp.epoch rootOwner seed
+                |> UnixBootImage.withDeviceFileSystem contents
+                |> UnixBootImage.withFileSystem UnixTimestamp.epoch rootOwner seed
 
             // A later setting replaces an earlier one, leaving nothing of it.
             let replaced =
-                image
-                |> UnixBootImage.tryWithDeviceFileSystem first
-                |> Configured.expectOk DeviceFileSystemFault.describe
-                |> configured seed contents
+                image |> UnixBootImage.withDeviceFileSystem first |> configured seed contents
 
             let fileSystemOf (image : UnixBootImage) : VirtualFileSystem =
                 Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
@@ -1560,7 +1553,7 @@ module TestDeviceFileSystem =
 
             let image : UnixBootImage = UnixSystem.initial linux
 
-            UnixBootImage.tryWithDeviceFileSystem (plant depth contents) image
+            Configured.tryDeviceFileSystem (plant depth contents) image
             |> Result.map ignore
             |> shouldEqual (Error (DeviceFileSystemFault.NotMadeByDeviceFileSystem offenderName))
 
@@ -1579,12 +1572,12 @@ module TestDeviceFileSystem =
         let image : UnixBootImage = UnixSystem.initial linux
         let long = name (System.String ('a', 256))
 
-        UnixBootImage.tryWithDeviceFileSystem (Map.ofList [ long, SeedEntry.directory Map.empty ]) image
+        Configured.tryDeviceFileSystem (Map.ofList [ long, SeedEntry.directory Map.empty ]) image
         |> Result.map ignore
         |> shouldEqual (Error (DeviceFileSystemFault.NameTooLong (long, 255)))
 
         // 255 bytes is Linux's NAME_MAX, which a devtmpfs holds.
-        UnixBootImage.tryWithDeviceFileSystem
+        Configured.tryDeviceFileSystem
             (Map.ofList [ name (System.String ('a', 255)), SeedEntry.directory Map.empty ])
             image
         |> Result.isOk
@@ -1603,11 +1596,7 @@ module TestDeviceFileSystem =
                     Map.ofList [ name "d", SeedEntry.directory (plant (depth - 1)) ]
 
             for platform in [ linux ; darwin ] do
-                UnixBootImage.tryWithFileSystem
-                    UnixTimestamp.epoch
-                    rootOwner
-                    (plant depth)
-                    (UnixSystem.initial platform)
+                Configured.tryFileSystem UnixTimestamp.epoch rootOwner (plant depth) (UnixSystem.initial platform)
                 |> Result.map ignore
                 |> shouldEqual (Error (FileSystemSeedFault.SeedHoldsDeviceNode (name "node")))
 

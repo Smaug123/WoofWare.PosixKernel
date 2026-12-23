@@ -186,16 +186,15 @@ module TestAttributeChangeAt =
 
         let image : UnixBootImage = UnixSystem.initial caller.Platform
 
-        match UnixBootImage.tryWithFileSystem epoch (ownedBy 0u 0u) seed image with
-        | Ok image ->
-            Launched.bootWith
-                (Launched.credentials Owners.root
-                 >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/c/w"))
-                UnixSystem.pipedStandardStreams
-                0
-                (CpuId 0)
-                image
-        | Error fault -> failwith $"%s{context}: could not build the probe's cell: %A{fault}"
+        let image = UnixBootImage.withFileSystem epoch (ownedBy 0u 0u) seed image
+
+        Launched.bootWith
+            (Launched.credentials Owners.root
+             >> ProcessLaunch.withCurrentDirectory (AbsoluteUnixPath.parseOrFail context "/c/w"))
+            UnixSystem.pipedStandardStreams
+            0
+            (CpuId 0)
+            image
 
     /// `system` with the caller's credentials, as the probe's child had once it
     /// dropped.

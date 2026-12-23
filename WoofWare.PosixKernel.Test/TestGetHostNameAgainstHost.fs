@@ -79,8 +79,7 @@ module TestGetHostNameAgainstHost =
 
         let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
-            |> UnixBootImage.tryWithHostName name
-            |> Configured.expectOk HostNameRefusal.describe
+            |> UnixBootImage.withHostName name
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let length = (UnixByteString.toBytes name).Length

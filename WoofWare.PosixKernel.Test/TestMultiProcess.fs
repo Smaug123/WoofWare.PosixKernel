@@ -107,8 +107,8 @@ module TestMultiProcess =
 
         let first =
             UnixSystem.initial platform
-            |> Launched.processId (ProcessId.parseOrFail context 500)
-            |> Launched.leaderThreadId 9000UL
+            |> UnixBootImage.withProcessId (ProcessId.parseOrFail context 500)
+            |> UnixBootImage.withLeaderThreadId 9000UL
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let pids, machine =
@@ -135,20 +135,13 @@ module TestMultiProcess =
         let platform = SimulatedUnixPlatform.macOsArm64
 
         UnixSystem.initial platform
-        |> UnixBootImage.tryWithProcessId (ProcessId.parseOrFail context ProcessIdTable.darwinPidMax)
-        |> Result.map ignore
-        |> shouldEqual (
-            Error (
-                ProcessIdRefusal.NotBelowDarwinPidMax (
-                    ProcessId.parseOrFail context ProcessIdTable.darwinPidMax,
-                    ProcessIdTable.darwinPidMax
-                )
-            )
-        )
+        |> UnixBootImage.withProcessId (ProcessId.parseOrFail context ProcessIdTable.darwinPidMax)
+        |> Configured.refusal
+        |> shouldEqual (Some (MachineSetting.ProcessId, RefusalKind.OutOfRange "image"))
 
         let first =
             UnixSystem.initial platform
-            |> Launched.processId (ProcessId.parseOrFail context (ProcessIdTable.darwinPidMax - 1))
+            |> UnixBootImage.withProcessId (ProcessId.parseOrFail context (ProcessIdTable.darwinPidMax - 1))
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         Machines.tryLaunch (launch ()) (Machines.ofSystem first)
@@ -163,7 +156,7 @@ module TestMultiProcess =
         // UInt64.MaxValue, beyond which what Darwin does is unmeasured.
         let first =
             UnixSystem.initial platform
-            |> Launched.leaderThreadId (System.UInt64.MaxValue - 1UL)
+            |> UnixBootImage.withLeaderThreadId (System.UInt64.MaxValue - 1UL)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         Machines.tryLaunch (launch ()) (Machines.ofSystem first)
@@ -173,7 +166,7 @@ module TestMultiProcess =
         // One below, the launch takes the counter's last ID, and the next is refused.
         let first =
             UnixSystem.initial platform
-            |> Launched.leaderThreadId (System.UInt64.MaxValue - 2UL)
+            |> UnixBootImage.withLeaderThreadId (System.UInt64.MaxValue - 2UL)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let pid, machine =
@@ -196,7 +189,7 @@ module TestMultiProcess =
         // pid_max 301 leaves 300 alone free once the first process is 299.
         let first =
             UnixSystem.initial platform
-            |> Launched.processId (ProcessId.parseOrFail context 299)
+            |> UnixBootImage.withProcessId (ProcessId.parseOrFail context 299)
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> UnixSystem.writePidMaxSysctl 301
 

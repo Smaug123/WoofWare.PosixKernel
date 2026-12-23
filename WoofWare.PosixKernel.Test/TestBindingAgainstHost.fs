@@ -134,16 +134,14 @@ module TestBindingAgainstHost =
                 (UnixSystem.defaultGroupId (SimulatedUnixPlatform.flavour platform))
                 []
 
-        match
+        let image =
             UnixSystem.initial platform
-            |> UnixBootImage.tryWithFileSystem
+            |> UnixBootImage.withFileSystem
                 (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
                 (InodeOwner.ofProcess credentials)
                 BindingProbes.tree
-        with
-        | Ok image ->
-            (Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)) image
-        | Error fault -> failwith $"seeding failed: %A{fault}"
+
+        (Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)) image
 
     let private onModel (platform : SimulatedUnixPlatform) (call : BindingProbeCall) : int option =
         BindingProbes.runModel call (model platform)

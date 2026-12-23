@@ -162,8 +162,7 @@ module TestUserBufferCheckAgainstHost =
                     | None -> UserBufferCheck.AtCopyTime
                     | Some limit ->
                         (UnixSystem.initial platform
-                         |> UnixBootImage.tryWithUserAddressLimit limit
-                         |> Configured.expectOk UserAddressLimitRefusal.describe
+                         |> UnixBootImage.withUserAddressLimit limit
                          |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
                          |> Kernel.machine)
                         |> UnixMachineState.userBufferCheck

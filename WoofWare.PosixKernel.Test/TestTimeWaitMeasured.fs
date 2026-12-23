@@ -174,8 +174,7 @@ module TestTimeWaitMeasured =
     let private rowOn (platform : SimulatedUnixPlatform) (range : uint16 * uint16) (uptime : int64) : Row =
         let system =
             UnixSystem.initial platform
-            |> UnixBootImage.tryWithEphemeralPortRange range
-            |> Configured.expectOk EphemeralPortRangeRefusal.describe
+            |> UnixBootImage.withEphemeralPortRange range
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let row =

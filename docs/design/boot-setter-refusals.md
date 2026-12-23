@@ -1,5 +1,7 @@
 # Boot-image setters: throw or refuse? (decided 2026-10-07, on Fable's recommendation; Patrick away)
 
+**Superseded 2026-12-22 by Patrick: D, a setter records and `boot` checks.** See the end of this note.
+
 Question raised by the throw-site audit (failwith-audit-2026-10-07.md). Several `UnixBootImage.withX`
 setters throw (with a `context` string) on configuration the library can't model, while their docstrings
 say "refuses"; `withFileSystemAndCurrentDirectory` already returns `Result<_, CurrentDirectoryFault>`.
@@ -34,3 +36,29 @@ Update 2026-10-07: withLocalAddresses needed no refusal after all. Ipv4Prefix be
 `create : uint32 -> int -> Result<_, Ipv4PrefixRefusal>` (length out of range; host bits set — Linux's own
 route rule in fib_frontend.c), so every prefix is valid by construction; overlapping/duplicate routes are what
 real machines hold, so there is no list-level refusal and withLocalAddresses is total (branch pk-ipv4prefix).
+
+## Superseded 2026-12-22: D (Patrick)
+
+B gave twenty setters a `tryWith…` twin and nineteen refusal types, each setter judging its value against a machine
+that was only half configured. Nine of the refusal cases existed only because a setting that one flavour has could be
+applied to an image of the other, and three setters realised the filesystem again so that their order would not show.
+PawPrint wrapped each setter in a `try … with` of its own to learn which knob to name.
+
+D's two objections no longer hold:
+
+- *The image would hold unvalidated knobs, illegal states inside the library.* The image is now a type of its own
+  that holds only what was asked for. `UnixBootImage.tryMachine` parses it into a `UnixMachineState`, so no unchecked
+  value reaches a machine. `ProcessLaunch` has worked this way since #184.
+- *`withFileSystemAndCurrentDirectory` would have to be undone.* It has been: the current directory is the launch's.
+
+What was left to choose was a setting that the machine's flavour does not have:
+
+- D1. One refusal at boot, the same for every such setting. **Chosen**: it fails at once, names the setting, and is
+  what `ProcessLaunch.withPendingSignalLimit` already does on Darwin.
+- D2. A type of settings for each flavour, chosen with a platform whose flavour is in its type, so that the wrong
+  setting does not compile. No refusal at all, for about four more public types, and a match in every client that
+  picks its platform at run time, as PawPrint and the tests do.
+- D3. Settings for both flavours, of which boot reads its own. No refusal, but a setting for the other flavour goes
+  unread and nothing says so.
+
+`boot` reports one refused setting, not all of them, as `launch` does.

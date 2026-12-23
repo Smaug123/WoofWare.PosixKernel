@@ -121,8 +121,7 @@ module TestClockAgainstHost =
             // whole microseconds drops it, and one that does not keeps it.
             let system =
                 imageOn flavour
-                |> UnixBootImage.tryWithBootTime (UnixTimestamp.ofSeconds 1_000_000L)
-                |> Configured.expectOk BootTimeRefusal.describe
+                |> UnixBootImage.withBootTime (UnixTimestamp.ofSeconds 1_000_000L)
                 |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
                 |> UnixSystem.advanceClock 1_000_000_123L
 

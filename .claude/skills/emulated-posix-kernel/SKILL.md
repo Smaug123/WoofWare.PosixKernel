@@ -57,18 +57,14 @@ constrains which types are possible (`EmulatedFileSystemType.isReportableUnder`:
 
 Two rules for adding a configuration knob:
 
-- **The platform is a constructor argument, never a setter's.**
-  `UnixSystem.initial` takes it, and nothing changes it afterwards, so a setter
-  that reads the platform for a flavour-derived default (`withSoMaxConn`,
-  `withMount`, the limits `withFileSystem` admits a seed's names under) is not
-  order-dependent: there is no platform setter to run after it. When one knob's
-  answer is not well-formed without another's, resolve it where both are final:
-  a current directory is an inode of *this* filesystem, and a new filesystem
-  invalidates every inode number the previous one handed out, so `ProcessLaunch`
-  holds the directory as a path and the launch resolves it against the machine
-  it starts on. Likewise Linux keeps its ephemeral range at or above its
-  unprivileged port start, so `UnixBootImage.boot`, not either setter, refuses
-  a range below the start.
+- **A setter records; `boot` and `launch` check.** `UnixSystem.initial` takes
+  the platform and nothing changes it afterwards, but no setter judges its value
+  against it. Section 5 says how a wrong value is refused. So a flavour's
+  default, and a knob that is not well-formed without another's, are resolved
+  once, where everything is final: Linux keeps its ephemeral range at or above
+  its unprivileged port start, which `UnixBootImage.boot` checks; and a current
+  directory is an inode of *this* filesystem, so `ProcessLaunch` holds it as a
+  path and the launch resolves it against the machine it starts on.
 - **How a process starts is a `ProcessLaunch`, not a boot-image setter.** The
   first process (`UnixBootImage.boot`) and every later one
   (`UnixSystem.launch`) start from one, so a per-process knob goes on
@@ -184,22 +180,25 @@ says as what: `UnmodelledException` where the model does not cover the call
 the documentation could have made it (`ArgumentException` or
 `ArgumentOutOfRangeException` for a contradictory boot setting,
 `InvalidOperationException` for misuse, `PlatformNotSupportedException` for a
-call the flavour lacks). A new refusal is a new internal case and an arm of its
-`kind`; nothing public changes, so it is a minor version. That holds for boot
-configuration too: a setter in `UnixBootImage` or `ProcessLaunch` that rejects a
-well-formed value (`withBootTime`, `withMount`, `withTcpSendSpace`,
-`withProcessId`, …) has a `tryWith…` returning its own refusal, each case's
-docstring saying whether the value is unmeasured, unmodelled or contradictory.
-A client without friend access sees only the exception, so it is the client that
-names its own configuration field when it reports one. A process's launch is the
-exception: its setters check nothing, since what they set is judged against the
-machine it is launched onto, so `UnixBootImage.tryBoot` and
-`UnixSystem.tryLaunch` are public, answering an opaque refusal whose cases stay
-internal and whose `LaunchRefusal.setting` names the `LaunchSetting` at fault. A
-new launch refusal is still an internal case, mapped to the setting it refuses;
-only a new setting is a new `LaunchSetting` case. Only a forged value (`Unchecked.defaultof`) still fails with
-`failwith`, and a setter keeps a `context` parameter only to name the knob in
-that throw.
+call or a setting the flavour lacks). A new refusal is a new internal case and an
+arm of its `kind`; nothing public changes, so it is a minor version.
+
+Configuration is checked by what uses it, never by its setter. A setter in
+`UnixBootImage` or `ProcessLaunch` records what it is given; `UnixBootImage.boot`
+and `UnixSystem.launch` check it against the machine and build the checked state
+from it. So a setter has no `tryWith…` twin, holds no copy of a fact (the
+platform, say) to judge by, and may run in any order. `tryBoot` and `tryLaunch`
+are public and answer an opaque refusal whose `setting` names the
+`MachineSetting` or `LaunchSetting` at fault, so that a client can name its own
+knob; only a new setting is a new case of those.
+
+A machine setting's refusal is a `MachineRefusal`: the setting, the
+`RefusalKind`, and the reason in words, written beside the check that found it.
+Do not give it a union with a case per reason: nothing matches on one. A setting
+the flavour does not have is no special case either: it is refused as
+`RefusalKind.NotOnPlatform`, whichever setting it is. Only a forged value
+(`Unchecked.defaultof`) is rejected by the setter itself, and a setter keeps a
+`context` parameter only to name the knob in that throw.
 
 An errno is not a refusal, and is never a `Result`'s `Error` either: it is the
 `Failed` case of the call's own answer, beside the system wherever the call can

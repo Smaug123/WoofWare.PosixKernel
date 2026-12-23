@@ -40,8 +40,7 @@ module TestFileSystemType =
     /// configured with the mount `mount`.
     let private machineMounting (flavour : SimulatedUnixFlavour) (mount : EmulatedMount option) : UnixMachineState =
         (UnixSystem.initial (HostPlatform.platformOf flavour)
-         |> UnixBootImage.tryWithMount mount
-         |> Configured.expectOk MountRefusal.describe
+         |> UnixBootImage.withMount mount
          |> (Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0))
          |> Kernel.machine)
 
@@ -228,19 +227,16 @@ module TestFileSystemType =
 
     let private systemWith (platform : SimulatedUnixPlatform) (mount : EmulatedMount) : UnixSystem<int, string, unit> =
         let image : UnixBootImage =
-            UnixSystem.initial platform
-            |> UnixBootImage.tryWithMount (Some mount)
-            |> Configured.expectOk MountRefusal.describe
+            UnixSystem.initial platform |> UnixBootImage.withMount (Some mount)
 
-        match
-            UnixBootImage.tryWithFileSystem
+        let image =
+            UnixBootImage.withFileSystem
                 (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
                 (InodeOwner.ofProcess (UnixSystem.defaultCredentials (SimulatedUnixPlatform.flavour platform)))
                 tree
                 image
-        with
-        | Ok image -> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
-        | Error fault -> failwith $"test bug: the tree does not seed: %A{fault}"
+
+        Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
 
     let private reading : OpenFlags =
         {
@@ -436,9 +432,10 @@ module TestFileSystemType =
         // would leave the other pair silently constructible.
         for flavour, fsType in everyIncoherentPair do
             UnixSystem.initial (HostPlatform.platformOf flavour)
-            |> UnixBootImage.tryWithMount (Some (EmulatedMount.defaultOf fsType))
-            |> Result.map ignore<UnixBootImage>
-            |> shouldEqual (Error (MountRefusal.NotReportableUnder (fsType, flavour)))
+            |> UnixBootImage.withMount (Some (EmulatedMount.defaultOf fsType))
+            |> Configured.refusal
+            |> Option.map fst
+            |> shouldEqual (Some MachineSetting.Mount)
 
     [<Test>]
     let ``a mount the flavour does have is accepted`` () : unit =

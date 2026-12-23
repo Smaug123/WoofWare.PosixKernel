@@ -530,26 +530,24 @@ module TestFcntlReference =
 
         let image = UnixSystem.initial platform
 
-        match
-            UnixBootImage.tryWithFileSystem (UnixTimestamp.ofMillisecondsSinceEpoch 0L) Owners.linuxDefault seed image
-        with
-        | Ok image ->
-            let system =
-                (Launched.bootWith (Launched.credentials Owners.root) UnixSystem.pipedStandardStreams 0 (CpuId 0)) image
+        let image =
+            UnixBootImage.withFileSystem (UnixTimestamp.ofMillisecondsSinceEpoch 0L) Owners.linuxDefault seed image
 
-            // SIGPIPE ignored, so that a write with no reader answers EPIPE.
-            system
-            |> Lone.mapProc (fun proc ->
-                { proc with
-                    Signals =
-                        SignalState.setDisposition
-                            (Kernel.signalNumbering system)
-                            Signal.SIGPIPE
-                            SignalDisposition.Ignore
-                            proc.Signals
-                }
-            )
-        | Error fault -> failwith $"could not build the system: %A{fault}"
+        let system =
+            (Launched.bootWith (Launched.credentials Owners.root) UnixSystem.pipedStandardStreams 0 (CpuId 0)) image
+
+        // SIGPIPE ignored, so that a write with no reader answers EPIPE.
+        system
+        |> Lone.mapProc (fun proc ->
+            { proc with
+                Signals =
+                    SignalState.setDisposition
+                        (Kernel.signalNumbering system)
+                        Signal.SIGPIPE
+                        SignalDisposition.Ignore
+                        proc.Signals
+            }
+        )
 
     let private ofWrite (answer : WriteAnswer) : SyscallAnswer =
         match answer with

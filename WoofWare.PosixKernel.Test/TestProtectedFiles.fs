@@ -454,8 +454,7 @@ module TestProtectedFiles =
         =
         let system : UnixSystem<int, string, unit> =
             UnixSystem.initial platform
-            |> UnixBootImage.tryWithProtectedFiles protection
-            |> Configured.expectOk ProtectedFilesRefusal.describe
+            |> UnixBootImage.withProtectedFiles protection
             |> Launched.bootWith (Launched.credentials credentials) UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         Kernel.mapMachine
@@ -872,11 +871,10 @@ module TestProtectedFiles =
         let system : UnixSystem<int, string, unit> =
             let booted : UnixSystem<int, string, unit> =
                 UnixSystem.initial linux
-                |> UnixBootImage.tryWithProtectedFiles
+                |> UnixBootImage.withProtectedFiles
                     { ProtectedFiles.off with
                         Symlinks = SymlinkProtection.InWorldWritableStickyDirectories
                     }
-                |> Configured.expectOk ProtectedFilesRefusal.describe
                 |> Launched.bootWith
                     (Launched.credentials (Credentials.ofIds UserId.root (gid 0u) []))
                     UnixSystem.pipedStandardStreams
@@ -1298,8 +1296,7 @@ module TestProtectedFiles =
 
         UnixSystem.protectedFiles system |> shouldEqual ProtectedFiles.off
 
-        UnixBootImage.tryWithProtectedFiles ProtectedFiles.off image
-        |> Configured.expectOk ProtectedFilesRefusal.describe
+        UnixBootImage.withProtectedFiles ProtectedFiles.off image
         |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
         |> shouldEqual system
 
@@ -1316,11 +1313,9 @@ module TestProtectedFiles =
                             }
 
                         if protection <> ProtectedFiles.off then
-                            UnixBootImage.tryWithProtectedFiles protection image
-                            |> Result.map ignore<UnixBootImage>
-                            |> shouldEqual (
-                                Error (ProtectedFilesRefusal.NoSuchSysctls (protection, SimulatedUnixFlavour.Darwin))
-                            )
+                            UnixBootImage.withProtectedFiles protection image
+                            |> Configured.refusal
+                            |> shouldEqual (Some (MachineSetting.ProtectedFiles, RefusalKind.NotOnPlatform))
 
                             let forged =
                                 Kernel.mapMachine
@@ -1356,8 +1351,7 @@ module TestProtectedFiles =
                             }
 
                         let set =
-                            UnixBootImage.tryWithProtectedFiles protection image
-                            |> Configured.expectOk ProtectedFilesRefusal.describe
+                            UnixBootImage.withProtectedFiles protection image
                             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
                         UnixSystem.protectedFiles set |> shouldEqual protection

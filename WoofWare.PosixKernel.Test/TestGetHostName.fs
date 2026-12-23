@@ -42,10 +42,7 @@ module TestGetHostName =
         Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0) image
 
     let private bootNamed (platform : SimulatedUnixPlatform) (name : UnixByteString) : UnixSystem<int, string, unit> =
-        imageOn platform
-        |> UnixBootImage.tryWithHostName name
-        |> Configured.expectOk HostNameRefusal.describe
-        |> boot
+        imageOn platform |> UnixBootImage.withHostName name |> boot
 
     let private ask
         (system : UnixSystem<int, string, unit>)
@@ -91,15 +88,18 @@ module TestGetHostName =
                 length <= maximum platform
                 && (length > 0 || flavour = SimulatedUnixFlavour.Linux)
 
-            match UnixBootImage.tryWithHostName name (imageOn platform), admissible with
-            | Ok image, true -> (Kernel.machine (boot image)).HostName |> shouldEqual name
-            | Error refusal, false ->
-                if length = 0 then
-                    refusal |> shouldEqual HostNameRefusal.EmptyOnDarwin
-                else
-                    refusal |> shouldEqual (HostNameRefusal.TooLong (length, maximum platform))
-            | Ok _, false -> failwith $"a name of %d{length} bytes was admitted on %O{platform}"
-            | Error refusal, true -> failwith $"a name of %d{length} bytes was refused on %O{platform}: %A{refusal}"
+            let image = imageOn platform |> UnixBootImage.withHostName name
+
+            if admissible then
+                (Kernel.machine (boot image)).HostName |> shouldEqual name
+            else
+                let kind =
+                    if length = 0 then
+                        RefusalKind.Unmodelled
+                    else
+                        RefusalKind.Contradictory "image"
+
+                Configured.refusal image |> shouldEqual (Some (MachineSetting.HostName, kind))
 
         let lengths =
             Gen.oneof
@@ -115,27 +115,15 @@ module TestGetHostName =
         for platform in platforms do
             let max = maximum platform
 
-            UnixBootImage.tryWithHostName (hs max) (imageOn platform)
-            |> Result.map ignore
-            |> shouldEqual (Ok ())
+            imageOn platform
+            |> UnixBootImage.withHostName (hs max)
+            |> Configured.refusal
+            |> shouldEqual None
 
-            UnixBootImage.tryWithHostName (hs (max + 1)) (imageOn platform)
-            |> Result.map ignore
-            |> shouldEqual (Error (HostNameRefusal.TooLong (max + 1, max)))
-
-    [<Test>]
-    let ``withHostName raises an empty Darwin name as unmodelled and an overlong name as an argument error`` () : unit =
-        let darwin = imageOn SimulatedUnixPlatform.macOsArm64
-        let linux = imageOn SimulatedUnixPlatform.linuxX64
-
-        Assert.Throws<UnmodelledException> (fun () -> UnixBootImage.withHostName (hs 0) darwin |> ignore)
-        |> ignore
-
-        let e =
-            Assert.Throws<ArgumentException> (fun () -> UnixBootImage.withHostName (hs 65) linux |> ignore)
-
-        e.ParamName |> shouldEqual "name"
-        e.Message |> shouldContainText "UnixBootImage.withHostName"
+            imageOn platform
+            |> UnixBootImage.withHostName (hs (max + 1))
+            |> Configured.refusal
+            |> shouldEqual (Some (MachineSetting.HostName, RefusalKind.Contradictory "image"))
 
     // ------------------------------------------------- the recorded probe
 
@@ -403,10 +391,9 @@ module TestGetHostName =
                         // holds it.
                         errno |> shouldEqual "EINVAL"
 
-                        match UnixBootImage.tryWithHostName name (imageOn platform) with
-                        | Error (HostNameRefusal.TooLong _) -> ()
-                        | other ->
-                            yield $"name of %d{section.Length} bytes: setter answered %A{Result.map ignore other}"
+                        match imageOn platform |> UnixBootImage.withHostName name |> Configured.refusal with
+                        | Some (MachineSetting.HostName, RefusalKind.Contradictory _) -> ()
+                        | other -> yield $"name of %d{section.Length} bytes: boot answered %A{other}"
                     | None ->
                         section.Rows |> shouldNotEqual []
                         let system = bootNamed platform name

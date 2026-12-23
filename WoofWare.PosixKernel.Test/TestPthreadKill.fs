@@ -609,7 +609,7 @@ module TestPthreadKill =
     let ``pthread_kill by an init process is refused`` () : unit =
         for flavour in flavours do
             let init =
-                systemOnWith (Launched.processId (ProcessId.parseOrFail "test" 1)) flavour
+                systemOnWith (UnixBootImage.withProcessId (ProcessId.parseOrFail "test" 1)) flavour
 
             UnixSignal.tryPthreadKill (Callers.leader init) leader 15 init
             |> shouldEqual (Error ThreadKillRefusal.InitProcess)
