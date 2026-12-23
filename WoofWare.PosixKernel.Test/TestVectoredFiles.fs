@@ -77,15 +77,12 @@ module TestVectoredFiles =
                     name "d", SeedEntry.Directory (Map.empty, bits 0o755, None)
                 ]
 
-        match
-            UnixBootImage.tryWithFileSystem
+        let image =
+            UnixSystem.initial platform
+            |> UnixBootImage.withFileSystem
                 (UnixTimestamp.ofMillisecondsSinceEpoch 0L)
                 (InodeOwner.ofProcess user)
                 (Map.ofList [ name "w", SeedEntry.Directory (cell, bits 0o755, None) ])
-                (UnixSystem.initial platform)
-        with
-        | Error fault -> failwith $"%s{context}: could not build the cell: %A{fault}"
-        | Ok image ->
 
         (Launched.bootWith
             (Launched.credentials user
@@ -322,12 +319,7 @@ module TestVectoredFiles =
                         let partial =
                             match flavour with
                             | SimulatedUnixFlavour.Linux -> measured.Split('/').[0] = "3"
-                            | SimulatedUnixFlavour.Darwin ->
-                                measured.StartsWith ("EFAULT", StringComparison.Ordinal)
-                                // The file's own limit on its length, short of
-                                // the position's, which this kernel refuses
-                                // where nothing faults.
-                                || (measured = "EFBIG" && offset < Int64.MaxValue)
+                            | SimulatedUnixFlavour.Darwin -> measured.StartsWith ("EFAULT", StringComparison.Ordinal)
 
                         if not partial then
                             failwith $"%s{context}: %s{label} was refused, where the answer measured was %s{measured}"
@@ -509,15 +501,7 @@ module TestVectoredFiles =
     let private admitted (platform : SimulatedUnixPlatform) (vectors : IoVector<unit> list) =
         let fd, system = opened "f" 2 (boot platform)
 
-        match
-            UnixReadWrite.tryPwritev
-                (Callers.leader system)
-                fd
-                (UserBuffer.Mapped ())
-                vectors.Length
-                0L
-                system
-        with
+        match UnixReadWrite.tryPwritev (Callers.leader system) fd (UserBuffer.Mapped ()) vectors.Length 0L system with
         | Ok (CallProgress.NeedsCopyIn paused) ->
             UnixReadWrite.tryPwritevWithVectors (ImmutableArray.CreateRange vectors) paused
         | other -> failwith $"%s{context}: pwritev did not stop for its iovecs: %A{other}"

@@ -9182,6 +9182,19 @@ module UnixReadWrite =
         | Some error -> answered (WriteAnswer.Failed error)
         | None ->
 
+        match target with
+        // Ahead of the storage too. `pwrite` finds this out only once it holds
+        // the bytes, but a total within `INT_MAX` can be more of them than one
+        // array holds.
+        | PWriteTarget.File (inode, _) when
+            total > 0 && paused.FileOffset > VirtualFileSystem.maxFileLength - int64 total
+            ->
+            PWriteRefusal.ExceedsRepresentableLength (inode, paused.FileOffset, total)
+            |> PWriteVRefusal.PWrite
+            |> Error
+        | PWriteTarget.File _
+        | PWriteTarget.CharacterDevice _ ->
+
         let reached =
             match target with
             | PWriteTarget.CharacterDevice (_, device, _) when not (consultsBuffer device) -> 0
@@ -9194,22 +9207,15 @@ module UnixReadWrite =
 
         admitWriteAt target buffer (uint64 total) paused.FileOffset system
         |> Result.bind (pwriteProgress paused.Thread paused.Fd paused.FileOffset system)
-        |> Result.bind (fun progress ->
-            match progress, target with
-            | CallProgress.Answered answer, _ -> Ok (CallProgress.Answered answer)
-            // Before the copy, unlike `pwrite`'s: a total within `INT_MAX` can be
-            // more bytes than one array holds, so there may be no gathering them.
-            | CallProgress.NeedsCopyIn _, PWriteTarget.File (inode, _) when
-                paused.FileOffset > VirtualFileSystem.maxFileLength - int64 total
-                ->
-                Error (PWriteRefusal.ExceedsRepresentableLength (inode, paused.FileOffset, total))
-            | CallProgress.NeedsCopyIn gathered, _ ->
+        |> Result.map (fun progress ->
+            match progress with
+            | CallProgress.Answered answer -> CallProgress.Answered answer
+            | CallProgress.NeedsCopyIn gathered ->
                 CallProgress.NeedsCopyIn
                     {
                         Gathered = gathered
                         Ranges = vectorRanges (cutVectors total vectors) gathered.Range
                     }
-                |> Ok
         )
         |> Result.mapError PWriteVRefusal.PWrite
 

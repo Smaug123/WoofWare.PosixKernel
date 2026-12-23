@@ -25,7 +25,8 @@
 //   cc -Wall -O0 -o preadv-pwritev preadv-pwritev.c
 //   ./preadv-pwritev "$(mktemp -d /private/tmp/preadv-pwritev.XXXXXX)"
 //
-// and, on Linux, run-linux.sh. It refuses a directory that already holds a "d".
+// and, on Linux, run-linux.sh. It replaces files in the directory it is given, so it refuses
+// one that is not empty.
 //
 // Measured 2026-12-23 on Darwin 27.3 arm64 (uid 501, APFS) and Linux 6.18.5
 // aarch64 (uid 1000, tmpfs, glibc 2.41); the outputs are beside this file, and
@@ -41,6 +42,7 @@
 // bytes have moved answers those bytes' count on Linux, and EFAULT on Darwin
 // with the bytes moved all the same.
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -318,6 +320,20 @@ static void large(int writes, int fd, int count, size_t each, off_t offset) {
     printf("\n");
 }
 
+static void enter_empty(const char *directory) {
+    if (chdir(directory) != 0) die("chdir");
+    DIR *stream = opendir(".");
+    if (stream == NULL) die("opendir");
+    struct dirent *entry;
+    while ((entry = readdir(stream)) != NULL) {
+        if (strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0) {
+            fprintf(stderr, "%s is not empty\n", directory);
+            exit(2);
+        }
+    }
+    closedir(stream);
+}
+
 static struct {
     const char *name;
     int fd;
@@ -333,7 +349,11 @@ static void hold(const char *name, int fd) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 2 || chdir(argv[1]) != 0) die("usage: preadv-pwritev <directory>");
+    if (argc != 2) {
+        fprintf(stderr, "usage: %s <empty-scratch-dir>\n", argv[0]);
+        return 2;
+    }
+    enter_empty(argv[1]);
     setvbuf(stdout, NULL, _IOLBF, 0);
     struct utsname un;
     if (uname(&un) != 0) die("uname");
