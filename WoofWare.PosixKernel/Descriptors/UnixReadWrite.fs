@@ -9200,28 +9200,25 @@ module UnixReadWrite =
         | Some error -> answered (WriteAnswer.Failed error)
         | None ->
 
-        match target with
-        // Ahead of the storage too. `pwrite` finds this out only once it holds
-        // the bytes, but a total within `INT_MAX` can be more of them than one
-        // array holds.
-        | PWriteTarget.File (inode, _) when
-            total > 0 && paused.FileOffset > VirtualFileSystem.maxFileLength - int64 total
-            ->
-            PWriteRefusal.ExceedsRepresentableLength (inode, paused.FileOffset, total)
-            |> PWriteVRefusal.PWrite
-            |> Error
-        | PWriteTarget.File _
-        | PWriteTarget.CharacterDevice _ ->
-
         let reached =
             match target with
             | PWriteTarget.CharacterDevice (_, device, _) when not (consultsBuffer device) -> 0
             | PWriteTarget.CharacterDevice _
             | PWriteTarget.File _ -> total
 
-        match reachedBy reached vectors with
-        | Error () -> Error PWriteVRefusal.PartialFault
-        | Ok buffer ->
+        match target, reachedBy reached vectors with
+        // Some byte would reach the file. `pwrite` finds this out only once it
+        // holds the bytes, but a total within `INT_MAX` can be more of them than
+        // one array holds. A write that faults at its first byte writes none,
+        // and has a limit of its own (`tryApplyPWriteFault`).
+        | PWriteTarget.File (inode, _), (Ok (UserBuffer.Mapped _) | Error ()) when
+            paused.FileOffset > VirtualFileSystem.maxFileLength - int64 total
+            ->
+            PWriteRefusal.ExceedsRepresentableLength (inode, paused.FileOffset, total)
+            |> PWriteVRefusal.PWrite
+            |> Error
+        | _, Error () -> Error PWriteVRefusal.PartialFault
+        | _, Ok buffer ->
 
         admitWriteAt target buffer (uint64 total) paused.FileOffset system
         |> Result.bind (pwriteProgress paused.Thread paused.Fd paused.FileOffset system)

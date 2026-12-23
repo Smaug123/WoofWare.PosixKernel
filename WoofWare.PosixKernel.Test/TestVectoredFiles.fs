@@ -430,7 +430,14 @@ module TestVectoredFiles =
                 match call (kind = "pwritev") fd (shape shapeName) (int64 offset) system with
                 | Replayed.PartialFault ->
                     refused <- refused + 1
-                    (label, faultsPartWay flavour shapeName) |> shouldEqual (label, true)
+
+                    let partial =
+                        match flavour with
+                        | SimulatedUnixFlavour.Linux -> "3"
+                        | SimulatedUnixFlavour.Darwin -> "EFAULT"
+
+                    (label, faultsPartWay flavour shapeName, measured)
+                    |> shouldEqual (label, true, partial)
                 | Replayed.TooLong -> failwith $"%s{context}: %s{label} was refused as too long a file"
                 | Replayed.Answered (text, read, after) ->
                     let status = stat "f" after
@@ -552,4 +559,18 @@ module TestVectoredFiles =
         match admitted SimulatedUnixPlatform.macOsArm64 [ half ; half ; rest ] with
         | Error (PWriteVRefusal.PWrite (PWriteRefusal.ExceedsRepresentableLength (_, 0L, count))) ->
             count |> shouldEqual Int32.MaxValue
+        | other -> failwith $"%s{context}: %A{other}"
+
+    /// Measured on Darwin 27.3: EFAULT, the file as long as it was.
+    [<Test>]
+    let ``a write that faults at its first byte writes none, however long it would have been`` () : unit =
+        let nothing : IoVector<unit> =
+            {
+                VectorBase = UserBuffer.Unmapped 0UL
+                VectorLength = uint64 Int32.MaxValue
+            }
+
+        match admitted SimulatedUnixPlatform.macOsArm64 [ nothing ] with
+        | Ok (CallProgress.Answered (WriteAnswer.Failed UnixError.EFAULT, system)) ->
+            (stat "f" system).Size |> shouldEqual (int64 ten.Length)
         | other -> failwith $"%s{context}: %A{other}"
