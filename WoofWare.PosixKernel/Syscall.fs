@@ -548,15 +548,6 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
     | RecvMsg of arguments : RecvMsgArguments
     /// `pread(2)`, as `UnixReadWrite.pread` makes it.
     | PRead of fd : int * buffer : UserBuffer<'Address> * count : uint64 * offset : int64
-    /// `preadv(2)`, as `UnixReadWrite.preadv` makes it, then
-    /// `UnixReadWrite.preadvWithVectors` of the iovecs it copies: of real
-    /// storage, at least as many as the call copies, which is `count` where it
-    /// copies any.
-    | PReadV of
-        fd : int *
-        vectors : CopiedArgument<'Address, ImmutableArray<IoVector<'Address>>> *
-        count : int *
-        offset : int64
     /// `write(2)`, as `UnixReadWrite.write` makes it, then
     /// `UnixReadWrite.writeWithBytes` of the bytes of `buffer` it copies.
     | Write of fd : int * buffer : CopiedArgument<'Address, ImmutableArray<byte>> * count : uint64
@@ -583,16 +574,6 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
     /// `pwrite(2)`, as `UnixReadWrite.pwrite` makes it, then
     /// `UnixReadWrite.pwriteWithBytes` of the bytes of `buffer` it copies.
     | PWrite of fd : int * buffer : CopiedArgument<'Address, ImmutableArray<byte>> * count : uint64 * offset : int64
-    /// `pwritev(2)`, as `UnixReadWrite.pwritev` makes it, then
-    /// `UnixReadWrite.pwritevWithVectors` of the iovecs it copies, and
-    /// `UnixReadWrite.pwritevWithBytes` of their bytes: of real storage, at
-    /// least as many iovecs as the call copies, which is `count` where it copies
-    /// any.
-    | PWriteV of
-        fd : int *
-        vectors : CopiedArgument<'Address, ImmutableArray<SentVector<'Address>>> *
-        count : int *
-        offset : int64
     /// `copy_file_range(2)` at both descriptions' own offsets, as
     /// `UnixReadWrite.copyFileRange` makes it. `length` is the `size_t` asked
     /// for and `flags` is raw, since any flag is refused.
@@ -766,6 +747,25 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
     /// Darwin's `fchflags(2)`, as `UnixPathResolution.fchflags` makes it.
     /// `flags` is raw.
     | FChFlags of fd : int * flags : uint32
+    /// `preadv(2)`, as `UnixReadWrite.preadv` makes it, then
+    /// `UnixReadWrite.preadvWithVectors` of the iovecs it copies: of real
+    /// storage, at least as many as the call copies, which is `count` where it
+    /// copies any.
+    | PReadV of
+        fd : int *
+        vectors : CopiedArgument<'Address, ImmutableArray<IoVector<'Address>>> *
+        count : int *
+        offset : int64
+    /// `pwritev(2)`, as `UnixReadWrite.pwritev` makes it, then
+    /// `UnixReadWrite.pwritevWithVectors` of the iovecs it copies, and
+    /// `UnixReadWrite.pwritevWithBytes` of their bytes: of real storage, at
+    /// least as many iovecs as the call copies, which is `count` where it copies
+    /// any.
+    | PWriteV of
+        fd : int *
+        vectors : CopiedArgument<'Address, ImmutableArray<SentVector<'Address>>> *
+        count : int *
+        offset : int64
 
 /// What `UnixSystem.step` answers for a `Syscall.Nanosleep`: what
 /// `SteppedCall.Nanosleep` holds.
@@ -1009,9 +1009,6 @@ type SteppedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Hand
     | RecvMsg of stepped : SteppedRecvMsg<'Thread, 'Handler, 'Address>
     /// What `UnixReadWrite.pread` answers.
     | PRead of answer : ReadAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
-    /// What `UnixReadWrite.preadv` answers, or `UnixReadWrite.preadvWithVectors`
-    /// after it.
-    | PReadV of answer : ReadAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixReadWrite.writeWithBytes` answers after `UnixReadWrite.write`,
     /// or what `write` answers, beside no delivery, if it ended before its copy.
     | Write of fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address> * delivered : Delivery option
@@ -1028,9 +1025,6 @@ type SteppedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Hand
     /// What `UnixReadWrite.pwrite` answers, or `UnixReadWrite.pwriteWithBytes`
     /// after it.
     | PWrite of answer : WriteAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
-    /// What `UnixReadWrite.pwritev` answers, or `UnixReadWrite.pwritevWithVectors`
-    /// or `UnixReadWrite.pwritevWithBytes` after it.
-    | PWriteV of answer : WriteAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixReadWrite.copyFileRange` answers.
     | CopyFileRange of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixPipe.pipe2` answers.
@@ -1158,6 +1152,12 @@ type SteppedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Hand
     | LChFlags of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixPathResolution.fchflags` answers.
     | FChFlags of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
+    /// What `UnixReadWrite.preadv` answers, or `UnixReadWrite.preadvWithVectors`
+    /// after it.
+    | PReadV of answer : ReadAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
+    /// What `UnixReadWrite.pwritev` answers, or `UnixReadWrite.pwritevWithVectors`
+    /// or `UnixReadWrite.pwritevWithBytes` after it.
+    | PWriteV of answer : WriteAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
 
 [<RequireQualifiedAccess>]
 module SteppedCall =

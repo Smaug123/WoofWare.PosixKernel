@@ -5860,6 +5860,37 @@ module UnixReadWrite =
         | Ok true -> Ok (PWriteAdmission.Answered (WriteAnswer.Failed UnixError.EFAULT))
         | Ok false -> admitWriteAt target buffer count offset system
 
+    /// The answer of a `pwrite` through `fd` that moved `count` bytes and left
+    /// `system`, with the description it was made through marked as a write marks
+    /// it (`markedAfterWrite`).
+    let private pwriteMoved<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (fd : int)
+        (count : int)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : WriteAnswer * ProcessView<'Thread, 'Handler, 'Address>
+        =
+        let system =
+            match FileDescriptorRegistry.tryFindId fd (UnixSystemState.fileDescriptors system) with
+            | Some id when count > 0 -> markWritten id system
+            | Some _
+            | None -> system
+
+        WriteAnswer.Completed (int64 count), system
+
+    /// What a `pwrite` of `count` bytes leaves the character device `inode`,
+    /// reached `through` a name, once it has copied them. Each device takes every
+    /// byte it is given and keeps none of it.
+    let private takenByDevice<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (inode : InodeNumber)
+        (through : ReachedThrough)
+        (count : int)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
+        =
+        deviceWritten inode through (WriteAnswer.Completed (int64 count)) system
+
     /// The step after the copy of a `pwrite` through `fd` at `offset` its
     /// admission said to transfer (`PWriteAdmission.Transfer`): `bytes`,
     /// exactly the ones it named, go into `into`, and the call returns their
@@ -5875,9 +5906,7 @@ module UnixReadWrite =
         =
         let written =
             match into with
-            // Both devices take every byte they are given and keep none of it.
-            | PWriteInto.Device (inode, through) ->
-                Ok (deviceWritten inode through (WriteAnswer.Completed (int64 bytes.Length)) system)
+            | PWriteInto.Device (inode, through) -> Ok (takenByDevice inode through bytes.Length system)
             | PWriteInto.File (inode, through) ->
 
             let now = UnixMachineState.realtime system.Scheduling system.Machine
@@ -5910,18 +5939,7 @@ module UnixReadWrite =
                     Machine = UnixMachineState.commitFileSystem (ChangeNotice.Written through) mutation system.Machine
                 }
 
-        // Marked as a write is (`markedAfterWrite`): a pwrite that moved bytes
-        // marks the description it was made through.
-        written
-        |> Result.map (fun system ->
-            let system =
-                match FileDescriptorRegistry.tryFindId fd (UnixSystemState.fileDescriptors system) with
-                | Some id when bytes.Length > 0 -> markWritten id system
-                | Some _
-                | None -> system
-
-            WriteAnswer.Completed (int64 bytes.Length), system
-        )
+        written |> Result.map (pwriteMoved fd bytes.Length)
 
     /// The step after a `pwrite` at `offset` whose admission said its copy
     /// faults (`PWriteAdmission.Faults`): what the write does to the file
@@ -9273,8 +9291,20 @@ module UnixReadWrite =
 
         requireRanges "UnixReadWrite.pwritevWithBytes" "PausedPWriteVBytes.copyRanges" paused.Ranges bytes
 
-        tryPwriteWithBytesIn (ImmutableArray.CreateRange (Seq.concat bytes)) paused.Gathered
-        |> Result.mapError PWriteVRefusal.PWrite
+        let gathered = paused.Gathered
+
+        match gathered.Into with
+        // Without gathering them: the iovecs may name one buffer many times, and
+        // a device keeps none of the bytes.
+        | PWriteInto.Device (inode, through) ->
+            let count = gathered.Range.ByteCount
+
+            takenByDevice inode through count gathered.System
+            |> pwriteMoved gathered.Fd count
+            |> Ok
+        | PWriteInto.File _ ->
+            tryPwriteWithBytesIn (ImmutableArray.CreateRange (Seq.concat bytes)) gathered
+            |> Result.mapError PWriteVRefusal.PWrite
 
     /// `pwritevWithBytes`, with a refusal answered as the `Error` rather than
     /// raised.

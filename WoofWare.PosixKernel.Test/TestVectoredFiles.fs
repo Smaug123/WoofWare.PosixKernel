@@ -324,8 +324,17 @@ module TestVectoredFiles =
                         if not partial then
                             failwith $"%s{context}: %s{label} was refused, where the answer measured was %s{measured}"
                     | Replayed.TooLong ->
-                        if offset < Int64.MaxValue - 5L then
-                            failwith $"%s{context}: %s{label} was refused as too long a file"
+                        // Only where the measured call reached the file's end: it
+                        // grew the file past what this kernel holds, or Darwin
+                        // said it could not.
+                        let reachedFile =
+                            match flavour with
+                            | SimulatedUnixFlavour.Linux -> measured.Contains '/'
+                            | SimulatedUnixFlavour.Darwin -> measured = "EFBIG" && offset < Int64.MaxValue
+
+                        if offset < Int64.MaxValue - 5L || not reachedFile then
+                            failwith
+                                $"%s{context}: %s{label} was refused as too long a file, where the answer measured was %s{measured}"
                     | Replayed.Answered (text, _, after) ->
                         let length = (stat "f" after).Size
 
