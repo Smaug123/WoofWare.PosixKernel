@@ -14,8 +14,9 @@ open WoofWare.PosixKernel
 ///
 /// After every step: every invariant holds, the system's and the
 /// filesystem's; no pipe is named in two processes' tables; every
-/// level-triggered epoll registration whose target is ready is pending, so
-/// that the next wait reports it; and no process but
+/// level-triggered epoll registration whose target is ready, and every kqueue
+/// registration without `EV_CLEAR` whose filter is ready, is pending, so that
+/// the next wait reports it; and no process but
 /// the stepping one has moved, except where the step is the machine's (a wake
 /// pass finishes calls in whichever processes they are in, one at a time, and
 /// each finish moves its own process alone; a process's end removes its
@@ -33,7 +34,10 @@ open WoofWare.PosixKernel
 /// close or end wakes it. A UDP socket's `recv` sleeps until a datagram,
 /// which another process may send, wakes it. An epoll registration is
 /// edge-triggered or level-triggered, and where several threads sleep on one
-/// instance, a level-triggered event that one of them takes wakes the next.
+/// instance, a level-triggered event that one of them takes wakes the next. A
+/// kqueue registration has `EV_CLEAR` or not, and where one event wakes several
+/// threads asleep on one kqueue, a registration without it is reported by the
+/// wait of each.
 [<TestFixture>]
 [<Parallelizable(ParallelScope.All)>]
 [<Order(TestOrder.LongRunning)>]
@@ -97,7 +101,9 @@ module TestMultiProcessFuzz =
         | EpollAdd of epoll : int * fd : int * trigger : Trigger
         | EpollWait of epoll : int * timeout : int
         | Kqueue
-        | KeventAdd of kqueue : int * fd : int * write : bool
+        /// `EV_ADD` of a socket, for `EVFILT_WRITE` when `write` and
+        /// `EVFILT_READ` otherwise.
+        | KeventAdd of kqueue : int * fd : int * write : bool * trigger : Trigger
         | KeventWait of kqueue : int * timeout : int
         | InotifyInit of nonBlocking : bool
         /// `inotify_add_watch` of `standing.[dir]` on an instance, asking for
@@ -265,7 +271,13 @@ module TestMultiProcessFuzz =
     let private kqueueOps : (int * Gen<Op>) list =
         [
             2, Gen.constant Op.Kqueue
-            5, Gen.map3 (fun k f w -> Op.KeventAdd (k, f, w)) small small (Gen.elements [ false ; true ])
+            5,
+            Gen.map4
+                (fun k f w t -> Op.KeventAdd (k, f, w, t))
+                small
+                small
+                (Gen.elements [ false ; true ])
+                (Gen.elements [ Trigger.Edge ; Trigger.Level ])
             4, Gen.map2 (fun k t -> Op.KeventWait (k, t)) small timeout
         ]
 
@@ -348,6 +360,9 @@ module TestMultiProcessFuzz =
             // first sleeps.
             let byOtherOfSecond (op : Op) : Step =
                 Step.Call (second, (secondThread + 1) % threads, op)
+            // Another thread of the first's, likewise.
+            let byOtherOfFirst (op : Op) : Step =
+                Step.Call (first, (firstThread + 1) % threads, op)
             // A UDP scenario, given whether one of its receives peeks. It is
             // drawn only once the scenario is, so that a case without UDP
             // draws nothing for it.
@@ -405,11 +420,23 @@ module TestMultiProcessFuzz =
                         // The first sleeps reading an inotify instance watching
                         // the root; the second makes a directory there, if
                         // there is none, and changes its mode, or makes a file
-                        // there and removes it. Darwin has no inotify.
+                        // there and removes it. Darwin has no inotify, and there
+                        // the first sleeps writing more to a pipe than it holds,
+                        // which independent draws seldom do, until its other
+                        // thread has read enough to make room for the rest. A
+                        // process's own pipes come after its standard streams,
+                        // which are the ends of pipes too: one to read and two to
+                        // write.
                         2,
                         Gen.constant (
                             match SimulatedUnixPlatform.flavour platform with
-                            | SimulatedUnixFlavour.Darwin -> []
+                            | SimulatedUnixFlavour.Darwin ->
+                                [
+                                    byFirst Op.Pipe
+                                    byFirst (Op.PipeWrite (2, 70000))
+                                    byOtherOfFirst (Op.PipeRead 1)
+                                    byOtherOfFirst (Op.PipeRead 1)
+                                ]
                             | SimulatedUnixFlavour.Linux ->
                                 byFirst (Op.InotifyAwait 0)
                                 :: (if dir % 2 = 0 then
@@ -610,17 +637,25 @@ module TestMultiProcessFuzz =
         }
 
     /// How a case whose listeners are watched level-triggered opens: every
-    /// thread of the first process sleeps on the epoll instance watching its
+    /// thread of the first process sleeps on the event queue watching its
     /// listener, the second connects to that listener, and a wake pass wakes
-    /// one of the sleepers and leaves its wait unfinished, holding the others
-    /// back. A later pass finishes that wait, and the event it took wakes
-    /// another sleeper at the pass after, with whatever calls the case draws
-    /// between them. Later in a case, several threads of one process are seldom
-    /// free to sleep at once.
-    let private sleepersOpening : Step list =
+    /// sleepers and leaves their waits unfinished. Later in a case, several
+    /// threads of one process are seldom free to sleep at once.
+    ///
+    /// On an epoll instance the pass wakes one sleeper, which holds the others
+    /// back. A later pass finishes its wait, and the event it took wakes another
+    /// sleeper at the pass after, with whatever calls the case draws between
+    /// them. On a kqueue the pass wakes every sleeper, and the wait of each
+    /// reports the event as a later pass finishes it.
+    let private sleepersOpening (platform : SimulatedUnixPlatform) : Step list =
+        let wait =
+            match SimulatedUnixPlatform.flavour platform with
+            | SimulatedUnixFlavour.Linux -> Op.EpollWait (0, -1)
+            | SimulatedUnixFlavour.Darwin -> Op.KeventWait (0, -1)
+
         [
             for thread in 0 .. threads - 1 do
-                Step.Call (0, thread, Op.EpollWait (0, -1))
+                Step.Call (0, thread, wait)
 
             Step.Call (1, 0, Op.Socket true)
             Step.Call (1, 0, Op.Connect (0, 0))
@@ -633,12 +668,7 @@ module TestMultiProcessFuzz =
             let! platform = Gen.elements [ SimulatedUnixPlatform.linuxX64 ; SimulatedUnixPlatform.macOsArm64 ]
             let! processes = Gen.choose (2, 3)
 
-            let! prepared =
-                match SimulatedUnixPlatform.flavour platform with
-                | SimulatedUnixFlavour.Linux -> Gen.elements [ Some Trigger.Edge ; Some Trigger.Level ; None ; None ]
-                // Every registration a case makes with a kqueue is `EV_CLEAR`,
-                // as `Op.KeventAdd`'s are.
-                | SimulatedUnixFlavour.Darwin -> Gen.elements [ Some Trigger.Edge ; None ]
+            let! prepared = Gen.elements [ Some Trigger.Edge ; Some Trigger.Level ; None ; None ]
 
             // Bias towards one process at a time or towards interleaving, so
             // both long runs within one process and constant switching occur.
@@ -677,7 +707,7 @@ module TestMultiProcessFuzz =
 
             let opening =
                 match prepared with
-                | Some Trigger.Level -> sleepersOpening
+                | Some Trigger.Level -> sleepersOpening platform
                 | Some Trigger.Edge
                 | None -> []
 
@@ -713,6 +743,10 @@ module TestMultiProcessFuzz =
         /// there.
         | LevelWakesNextSleeper
         | KeventAdd
+        /// An event of a kqueue registration without `EV_CLEAR` that a thread's
+        /// wait reported as it finished, and that the wait of another thread it
+        /// had woken reports too.
+        | LevelReportedToNextSleeper
         | Park
         /// A call in one process that made a call asleep in another wakeable.
         | CrossWake
@@ -853,6 +887,12 @@ module TestMultiProcessFuzz =
         match trigger with
         | Trigger.Edge -> EpollEventArgument.Readable (interest ||| EpollEvents.EdgeTriggered, 0UL)
         | Trigger.Level -> EpollEventArgument.Readable (interest, levelData)
+
+    /// The flags of an `EV_ADD` triggered as `trigger` says.
+    let private keventAdd (trigger : Trigger) : uint16 =
+        match trigger with
+        | Trigger.Edge -> KeventFlags.Add ||| KeventFlags.Clear
+        | Trigger.Level -> KeventFlags.Add
 
     /// The descriptor of `view` naming the inotify instance made last, by the
     /// order of description IDs, if it holds one.
@@ -1712,7 +1752,7 @@ module TestMultiProcessFuzz =
                 | Ok (_, after) -> Made.Answered after
                 | Error _ -> Made.Refused
         | Op.Kqueue -> Made.Answered (KeventWorld.kqueueAs (Caller.make pid thread) view |> said log |> snd)
-        | Op.KeventAdd (kqueue, fd, write) ->
+        | Op.KeventAdd (kqueue, fd, write, trigger) ->
             match pick kqueue (ofKind pid isKqueue view), pick fd sockets with
             | Some kqueue, Some fd ->
                 let filter = if write then KeventFilter.Write else KeventFilter.Read
@@ -1722,7 +1762,7 @@ module TestMultiProcessFuzz =
                         (Caller.make pid thread)
                         kqueue
                         1
-                        [ KeventWorld.change fd filter (KeventFlags.Add ||| KeventFlags.Clear) 0UL ]
+                        [ KeventWorld.change fd filter (keventAdd trigger) 0UL ]
                         0
                         (UserBuffer.Mapped ())
                         (TimespecArgument.Readable
@@ -2067,6 +2107,30 @@ module TestMultiProcessFuzz =
         | _ when woken -> None
         | asleep -> asleep |> List.maxBy (fun (_, park) -> park.Ordinal) |> fst |> Some
 
+    /// The threads of the process `pid` whose waits on the kqueue `kqueue` an
+    /// event to report, and nothing else, has woken, and which are yet to finish
+    /// them, each with the most events its wait reports.
+    let private wokenByKqueueEvent
+        (pid : ProcessId)
+        (kqueue : OpenFileDescriptionId)
+        (machine : UnixSystem<int, string, unit>)
+        : (int * int) list
+        =
+        [
+            for KeyValue (thread, state) in Proc.threadMap pid machine do
+                match UnixThreadState.park state with
+                | Some {
+                           Syscall = ParkedSyscall.Kevent wait
+                           State = ParkState.Woken fired
+                       } when
+                    wait.Kqueue = kqueue
+                    && fired = Set.singleton (WakePrimitive.KqueueEventDeliverable kqueue)
+                    ->
+                    thread, wait.MaxEvents
+                | Some _
+                | None -> ()
+        ]
+
     /// The call `thread` of the view `view` is asleep in, finished.
     let private finish
         (cover : FuzzLabel -> unit)
@@ -2110,9 +2174,40 @@ module TestMultiProcessFuzz =
                 Made.Answered after
             | Ok (_, after) -> Made.Answered after
             | Error _ -> Made.Refused
-        | Some (ParkedSyscall.Kevent _) ->
+        | Some (ParkedSyscall.Kevent parked) ->
             match UnixKqueue.tryFinishKevent (Caller.make pid thread) view |> logged log with
             | Ok (KeventOutcome.WouldBlock _, after) -> Made.Sleeps after
+            | Ok (KeventOutcome.Answered events, after) ->
+                // An event carries `EV_CLEAR` exactly if its registration has it
+                // (measured, `kevent-register.c`, D3 and D4). Without it, the
+                // event is there for every wait while its filter stays ready, so
+                // each other thread that an event woke, were it to finish next,
+                // reports it too (measured, `docs/probes/first-wake`, the Darwin
+                // `call=events sleepers=2` rows), unless its wait has no room
+                // left after the events queued ahead of it.
+                let level =
+                    events |> List.filter (fun event -> event.Flags &&& KeventFlags.Clear = 0us)
+
+                if not level.IsEmpty then
+                    let others = wokenByKqueueEvent pid parked.Kqueue after
+
+                    for other, room in others do
+                        let reportsToo =
+                            match UnixKqueue.tryFinishKevent (Caller.make pid other) after with
+                            | Ok (KeventOutcome.Answered reported, _) ->
+                                reported.Length = room
+                                || level |> List.forall (fun event -> List.contains event reported)
+                            | Ok _
+                            | Error _ -> false
+
+                        if not reportsToo then
+                            failwith
+                                $"thread %d{thread} of process %O{pid} took events %A{level}, added without EV_CLEAR, of kqueue %O{parked.Kqueue}, which the wait of thread %d{other}, woken by an event there, should report too, and does not"
+
+                    if not others.IsEmpty then
+                        cover FuzzLabel.LevelReportedToNextSleeper
+
+                Made.Answered after
             | Ok (_, after) -> Made.Answered after
             | Error _ -> Made.Refused
         | Some (ParkedSyscall.Poll _)
@@ -2255,6 +2350,24 @@ module TestMultiProcessFuzz =
         ]
         |> Expect.empty (fun () ->
             "level-triggered epoll registrations whose targets are ready, but which no wait would report"
+        )
+
+        // Likewise a registration without `EV_CLEAR` is reported by every wait
+        // while its filter stays ready (measured, `kevent-register.c`, the
+        // `level` rows of section P), which takes it from the active list.
+        [
+            for kqueue, description in OpenFileTable.toSeq (UnixSystem.openFiles machine) do
+                match description.Target with
+                | OpenFileTarget.Kqueue state ->
+                    for KeyValue ((_, filter as key), registration) in state.Registrations do
+                        if not registration.Clear && not (List.contains key state.Active) then
+                            match DarwinReadiness.ofSocket filter registration.Socket (Kernel.machine machine) with
+                            | Some report -> kqueue, key, report
+                            | None -> ()
+                | _ -> ()
+        ]
+        |> Expect.empty (fun () ->
+            "kqueue registrations without EV_CLEAR whose filters are ready, but which no wait would report"
         )
 
         // Nothing passes a descriptor to another process, so each pipe's ends
@@ -2576,17 +2689,12 @@ module TestMultiProcessFuzz =
             | SimulatedUnixFlavour.Darwin ->
                 let kq, view = KeventWorld.kqueueIn pid view
 
-                let flags =
-                    match trigger with
-                    | Trigger.Edge -> KeventFlags.Add ||| KeventFlags.Clear
-                    | Trigger.Level -> KeventFlags.Add
-
                 match
                     UnixKqueue.tryKevent
                         (Caller.make pid 0)
                         kq
                         1
-                        [ KeventWorld.change listener KeventFilter.Read flags 0UL ]
+                        [ KeventWorld.change listener KeventFilter.Read (keventAdd trigger) 0UL ]
                         0
                         (UserBuffer.Mapped ())
                         (TimespecArgument.Readable
@@ -4068,6 +4176,7 @@ module TestMultiProcessFuzz =
         count FuzzLabel.InotifyReadPark |> shouldBeGreaterThan 90
         count FuzzLabel.InotifyReadFinish |> shouldBeGreaterThan 63
         count FuzzLabel.LevelWakesNextSleeper |> shouldBeGreaterThan 126
+        count FuzzLabel.LevelReportedToNextSleeper |> shouldBeGreaterThan 121
 
         let crossWakes (kind : string) : int = count (FuzzLabel.CrossWakeKind kind)
 

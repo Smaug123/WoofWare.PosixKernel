@@ -2,231 +2,237 @@
 # fixed sample (CoverageSample's seed, the first 1500 cases) reached each label (labelText), as
 # the library ran them when this file was written. first-last<TAB>label<TAB>count, the range
 # inclusive.
-0-249	Accept	163
-0-249	Call	14561
-0-249	ConnectionFinish	63
-0-249	ConnectionReadPark	114
-0-249	ConnectionWritePark	40
+0-249	Accept	180
+0-249	Call	14762
+0-249	ConnectionFinish	57
+0-249	ConnectionReadPark	122
+0-249	ConnectionWritePark	42
 0-249	CrossAddressInUse	67
-0-249	CrossConnect	361
-0-249	CrossQueuedClientReset	56
-0-249	CrossRead	140
-0-249	CrossRmDirOfStanding	44
-0-249	CrossWake	326
-0-249	CrossWakeKind AcceptQueueNonEmpty	67
+0-249	CrossConnect	395
+0-249	CrossQueuedClientReset	55
+0-249	CrossRead	138
+0-249	CrossRmDirOfStanding	43
+0-249	CrossWake	341
+0-249	CrossWakeKind AcceptQueueNonEmpty	64
 0-249	CrossWakeKind ConnectionReadable	59
 0-249	CrossWakeKind ConnectionWritable	29
 0-249	CrossWakeKind DescriptorReady	28
 0-249	CrossWakeKind EpollEventDeliverable	49
-0-249	CrossWakeKind FlockGrantable	28
+0-249	CrossWakeKind FlockGrantable	27
 0-249	CrossWakeKind InotifyRecordQueued	32
-0-249	CrossWakeKind KqueueEventDeliverable	31
-0-249	CrossWakeKind KqueuePollReportable	33
-0-249	DarwinPollPark	82
-0-249	EndOfFile	114
+0-249	CrossWakeKind KqueueEventDeliverable	124
+0-249	CrossWakeKind KqueuePollReportable	23
+0-249	DarwinPollPark	77
+0-249	EndOfFile	105
 0-249	EpollAdd	69
-0-249	Exit	165
-0-249	Finish	373
+0-249	Exit	157
+0-249	Finish	458
 0-249	InotifyReadFinish	22
 0-249	InotifyReadPark	47
 0-249	InotifyRecordRead	34
-0-249	KeventAdd	101
-0-249	KeventPark	75
+0-249	KeventAdd	107
+0-249	KeventPark	164
+0-249	LevelReportedToNextSleeper	65
 0-249	LevelWakesNextSleeper	57
-0-249	Park	984
-0-249	QueuedClientReset	59
+0-249	Park	1106
+0-249	QueuedClientReset	57
 0-249	QueuedClientResetWakesRead	31
-0-249	Refusal	104
-0-249	Reset	66
-0-249	ShortWrite	48
+0-249	Refusal	75
+0-249	Reset	69
+0-249	ShortWrite	51
 0-249	SignalDeath	47
-250-499	Accept	200
-250-499	Call	14006
-250-499	ConnectionFinish	67
-250-499	ConnectionReadPark	146
-250-499	ConnectionWritePark	23
-250-499	CrossAddressInUse	100
-250-499	CrossConnect	370
-250-499	CrossQueuedClientReset	71
-250-499	CrossRead	106
+250-499	Accept	196
+250-499	Call	14314
+250-499	ConnectionFinish	58
+250-499	ConnectionReadPark	122
+250-499	ConnectionWritePark	26
+250-499	CrossAddressInUse	92
+250-499	CrossConnect	373
+250-499	CrossQueuedClientReset	67
+250-499	CrossRead	121
 250-499	CrossRmDirOfStanding	37
-250-499	CrossWake	320
-250-499	CrossWakeKind AcceptQueueNonEmpty	81
-250-499	CrossWakeKind ConnectionReadable	77
+250-499	CrossWake	312
+250-499	CrossWakeKind AcceptQueueNonEmpty	70
+250-499	CrossWakeKind ConnectionReadable	61
 250-499	CrossWakeKind ConnectionWritable	10
 250-499	CrossWakeKind DescriptorReady	13
 250-499	CrossWakeKind EpollEventDeliverable	62
 250-499	CrossWakeKind FlockGrantable	18
 250-499	CrossWakeKind InotifyRecordQueued	30
-250-499	CrossWakeKind KqueueEventDeliverable	42
-250-499	CrossWakeKind KqueuePollReportable	20
-250-499	DarwinPollPark	67
-250-499	EndOfFile	150
+250-499	CrossWakeKind KqueueEventDeliverable	110
+250-499	CrossWakeKind KqueuePollReportable	19
+250-499	DarwinPollPark	56
+250-499	EndOfFile	118
 250-499	EpollAdd	64
-250-499	Exit	172
-250-499	Finish	382
+250-499	Exit	171
+250-499	Finish	475
 250-499	InotifyReadFinish	28
 250-499	InotifyReadPark	48
 250-499	InotifyRecordRead	40
-250-499	KeventAdd	87
-250-499	KeventPark	93
+250-499	KeventAdd	95
+250-499	KeventPark	151
+250-499	LevelReportedToNextSleeper	54
 250-499	LevelWakesNextSleeper	76
-250-499	Park	1022
-250-499	QueuedClientReset	77
-250-499	QueuedClientResetWakesRead	35
-250-499	Refusal	88
-250-499	Reset	71
-250-499	ShortWrite	65
-250-499	SignalDeath	55
-500-749	Accept	187
-500-749	Call	14270
-500-749	ConnectionFinish	56
-500-749	ConnectionReadPark	137
-500-749	ConnectionWritePark	39
-500-749	CrossAddressInUse	81
-500-749	CrossConnect	371
-500-749	CrossQueuedClientReset	67
-500-749	CrossRead	127
-500-749	CrossRmDirOfStanding	39
-500-749	CrossWake	316
-500-749	CrossWakeKind AcceptQueueNonEmpty	72
+250-499	Park	1085
+250-499	QueuedClientReset	71
+250-499	QueuedClientResetWakesRead	28
+250-499	Refusal	97
+250-499	Reset	77
+250-499	ShortWrite	63
+250-499	SignalDeath	51
+500-749	Accept	185
+500-749	Call	14533
+500-749	ConnectionFinish	55
+500-749	ConnectionReadPark	126
+500-749	ConnectionWritePark	37
+500-749	CrossAddressInUse	84
+500-749	CrossConnect	391
+500-749	CrossQueuedClientReset	65
+500-749	CrossRead	122
+500-749	CrossRmDirOfStanding	37
+500-749	CrossWake	328
+500-749	CrossWakeKind AcceptQueueNonEmpty	65
 500-749	CrossWakeKind ConnectionReadable	55
 500-749	CrossWakeKind ConnectionWritable	25
 500-749	CrossWakeKind DescriptorReady	12
 500-749	CrossWakeKind EpollEventDeliverable	48
-500-749	CrossWakeKind FlockGrantable	37
+500-749	CrossWakeKind FlockGrantable	21
 500-749	CrossWakeKind InotifyRecordQueued	34
-500-749	CrossWakeKind KqueueEventDeliverable	33
-500-749	CrossWakeKind KqueuePollReportable	28
-500-749	DarwinPollPark	76
-500-749	EndOfFile	140
+500-749	CrossWakeKind KqueueEventDeliverable	138
+500-749	CrossWakeKind KqueuePollReportable	24
+500-749	DarwinPollPark	95
+500-749	EndOfFile	143
 500-749	EpollAdd	51
 500-749	Exit	161
-500-749	Finish	354
+500-749	Finish	486
 500-749	InotifyReadFinish	32
 500-749	InotifyReadPark	44
 500-749	InotifyRecordRead	36
-500-749	KeventAdd	97
-500-749	KeventPark	82
+500-749	KeventAdd	111
+500-749	KeventPark	170
+500-749	LevelReportedToNextSleeper	71
 500-749	LevelWakesNextSleeper	66
-500-749	Park	987
-500-749	QueuedClientReset	68
-500-749	QueuedClientResetWakesRead	40
-500-749	Refusal	106
-500-749	Reset	73
-500-749	ShortWrite	55
-500-749	SignalDeath	48
-750-999	Accept	158
-750-999	Call	13238
-750-999	ConnectionFinish	57
-750-999	ConnectionReadPark	139
-750-999	ConnectionWritePark	26
-750-999	CrossAddressInUse	73
-750-999	CrossConnect	350
-750-999	CrossQueuedClientReset	57
-750-999	CrossRead	111
-750-999	CrossRmDirOfStanding	33
-750-999	CrossWake	300
-750-999	CrossWakeKind AcceptQueueNonEmpty	69
-750-999	CrossWakeKind ConnectionReadable	62
-750-999	CrossWakeKind ConnectionWritable	11
+500-749	Park	1098
+500-749	QueuedClientReset	67
+500-749	QueuedClientResetWakesRead	37
+500-749	Refusal	99
+500-749	Reset	82
+500-749	ShortWrite	52
+500-749	SignalDeath	43
+750-999	Accept	161
+750-999	Call	13629
+750-999	ConnectionFinish	60
+750-999	ConnectionReadPark	126
+750-999	ConnectionWritePark	30
+750-999	CrossAddressInUse	69
+750-999	CrossConnect	371
+750-999	CrossQueuedClientReset	68
+750-999	CrossRead	92
+750-999	CrossRmDirOfStanding	36
+750-999	CrossWake	292
+750-999	CrossWakeKind AcceptQueueNonEmpty	49
+750-999	CrossWakeKind ConnectionReadable	54
+750-999	CrossWakeKind ConnectionWritable	13
 750-999	CrossWakeKind DescriptorReady	12
 750-999	CrossWakeKind EpollEventDeliverable	62
-750-999	CrossWakeKind FlockGrantable	25
+750-999	CrossWakeKind FlockGrantable	22
 750-999	CrossWakeKind InotifyRecordQueued	25
-750-999	CrossWakeKind KqueueEventDeliverable	39
-750-999	CrossWakeKind KqueuePollReportable	25
-750-999	DarwinPollPark	95
+750-999	CrossWakeKind KqueueEventDeliverable	114
+750-999	CrossWakeKind KqueuePollReportable	24
+750-999	DarwinPollPark	89
 750-999	EndOfFile	118
 750-999	EpollAdd	68
 750-999	Exit	152
-750-999	Finish	345
+750-999	Finish	449
 750-999	InotifyReadFinish	27
 750-999	InotifyReadPark	38
 750-999	InotifyRecordRead	24
-750-999	KeventAdd	108
-750-999	KeventPark	85
+750-999	KeventAdd	114
+750-999	KeventPark	165
+750-999	LevelReportedToNextSleeper	59
 750-999	LevelWakesNextSleeper	64
-750-999	Park	953
-750-999	QueuedClientReset	59
+750-999	Park	1049
+750-999	QueuedClientReset	70
 750-999	QueuedClientResetWakesRead	30
-750-999	Refusal	116
-750-999	Reset	67
-750-999	ShortWrite	49
-750-999	SignalDeath	41
-1000-1249	Accept	170
-1000-1249	Call	13848
-1000-1249	ConnectionFinish	70
-1000-1249	ConnectionReadPark	133
+750-999	Refusal	104
+750-999	Reset	77
+750-999	ShortWrite	50
+750-999	SignalDeath	39
+1000-1249	Accept	184
+1000-1249	Call	13803
+1000-1249	ConnectionFinish	62
+1000-1249	ConnectionReadPark	132
 1000-1249	ConnectionWritePark	28
-1000-1249	CrossAddressInUse	69
-1000-1249	CrossConnect	344
-1000-1249	CrossQueuedClientReset	72
-1000-1249	CrossRead	87
-1000-1249	CrossRmDirOfStanding	34
-1000-1249	CrossWake	296
-1000-1249	CrossWakeKind AcceptQueueNonEmpty	70
-1000-1249	CrossWakeKind ConnectionReadable	67
+1000-1249	CrossAddressInUse	67
+1000-1249	CrossConnect	380
+1000-1249	CrossQueuedClientReset	78
+1000-1249	CrossRead	82
+1000-1249	CrossRmDirOfStanding	40
+1000-1249	CrossWake	320
+1000-1249	CrossWakeKind AcceptQueueNonEmpty	68
+1000-1249	CrossWakeKind ConnectionReadable	66
 1000-1249	CrossWakeKind ConnectionWritable	17
 1000-1249	CrossWakeKind DescriptorReady	23
 1000-1249	CrossWakeKind EpollEventDeliverable	49
-1000-1249	CrossWakeKind FlockGrantable	20
+1000-1249	CrossWakeKind FlockGrantable	19
 1000-1249	CrossWakeKind InotifyRecordQueued	32
-1000-1249	CrossWakeKind KqueueEventDeliverable	30
-1000-1249	CrossWakeKind KqueuePollReportable	29
-1000-1249	DarwinPollPark	71
-1000-1249	EndOfFile	107
+1000-1249	CrossWakeKind KqueueEventDeliverable	120
+1000-1249	CrossWakeKind KqueuePollReportable	25
+1000-1249	DarwinPollPark	77
+1000-1249	EndOfFile	111
 1000-1249	EpollAdd	49
-1000-1249	Exit	136
-1000-1249	Finish	335
+1000-1249	Exit	145
+1000-1249	Finish	443
 1000-1249	InotifyReadFinish	27
 1000-1249	InotifyReadPark	47
 1000-1249	InotifyRecordRead	44
-1000-1249	KeventAdd	93
-1000-1249	KeventPark	75
+1000-1249	KeventAdd	96
+1000-1249	KeventPark	164
+1000-1249	LevelReportedToNextSleeper	64
 1000-1249	LevelWakesNextSleeper	54
-1000-1249	Park	908
-1000-1249	QueuedClientReset	78
-1000-1249	QueuedClientResetWakesRead	37
-1000-1249	Refusal	82
-1000-1249	Reset	65
-1000-1249	ShortWrite	49
+1000-1249	Park	1046
+1000-1249	QueuedClientReset	84
+1000-1249	QueuedClientResetWakesRead	38
+1000-1249	Refusal	72
+1000-1249	Reset	73
+1000-1249	ShortWrite	50
 1000-1249	SignalDeath	33
-1250-1499	Accept	190
-1250-1499	Call	14038
-1250-1499	ConnectionFinish	59
-1250-1499	ConnectionReadPark	142
+1250-1499	Accept	192
+1250-1499	Call	14335
+1250-1499	ConnectionFinish	55
+1250-1499	ConnectionReadPark	137
 1250-1499	ConnectionWritePark	26
-1250-1499	CrossAddressInUse	97
-1250-1499	CrossConnect	365
-1250-1499	CrossQueuedClientReset	70
-1250-1499	CrossRead	141
-1250-1499	CrossRmDirOfStanding	25
-1250-1499	CrossWake	321
-1250-1499	CrossWakeKind AcceptQueueNonEmpty	81
-1250-1499	CrossWakeKind ConnectionReadable	67
-1250-1499	CrossWakeKind ConnectionWritable	14
+1250-1499	CrossAddressInUse	92
+1250-1499	CrossConnect	383
+1250-1499	CrossQueuedClientReset	64
+1250-1499	CrossRead	132
+1250-1499	CrossRmDirOfStanding	22
+1250-1499	CrossWake	336
+1250-1499	CrossWakeKind AcceptQueueNonEmpty	69
+1250-1499	CrossWakeKind ConnectionReadable	65
+1250-1499	CrossWakeKind ConnectionWritable	15
 1250-1499	CrossWakeKind DescriptorReady	17
 1250-1499	CrossWakeKind EpollEventDeliverable	63
 1250-1499	CrossWakeKind FlockGrantable	37
 1250-1499	CrossWakeKind InotifyRecordQueued	25
-1250-1499	CrossWakeKind KqueueEventDeliverable	32
-1250-1499	CrossWakeKind KqueuePollReportable	18
-1250-1499	DarwinPollPark	62
-1250-1499	EndOfFile	123
+1250-1499	CrossWakeKind KqueueEventDeliverable	112
+1250-1499	CrossWakeKind KqueuePollReportable	19
+1250-1499	DarwinPollPark	68
+1250-1499	EndOfFile	102
 1250-1499	EpollAdd	74
-1250-1499	Exit	168
-1250-1499	Finish	349
+1250-1499	Exit	155
+1250-1499	Finish	453
 1250-1499	InotifyReadFinish	26
 1250-1499	InotifyReadPark	40
 1250-1499	InotifyRecordRead	44
-1250-1499	KeventAdd	112
-1250-1499	KeventPark	69
+1250-1499	KeventAdd	95
+1250-1499	KeventPark	155
+1250-1499	LevelReportedToNextSleeper	52
 1250-1499	LevelWakesNextSleeper	61
-1250-1499	Park	1040
-1250-1499	QueuedClientReset	74
-1250-1499	QueuedClientResetWakesRead	37
-1250-1499	Refusal	97
-1250-1499	Reset	77
-1250-1499	ShortWrite	57
-1250-1499	SignalDeath	45
+1250-1499	Park	1135
+1250-1499	QueuedClientReset	68
+1250-1499	QueuedClientResetWakesRead	30
+1250-1499	Refusal	85
+1250-1499	Reset	65
+1250-1499	ShortWrite	53
+1250-1499	SignalDeath	47
