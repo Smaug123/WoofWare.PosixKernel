@@ -352,11 +352,17 @@ module TestSocketType =
 
     [<Test>]
     let ``setting any of them is refused, and Linux has no proc_pidfdinfo`` () : unit =
-        for _, model in platforms do
+        for platform, model in platforms do
             let fd, system =
                 NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Default (fresh model)
 
-            for option in [ "SO_TYPE" ; "SO_ACCEPTCONN" ] do
+            let measured = rows "S" platform
+            measured.Length |> shouldEqual (if platform = "linux" then 4 else 2)
+
+            for row in measured do
+                let option = row.Head
+                List.item 1 row |> shouldEqual "ENOPROTOOPT"
+
                 match
                     UnixSocket.trySetsockopt
                         (Callers.leader system)
@@ -367,7 +373,7 @@ module TestSocketType =
                         4u
                         system
                 with
-                | Error (SocketOptionRefusal.UnmodelledOption _) -> ()
+                | Error (SocketOptionRefusal.SetOfFixedOption _) -> ()
                 | other -> failwith $"%s{option}: %A{other}"
 
         let system = fresh SimulatedUnixPlatform.linuxArm64

@@ -313,6 +313,10 @@ type internal SocketOptionRefusal =
     /// does not know. These are options a real kernel does know, or numbers this
     /// library has not measured a real kernel's answer for.
     | UnmodelledOption of socket : SocketId * level : int * optionName : int
+    /// A `setsockopt` of an option that only `getsockopt` has. Both flavours
+    /// answer `ENOPROTOOPT` (measured, `docs/probes/socket-type`), but where that
+    /// comes among the call's other checks has not been.
+    | SetOfFixedOption of socket : SocketId * level : int * optionName : int
     /// A buffer the call reaches has no answer at the step it is reached.
     | Buffer of BufferRefusal
     /// A Linux `SO_LINGER` set turning lingering on with a negative `l_linger`.
@@ -356,6 +360,8 @@ module internal SocketOptionRefusal =
         | SocketOptionRefusal.Buffer refusal -> BufferRefusal.describe refusal
         | SocketOptionRefusal.UnmodelledOption (socket, level, optionName) ->
             $"socket %O{socket} was asked about option %d{optionName} at level %d{level}. This kernel models SO_REUSEADDR, SO_LINGER (and Darwin's SO_LINGER_SEC) at SOL_SOCKET, TCP_NODELAY at IPPROTO_TCP and IPV6_V6ONLY at IPPROTO_IPV6 for setsockopt(2) and getsockopt(2), and SO_ERROR, SO_TYPE, SO_ACCEPTCONN and Linux's SO_DOMAIN and SO_PROTOCOL at SOL_SOCKET for getsockopt(2) alone. A real kernel either knows this option, in which case its value is socket state nothing here holds, or answers an errno nobody has measured for it; ENOPROTOOPT would be a guess either way. Model the option before asking for it."
+        | SocketOptionRefusal.SetOfFixedOption (socket, level, optionName) ->
+            $"socket %O{socket} was asked to set option %d{optionName} at level %d{level}, which states a fact about the socket that nothing changes. A real kernel answers ENOPROTOOPT, but this library has not measured whether it does so before or after it looks at the option's value and length, so it cannot say which failure a call with several has."
         | SocketOptionRefusal.LinuxReuseAddressInTimeWait socket ->
             $"socket %O{socket} is one end of a TCP connection in TIME_WAIT, and the call would change its SO_REUSEADDR. Measured on Linux, a bind of the endpoint is judged by the flag the end had when it entered TIME_WAIT, whether the socket stays open or closes, and a later change does not reach it. This kernel does not keep that copy: it judges the end by the socket's flag, which agrees only while the flag is unchanged."
         | SocketOptionRefusal.Ipv6OnlyOnGivenBackPort socket ->
@@ -367,6 +373,7 @@ module internal SocketOptionRefusal =
     let kind (refusal : SocketOptionRefusal) : RefusalKind =
         match refusal with
         | SocketOptionRefusal.UnmodelledOption _ -> RefusalKind.Unmodelled
+        | SocketOptionRefusal.SetOfFixedOption _ -> RefusalKind.Unmodelled
         | SocketOptionRefusal.Buffer refusal -> BufferRefusal.kind refusal
         | SocketOptionRefusal.NegativeLingerTime _ -> RefusalKind.Unmodelled
         | SocketOptionRefusal.LinuxReuseAddressInTimeWait _ -> RefusalKind.Unmodelled
@@ -2672,8 +2679,9 @@ module UnixSocket =
 
         match decodeOption platform level optionName with
         | None
-        | Some (ModelledOption.Error | ModelledOption.Type | ModelledOption.AcceptsConnections | ModelledOption.Domain | ModelledOption.Protocol) ->
-            Error (SocketOptionRefusal.UnmodelledOption (socketId, level, optionName))
+        | Some ModelledOption.Error -> Error (SocketOptionRefusal.UnmodelledOption (socketId, level, optionName))
+        | Some (ModelledOption.Type | ModelledOption.AcceptsConnections | ModelledOption.Domain | ModelledOption.Protocol) ->
+            Error (SocketOptionRefusal.SetOfFixedOption (socketId, level, optionName))
         | Some option ->
 
         let socket = UnixMachineState.socket socketId system.Machine
@@ -3853,18 +3861,17 @@ module UnixSocket =
             (tryProcPidFdSocketInfoIn fd)
             system
 
-    /// <summary>
-    /// Darwin's <c>proc_pidfdinfo(getpid(), fd, PROC_PIDFDSOCKETINFO, ...)</c>: what the caller's
-    /// descriptor <c>fd</c> says its socket is.
-    /// </summary>
-    /// <remarks>
-    /// A descriptor the process does not have open is <c>EBADF</c>, and one that is not a socket is
-    /// <c>ENOTSOCK</c>.
-    /// <para />
-    /// This function takes no buffer: the client stores the answer in the process's, whose size the
-    /// client checks. It answers for the calling process's descriptors alone.
-    /// </remarks>
-    /// <exception cref="T:System.PlatformNotSupportedException">This flavour has no such call: only Darwin does.</exception>
+    /// Darwin's `proc_pidfdinfo(getpid(), fd, PROC_PIDFDSOCKETINFO, ...)`: what
+    /// the caller's descriptor `fd` says its socket is.
+    ///
+    /// A descriptor the process does not have open is `EBADF`, and one that is not
+    /// a socket is `ENOTSOCK`.
+    ///
+    /// This function takes no buffer: the client stores the answer in the
+    /// process's, whose size the client checks. It answers for the calling
+    /// process's descriptors alone.
+    ///
+    /// Throws `PlatformNotSupportedException` on Linux, which has no such call.
     let procPidFdSocketInfo<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
