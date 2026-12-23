@@ -7,7 +7,8 @@ open FsUnitTyped
 open NUnit.Framework
 open WoofWare.PosixKernel
 
-/// `getcwd(3)`: the rows `docs/probes/getcwd` measured, replayed on the probe's directories.
+/// `getcwd(3)`: the rows `docs/probes/getcwd` measured, replayed on the probe's directories, but for
+/// most of section V's, whose mounted filesystem the model has nothing like.
 [<TestFixture>]
 [<Parallelizable(ParallelScope.All)>]
 module TestGetCwd =
@@ -131,6 +132,26 @@ module TestGetCwd =
             else
                 "?"
 
+    /// The capacities a row has answers for, in order.
+    let private capacities (platform : SimulatedUnixPlatform) (path : string) : uint64 list =
+        let limit =
+            uint64 (PathLimits.pathMaxBytes (SimulatedUnixPlatform.pathLimits platform))
+
+        let length = uint64 path.Length
+
+        List.concat
+            [
+                [ 0UL .. 24UL ]
+                [
+                    length
+                    length + 1UL
+                    limit - 1UL
+                    limit
+                    limit + 1UL
+                    2UL * limit + 512UL
+                ]
+            ]
+
     /// Hold every capacity of one row to its answers.
     let private replay
         (platform : SimulatedUnixPlatform)
@@ -144,17 +165,7 @@ module TestGetCwd =
             uint64 (PathLimits.pathMaxBytes (SimulatedUnixPlatform.pathLimits platform))
 
         let length = uint64 path.Length
-
-        let capacities =
-            [ 0UL .. 24UL ]
-            @ [
-                length
-                length + 1UL
-                limit - 1UL
-                limit
-                limit + 1UL
-                2UL * limit + 512UL
-            ]
+        let capacities = capacities platform path
 
         answers.Length |> shouldEqual capacities.Length
 
@@ -379,12 +390,12 @@ module TestGetCwd =
                 | _ -> failwith $"%A{row}"
 
     [<Test>]
-    let ``a full descriptor table is refused where Darwin must open a directory`` () : unit =
-        // Section F: with none to spare below its limit, EMFILE at once, and with one, EMFILE when
-        // a climb of more than one directory opens the second. This kernel knows of no limit, and
-        // refuses a call which would need a descriptor at its bound. The root needs none.
+    let ``Darwin with few descriptors to spare answers as measured, and refuses where that was EMFILE`` () : unit =
+        // This kernel knows of no limit, and refuses a call which would put a descriptor at its bound.
         let model = SimulatedUnixPlatform.macOsArm64
         let bound = SimulatedUnixPlatform.descriptorBound model
+        let above = scratch "darwin" + "/f"
+        let inner = above + "/c"
 
         let filled (spare : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             let rec go (system : UnixSystem<int, string, unit>) =
@@ -395,20 +406,37 @@ module TestGetCwd =
 
             go system
 
-        let c = "/f/c"
+        let measured = rows "F" "darwin"
+        measured.Length |> shouldEqual 24
+        let mutable refused = 0
 
-        let outcome (spare : int) (cwd : string) (cMode : string) : string =
-            let system = boot model cwd (tree c [])
-            let system = if cwd = "/" then system else mode c cMode system
+        for row in measured do
+            let spare = int row.Head
 
-            match getcwd 4096UL (filled spare system) with
-            | Ok (answer, _) -> spelled cwd answer
-            | Error (GetCwdRefusal.DescriptorLimit _) -> "refused"
-            | Error other -> failwith $"%A{other}"
+            let path, system =
+                match List.item 1 row with
+                | "/" -> "/", boot model "/" Map.empty
+                | modes ->
+                    match digits modes with
+                    | [ aboveMode ; innerMode ] ->
+                        inner, boot model inner (tree inner []) |> mode inner innerMode |> mode above aboveMode
+                    | _ -> failwith modes
 
-        [
-            for spare in 0..2 do
-                for cwd, cMode in [ "/", "7" ; c, "5" ; c, "1" ] do
-                    yield outcome spare cwd cMode
-        ]
-        |> shouldEqual [ "ok" ; "refused" ; "refused" ; "ok" ; "ok" ; "refused" ; "ok" ; "ok" ; "ok" ]
+            let system = filled spare system
+
+            for capacity, expected in List.zip (capacities model path) (List.skip 2 row) do
+                let label = $"F %d{spare} %s{List.item 1 row} at capacity %d{capacity}"
+
+                match getcwd capacity system with
+                | Error (GetCwdRefusal.DescriptorLimit _) when expected = "EMFILE" -> refused <- refused + 1
+                | Ok (answer, _) when expected <> "EMFILE" ->
+                    if spelled path answer <> expected then
+                        failwith $"%s{label}: measured %s{expected}, got %s{spelled path answer}"
+                | other -> failwith $"%s{label}: measured %s{expected}, got %A{other}"
+
+        // Every one of the probe's EMFILEs.
+        refused
+        |> shouldEqual (
+            measured
+            |> List.sumBy (List.filter (fun answer -> answer = "EMFILE") >> List.length)
+        )

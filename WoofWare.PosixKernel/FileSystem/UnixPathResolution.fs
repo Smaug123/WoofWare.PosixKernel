@@ -3280,18 +3280,9 @@ module UnixPathResolution =
             let atStart = path.IsEmpty
             let isMountedRoot = VirtualFileSystem.mountedRootOf current vfs = Some current
 
-            // The next directory up is opened as "..", from the last one opened.
-            // Measured (section V, where the covered directory was 0755), that
-            // asks nothing of the root of a mounted filesystem.
-            if
-                not atStart
-                && not isMountedRoot
-                && not (allows AccessRequest.SearchDirectory current)
-            then
-                fail UnixError.EACCES system
-            else
-
-            // It is still open while the one above it is being opened.
+            // The next directory up is opened as "..", from the last one opened, which
+            // stays open meanwhile. The descriptor is allocated before anything is
+            // looked up (measured, section F).
             match
                 FileDescriptorRegistry.room
                     (SimulatedUnixPlatform.descriptorBound system.Machine.UnixPlatform)
@@ -3301,6 +3292,16 @@ module UnixPathResolution =
             with
             | Error refusal -> Error (GetCwdRefusal.DescriptorLimit refusal)
             | Ok () ->
+
+            // Measured (section V, where the covered directory was 0755), looking ".."
+            // up asks nothing of the root of a mounted filesystem.
+            if
+                not atStart
+                && not isMountedRoot
+                && not (allows AccessRequest.SearchDirectory current)
+            then
+                fail UnixError.EACCES system
+            else
 
             let parent = (snd (directoryOnTheWay current vfs)).Parent
 

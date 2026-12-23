@@ -19,8 +19,9 @@
 //   X  the current directory is /, /dev and /dev/fd. Columns: the path.
 //   L  paths of about PATH_MAX bytes. Columns: the length, and the owner's mode
 //      of the directory above.
-//   F  a process with a given number of descriptors to spare. Columns: how
-//      many, how far below / the current directory is, and its owner's mode.
+//   F  a process with a given number of descriptors to spare, whose current
+//      directory is f/c in the scratch directory, or /. Columns: how many, and
+//      the modes of f and c, or "/".
 //   S  as R, where p also holds something: a file, a directory or a link to a
 //      directory. Columns: what, and the modes of p and c.
 //   V  only if a second directory is given, which another filesystem is mounted
@@ -275,18 +276,27 @@ static void section_f(void) {
     struct rlimit before;
     int r = getrlimit(RLIMIT_NOFILE, &before);
     if (r != 0) die("getrlimit");
-    char one[300];
-    snprintf(one, sizeof one, "%s/f", scratch);
-    make(one);
+    char above[300];
+    char inner[320];
+    snprintf(above, sizeof above, "%s/f", scratch);
+    snprintf(inner, sizeof inner, "%s/c", above);
+    make(above);
+    make(inner);
+    static const int modes[][2] = {{5, 5}, {5, 1}, {4, 5}, {4, 1}, {1, 1}};
     for (int spare = 0; spare <= 3; spare++)
-        for (int digit = 5; digit >= 1; digit -= 4) {
+        for (int m = 0; m <= 5; m++) {
             // Each descriptor below the limit is open but for the last `spare`.
             struct rlimit limit = before;
             limit.rlim_cur = 20;
             r = setrlimit(RLIMIT_NOFILE, &limit);
             if (r != 0) die("setrlimit");
-            enter(one);
-            mode(one, digit);
+            if (m < 5) {
+                enter(inner);
+                mode(inner, modes[m][1]);
+                mode(above, modes[m][0]);
+            } else {
+                enter("/");
+            }
             int fds[32];
             int count = 0;
             for (;;) {
@@ -299,16 +309,19 @@ static void section_f(void) {
                 count--;
                 close(fds[count]);
             }
-            printf("F %d f %d", spare, digit);
-            answers(one);
-            enter("/");
-            printf("F %d / %d", spare, digit);
-            answers("/");
+            if (m < 5) {
+                printf("F %d %d%d", spare, modes[m][0], modes[m][1]);
+                answers(inner);
+            } else {
+                printf("F %d /", spare);
+                answers("/");
+            }
             while (count > 0) {
                 count--;
                 close(fds[count]);
             }
-            mode(one, 7);
+            mode(above, 7);
+            mode(inner, 7);
             r = setrlimit(RLIMIT_NOFILE, &before);
             if (r != 0) die("setrlimit back");
         }
