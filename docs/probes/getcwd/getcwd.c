@@ -301,9 +301,15 @@ static void section_f(void) {
             int count = 0;
             for (;;) {
                 int fd = dup(0);
+                int error = errno;
+                if (fd < 0 && error != EMFILE) die("dup");
                 if (fd < 0) break;
                 fds[count] = fd;
                 count++;
+            }
+            if (count < spare) {
+                fprintf(stderr, "getcwd: only %d descriptors to spare\n", count);
+                exit(2);
             }
             for (int i = 0; i < spare; i++) {
                 count--;
@@ -455,8 +461,16 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: getcwd <empty directory> [<mount point>]\n");
         return 2;
     }
-    char *real = realpath(argv[1], scratch);
+    char *real = realpath(argv[1], NULL);
     if (real == NULL) die(argv[1]);
+    // Every fixture's path below fits the arrays that hold it if this does.
+    size_t length = strlen(real);
+    if (length > 200) {
+        fprintf(stderr, "getcwd: %s: its path is longer than 200 bytes\n", real);
+        return 2;
+    }
+    memcpy(scratch, real, length + 1);
+    free(real);
     struct utsname u;
     int r = uname(&u);
     if (r != 0) die("uname");

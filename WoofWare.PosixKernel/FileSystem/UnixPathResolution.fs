@@ -3476,7 +3476,7 @@ module UnixPathResolution =
             // never reaches the length comparison.
             Ok (GetCwdAnswer.Failed UnixError.ENOENT, system)
         | SimulatedUnixFlavour.Linux, Some path ->
-            let length = (terminated path).Length
+            let length = UnixByteString.length (AbsoluteUnixPath.toByteString path) + 1
 
             if length > PathLimits.pathMaxBytes (SimulatedUnixPlatform.pathLimits system.Machine.UnixPlatform) then
                 Error (GetCwdRefusal.LongerThanLinuxReports length)
