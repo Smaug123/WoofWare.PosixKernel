@@ -5109,6 +5109,8 @@ WoofWare.PosixKernel.SimulatedUnixPlatformModule.assertValid [static method]: st
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.bindableEntryNames [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.BindableEntryNames
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.bindFaultOrder [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.BindFault list
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.bindV6FaultOrder [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.BindFault list
+WoofWare.PosixKernel.SimulatedUnixPlatformModule.clockTicksPerSecond [static property]: [read-only] int
+WoofWare.PosixKernel.SimulatedUnixPlatformModule.controlMessageSpace [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> int -> System.Int64
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.create [static method]: WoofWare.PosixKernel.SimulatedUnixKernel -> WoofWare.PosixKernel.SimulatedUnixArchitecture -> WoofWare.PosixKernel.SimulatedPageSize -> string -> Microsoft.FSharp.Core.FSharpResult<WoofWare.PosixKernel.SimulatedUnixPlatform, WoofWare.PosixKernel.SimulatedUnixPlatformError>
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.createOrFail [static method]: string -> WoofWare.PosixKernel.SimulatedUnixKernel -> WoofWare.PosixKernel.SimulatedUnixArchitecture -> WoofWare.PosixKernel.SimulatedPageSize -> string -> WoofWare.PosixKernel.SimulatedUnixPlatform
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.creatingOpenRules [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.CreatingOpenRules
@@ -5117,14 +5119,18 @@ WoofWare.PosixKernel.SimulatedUnixPlatformModule.decodeSockaddrFamily [static me
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.describe [static method]: WoofWare.PosixKernel.SimulatedUnixReleaseError -> string
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.describeError [static method]: WoofWare.PosixKernel.SimulatedUnixPlatformError -> string
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.descriptorBound [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> int
+WoofWare.PosixKernel.SimulatedUnixPlatformModule.deviceNumber [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> System.Int64 -> WoofWare.PosixKernel.DeviceNumber
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.encodeCInt [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> int -> System.Byte []
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.encodeInternetSockaddr [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.Ipv4Endpoint -> System.Byte []
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.encodeInternetV6Sockaddr [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.Ipv6Endpoint -> System.Byte []
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.encodeSockaddrFamily [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> int -> System.Byte []
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.finalNameTrailingSeparator [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.TrailingSeparatorPolicy
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.flavour [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.SimulatedUnixFlavour
+WoofWare.PosixKernel.SimulatedUnixPlatformModule.get_clockTicksPerSecond [static method]: unit -> int
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.get_internetAddressFamily [static method]: unit -> int
+WoofWare.PosixKernel.SimulatedUnixPlatformModule.get_internetPacketInformationSize [static method]: unit -> int
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.get_internetSocketAddressSize [static method]: unit -> int
+WoofWare.PosixKernel.SimulatedUnixPlatformModule.get_internetV6PacketInformationSize [static method]: unit -> int
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.get_internetV6SocketAddressSize [static method]: unit -> int
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.get_linuxArm64 [static method]: unit -> WoofWare.PosixKernel.SimulatedUnixPlatform
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.get_linuxX64 [static method]: unit -> WoofWare.PosixKernel.SimulatedUnixPlatform
@@ -5132,12 +5138,15 @@ WoofWare.PosixKernel.SimulatedUnixPlatformModule.get_macOsArm64 [static method]:
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.get_maximumDarwinSocketAddressLength [static method]: unit -> int
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.get_maximumSocketAddressSize [static method]: unit -> int
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.get_minimumInternetV6SocketAddressLength [static method]: unit -> int
+WoofWare.PosixKernel.SimulatedUnixPlatformModule.get_unixSocketPathOffset [static method]: unit -> int
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.getCwdDestinationFault [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.GetCwdDestinationFault
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.getSockNameFaultLength [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.GetSockNameFaultLength
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.groupListReport [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.GroupListReport
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.internetAddressFamily [static property]: [read-only] int
+WoofWare.PosixKernel.SimulatedUnixPlatformModule.internetPacketInformationSize [static property]: [read-only] int
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.internetSocketAddressSize [static property]: [read-only] int
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.internetV6AddressFamily [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> int
+WoofWare.PosixKernel.SimulatedUnixPlatformModule.internetV6PacketInformationSize [static property]: [read-only] int
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.internetV6SocketAddressSize [static property]: [read-only] int
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.ipv6OnlyBindError [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.UnixError
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.ipv6OnlyConnectError [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.UnixError
@@ -5152,6 +5161,7 @@ WoofWare.PosixKernel.SimulatedUnixPlatformModule.linkRules [static method]: Woof
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.linuxArm64 [static property]: [read-only] WoofWare.PosixKernel.SimulatedUnixPlatform
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.linuxX64 [static property]: [read-only] WoofWare.PosixKernel.SimulatedUnixPlatform
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.macOsArm64 [static property]: [read-only] WoofWare.PosixKernel.SimulatedUnixPlatform
+WoofWare.PosixKernel.SimulatedUnixPlatformModule.makedev [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.DeviceNumber -> System.Int64
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.maximumDarwinSocketAddressLength [static property]: [read-only] int
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.maximumSocketAddressSize [static property]: [read-only] int
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.minimumInternetV6SocketAddressLength [static property]: [read-only] int
@@ -5191,6 +5201,9 @@ WoofWare.PosixKernel.SimulatedUnixPlatformModule.tcpOptionLevel [static method]:
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.transferCountLimit [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.TransferCountLimit
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.umaskStoredBits [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.PermissionBits
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.unixRelease [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> string
+WoofWare.PosixKernel.SimulatedUnixPlatformModule.unixSocketAddressSize [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> int
+WoofWare.PosixKernel.SimulatedUnixPlatformModule.unixSocketPathOffset [static property]: [read-only] int
+WoofWare.PosixKernel.SimulatedUnixPlatformModule.unixSocketPathSize [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> int
 WoofWare.PosixKernel.SimulatedUnixReleaseError inherit obj, implements WoofWare.PosixKernel.SimulatedUnixReleaseError System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.SimulatedUnixReleaseError System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 3 cases
 WoofWare.PosixKernel.SimulatedUnixReleaseError+NotPrintableAscii inherit WoofWare.PosixKernel.SimulatedUnixReleaseError
 WoofWare.PosixKernel.SimulatedUnixReleaseError+NotPrintableAscii.character [property]: [read-only] char
