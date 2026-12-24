@@ -359,6 +359,60 @@ module TestFileContents =
             FileContents.invariantViolation truncated |> shouldEqual None
 
     [<Test>]
+    let ``storage of an unstated size tells apart only files of no bytes`` () : unit =
+        let ops =
+            Gen.frequency
+                [
+                    3, opGen
+                    2, Gen.constant (Op.Reserve 1L)
+                    2, Gen.constant (Op.Truncate 0L)
+                ]
+            |> Gen.listOf
+            |> Gen.resize 12
+
+        let property (cover : bool * bool -> unit) (ops : Op list) : unit =
+            ((FileContents.empty, FileContents.empty, false), ops)
+            ||> List.fold (fun (given, plain, reserved) op ->
+                let given, plain, reserved =
+                    match op with
+                    | Op.Reserve _ -> FileContents.reserveUntracked given, plain, FileContents.length plain = 0L
+                    | op ->
+                        let plain = apply plain op
+                        apply given op, plain, reserved && FileContents.length plain = 0L
+
+                cover (FileContents.length given > 0L, reserved)
+                FileContents.invariantViolation given |> shouldEqual None
+                FileContents.isReserved given |> shouldEqual reserved
+                (given = plain) |> shouldEqual (not reserved)
+                (compare given plain = 0) |> shouldEqual (not reserved)
+                FileContents.released given |> shouldEqual plain
+                given, plain, reserved
+            )
+            |> ignore<FileContents * FileContents * bool>
+
+        let coverage = CoverageSample.check config (Arb.fromGen ops) property
+
+        for label in [ true, false ; false, true ; false, false ] do
+            if coverage.Count label < 100 then
+                failwith $"the fixed sample reached %A{label} only %d{coverage.Count label} times"
+
+    [<Test>]
+    let ``reserving the start of a file of many pages allocates in proportion to what is asked`` () : unit =
+        let contents =
+            FileContents.ofImmutableArray (ImmutableArray.CreateRange (Array.create (16 * 1024 * 1024) 1uy))
+
+        for length in [ 1L ; int64 page + 1L ] do
+            let before = GC.GetAllocatedBytesForCurrentThread ()
+            let reserved = FileContents.reserve length contents
+            let allocated = GC.GetAllocatedBytesForCurrentThread () - before
+
+            // Visiting all 4096 pages allocates over 100 KB.
+            if allocated > 16L * 1024L then
+                failwith $"reserving %d{length} bytes of a 16 MiB file allocated %d{allocated} bytes"
+
+            reserved |> shouldEqual contents
+
+    [<Test>]
     let ``a write past the end leaves a hole and holds only the pages it touched`` () : unit =
         let contents =
             FileContents.empty

@@ -1184,6 +1184,7 @@ module UnixDescriptor =
                             match change with
                             | FsChange.AttributesChanged _ -> true
                             | FsChange.ContentChanged _
+                            | FsChange.StorageReleased _
                             | FsChange.EntryAdded _
                             | FsChange.EntryRemoved _
                             | FsChange.EntryMoved _

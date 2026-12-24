@@ -1113,7 +1113,12 @@ module VirtualFileSystem =
     /// Create a regular file under `name` in `directory` holding the contents of
     /// the regular file at `source`, with `permissions` and owned by `owner`,
     /// whose `atime`, `mtime`, birth time and `UF_HIDDEN` are `source`'s and
-    /// whose `ctime` is `now`. `source` itself does not change.
+    /// whose `ctime` is `now`. `source` loses any storage it was given ahead of
+    /// its bytes, which the new file does not have either, and otherwise does not
+    /// change.
+    ///
+    /// Reports the storage `source` lost (`FsChange.StorageReleased`), if it did,
+    /// and then the name.
     ///
     /// Partial in `source`, which must name a regular file this filesystem
     /// contains. Fails as `createFile` does when `directory` cannot take the
@@ -1128,32 +1133,11 @@ module VirtualFileSystem =
         (vfs : VirtualFileSystem)
         : Result<InodeNumber * VfsMutation, UnixError>
         =
-        // Measured on APFS (`docs/probes/fallocate`, section L): the storage that the
-        // source had been given ahead of its bytes goes, the clone has none, and
-        // none of the source's times move.
-        let released =
-            { vfs with
-                Inodes =
-                    vfs.Inodes
-                    |> Map.change
-                        source
-                        (Option.map (fun entry ->
-                            match entry.Content with
-                            | InodeContent.RegularFile (contents, permissions) when FileContents.isReserved contents ->
-                                { entry with
-                                    Content = InodeContent.RegularFile (FileContents.released contents, permissions)
-                                }
-                            | _ -> entry
-                        ))
-            }
-
-        let contents, sourceTimes, hidden =
-            match Map.tryFind source released.Inodes with
-            | Some {
-                       Content = InodeContent.RegularFile (contents, _)
-                       Times = times
-                       Hidden = hidden
-                   } -> contents, times, hidden
+        let entry, contents, sourcePermissions =
+            match Map.tryFind source vfs.Inodes with
+            | Some ({
+                        Content = InodeContent.RegularFile (contents, permissions)
+                    } as entry) -> entry, contents, permissions
             | Some _ ->
                 failwith
                     $"VirtualFileSystem.cloneFile: inode %O{source} is not a regular file; only a regular file's contents can be cloned here (this is a bug in the caller)."
@@ -1165,31 +1149,53 @@ module VirtualFileSystem =
         | Error error -> Error error
         | Ok () ->
 
+        // Measured on APFS (`docs/probes/fallocate`, section L): the storage that the
+        // source had been given ahead of its bytes goes, the clone has none, and
+        // none of the source's times move.
+        let contents, beforeClone, sourceChanges =
+            if FileContents.isReserved contents then
+                let contents = FileContents.released contents
+
+                let entry =
+                    { entry with
+                        Content = InodeContent.RegularFile (contents, sourcePermissions)
+                    }
+
+                contents,
+                { vfs with
+                    Inodes = Map.add source entry vfs.Inodes
+                },
+                [ FsChange.StorageReleased source ]
+            else
+                contents, vfs, []
+
         let inode, allocated =
-            allocate (InodeContent.RegularFile (contents, permissions)) owner now released
+            allocate (InodeContent.RegularFile (contents, permissions)) owner now beforeClone
 
         let allocated =
             { allocated with
                 Inodes =
                     Map.change
                         inode
-                        (Option.map (fun entry ->
-                            { entry with
+                        (Option.map (fun made ->
+                            { made with
                                 Times =
                                     {
-                                        Access = sourceTimes.Access
-                                        Modification = sourceTimes.Modification
+                                        Access = entry.Times.Access
+                                        Modification = entry.Times.Modification
                                         StatusChange = now
-                                        Birth = sourceTimes.Birth
+                                        Birth = entry.Times.Birth
                                     }
-                                Hidden = hidden
+                                Hidden = entry.Hidden
                             }
                         ))
                         allocated.Inodes
             }
 
         bind directory name inode now allocated
-        |> Result.map (fun after -> inode, mutation vfs after [ FsChange.EntryAdded (directory, name, inode) ])
+        |> Result.map (fun after ->
+            inode, mutation vfs after (sourceChanges @ [ FsChange.EntryAdded (directory, name, inode) ])
+        )
 
     /// Create a symbolic link holding `target` verbatim, with permission bits
     /// `permissions`, owned by `owner`. Mirrors `symlink(2)`, including that the

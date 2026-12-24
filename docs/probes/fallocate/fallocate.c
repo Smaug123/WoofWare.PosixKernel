@@ -243,17 +243,20 @@ int main(int argc, char **argv) {
         for (int given = 0; given < 2; given++) {
             static char bytes[20000];
             int source = opened("source", O_RDWR | O_CREAT | O_TRUNC);
-            if (write(source, bytes, (size_t)held[i]) != held[i]) die("write");
+            ssize_t wrote = write(source, bytes, (size_t)held[i]);
+            if (wrote != held[i]) die("write");
             if (given && allocate(source, 10000) != 0) die("allocate");
             struct stat before = status(source);
             if (clonefile("source", "clone", 0) != 0) die("clonefile");
             struct stat after = status(source);
             int clone = opened("clone", O_RDONLY);
             struct stat cloned = status(clone);
+            int moved = differs(before.CTIM, after.CTIM);
+            if (differs(before.MTIM, after.MTIM)) moved = 1;
             printf("L %d %d %lld/%lld %lld/%lld %lld/%lld %d\n", held[i], given ? 10000 : 0,
                    (long long)before.st_size, (long long)before.st_blocks, (long long)after.st_size,
                    (long long)after.st_blocks, (long long)cloned.st_size, (long long)cloned.st_blocks,
-                   differs(before.CTIM, after.CTIM) || differs(before.MTIM, after.MTIM));
+                   moved);
             close(source);
             close(clone);
             unlink("source");

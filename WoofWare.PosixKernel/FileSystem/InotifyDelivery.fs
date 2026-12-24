@@ -56,7 +56,8 @@ module internal AttributesSet =
 type internal ChangeNotice =
     /// A change of names: a creation, a link, an unlink, a `rmdir`, a rename,
     /// or an inode forgotten. Its `FsChange.AttributesChanged` are an inode's
-    /// gained or lost links, and it has no `FsChange.ContentChanged`.
+    /// gained or lost links, it has no `FsChange.ContentChanged`, and only a
+    /// clone's has an `FsChange.StorageReleased`.
     | Names
     /// A `setattr` of one inode, which every change it holds is of, setting
     /// `set`, reached `through` a path, or through the name a descriptor was
@@ -172,6 +173,7 @@ module internal InotifyDelivery =
             | FsChange.EntryAdded _
             | FsChange.EntryRemoved _
             | FsChange.EntryMoved _
+            | FsChange.StorageReleased _
             | FsChange.InodeForgotten _ ->
                 failwith
                     $"InotifyDelivery: %s{context} made %A{change}, which is no change of an inode's contents or attributes (this is a bug in this library)."
@@ -306,6 +308,7 @@ module internal InotifyDelivery =
                     | FsChange.EntryRemoved _
                     | FsChange.EntryMoved _
                     | FsChange.ContentChanged _
+                    | FsChange.StorageReleased _
                     | FsChange.AttributesChanged _ -> None
                 )
                 |> Set.ofList
@@ -377,6 +380,10 @@ module internal InotifyDelivery =
                     | FsChange.ContentChanged inode ->
                         failwith
                             $"InotifyDelivery: a change of names changed the contents of inode %O{inode} (this is a bug in this library)."
+                    // Only a Darwin call clones a file, and Darwin has no inotify.
+                    | FsChange.StorageReleased inode ->
+                        failwith
+                            $"InotifyDelivery: a clone released storage inode %O{inode} had been given, on a kernel that has inotify, and what its watches report is not known (this is a bug in this library)."
                     | FsChange.InodeForgotten inode when Set.contains inode gone -> reversed, cookie, gone
                     | FsChange.InodeForgotten inode ->
                         InotifyEffect.WatchesEnd inode :: reversed, cookie, Set.add inode gone

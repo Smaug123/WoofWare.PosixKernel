@@ -15,7 +15,7 @@ open WoofWare.PosixKernel
 [<Parallelizable(ParallelScope.All)>]
 module TestFsChange =
 
-    let private config : Config = Config.QuickThrowOnFailure.WithMaxTest 200
+    let private config : Config = Config.QuickThrowOnFailure.WithMaxTest 300
 
     let private name (s : string) : DirectoryEntryName = DirectoryEntryName.parseOrFail "test" s
 
@@ -89,22 +89,18 @@ module TestFsChange =
             | InodeContent.Fifo _
             | InodeContent.Symlink _ -> false
 
-        /// An inode's content as a diff compares it: a file's bytes as an array,
-        /// because `ImmutableArray` compares by reference.
-        [<RequireQualifiedAccess>]
-        type private ProjectedContent =
-            | File of contents : byte[] * permissions : PermissionBits
-            | Other of InodeContent
+        let private isReserved (inode : Inode) : bool =
+            match inode.Content with
+            | InodeContent.RegularFile (contents, _) -> FileContents.isReserved contents
+            | InodeContent.Directory _
+            | InodeContent.CharacterDevice _
+            | InodeContent.Socket _
+            | InodeContent.Fifo _
+            | InodeContent.Symlink _ -> false
 
         /// Everything about an inode a diff compares.
         let private projection (vfs : VirtualFileSystem) (inode : InodeNumber) (entry : Inode) =
-            let content =
-                match entry.Content with
-                | InodeContent.RegularFile (contents, permissions) ->
-                    ProjectedContent.File (Seq.toArray (FileContents.toImmutableArray contents), permissions)
-                | other -> ProjectedContent.Other other
-
-            content, entry.Owner, entry.Times, VirtualFileSystem.bindingCount inode vfs
+            entry.Content, entry.Owner, entry.Times, VirtualFileSystem.bindingCount inode vfs
 
         let private inBoth
             (before : VirtualFileSystem)
@@ -118,7 +114,8 @@ module TestFsChange =
             )
 
         /// The changes a diff of `before` and `after` can name for certain: a
-        /// binding gone or new, an inode gone, a file's bytes different, and an
+        /// binding gone or new, an inode gone, a file's bytes different, a file's
+        /// reserved storage gone while its bytes and timestamps stayed, and an
         /// inode's mode or owner different, or, for an inode that is no
         /// directory, how many names it has.
         ///
@@ -162,7 +159,17 @@ module TestFsChange =
                 )
                 |> List.map (fun (inode, _, _) -> FsChange.AttributesChanged inode)
 
-            removed @ added @ forgotten @ content @ attributes
+            let released =
+                inBoth before after
+                |> List.filter (fun (_, was, now) ->
+                    isReserved was
+                    && not (isReserved now)
+                    && bytesOf was = bytesOf now
+                    && was.Times = now.Times
+                )
+                |> List.map (fun (inode, _, _) -> FsChange.StorageReleased inode)
+
+            removed @ added @ forgotten @ content @ released @ attributes
 
         /// The inodes in both graphs that differ in anything at all, timestamps
         /// and link counts included.
@@ -197,6 +204,7 @@ module TestFsChange =
                 | FsChange.EntryAdded _
                 | FsChange.EntryRemoved _
                 | FsChange.ContentChanged _
+                | FsChange.StorageReleased _
                 | FsChange.AttributesChanged _
                 | FsChange.InodeForgotten _ -> [ change ]
             )
@@ -209,6 +217,7 @@ module TestFsChange =
             | FsChange.EntryMoved (source, _, destination, _, inode, displaced) ->
                 [ source ; destination ; inode ] @ Option.toList displaced
             | FsChange.ContentChanged inode
+            | FsChange.StorageReleased inode
             | FsChange.AttributesChanged inode
             | FsChange.InodeForgotten inode -> [ inode ]
 
@@ -229,6 +238,7 @@ module TestFsChange =
                 | FsChange.InodeForgotten _ -> true
                 | FsChange.EntryMoved _
                 | FsChange.ContentChanged _
+                | FsChange.StorageReleased _
                 | FsChange.AttributesChanged _ -> false
 
             let sorted (changes : FsChange list) : FsChange list = List.sort changes
@@ -250,6 +260,8 @@ module TestFsChange =
                 // A reported content or attribute change shows in the diff.
                 for change in reported do
                     match change with
+                    | FsChange.StorageReleased _ when not (List.contains change diffed) ->
+                        yield $"reported %A{change}, which the diff does not show"
                     | FsChange.ContentChanged inode
                     | FsChange.AttributesChanged inode when not (Set.contains inode touched) ->
                         yield $"reported %A{change}, but the diff shows no change to inode %O{inode}"
@@ -297,6 +309,7 @@ module TestFsChange =
         | Rename of binding : int * parent : int * name : string
         | Write of file : int * offset : int * length : int * privileged : bool
         | Truncate of file : int * length : int * privileged : bool
+        | Reserve of file : int
         | Chmod of inode : int * mode : int
         | Chown of inode : int * toRoot : bool
         | SetTimes of inode : int
@@ -307,6 +320,7 @@ module TestFsChange =
     type private Reached =
         | Created
         | Cloned
+        | ClonedReleasingStorage
         | Linked
         | UnboundFile
         | UnboundDirectory
@@ -318,6 +332,7 @@ module TestFsChange =
         | WroteStrippingSetId
         | Truncated
         | TruncatedStrippingSetId
+        | Reserved
         | Chmodded
         | Chowned
         | TimesSet
@@ -333,7 +348,8 @@ module TestFsChange =
                 3, Gen.map2 (fun p n -> Op.MakeDirectory (p, n)) index entryName
                 3, Gen.map3 (fun p n l -> Op.MakeFile (p, n, l)) index entryName (Gen.choose (0, 4))
                 1, Gen.map2 (fun p n -> Op.MakeSymlink (p, n)) index entryName
-                1, Gen.map3 (fun s p n -> Op.Clone (s, p, n)) index index entryName
+                2, Gen.map3 (fun s p n -> Op.Clone (s, p, n)) index index entryName
+                1, Gen.map Op.Reserve index
                 2, Gen.map3 (fun t p n -> Op.Link (t, p, n)) index index entryName
                 3, Gen.map2 (fun b u -> Op.Unbind (b, u)) index (Gen.elements [ false ; false ; true ])
                 4, Gen.map3 (fun b p n -> Op.Rename (b, p, n)) index index entryName
@@ -365,7 +381,9 @@ module TestFsChange =
             Op.MakeDirectory (0, "e")
             Op.MakeFile (0, "f", 3)
             Op.MakeFile (1, "g", 2)
+            Op.MakeFile (0, "empty", 0)
             Op.Chmod (3, 0o4755)
+            Op.Reserve 2
         ]
 
     let private opsGen : Gen<Op list> =
@@ -472,9 +490,15 @@ module TestFsChange =
         | Op.Clone (s, p, n) ->
             match pick (regularFiles vfs) s, pick (directories vfs) p with
             | Some source, Some parent ->
+                let reached =
+                    match VirtualFileSystem.tryGetContent source vfs with
+                    | Some (InodeContent.RegularFile (contents, _)) when FileContents.isReserved contents ->
+                        Reached.ClonedReleasingStorage
+                    | _ -> Reached.Cloned
+
                 VirtualFileSystem.cloneFile source parent (name n) (bits 0o644) Owners.linuxDefault now vfs
                 |> Result.toOption
-                |> Option.map (fun (_, mutation) -> mutation, Reached.Cloned)
+                |> Option.map (fun (_, mutation) -> mutation, reached)
             | _ -> None
         | Op.Link (t, p, n) ->
             let targets = VirtualFileSystem.inodes vfs |> Map.toList |> List.map fst
@@ -572,6 +596,12 @@ module TestFsChange =
                 |> Result.toOption
                 |> Option.map (fun mutation -> mutation, reached)
             )
+        | Op.Reserve f ->
+            pick (regularFiles vfs) f
+            |> Option.map (fun file ->
+                VirtualFileSystem.reserveFile file FileContents.reserveUntracked None (caller false) now vfs,
+                Reached.Reserved
+            )
         | Op.Chmod (i, mode) ->
             pick (VirtualFileSystem.inodes vfs |> Map.toList |> List.map fst) i
             |> Option.map (fun inode -> VirtualFileSystem.setPermissions inode (bits mode) now vfs, Reached.Chmodded)
@@ -647,6 +677,7 @@ module TestFsChange =
             [
                 Reached.Created
                 Reached.Cloned
+                Reached.ClonedReleasingStorage
                 Reached.Linked
                 Reached.UnboundFile
                 Reached.UnboundDirectory
@@ -658,6 +689,7 @@ module TestFsChange =
                 Reached.WroteStrippingSetId
                 Reached.Truncated
                 Reached.TruncatedStrippingSetId
+                Reached.Reserved
                 Reached.Chmodded
                 Reached.Chowned
                 Reached.TimesSet
@@ -739,6 +771,31 @@ module TestFsChange =
 
         VfsMutation.changes mutation
         |> shouldEqual [ FsChange.EntryAdded (d, name "n", made) ]
+
+    [<Test>]
+    let ``a clone reports the storage its source lost and then the name it added`` () : unit =
+        let vfs, d, _, _, root = fixture
+
+        let source, vfs =
+            GraphMutators.createFile root (name "s") (bits 0o644) Owners.linuxDefault buildTime (bytes 0) vfs
+            |> ok
+
+        let vfs =
+            VirtualFileSystem.reserveFile
+                source
+                FileContents.reserveUntracked
+                None
+                Owners.linuxDefaultCaller
+                buildTime
+                vfs
+            |> VfsMutation.after
+
+        let made, mutation =
+            VirtualFileSystem.cloneFile source d (name "n") (bits 0o644) Owners.linuxDefault later vfs
+            |> ok
+
+        VfsMutation.changes mutation
+        |> shouldEqual [ FsChange.StorageReleased source ; FsChange.EntryAdded (d, name "n", made) ]
 
     [<Test>]
     let ``a hard link reports the target's new link and then its name`` () : unit =

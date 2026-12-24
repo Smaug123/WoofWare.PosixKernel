@@ -15,7 +15,9 @@ type internal FileReservation =
     /// files with storage for the same pages, holding the same data, are equal
     /// however each came by it.
     | Pages of count : int64 * written : int64
-    /// Some, which the filesystem does not say how much of.
+    /// Some, on a filesystem that does not say how much storage a file has. Only
+    /// a file of no bytes has this: one of some bytes has storage either way, and
+    /// has none once it is emptied, so nothing tells it from one given none.
     | Untracked
 
 /// <summary>
@@ -350,7 +352,8 @@ module FileContents =
             Reservation =
                 match contents.Reservation with
                 | FileReservation.Pages (count, _) -> reservation count written pages
-                | unchanged -> unchanged
+                | FileReservation.Unreserved
+                | FileReservation.Untracked -> FileReservation.Unreserved
         }
 
     // `truncate` of the bytes and the pages that hold them, whatever is reserved.
@@ -447,11 +450,11 @@ module FileContents =
                 }
         // Measured on APFS: all of it goes when a file of some bytes is emptied,
         // and an empty file keeps it.
-        | FileReservation.Untracked when length = 0L && contents.Length > 0L ->
+        | FileReservation.Untracked when length = 0L -> after
+        | FileReservation.Untracked ->
             { after with
                 Reservation = FileReservation.Unreserved
             }
-        | FileReservation.Untracked -> after
 
     // The file after a write whose copy faulted has allocated the page
     // holding `offset`, which must be at most the file's length: a zeroed
@@ -508,7 +511,8 @@ module FileContents =
 
         let newlyWithin =
             contents.Pages
-            |> Seq.filter (fun (KeyValue (index, _)) -> count <= index && index < wanted)
+            |> Seq.takeWhile (fun (KeyValue (index, _)) -> index < wanted)
+            |> Seq.filter (fun (KeyValue (index, _)) -> count <= index)
             |> Seq.length
 
         { contents with
@@ -518,11 +522,16 @@ module FileContents =
     /// The file with some storage reserved, on a filesystem that does not say how
     /// much a file has.
     let internal reserveUntracked (contents : FileContents) : FileContents =
-        { contents with
-            Reservation = FileReservation.Untracked
-        }
+        if contents.Length > 0L then
+            contents
+        else
+            { contents with
+                Reservation = FileReservation.Untracked
+            }
 
-    /// Whether the file has storage it was given ahead of its bytes.
+    /// Whether the file is known to have storage it was given ahead of its bytes.
+    /// On a filesystem that does not say how much a file has, that is known only
+    /// of a file of no bytes.
     let internal isReserved (contents : FileContents) : bool =
         contents.Reservation <> FileReservation.Unreserved
 
@@ -563,10 +572,11 @@ module FileContents =
                        |> Map.filter (fun index _ -> index < count)
                        |> Map.count
                        |> int64)
-            | FileReservation.Unreserved
-            | FileReservation.Untracked -> false
+            | FileReservation.Untracked -> contents.Length > 0L
+            | FileReservation.Unreserved -> false
         then
-            Some $"the storage reserved is %A{contents.Reservation}, which is not what the pages held make of it"
+            Some
+                $"the storage reserved is %A{contents.Reservation}, which a file %d{contents.Length} bytes long holding those pages cannot have"
         else
             contents.Pages
             |> Seq.tryPick (fun (KeyValue (index, page)) ->
