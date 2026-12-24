@@ -2910,12 +2910,14 @@ module UnixDescriptor =
             Ok (SyscallAnswer.Failed UnixError.EPERM, system)
         else
 
-        // Only growing a pipe can be refused for the pages.
+        // Only growing a pipe can be refused for the pages. A launched one's are
+        // its launcher's, of whom nothing is known but that they made it.
         let pagesAfter =
-            if grows then
-                PipeLimits.linuxPages machine - int64 (pagesOf pipeId pipe) + int64 pages
-            else
-                0L
+            match pipe.Origin with
+            | PipeOrigin.Made _ when grows -> PipeLimits.linuxPages machine - int64 (pagesOf pipeId pipe) + int64 pages
+            | PipeOrigin.Launched _ when grows -> int64 pages
+            | PipeOrigin.Made _
+            | PipeOrigin.Launched _ -> 0L
 
         if pagesAfter > PipeLimits.LinuxUserPages then
             Error (PipeResizeRefusal.PagesOfOneUser pagesAfter)
@@ -3252,9 +3254,9 @@ module UnixDescriptor =
     ///   more than 2147483648: `argument` is read as an unsigned number, so
     ///   that is any negative one but `Int32.MinValue`. Both are `EBADF` for what is no pipe.
     ///
-    ///   An `F_SETPIPE_SZ` after which the machine's pipes would have more than
-    ///   16384 pages between them, which is as many as Linux lets one user have,
-    ///   is refused; so is one on a launched pipe that the client is still
+    ///   An `F_SETPIPE_SZ` after which the pipes the machine's processes made would
+    ///   have more than 16384 pages between them, which is as many as Linux lets
+    ///   one user have, is refused; so is one on a launched pipe that the client is still
     ///   writing into (`ClientEnd.Supplying`).
     ///
     /// An `F_DUPFD` whose descriptor would lie at or above the bound

@@ -358,22 +358,30 @@ module TestPipeSize =
         let events, _ = system |> control 3 1 EpollEvents.Out |> wait
         events |> shouldEqual [ 0UL, EpollEvents.Out ; 1UL, EpollEvents.Out ]
 
-    /// Processes that have ended leave the pipes the client drains in the machine, and their pages
-    /// are nobody's.
+    /// A launched pipe is its launcher's, so any number of processes may be launched, and their pipes
+    /// are left out of what the pipes made here may come to.
     [<Test>]
-    let ``an ended process's pipes do not count`` () : unit =
-        // Three pipes of sixteen pages each: this many would come to twice the limit.
+    let ``launched pipes do not count`` () : unit =
+        // Three pipes of sixteen pages each: this many come to twice the limit.
         let launches = 2 * 16384 / 48 + 1
 
         let system =
             (fresh (), [ 1..launches ])
             ||> List.fold (fun system _ ->
                 match UnixSystem.tryLaunch (Launched.launch UnixSystem.pipedStandardStreams 0 (CpuId 0)) system with
-                | Ok (pid, system) -> UnixThreadLifecycle.exitGroup (Caller.make pid 0) 0 system |> snd
+                | Ok (_, system) -> system
                 | Error refusal -> failwith $"launch: %s{ProcessCreationRefusal.describe refusal}"
             )
 
-        PipeLimits.linuxPages system.Machine |> shouldEqual 48L
+        match
+            UnixPipe.tryPipe2
+                (Caller.make (Set.minElement (UnixSystem.processIds system)) 0)
+                0
+                (UserBuffer.Mapped ())
+                system
+        with
+        | Ok (Pipe2Answer.Created _, _) -> ()
+        | other -> failwith $"pipe2: %A{other}"
 
     [<Test>]
     let ``root's larger pipe is refused`` () : unit =
@@ -393,9 +401,6 @@ module TestPipeSize =
         rows "U"
         |> shouldEqual [ [ "1023" ; "8192" ; "4096" ; "8192" ; "8192" ; "EPERM" ; "65536" ] ]
 
-        // Three pipes of sixteen pages are launched with, and are counted.
-        let launched = 3 * 16
-
         let system =
             (fresh (), [ 1..63 ])
             ||> List.fold (fun system _ ->
@@ -404,9 +409,10 @@ module TestPipeSize =
             )
 
         let (r, _), system = newPipe system
-        let pages = launched + 63 * 256 + 16
+        let _, system = newPipe system
+        let pages = 63 * 256 + 2 * 16
 
-        // One more of 128 pages goes past the limit, and one of 64 does not.
+        // One more of 256 pages goes past the limit, and one of 128 does not.
         trySetSize r 1048576 system
         |> shouldEqual (Error (FcntlRefusal.PipeResize (PipeResizeRefusal.PagesOfOneUser (int64 (pages + 240)))))
 
@@ -422,13 +428,6 @@ module TestPipeSize =
         UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system
         |> Result.map fst
         |> shouldEqual (Error (Pipe2Refusal.PagesOfOneUser (int64 (pages + (room + 1) * 16))))
-
-        // A launch makes a pipe for each of its descriptors.
-        match UnixSystem.tryLaunch (Launched.launch UnixSystem.pipedStandardStreams 0 (CpuId 0)) system with
-        | Error (ProcessCreationRefusal.Launch refusal) ->
-            refusal
-            |> shouldEqual (LaunchRefusal.PipePagesOfOneUser (int64 (pages + (room + 3) * 16)))
-        | other -> failwith $"launch: %A{other}"
 
         // Making one smaller is allowed all the same.
         let answer, system = setSize r 4096 system

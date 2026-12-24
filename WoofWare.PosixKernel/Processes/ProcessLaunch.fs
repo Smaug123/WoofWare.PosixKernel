@@ -204,10 +204,6 @@ type LaunchRefusal =
     /// launcher would write that many in several calls, and a supplied pipe
     /// models only one.
     | SuppliedBeyondOneWrite of fd : int * length : int * maxTransfer : int
-    /// With a pipe for each of the launch's descriptors, the machine's pipes
-    /// would have this many pages, more than
-    /// `/proc/sys/fs/pipe-user-pages-soft` gives one user's by default.
-    | PipePagesOfOneUser of pages : int64
 
 [<RequireQualifiedAccess>]
 module LaunchRefusal =
@@ -237,7 +233,6 @@ module LaunchRefusal =
             $"the launch table names descriptor %d{fd}, at or above the bound %d{bound} this kernel assumes the process's RLIMIT_NOFILE reaches; it hands out no descriptor there."
         | LaunchRefusal.SuppliedBeyondOneWrite (fd, length, maxTransfer) ->
             $"launch descriptor %d{fd} supplies %d{length} bytes, more than the %d{maxTransfer} that one write(2) moves on this platform. This library models a supplied pipe as the client's one write of its bytes, and does not model the several writes that this many would take."
-        | LaunchRefusal.PipePagesOfOneUser pages -> PipeLimits.describeUserPages pages
 
     /// The setting of the launch that was refused.
     let setting (refusal : LaunchRefusal) : LaunchSetting =
@@ -249,7 +244,6 @@ module LaunchRefusal =
         | LaunchRefusal.Credentials _ -> LaunchSetting.Credentials
         | LaunchRefusal.DescriptorAtOrAboveBound _ -> LaunchSetting.Streams
         | LaunchRefusal.SuppliedBeyondOneWrite _ -> LaunchSetting.Streams
-        | LaunchRefusal.PipePagesOfOneUser _ -> LaunchSetting.Streams
 
     /// Which exception a public entry point raises this refusal as.
     let internal kind (refusal : LaunchRefusal) : RefusalKind =
@@ -261,7 +255,6 @@ module LaunchRefusal =
         | LaunchRefusal.Credentials inner -> CredentialsRefusal.kind inner
         | LaunchRefusal.DescriptorAtOrAboveBound _ -> RefusalKind.Unmodelled
         | LaunchRefusal.SuppliedBeyondOneWrite _ -> RefusalKind.Unmodelled
-        | LaunchRefusal.PipePagesOfOneUser _ -> RefusalKind.Unmodelled
 
 /// What a process starts with unless its launch says otherwise: the values of
 /// `UnixSystem`'s defaults of the same names, whose docstrings say why each is
@@ -696,15 +689,6 @@ module ProcessLaunch =
         match beyondOneWrite with
         | Some refusal -> Error refusal
         | None ->
-
-        let pages =
-            PipeLimits.linuxPages machine
-            + int64 launch.Streams.Count
-              * int64 (PipeBuffer.linuxPages (PipeBuffer.empty platform) |> Option.defaultValue 0)
-
-        if pages > PipeLimits.LinuxUserPages then
-            Error (LaunchRefusal.PipePagesOfOneUser pages)
-        else
 
         let flavour = SimulatedUnixPlatform.flavour platform
 
