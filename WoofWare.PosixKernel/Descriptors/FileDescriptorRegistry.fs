@@ -2404,6 +2404,16 @@ type OpenFileTable =
             /// `VirtualFileSystem.NextInode` is stored for the stronger version
             /// of this reason, inode reuse being visible to a process.
             NextId : OpenFileDescriptionId
+            /// The record locks (`fcntl(F_SETLK)`) each process holds on each
+            /// object, with no entry for a process that holds none on an object
+            /// nor for an object no process holds any on.
+            ///
+            /// Unlike a `flock`, a record lock is no description's: a process
+            /// loses all it holds on an object when it closes any descriptor
+            /// onto it, which is why `FileDescriptorRegistry.dropDescriptor` is
+            /// what releases them. So a process holding one has a descriptor
+            /// onto the object.
+            RecordLocks : Map<OpenFileObject, Map<ProcessId, RecordLocks>>
         }
 
 /// An open file description nothing references any more, which
@@ -2434,10 +2444,9 @@ type internal DestroyedDescription =
 /// `fcntl(2)` record locks are associated with a *(process, file)* pair:
 /// closing *any* descriptor for that file drops them, even one whose
 /// description another live descriptor still shares. (Measured on macOS: with
-/// `b = dup a`, a lock taken via `a` was released by `close b`.) `flock(2)`
-/// locks, by contrast, do belong to the description, and so live in
-/// `OpenFileDescription.Flock`. A record lock must *not* join them there when
-/// record locks are modelled: it would inherit the wrong release rule.
+/// `b = dup a`, a lock taken via `a` was released by `close b`.) So they live
+/// in the open file table under both. `flock(2)` locks, by contrast, do belong
+/// to the description, and live in `OpenFileDescription.Flock`.
 type FileDescriptorRegistry =
     private
         {
@@ -2552,6 +2561,16 @@ type internal FileDescriptorRegistryDefect =
     /// exclusive. This is the mutual-exclusion property itself rather than a
     /// bookkeeping check.
     | ConflictingFlocks of first : OpenFileDescriptionId * second : OpenFileDescriptionId
+    /// Two processes hold record locks on `object` that `fcntl(2)` would never
+    /// have granted together: some byte is in both, and one of them is a write
+    /// lock.
+    | ConflictingRecordLocks of first : ProcessId * second : ProcessId * object : OpenFileObject
+    /// The record locks recorded for `owner` on `object` are not in the one form
+    /// this library keeps them in, or are none.
+    | RecordLocksNotCanonical of owner : ProcessId * object : OpenFileObject
+    /// The process holds a record lock on `object` and has no descriptor onto
+    /// it: its last `close` of one should have released the lock.
+    | RecordLockWithoutDescriptor of object : OpenFileObject
     /// Two distinct open file descriptions name the same socket. This library
     /// models no way to produce that — `dup(2)` shares a description rather
     /// than copying it — and it would be visible to a process through `flock`, which
@@ -2669,6 +2688,7 @@ module OpenFileTable =
         {
             Entries = OpenFileEntries.empty
             NextId = OpenFileDescriptionId 0L
+            RecordLocks = Map.empty
         }
 
     /// Every live open file description on the machine.
@@ -2971,7 +2991,7 @@ module OpenFileTable =
             | _ -> id
 
         id,
-        {
+        { table with
             Entries =
                 OpenFileEntries.add
                     id
@@ -3236,6 +3256,79 @@ module OpenFileTable =
         match a, b with
         | FlockMode.Shared, FlockMode.Shared -> false
         | _, _ -> true
+
+    /// The record locks the process `owner` holds on `object`.
+    let internal recordLocks (object : OpenFileObject) (owner : ProcessId) (table : OpenFileTable) : RecordLocks =
+        Map.tryFind object table.RecordLocks
+        |> Option.bind (Map.tryFind owner)
+        |> Option.defaultValue RecordLocks.empty
+
+    /// The objects each process holds a record lock on, for every process that
+    /// holds any.
+    let internal recordLocksByOwner (table : OpenFileTable) : Map<ProcessId, OpenFileObject list> =
+        (Map.empty, table.RecordLocks)
+        ||> Map.fold (fun owners object holders ->
+            (owners, holders)
+            ||> Map.fold (fun owners owner _ ->
+                let objects = Map.tryFind owner owners |> Option.defaultValue []
+                Map.add owner (object :: objects) owners
+            )
+        )
+
+    /// `table` with `locks` as the record locks `owner` holds on `object`.
+    let private withRecordLocks
+        (object : OpenFileObject)
+        (owner : ProcessId)
+        (locks : RecordLocks)
+        (table : OpenFileTable)
+        : OpenFileTable
+        =
+        let holders = Map.tryFind object table.RecordLocks |> Option.defaultValue Map.empty
+
+        let holders =
+            if locks = RecordLocks.empty then
+                Map.remove owner holders
+            else
+                Map.add owner locks holders
+
+        { table with
+            RecordLocks =
+                if holders.IsEmpty then
+                    Map.remove object table.RecordLocks
+                else
+                    Map.add object holders table.RecordLocks
+        }
+
+    /// `table` with nothing of `object` from byte `first` to `last`, both
+    /// included, held by `owner`.
+    let internal releaseRecordLock
+        (object : OpenFileObject)
+        (owner : ProcessId)
+        (first : int64)
+        (last : int64)
+        (table : OpenFileTable)
+        : OpenFileTable
+        =
+        withRecordLocks object owner (recordLocks object owner table |> RecordLocks.unlock first last) table
+
+    /// `table` with `lock` held by `owner` on `object`, in place of whatever it
+    /// held of those bytes; or `None` if another process's lock is in the way.
+    let internal tryAcquireRecordLock
+        (object : OpenFileObject)
+        (owner : ProcessId)
+        (lock : RecordLock)
+        (table : OpenFileTable)
+        : OpenFileTable option
+        =
+        let obstructed =
+            Map.tryFind object table.RecordLocks
+            |> Option.defaultValue Map.empty
+            |> Map.exists (fun other held -> other <> owner && RecordLocks.conflict lock held)
+
+        if obstructed then
+            None
+        else
+            Some (withRecordLocks object owner (recordLocks object owner table |> RecordLocks.acquire lock) table)
 
     /// Would an `flock` acquisition of `mode`, by the open file description
     /// `requester` onto `object`, have to wait? True exactly when some *other*
@@ -4020,6 +4113,22 @@ module OpenFileTable =
                 )
             )
 
+        let recordLocks =
+            [
+                for KeyValue (object, holders) in table.RecordLocks do
+                    for KeyValue (owner, locks) in holders do
+                        if locks = RecordLocks.empty || not (RecordLocks.isCanonical locks) then
+                            FileDescriptorRegistryDefect.RecordLocksNotCanonical (owner, object)
+
+                        for KeyValue (other, others) in holders do
+                            if
+                                owner < other
+                                && RecordLocks.toList locks
+                                   |> List.exists (fun lock -> RecordLocks.conflict lock others)
+                            then
+                                FileDescriptorRegistryDefect.ConflictingRecordLocks (owner, other, object)
+            ]
+
         let sockets =
             descriptions
             |> Map.toList
@@ -4252,6 +4361,7 @@ module OpenFileTable =
         @ negativeOffsets
         @ writableDirectories
         @ conflicting
+        @ recordLocks
         @ duplicateSockets
         @ deadRegistrations
         @ readyEntries
@@ -4709,9 +4819,23 @@ module FileDescriptorRegistry =
 
             // Present by `DanglingFd`: a live descriptor names a live
             // description.
-            if (OpenFileTable.tryFind id openFiles).IsNone then
-                failwith
-                    $"FileDescriptorRegistry.dropDescriptor: file descriptor %d{fd} names open file description %O{id}, which is not present in the table (this is a bug in this library: every descriptor names a description in the table)"
+            let description =
+                match OpenFileTable.tryFind id openFiles with
+                | Some description -> description
+                | None ->
+                    failwith
+                        $"FileDescriptorRegistry.dropDescriptor: file descriptor %d{fd} names open file description %O{id}, which is not present in the table (this is a bug in this library: every descriptor names a description in the table)"
+
+            // Measured (`docs/probes/record-lock`, section T): every record lock
+            // the process holds on the file goes with any descriptor onto it,
+            // whichever it was taken through.
+            let openFiles =
+                OpenFileTable.releaseRecordLock
+                    (OpenFileDescription.object id description)
+                    owner
+                    0L
+                    System.Int64.MaxValue
+                    openFiles
 
             let openFiles, destroyed =
                 OpenFileTable.release id openFiles |> OpenFileTable.destroyIfUnreferenced id
@@ -5321,23 +5445,45 @@ module FileDescriptorRegistry =
     /// Every way in which `registry`'s descriptor table, the table of the
     /// process `owner`, fails to be one a kernel could produce over the
     /// machine's open file descriptions: a descriptor naming no description,
-    /// and a registration of a kqueue `owner` owns made through a descriptor of
-    /// its table that is closed or names no socket. `kqueuesByOwner` is
-    /// `OpenFileTable.kqueuesByOwner` of the machine's open file descriptions,
-    /// built once for every process's check.
+    /// a registration of a kqueue `owner` owns made through a descriptor of its
+    /// table that is closed or names no socket, and a record lock `owner` holds on
+    /// what none of its descriptors names. `kqueuesByOwner` and
+    /// `recordLocksByOwner` are `OpenFileTable`'s of those names, of the
+    /// machine's open file descriptions, built once for every process's check.
     ///
     /// For a caller that checks the open file table's own rules once against
     /// every process's table, as `UnixSystem.checkInvariants` does.
     let internal checkDescriptorTableInvariants
         (owner : ProcessId)
         (kqueuesByOwner : Map<ProcessId, (OpenFileDescriptionId * KqueueState) list>)
+        (recordLocksByOwner : Map<ProcessId, OpenFileObject list>)
         (registry : FileDescriptorRegistry)
         : FileDescriptorRegistryDefect list
         =
         let owned = Map.tryFind owner kqueuesByOwner |> Option.defaultValue []
         let dangling, kqueueRegistrations = tableDefects owned registry
 
-        dangling @ kqueueRegistrations
+        let locked = Map.tryFind owner recordLocksByOwner |> Option.defaultValue []
+
+        let recordLocks =
+            if locked.IsEmpty then
+                []
+            else
+
+            let named =
+                registry.Descriptors.Fds
+                |> Map.toList
+                |> List.choose (fun (_, entry) ->
+                    OpenFileTable.tryFind entry.Description registry.OpenFiles
+                    |> Option.map (OpenFileDescription.object entry.Description)
+                )
+                |> Set.ofList
+
+            locked
+            |> List.filter (fun object -> not (Set.contains object named))
+            |> List.map FileDescriptorRegistryDefect.RecordLockWithoutDescriptor
+
+        dangling @ kqueueRegistrations @ recordLocks
 
     /// Fail loudly if `registry` is not sound, naming `context`.
     let internal assertInvariants (context : string) (registry : FileDescriptorRegistry) : FileDescriptorRegistry =
@@ -5394,6 +5540,7 @@ module FileDescriptorRegistry =
                             |> Map.toSeq
                             |> OpenFileEntries.ofSeq
                         NextId = nextId
+                        RecordLocks = Map.empty
                     }
             }
 

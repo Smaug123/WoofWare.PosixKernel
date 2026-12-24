@@ -65,6 +65,7 @@
     <Compile Include="Caller.fs"/>
     <Compile Include="Descriptors\OpenFlagNumbering.fs"/>
     <Compile Include="Descriptors\OpenFileStatus.fs"/>
+    <Compile Include="Descriptors\RecordLock.fs"/>
     <Compile Include="Descriptors\FileDescriptorRegistry.fs"/>
     <Compile Include="FileSystem\InotifyDelivery.fs"/>
     <Compile Include="FileSystem\FileSystemCommit.fs"/>

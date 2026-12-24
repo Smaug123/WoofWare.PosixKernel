@@ -1,0 +1,2131 @@
+# record-lock.c: Linux 6.18.5 aarch64
+# F_SETLK 6 F_RDLCK 0 F_WRLCK 1 F_UNLCK 2
+K file rdwr 0 0 0
+K file rdonly 0 EBADF 0
+K file wronly EBADF 0 0
+K file-unlinked rdwr 0 0 0
+K directory rdonly 0 EBADF 0
+K dev-null rdonly 0 EBADF 0
+K dev-null wronly EBADF 0 0
+K dev-null rdwr 0 0 0
+K dev-zero rdwr 0 0 0
+K dev-urandom rdonly 0 EBADF 0
+K pipe read 0 EBADF 0
+K pipe write EBADF 0 0
+K tcp rdwr 0 0 0
+K udp rdwr 0 0 0
+K epoll rdwr 0 0 0
+K inotify rdonly 0 EBADF 0
+K closed - EBADF EBADF EBADF
+A -1 0 0 1 EINVAL
+A 0 0 0 1 0
+A 1 0 0 1 0
+A 2 0 0 1 0
+A 3 0 0 1 EINVAL
+A 4 0 0 1 EINVAL
+A 32 0 0 1 EINVAL
+A 256 0 0 1 EINVAL
+A 0 -1 0 1 EINVAL
+A 0 0 0 1 0
+A 0 3 0 1 EINVAL
+A 0 4 0 1 EINVAL
+A 0 0 -9223372036854775808 -9223372036854775808 EINVAL
+A 0 0 -9223372036854775808 -6 EINVAL
+A 0 0 -9223372036854775808 -5 EINVAL
+A 0 0 -9223372036854775808 -2 EINVAL
+A 0 0 -9223372036854775808 -1 EINVAL
+A 0 0 -9223372036854775808 0 EINVAL
+A 0 0 -9223372036854775808 1 EINVAL
+A 0 0 -9223372036854775808 2 EINVAL
+A 0 0 -9223372036854775808 9223372036854775802 EINVAL
+A 0 0 -9223372036854775808 9223372036854775806 EINVAL
+A 0 0 -9223372036854775808 9223372036854775807 EINVAL
+A 0 0 -1 -9223372036854775808 EINVAL
+A 0 0 -1 -6 EINVAL
+A 0 0 -1 -5 EINVAL
+A 0 0 -1 -2 EINVAL
+A 0 0 -1 -1 EINVAL
+A 0 0 -1 0 EINVAL
+A 0 0 -1 1 EINVAL
+A 0 0 -1 2 EINVAL
+A 0 0 -1 9223372036854775802 EINVAL
+A 0 0 -1 9223372036854775806 EINVAL
+A 0 0 -1 9223372036854775807 EINVAL
+A 0 0 0 -9223372036854775808 EINVAL
+A 0 0 0 -6 EINVAL
+A 0 0 0 -5 EINVAL
+A 0 0 0 -2 EINVAL
+A 0 0 0 -1 EINVAL
+A 0 0 0 0 0
+A 0 0 0 1 0
+A 0 0 0 2 0
+A 0 0 0 9223372036854775802 0
+A 0 0 0 9223372036854775806 0
+A 0 0 0 9223372036854775807 0
+A 0 0 1 -9223372036854775808 EINVAL
+A 0 0 1 -6 EINVAL
+A 0 0 1 -5 EINVAL
+A 0 0 1 -2 EINVAL
+A 0 0 1 -1 0
+A 0 0 1 0 0
+A 0 0 1 1 0
+A 0 0 1 2 0
+A 0 0 1 9223372036854775802 0
+A 0 0 1 9223372036854775806 0
+A 0 0 1 9223372036854775807 0
+A 0 0 5 -9223372036854775808 EINVAL
+A 0 0 5 -6 EINVAL
+A 0 0 5 -5 0
+A 0 0 5 -2 0
+A 0 0 5 -1 0
+A 0 0 5 0 0
+A 0 0 5 1 0
+A 0 0 5 2 0
+A 0 0 5 9223372036854775802 0
+A 0 0 5 9223372036854775806 EOVERFLOW
+A 0 0 5 9223372036854775807 EOVERFLOW
+A 0 0 9223372036854775806 -9223372036854775808 EINVAL
+A 0 0 9223372036854775806 -6 0
+A 0 0 9223372036854775806 -5 0
+A 0 0 9223372036854775806 -2 0
+A 0 0 9223372036854775806 -1 0
+A 0 0 9223372036854775806 0 0
+A 0 0 9223372036854775806 1 0
+A 0 0 9223372036854775806 2 0
+A 0 0 9223372036854775806 9223372036854775802 EOVERFLOW
+A 0 0 9223372036854775806 9223372036854775806 EOVERFLOW
+A 0 0 9223372036854775806 9223372036854775807 EOVERFLOW
+A 0 0 9223372036854775807 -9223372036854775808 EINVAL
+A 0 0 9223372036854775807 -6 0
+A 0 0 9223372036854775807 -5 0
+A 0 0 9223372036854775807 -2 0
+A 0 0 9223372036854775807 -1 0
+A 0 0 9223372036854775807 0 0
+A 0 0 9223372036854775807 1 0
+A 0 0 9223372036854775807 2 EOVERFLOW
+A 0 0 9223372036854775807 9223372036854775802 EOVERFLOW
+A 0 0 9223372036854775807 9223372036854775806 EOVERFLOW
+A 0 0 9223372036854775807 9223372036854775807 EOVERFLOW
+A 2 0 -1 1 EINVAL
+A 2 0 5 9223372036854775807 EOVERFLOW
+A 3 0 -1 1 EINVAL
+A 3 9 5 9223372036854775807 EINVAL
+A 3 0 5 9223372036854775807 EOVERFLOW
+P open EFAULT
+P closed EBADF
+P closed-bad-type EBADF
+P rdonly-wrlck-bad-type EINVAL
+P rdonly-wrlck-overflow EOVERFLOW
+H setlk-other EAGAIN
+H setlk-other-by-second-name EAGAIN
+H setlk-inherited-descriptor EAGAIN
+H flock-ex-against-setlk 0
+I epoll-write epoll-write EAGAIN 0
+I epoll-write inotify-read EAGAIN 0
+I epoll-write tcp-write 0 0
+I inotify-read epoll-write EAGAIN 0
+I inotify-read inotify-read 0 0
+I inotify-read tcp-write 0 0
+I tcp-write epoll-write 0 0
+I tcp-write inotify-read 0 0
+I tcp-write tcp-write 0 0
+T 1 0 D 1 1 -> 0 ............. .............
+T 1 0 L 1 u 3 -3 -> 0 ............. .............
+T 1 0 L 1 w 6 5 -> 0 ......0w0w0w0w0w.. .............
+T 1 0 L 1 w 8 3 -> 0 ......0w0w0w0w0w.. .............
+T 1 1 L 0 w 10 5 -> EAGAIN ......0w0w0w0w0w.. .............
+T 1 2 L 0 r 6 2 -> EAGAIN ......0w0w0w0w0w.. .............
+T 1 1 L 0 u 5 2 -> 0 ......0w0w0w0w0w.. .............
+T 1 1 L 1 w 8 1 -> EAGAIN ......0w0w0w0w0w.. .............
+T 1 1 L 0 r 9 3 -> EAGAIN ......0w0w0w0w0w.. .............
+T 1 1 L 1 w 10 6 -> EAGAIN ......0w0w0w0w0w.. .............
+T 1 2 L 0 u 10 -6 -> 0 ......0w0w0w0w0w.. .............
+T 1 1 L 1 u 4 6 -> 0 ......0w0w0w0w0w.. .............
+T 1 0 L 2 w 7 4 -> 0 ......0w0w0w0w0w.. .......0w0w0w0w..
+T 1 1 L 1 u 6 5 -> 0 ......0w0w0w0w0w.. .......0w0w0w0w..
+T 1 1 C 2 -> 0 ......0w0w0w0w0w.. .......0w0w0w0w..
+T 1 1 L 1 r 8 -1 -> EAGAIN ......0w0w0w0w0w.. .......0w0w0w0w..
+T 1 0 L 0 u 3 3 -> 0 ......0w0w0w0w0w.. .......0w0w0w0w..
+T 1 2 D 1 0 -> 0 ......0w0w0w0w0w.. .......0w0w0w0w..
+T 1 2 L 2 u 1 5 -> 0 ......0w0w0w0w0w.. .......0w0w0w0w..
+T 1 0 L 0 w 10 6 -> 0 ......0w0w0w0w0w0w. .......0w0w0w0w..
+T 1 1 L 2 u 11 -6 -> 0 ......0w0w0w0w0w0w. .......0w0w0w0w..
+T 1 1 L 1 w 11 2 -> EAGAIN ......0w0w0w0w0w0w. .......0w0w0w0w..
+T 1 1 L 2 r 6 2 -> EAGAIN ......0w0w0w0w0w0w. .......0w0w0w0w..
+T 1 1 L 0 r 5 -3 -> 0 ..1r1r1r.0w0w0w0w0w0w. .......0w0w0w0w..
+T 1 0 L 1 u 9 3 -> 0 ..1r1r1r.0w0w0w.... .......0w0w0w0w..
+T 1 1 L 1 u 10 4 -> 0 ..1r1r1r.0w0w0w.... .......0w0w0w0w..
+T 1 0 L 0 u 0 1 -> 0 ..1r1r1r.0w0w0w.... .......0w0w0w0w..
+T 1 1 L 2 w 5 4 -> EAGAIN ..1r1r1r.0w0w0w.... .......0w0w0w0w..
+T 1 1 L 1 u 9 0 -> 0 ..1r1r1r.0w0w0w.... .......0w0w0w0w..
+T 1 2 L 0 w 10 -1 -> 0 ..1r1r1r.0w0w0w2w... .......0w0w0w0w..
+T 1 1 X -> 0 ......0w0w0w2w... .......0w0w0w0w..
+T 1 1 L 0 w 4 3 -> EAGAIN ......0w0w0w2w... .......0w0w0w0w..
+T 1 1 L 1 w 0 4 -> 0 1w1w1w1w..0w0w0w2w... .......0w0w0w0w..
+T 1 0 L 0 w 6 2 -> 0 1w1w1w1w..0w0w0w2w... .......0w0w0w0w..
+T 1 2 X -> 0 1w1w1w1w..0w0w0w.... .......0w0w0w0w..
+T 1 0 L 2 r 4 1 -> 0 1w1w1w1w..0w0w0w.... ....0r..0w0w0w0w..
+T 1 2 L 1 w 10 3 -> EAGAIN 1w1w1w1w..0w0w0w.... ....0r..0w0w0w0w..
+T 1 1 L 1 w 7 4 -> EAGAIN 1w1w1w1w..0w0w0w.... ....0r..0w0w0w0w..
+T 1 0 O 2 -> 0 1w1w1w1w..0w0w0w.... .............
+T 1 1 L 2 w 11 3 -> 0 1w1w1w1w..0w0w0w.... ...........1w.
+T 1 0 L 0 w 10 6 -> 0 1w1w1w1w..0w0w0w.0w0w. ...........1w.
+T 1 2 L 1 u 0 4 -> 0 1w1w1w1w..0w0w0w.0w0w. ...........1w.
+T 1 0 L 2 r 2 1 -> 0 1w1w1w1w..0w0w0w.0w0w. ..0r........1w.
+T 1 0 L 1 r 1 -1 -> EAGAIN 1w1w1w1w..0w0w0w.0w0w. ..0r........1w.
+T 1 1 L 1 r 4 6 -> EAGAIN 1w1w1w1w..0w0w0w.0w0w. ..0r........1w.
+T 1 0 L 2 u 2 1 -> 0 1w1w1w1w..0w0w0w.0w0w. ...........1w.
+T 1 0 L 0 w 9 0 -> 0 1w1w1w1w..0w0w0w0w0w0w0w ...........1w.
+T 1 0 L 2 u 4 0 -> 0 1w1w1w1w..0w0w0w0w0w0w0w ...........1w.
+T 1 1 L 2 u 0 1 -> 0 1w1w1w1w..0w0w0w0w0w0w0w ...........1w.
+T 1 2 L 1 w 4 2 -> 0 1w1w1w1w2w2w0w0w0w0w0w0w0w ...........1w.
+T 1 1 L 0 r 5 3 -> EAGAIN 1w1w1w1w2w2w0w0w0w0w0w0w0w ...........1w.
+T 1 2 L 2 w 3 -1 -> 0 1w1w1w1w2w2w0w0w0w0w0w0w0w ..2w........1w.
+T 1 1 L 1 r 4 4 -> EAGAIN 1w1w1w1w2w2w0w0w0w0w0w0w0w ..2w........1w.
+T 1 0 L 0 r 11 3 -> 0 1w1w1w1w2w2w0w0w0w0w0w0r0w ..2w........1w.
+T 1 1 D 0 1 -> 0 ....2w2w0w0w0w0w0w0r0w ..2w........1w.
+T 1 1 L 0 w 4 1 -> EAGAIN ....2w2w0w0w0w0w0w0r0w ..2w........1w.
+T 1 0 L 0 w 2 3 -> EAGAIN ....2w2w0w0w0w0w0w0r0w ..2w........1w.
+T 1 1 L 0 w 6 0 -> EAGAIN ....2w2w0w0w0w0w0w0r0w ..2w........1w.
+T 1 0 L 0 w 11 2 -> 0 ....2w2w0w0w0w0w0w0w0w ..2w........1w.
+T 1 2 L 1 u 9 3 -> 0 ....2w2w0w0w0w0w0w0w0w ..2w........1w.
+T 1 1 L 2 u 2 4 -> 0 ....2w2w0w0w0w0w0w0w0w ..2w........1w.
+T 1 1 L 2 u 6 6 -> 0 ....2w2w0w0w0w0w0w0w0w ..2w..........
+T 1 0 L 0 r 1 1 -> 0 .0r..2w2w0w0w0w0w0w0w0w ..2w..........
+T 1 2 L 0 w 2 4 -> 0 .0r2w2w2w2w0w0w0w0w0w0w0w ..2w..........
+T 1 0 L 0 u 4 5 -> 0 .0r2w2w2w2w...0w0w0w0w ..2w..........
+T 1 2 C 2 -> 0 .0r2w2w2w2w...0w0w0w0w .............
+T 1 2 F -> 0 .0r2w2w2w2w...0w0w0w0w .............
+T 1 2 L 0 u 8 2 -> 0 .0r2w2w2w2w...0w0w0w0w .............
+T 1 2 L 2 r 5 1 -> 0 .0r2w2w2w2w...0w0w0w0w .....2r.......
+T 1 0 L 1 r 9 -6 -> EAGAIN .0r2w2w2w2w...0w0w0w0w .....2r.......
+T 1 0 L 1 w 10 6 -> 0 .0r2w2w2w2w...0w0w0w0w .....2r.......
+T 1 1 L 1 r 2 2 -> EAGAIN .0r2w2w2w2w...0w0w0w0w .....2r.......
+T 1 2 L 2 r 10 -5 -> 0 .0r2w2w2w2w...0w0w0w0w .....2r2r2r2r2r...
+T 1 0 L 2 r 0 6 -> 0 .0r2w2w2w2w...0w0w0w0w 0r0r0r0r0r2r2r2r2r2r...
+T 1 1 L 0 r 8 1 -> 0 .0r2w2w2w2w..1r0w0w0w0w 0r0r0r0r0r2r2r2r2r2r...
+T 1 2 L 1 r 9 4 -> EAGAIN .0r2w2w2w2w..1r0w0w0w0w 0r0r0r0r0r2r2r2r2r2r...
+T 1 0 L 2 u 6 2 -> 0 .0r2w2w2w2w..1r0w0w0w0w 0r0r0r0r0r2r2r2r2r2r...
+T 1 1 L 2 w 4 3 -> EAGAIN .0r2w2w2w2w..1r0w0w0w0w 0r0r0r0r0r2r2r2r2r2r...
+T 1 0 O 0 -> 0 ..2w2w2w2w..1r.... 0r0r0r0r0r2r2r2r2r2r...
+T 1 2 O 2 -> 0 ..2w2w2w2w..1r.... 0r0r0r0r0r0r.......
+T 1 2 L 2 w 8 6 -> EAGAIN ..2w2w2w2w..1r.... 0r0r0r0r0r0r.......
+T 1 2 L 0 u 7 1 -> 0 ..2w2w2w2w..1r.... 0r0r0r0r0r0r.......
+T 1 0 L 1 w 3 5 -> EAGAIN ..2w2w2w2w..1r.... 0r0r0r0r0r0r.......
+T 1 1 L 0 u 10 5 -> 0 ..2w2w2w2w..1r.... 0r0r0r0r0r0r.......
+T 1 2 L 2 w 4 0 -> EAGAIN ..2w2w2w2w..1r.... 0r0r0r0r0r0r.......
+T 1 0 L 0 r 5 4 -> EAGAIN ..2w2w2w2w..1r.... 0r0r0r0r0r0r.......
+T 1 0 L 0 w 6 -6 -> EAGAIN ..2w2w2w2w..1r.... 0r0r0r0r0r0r.......
+T 1 0 L 1 w 7 6 -> EAGAIN ..2w2w2w2w..1r.... 0r0r0r0r0r0r.......
+T 1 0 L 2 u 8 5 -> 0 ..2w2w2w2w..1r.... 0r0r0r0r0r0r.......
+T 1 1 L 2 r 10 4 -> 0 ..2w2w2w2w..1r.... 0r0r0r0r0r0r....1r1r.
+T 1 1 L 0 u 7 -6 -> 0 ..2w2w2w2w..1r.... 0r0r0r0r0r0r....1r1r.
+T 1 1 L 1 w 11 2 -> 0 ..2w2w2w2w..1r..1w. 0r0r0r0r0r0r....1r1r.
+T 1 2 L 0 u 4 5 -> 0 ..2w2w....1r..1w. 0r0r0r0r0r0r....1r1r.
+T 1 2 L 1 r 1 5 -> 0 .2r2r2r2r2r..1r..1w. 0r0r0r0r0r0r....1r1r.
+T 1 1 L 2 r 10 0 -> 0 .2r2r2r2r2r..1r..1w. 0r0r0r0r0r0r....1r1r1r
+T 1 0 C 1 -> 0 .2r2r2r2r2r..1r..1w. 0r0r0r0r0r0r....1r1r1r
+T 1 2 O 0 -> 0 ........1r..1w. 0r0r0r0r0r0r....1r1r1r
+T 1 2 L 0 r 3 4 -> 0 ...2r2r2r2r.1r..1w. 0r0r0r0r0r0r....1r1r1r
+T 1 0 L 1 r 0 5 -> 0 0r0r0r2r2r2r2r.1r..1w. 0r0r0r0r0r0r....1r1r1r
+T 1 0 L 1 w 8 5 -> EAGAIN 0r0r0r2r2r2r2r.1r..1w. 0r0r0r0r0r0r....1r1r1r
+T 2 1 C 1 -> 0 ............. .............
+T 2 2 L 1 u 11 0 -> 0 ............. .............
+T 2 2 L 0 u 0 1 -> 0 ............. .............
+T 2 0 L 1 r 8 4 -> 0 ........0r0r0r0r. .............
+T 2 1 L 0 r 1 -1 -> 0 1r.......0r0r0r0r. .............
+T 2 2 L 0 w 1 0 -> EAGAIN 1r.......0r0r0r0r. .............
+T 2 1 L 2 u 8 2 -> 0 1r.......0r0r0r0r. .............
+T 2 1 L 0 r 5 0 -> 0 1r....1r1r1r0r0r0r0r1r .............
+T 2 2 L 0 w 8 5 -> EAGAIN 1r....1r1r1r0r0r0r0r1r .............
+T 2 2 D 0 0 -> 0 1r....1r1r1r0r0r0r0r1r .............
+T 2 1 L 0 w 10 1 -> EAGAIN 1r....1r1r1r0r0r0r0r1r .............
+T 2 0 X -> 0 1r....1r1r1r1r1r1r1r1r .............
+T 2 0 F -> 0 1r....1r1r1r1r1r1r1r1r .............
+T 2 2 L 1 r 0 3 -> 0 1r2r2r..1r1r1r1r1r1r1r1r .............
+T 2 0 L 2 w 10 5 -> 0 1r2r2r..1r1r1r1r1r1r1r1r ..........0w0w.
+T 2 1 O 2 -> 0 1r2r2r..1r1r1r1r1r1r1r1r ..........0w0w.
+T 2 2 L 1 u 6 -2 -> 0 1r2r2r..1r1r1r1r1r1r1r1r ..........0w0w.
+T 2 0 L 1 u 9 -6 -> 0 1r2r2r..1r1r1r1r1r1r1r1r ..........0w0w.
+T 2 2 L 1 r 9 0 -> 0 1r2r2r..1r1r1r1r1r1r1r1r ..........0w0w.
+T 2 2 L 0 w 10 2 -> EAGAIN 1r2r2r..1r1r1r1r1r1r1r1r ..........0w0w.
+T 2 1 L 1 r 4 3 -> 0 1r2r2r.1r1r1r1r1r1r1r1r1r ..........0w0w.
+T 2 1 L 0 w 6 6 -> EAGAIN 1r2r2r.1r1r1r1r1r1r1r1r1r ..........0w0w.
+T 2 2 O 1 -> 0 1r...1r1r1r1r1r1r1r1r1r ..........0w0w.
+T 2 1 L 2 w 7 1 -> 0 1r...1r1r1r1r1r1r1r1r1r .......1w..0w0w.
+T 2 1 L 1 u 2 6 -> 0 1r.......1r1r1r1r1r .......1w..0w0w.
+T 2 0 L 2 w 10 2 -> 0 1r.......1r1r1r1r1r .......1w..0w0w.
+T 2 2 L 2 r 7 4 -> EAGAIN 1r.......1r1r1r1r1r .......1w..0w0w.
+T 2 0 L 1 u 9 3 -> 0 1r.......1r1r1r1r1r .......1w..0w0w.
+T 2 2 L 2 u 9 0 -> 0 1r.......1r1r1r1r1r .......1w..0w0w.
+T 2 0 L 1 u 0 6 -> 0 1r.......1r1r1r1r1r .......1w..0w0w.
+T 2 1 L 2 r 8 5 -> EAGAIN 1r.......1r1r1r1r1r .......1w..0w0w.
+T 2 1 L 1 w 7 0 -> 0 1r......1w1w1w1w1w1w .......1w..0w0w.
+T 2 1 L 1 w 1 1 -> 0 1r1w.....1w1w1w1w1w1w .......1w..0w0w.
+T 2 2 D 0 1 -> 0 1r1w.....1w1w1w1w1w1w .......1w..0w0w.
+T 2 0 L 2 w 5 -2 -> 0 1r1w.....1w1w1w1w1w1w ...0w0w..1w..0w0w.
+T 2 1 L 0 r 3 4 -> 0 1r1w.1r1r1r1r1w1w1w1w1w1w ...0w0w..1w..0w0w.
+T 2 0 L 0 u 8 6 -> 0 1r1w.1r1r1r1r1w1w1w1w1w1w ...0w0w..1w..0w0w.
+T 2 2 X -> 0 1r1w.1r1r1r1r1w1w1w1w1w1w ...0w0w..1w..0w0w.
+T 2 2 L 2 r 6 5 -> EAGAIN 1r1w.1r1r1r1r1w1w1w1w1w1w ...0w0w..1w..0w0w.
+T 2 0 L 0 u 10 1 -> 0 1r1w.1r1r1r1r1w1w1w1w1w1w ...0w0w..1w..0w0w.
+T 2 2 C 2 -> 0 1r1w.1r1r1r1r1w1w1w1w1w1w ...0w0w..1w..0w0w.
+T 2 0 L 1 w 1 5 -> EAGAIN 1r1w.1r1r1r1r1w1w1w1w1w1w ...0w0w..1w..0w0w.
+T 2 2 L 2 u 6 1 -> 0 1r1w.1r1r1r1r1w1w1w1w1w1w ...0w0w..1w..0w0w.
+T 2 1 L 0 r 9 4 -> 0 1r1w.1r1r1r1r1w1w1r1r1r1w ...0w0w..1w..0w0w.
+T 2 1 L 1 r 1 -1 -> 0 1r1w.1r1r1r1r1w1w1r1r1r1w ...0w0w..1w..0w0w.
+T 2 0 L 1 r 0 1 -> 0 1r1w.1r1r1r1r1w1w1r1r1r1w ...0w0w..1w..0w0w.
+T 2 1 L 2 r 2 4 -> EAGAIN 1r1w.1r1r1r1r1w1w1r1r1r1w ...0w0w..1w..0w0w.
+T 2 1 D 2 1 -> 0 0r............ ...0w0w..1w..0w0w.
+T 2 2 L 1 w 9 6 -> 0 0r........2w2w2w. ...0w0w..1w..0w0w.
+T 2 0 L 0 w 3 5 -> 0 0r..0w0w0w0w0w.2w2w2w. ...0w0w..1w..0w0w.
+T 2 2 L 2 r 10 0 -> EAGAIN 0r..0w0w0w0w0w.2w2w2w. ...0w0w..1w..0w0w.
+T 2 2 L 2 r 3 0 -> EAGAIN 0r..0w0w0w0w0w.2w2w2w. ...0w0w..1w..0w0w.
+T 2 2 L 0 r 3 2 -> EAGAIN 0r..0w0w0w0w0w.2w2w2w. ...0w0w..1w..0w0w.
+T 2 0 L 1 r 10 -6 -> EAGAIN 0r..0w0w0w0w0w.2w2w2w. ...0w0w..1w..0w0w.
+T 2 2 L 2 u 7 -4 -> 0 0r..0w0w0w0w0w.2w2w2w. ...0w0w..1w..0w0w.
+T 2 2 L 2 w 5 -1 -> EAGAIN 0r..0w0w0w0w0w.2w2w2w. ...0w0w..1w..0w0w.
+T 2 2 L 1 w 11 0 -> 0 0r..0w0w0w0w0w.2w2w2w2w ...0w0w..1w..0w0w.
+T 2 2 L 2 u 5 4 -> 0 0r..0w0w0w0w0w.2w2w2w2w ...0w0w..1w..0w0w.
+T 2 0 L 1 r 7 2 -> 0 0r..0w0w0w0w0r0r2w2w2w2w ...0w0w..1w..0w0w.
+T 2 2 L 1 r 6 2 -> EAGAIN 0r..0w0w0w0w0r0r2w2w2w2w ...0w0w..1w..0w0w.
+T 2 1 L 2 r 5 3 -> 0 0r..0w0w0w0w0r0r2w2w2w2w ...0w0w1r1r1r..0w0w.
+T 2 2 L 0 r 3 6 -> EAGAIN 0r..0w0w0w0w0r0r2w2w2w2w ...0w0w1r1r1r..0w0w.
+T 2 2 L 1 r 6 3 -> EAGAIN 0r..0w0w0w0w0r0r2w2w2w2w ...0w0w1r1r1r..0w0w.
+T 2 2 L 2 r 10 3 -> EAGAIN 0r..0w0w0w0w0r0r2w2w2w2w ...0w0w1r1r1r..0w0w.
+T 2 2 L 2 w 1 3 -> EAGAIN 0r..0w0w0w0w0r0r2w2w2w2w ...0w0w1r1r1r..0w0w.
+T 2 2 L 1 w 4 2 -> EAGAIN 0r..0w0w0w0w0r0r2w2w2w2w ...0w0w1r1r1r..0w0w.
+T 2 1 L 1 w 4 -3 -> EAGAIN 0r..0w0w0w0w0r0r2w2w2w2w ...0w0w1r1r1r..0w0w.
+T 2 1 L 1 w 6 2 -> 0 0r..0w0w0w0w0r0r2w2w2w2w ...0w0w1r1w1w..0w0w.
+T 2 0 L 0 u 0 4 -> 0 ....0w0w0w0r0r2w2w2w2w ...0w0w1r1w1w..0w0w.
+T 2 1 L 0 w 2 3 -> EAGAIN ....0w0w0w0r0r2w2w2w2w ...0w0w1r1w1w..0w0w.
+T 2 2 F -> 0 ....0w0w0w0r0r2w2w2w2w ...0w0w1r1w1w..0w0w.
+T 2 1 L 2 w 0 5 -> EAGAIN ....0w0w0w0r0r2w2w2w2w ...0w0w1r1w1w..0w0w.
+T 2 0 L 1 w 1 0 -> EAGAIN ....0w0w0w0r0r2w2w2w2w ...0w0w1r1w1w..0w0w.
+T 2 1 L 2 u 8 0 -> 0 ....0w0w0w0r0r2w2w2w2w ...0w0w1r1w1w..0w0w.
+T 2 0 L 0 u 7 2 -> 0 ....0w0w0w..2w2w2w2w ...0w0w1r1w1w..0w0w.
+T 2 2 L 0 w 2 5 -> EAGAIN ....0w0w0w..2w2w2w2w ...0w0w1r1w1w..0w0w.
+T 2 2 L 1 r 4 5 -> EAGAIN ....0w0w0w..2w2w2w2w ...0w0w1r1w1w..0w0w.
+T 2 1 F -> 0 ....0w0w0w..2w2w2w2w ...0w0w1r1w1w..0w0w.
+T 2 0 L 1 r 8 -6 -> 0 ..0r0r0r0r0r0r.2w2w2w2w ...0w0w1r1w1w..0w0w.
+T 2 1 L 0 u 8 0 -> 0 ..0r0r0r0r0r0r.2w2w2w2w ...0w0w1r1w1w..0w0w.
+T 2 0 L 0 u 2 5 -> 0 .......0r.2w2w2w2w ...0w0w1r1w1w..0w0w.
+T 2 0 L 2 r 2 0 -> EAGAIN .......0r.2w2w2w2w ...0w0w1r1w1w..0w0w.
+T 2 1 L 2 r 1 4 -> EAGAIN .......0r.2w2w2w2w ...0w0w1r1w1w..0w0w.
+T 2 0 O 2 -> 0 .......0r.2w2w2w2w .....1r1w1w.....
+T 2 0 L 1 w 5 4 -> 0 .....0w0w0w0w2w2w2w2w .....1r1w1w.....
+T 2 2 L 0 w 10 3 -> 0 .....0w0w0w0w2w2w2w2w .....1r1w1w.....
+T 2 0 O 2 -> 0 .....0w0w0w0w2w2w2w2w .....1r1w1w.....
+T 2 1 L 0 r 9 4 -> EAGAIN .....0w0w0w0w2w2w2w2w .....1r1w1w.....
+T 2 2 F -> 0 .....0w0w0w0w2w2w2w2w .....1r1w1w.....
+T 2 1 L 2 r 2 5 -> 0 .....0w0w0w0w2w2w2w2w ..1r1r1r1r1r1w.....
+T 2 2 L 2 w 2 0 -> EAGAIN .....0w0w0w0w2w2w2w2w ..1r1r1r1r1r1w.....
+T 2 0 D 0 0 -> 0 .....0w0w0w0w2w2w2w2w ..1r1r1r1r1r1w.....
+T 2 1 L 0 r 3 2 -> 0 ...1r1r0w0w0w0w2w2w2w2w ..1r1r1r1r1r1w.....
+T 2 1 L 1 u 0 6 -> 0 ...1r1r0w0w0w0w2w2w2w2w ......1r1w.....
+T 2 0 L 1 w 2 2 -> EAGAIN ...1r1r0w0w0w0w2w2w2w2w ......1r1w.....
+T 2 1 L 2 w 2 0 -> 0 ...1r1r0w0w0w0w2w2w2w2w ..1w1w1w1w1w1w1w1w1w1w1w
+T 2 2 L 0 r 6 6 -> EAGAIN ...1r1r0w0w0w0w2w2w2w2w ..1w1w1w1w1w1w1w1w1w1w1w
+T 2 2 L 2 r 5 -4 -> EAGAIN ...1r1r0w0w0w0w2w2w2w2w ..1w1w1w1w1w1w1w1w1w1w1w
+T 2 2 L 0 w 3 2 -> EAGAIN ...1r1r0w0w0w0w2w2w2w2w ..1w1w1w1w1w1w1w1w1w1w1w
+T 2 0 L 0 u 9 4 -> 0 ...1r1r0w0w0w0w2w2w2w2w ..1w1w1w1w1w1w1w1w1w1w1w
+T 3 1 L 1 r 11 4 -> 0 ...........1r. .............
+T 3 1 L 2 w 6 1 -> 0 ...........1r. ......1w......
+T 3 1 L 0 r 7 4 -> 0 .......1r1r1r1r1r. ......1w......
+T 3 2 L 1 u 6 -6 -> 0 .......1r1r1r1r1r. ......1w......
+T 3 2 F -> 0 .......1r1r1r1r1r. ......1w......
+T 3 0 L 1 w 2 6 -> EAGAIN .......1r1r1r1r1r. ......1w......
+T 3 2 L 1 r 9 -5 -> 0 ....2r2r2r1r1r1r1r1r. ......1w......
+T 3 1 L 1 w 8 2 -> EAGAIN ....2r2r2r1r1r1r1r1r. ......1w......
+T 3 0 L 1 r 0 1 -> 0 0r...2r2r2r1r1r1r1r1r. ......1w......
+T 3 1 L 0 w 8 -6 -> EAGAIN 0r...2r2r2r1r1r1r1r1r. ......1w......
+T 3 0 L 1 r 9 6 -> 0 0r...2r2r2r1r1r1r1r1r. ......1w......
+T 3 1 L 1 u 10 -3 -> 0 0r...2r2r2r2r2r0r1r1r. ......1w......
+T 3 0 L 1 w 2 2 -> 0 0r.0w0w2r2r2r2r2r0r1r1r. ......1w......
+T 3 2 L 1 w 0 0 -> EAGAIN 0r.0w0w2r2r2r2r2r0r1r1r. ......1w......
+T 3 2 L 2 r 2 6 -> EAGAIN 0r.0w0w2r2r2r2r2r0r1r1r. ......1w......
+T 3 2 L 1 u 9 6 -> 0 0r.0w0w2r2r2r2r2r0r1r1r. ......1w......
+T 3 0 F -> 0 0r.0w0w2r2r2r2r2r0r1r1r. ......1w......
+T 3 1 X -> 0 0r.0w0w2r2r2r2r2r0r0r0r. .............
+T 3 0 L 1 u 8 -4 -> 0 0r.0w0w2r2r2r2r2r0r0r0r. .............
+T 3 2 L 1 r 5 4 -> 0 0r.0w0w2r2r2r2r2r0r0r0r. .............
+T 3 1 L 2 r 4 5 -> 0 0r.0w0w2r2r2r2r2r0r0r0r. ....1r1r1r1r1r....
+T 3 2 L 2 w 8 -6 -> EAGAIN 0r.0w0w2r2r2r2r2r0r0r0r. ....1r1r1r1r1r....
+T 3 1 L 1 r 10 0 -> 0 0r.0w0w2r2r2r2r2r0r0r0r1r ....1r1r1r1r1r....
+T 3 2 L 1 r 0 3 -> EAGAIN 0r.0w0w2r2r2r2r2r0r0r0r1r ....1r1r1r1r1r....
+T 3 1 L 0 u 9 3 -> 0 0r.0w0w2r2r2r2r2r0r0r0r1r ....1r1r1r1r1r....
+T 3 2 L 0 r 4 1 -> 0 0r.0w0w2r2r2r2r2r0r0r0r1r ....1r1r1r1r1r....
+T 3 1 X -> 0 0r.0w0w2r2r2r2r2r0r0r0r. .............
+T 3 0 L 0 r 5 -2 -> 0 0r.0w0r2r2r2r2r2r0r0r0r. .............
+T 3 2 L 1 u 0 5 -> 0 0r.0w0r0r2r2r2r2r0r0r0r. .............
+T 3 2 L 1 w 5 2 -> 0 0r.0w0r0r2w2w2r2r0r0r0r. .............
+T 3 1 L 1 u 3 -2 -> 0 0r.0w0r0r2w2w2r2r0r0r0r. .............
+T 3 1 L 1 r 4 1 -> 0 0r.0w0r0r2w2w2r2r0r0r0r. .............
+T 3 2 L 2 w 11 0 -> 0 0r.0w0r0r2w2w2r2r0r0r0r. ...........2w2w
+T 3 1 L 2 u 4 0 -> 0 0r.0w0r0r2w2w2r2r0r0r0r. ...........2w2w
+T 3 0 L 0 u 3 6 -> 0 0r.0w.1r2w2w2r2r0r0r0r. ...........2w2w
+T 3 1 L 0 r 6 -4 -> EAGAIN 0r.0w.1r2w2w2r2r0r0r0r. ...........2w2w
+T 3 2 L 1 w 6 6 -> EAGAIN 0r.0w.1r2w2w2r2r0r0r0r. ...........2w2w
+T 3 2 L 0 r 2 3 -> EAGAIN 0r.0w.1r2w2w2r2r0r0r0r. ...........2w2w
+T 3 2 C 1 -> 0 0r.0w.1r....0r0r0r. ...........2w2w
+T 3 2 L 0 u 3 2 -> 0 0r.0w.1r....0r0r0r. ...........2w2w
+T 3 2 L 1 w 0 3 -> EAGAIN 0r.0w.1r....0r0r0r. ...........2w2w
+T 3 2 L 1 r 6 1 -> 0 0r.0w.1r.2r..0r0r0r. ...........2w2w
+T 3 1 L 2 r 1 3 -> 0 0r.0w.1r.2r..0r0r0r. .1r1r1r.......2w2w
+T 3 0 L 1 w 0 2 -> 0 0w0w0w.1r.2r..0r0r0r. .1r1r1r.......2w2w
+T 3 1 L 1 r 4 -3 -> EAGAIN 0w0w0w.1r.2r..0r0r0r. .1r1r1r.......2w2w
+T 3 2 L 2 w 1 0 -> EAGAIN 0w0w0w.1r.2r..0r0r0r. .1r1r1r.......2w2w
+T 3 2 L 0 u 0 3 -> 0 0w0w0w.1r.2r..0r0r0r. .1r1r1r.......2w2w
+T 3 0 L 2 r 8 2 -> 0 0w0w0w.1r.2r..0r0r0r. .1r1r1r....0r0r.2w2w
+T 3 0 L 0 u 7 6 -> 0 0w0w0w.1r.2r...... .1r1r1r....0r0r.2w2w
+T 3 2 L 1 w 9 6 -> EAGAIN 0w0w0w.1r.2r...... .1r1r1r....0r0r.2w2w
+T 3 1 L 0 u 9 -4 -> 0 0w0w0w.1r.2r...... .1r1r1r....0r0r.2w2w
+T 3 2 L 2 w 9 1 -> EAGAIN 0w0w0w.1r.2r...... .1r1r1r....0r0r.2w2w
+T 3 1 L 0 r 2 2 -> EAGAIN 0w0w0w.1r.2r...... .1r1r1r....0r0r.2w2w
+T 3 2 L 0 w 6 4 -> 0 0w0w0w.1r.2w2w2w2w... .1r1r1r....0r0r.2w2w
+T 3 2 L 2 u 9 4 -> 0 0w0w0w.1r.2w2w2w2w... .1r1r1r....0r0r..2w
+T 3 1 L 1 w 8 3 -> EAGAIN 0w0w0w.1r.2w2w2w2w... .1r1r1r....0r0r..2w
+T 3 1 L 2 r 0 2 -> 0 0w0w0w.1r.2w2w2w2w... 1r1r1r1r....0r0r..2w
+T 3 0 L 0 w 10 1 -> 0 0w0w0w.1r.2w2w2w2w0w.. 1r1r1r1r....0r0r..2w
+T 3 2 L 2 w 3 3 -> EAGAIN 0w0w0w.1r.2w2w2w2w0w.. 1r1r1r1r....0r0r..2w
+T 3 2 D 2 1 -> 0 0w0w0w.1r.....0w.. 1r1r1r1r....0r0r..2w
+T 3 0 L 2 r 7 3 -> 0 0w0w0w.1r.....0w.. 1r1r1r1r...0r0r0r..2w
+T 3 1 L 1 w 11 6 -> EAGAIN 0w0w0w.1r.....0w.. 1r1r1r1r...0r0r0r..2w
+T 3 1 L 0 r 0 6 -> EAGAIN 0w0w0w.1r.....0w.. 1r1r1r1r...0r0r0r..2w
+T 3 2 L 1 u 11 -5 -> 0 0w0w0w.1r.....0w.. 1r1r1r1r...0r0r0r..2w
+T 3 2 L 0 u 3 0 -> 0 0w0w0w.1r.....0w.. 1r1r1r1r...0r0r0r..2w
+T 3 0 L 2 r 6 3 -> 0 0w0w0w.1r.....0w.. 1r1r1r1r..0r0r0r0r..2w
+T 3 1 L 1 w 6 3 -> 0 0w0w0w.1r.1w1w1w.0w.. 1r1r1r1r..0r0r0r0r..2w
+T 3 1 L 0 r 10 1 -> EAGAIN 0w0w0w.1r.1w1w1w.0w.. 1r1r1r1r..0r0r0r0r..2w
+T 3 2 D 0 1 -> 0 0w0w0w.1r.1w1w1w.0w.. 1r1r1r1r..0r0r0r0r...
+T 3 0 D 1 2 -> 0 0w0w0w.1r.1w1w1w.0w.. 1r1r1r1r.........
+T 3 2 L 0 u 4 5 -> 0 0w0w0w.1r.1w1w1w.0w.. 1r1r1r1r.........
+T 3 2 L 0 w 3 5 -> EAGAIN 0w0w0w.1r.1w1w1w.0w.. 1r1r1r1r.........
+T 3 1 L 2 r 1 -1 -> 0 0w0w0w.1r.1w1w1w.0w.. 1r1r1r1r.........
+T 3 1 L 0 u 6 -5 -> 0 0w0w0w...1w1w1w.0w.. 1r1r1r1r.........
+T 3 0 F -> 0 0w0w0w...1w1w1w.0w.. 1r1r1r1r.........
+T 3 0 L 2 u 0 0 -> 0 ......1w1w1w.... 1r1r1r1r.........
+T 3 2 L 0 u 7 3 -> 0 ......1w1w1w.... 1r1r1r1r.........
+T 3 1 L 1 r 6 4 -> 0 ......1r1r1r1r... 1r1r1r1r.........
+T 3 0 L 0 r 11 2 -> 0 ......1r1r1r1r.0r. 1r1r1r1r.........
+T 3 0 L 1 r 9 5 -> 0 ......1r1r1r1r0r0r. 1r1r1r1r.........
+T 3 0 L 0 w 1 1 -> 0 .0w....1r1r1r1r0r0r. 1r1r1r1r.........
+T 3 2 L 1 r 8 0 -> 0 .0w....1r1r1r1r0r0r2r 1r1r1r1r.........
+T 3 0 L 2 w 2 2 -> 0 .0w0w0w..1r1r1r1r0r0r2r 1r1r1r1r.........
+T 3 1 L 2 u 7 0 -> 0 .0w0w0w..1r1r1r1r0r0r2r 1r1r1r1r.........
+T 3 0 L 2 r 11 4 -> 0 .0w0w0w..1r1r1r1r0r0r2r 1r1r1r1r.........
+T 3 2 L 1 w 0 3 -> EAGAIN .0w0w0w..1r1r1r1r0r0r2r 1r1r1r1r.........
+T 3 2 L 2 r 3 -2 -> 0 .0w0w0w..1r1r1r1r0r0r2r 1r1r1r1r.........
+T 3 0 L 0 r 2 0 -> 0 .0w0r0r0r0r1r1r1r1r0r0r0r 1r1r1r1r.........
+T 3 0 F -> 0 .0w0r0r0r0r1r1r1r1r0r0r0r 1r1r1r1r.........
+T 3 1 L 0 r 10 -2 -> 0 .0w0r0r0r0r1r1r1r1r0r0r0r 1r1r1r1r.........
+T 3 0 L 1 u 5 -2 -> 0 .0w0r..0r1r1r1r1r0r0r0r 1r1r1r1r.........
+T 3 0 L 1 w 8 -3 -> EAGAIN .0w0r..0r1r1r1r1r0r0r0r 1r1r1r1r.........
+T 3 1 L 2 u 3 3 -> 0 .0w0r..0r1r1r1r1r0r0r0r 1r1r1r..........
+T 3 0 L 2 r 3 4 -> 0 .0w0r0r0r0r1r1r1r1r0r0r0r 1r1r1r..........
+T 3 2 L 0 r 11 -3 -> 0 .0w0r0r0r0r1r1r1r1r0r0r0r 1r1r1r..........
+T 3 1 L 1 w 7 2 -> EAGAIN .0w0r0r0r0r1r1r1r1r0r0r0r 1r1r1r..........
+T 3 0 L 0 u 9 6 -> 0 .0w0r0r0r0r1r1r1r1r2r2r0r 1r1r1r..........
+T 3 1 L 2 u 4 0 -> 0 .0w0r0r0r0r1r1r1r1r2r2r0r 1r1r1r..........
+T 3 1 L 2 u 1 2 -> 0 .0w0r0r0r0r1r1r1r1r2r2r0r 1r2r2r..........
+T 3 0 L 1 u 5 0 -> 0 .0w0r0r0r.1r1r1r1r2r2r2r 1r2r2r..........
+T 4 0 L 2 w 4 5 -> 0 ............. ....0w0w0w0w0w....
+T 4 0 O 0 -> 0 ............. ....0w0w0w0w0w....
+T 4 0 L 0 u 0 1 -> 0 ............. ....0w0w0w0w0w....
+T 4 0 L 0 r 2 1 -> 0 ..0r.......... ....0w0w0w0w0w....
+T 4 0 L 2 w 10 6 -> 0 ..0r.......... ....0w0w0w0w0w.0w0w.
+T 4 2 L 0 r 2 1 -> 0 ..0r.......... ....0w0w0w0w0w.0w0w.
+T 4 2 O 1 -> 0 ..0r.......... ....0w0w0w0w0w.0w0w.
+T 4 0 L 2 r 2 1 -> 0 ..0r.......... ..0r.0w0w0w0w0w.0w0w.
+T 4 2 L 0 w 5 6 -> 0 ..0r..2w2w2w2w2w2w.. ..0r.0w0w0w0w0w.0w0w.
+T 4 1 L 0 u 9 3 -> 0 ..0r..2w2w2w2w2w2w.. ..0r.0w0w0w0w0w.0w0w.
+T 4 2 L 0 u 0 6 -> 0 ..0r...2w2w2w2w2w.. ..0r.0w0w0w0w0w.0w0w.
+T 4 1 L 1 r 5 6 -> EAGAIN ..0r...2w2w2w2w2w.. ..0r.0w0w0w0w0w.0w0w.
+T 4 0 L 1 r 11 3 -> 0 ..0r...2w2w2w2w2w0r. ..0r.0w0w0w0w0w.0w0w.
+T 4 2 L 0 u 1 5 -> 0 ..0r...2w2w2w2w2w0r. ..0r.0w0w0w0w0w.0w0w.
+T 4 2 L 2 w 1 2 -> EAGAIN ..0r...2w2w2w2w2w0r. ..0r.0w0w0w0w0w.0w0w.
+T 4 2 L 1 u 4 3 -> 0 ..0r....2w2w2w2w0r. ..0r.0w0w0w0w0w.0w0w.
+T 4 0 L 0 r 10 4 -> EAGAIN ..0r....2w2w2w2w0r. ..0r.0w0w0w0w0w.0w0w.
+T 4 2 L 0 u 7 0 -> 0 ..0r........0r. ..0r.0w0w0w0w0w.0w0w.
+T 4 0 L 2 r 7 6 -> 0 ..0r........0r. ..0r.0w0w0w0r0r0r0r0r.
+T 4 0 L 2 w 5 3 -> 0 ..0r........0r. ..0r.0w0w0w0w0r0r0r0r.
+T 4 1 L 0 r 5 3 -> 0 ..0r..1r1r1r...0r. ..0r.0w0w0w0w0r0r0r0r.
+T 4 2 X -> 0 ..0r..1r1r1r...0r. ..0r.0w0w0w0w0r0r0r0r.
+T 4 1 L 1 w 7 3 -> 0 ..0r..1r1r1w1w1w.0r. ..0r.0w0w0w0w0r0r0r0r.
+T 4 1 L 2 w 7 5 -> EAGAIN ..0r..1r1r1w1w1w.0r. ..0r.0w0w0w0w0r0r0r0r.
+T 4 1 L 1 r 0 5 -> 0 1r1r0r1r1r1r1r1w1w1w.0r. ..0r.0w0w0w0w0r0r0r0r.
+T 4 1 L 1 u 3 4 -> 0 1r1r0r....1w1w1w.0r. ..0r.0w0w0w0w0r0r0r0r.
+T 4 0 L 0 w 0 3 -> EAGAIN 1r1r0r....1w1w1w.0r. ..0r.0w0w0w0w0r0r0r0r.
+T 4 2 L 2 r 11 4 -> EAGAIN 1r1r0r....1w1w1w.0r. ..0r.0w0w0w0w0r0r0r0r.
+T 4 0 L 2 w 1 2 -> 0 1r1r0r....1w1w1w.0r. .0w0w.0w0w0w0w0r0r0r0r.
+T 4 1 F -> 0 1r1r0r....1w1w1w.0r. .0w0w.0w0w0w0w0r0r0r0r.
+T 4 2 L 1 u 7 1 -> 0 1r1r0r....1w1w1w.0r. .0w0w.0w0w0w0w0r0r0r0r.
+T 4 0 F -> 0 1r1r0r....1w1w1w.0r. .0w0w.0w0w0w0w0r0r0r0r.
+T 4 0 L 0 r 10 1 -> 0 1r1r0r....1w1w1w0r0r. .0w0w.0w0w0w0w0r0r0r0r.
+T 4 1 L 0 u 8 0 -> 0 1r1r0r....1w..0r0r. .0w0w.0w0w0w0w0r0r0r0r.
+T 4 0 L 2 w 9 1 -> 0 1r1r0r....1w..0r0r. .0w0w.0w0w0w0w0r0w0r0r.
+T 4 2 L 0 w 6 3 -> EAGAIN 1r1r0r....1w..0r0r. .0w0w.0w0w0w0w0r0w0r0r.
+T 4 0 L 1 u 10 2 -> 0 1r1r0r....1w..... .0w0w.0w0w0w0w0r0w0r0r.
+T 4 0 L 2 u 8 -2 -> 0 1r1r0r....1w..... .0w0w.0w0w..0r0w0r0r.
+T 4 2 L 0 r 9 5 -> 0 1r1r0r....1w.2r2r2r. .0w0w.0w0w..0r0w0r0r.
+T 4 1 L 1 u 3 2 -> 0 1r1r0r....1w.2r2r2r. .0w0w.0w0w..0r0w0r0r.
+T 4 1 L 2 u 0 1 -> 0 1r1r0r....1w.2r2r2r. .0w0w.0w0w..0r0w0r0r.
+T 4 0 L 1 r 2 6 -> EAGAIN 1r1r0r....1w.2r2r2r. .0w0w.0w0w..0r0w0r0r.
+T 4 0 L 0 w 0 1 -> EAGAIN 1r1r0r....1w.2r2r2r. .0w0w.0w0w..0r0w0r0r.
+T 4 2 L 2 r 7 5 -> EAGAIN 1r1r0r....1w.2r2r2r. .0w0w.0w0w..0r0w0r0r.
+T 4 0 F -> 0 1r1r0r....1w.2r2r2r. .0w0w.0w0w..0r0w0r0r.
+T 4 0 L 2 u 7 6 -> 0 1r1r0r....1w.2r2r2r. .0w0w.0w0w.......
+T 4 2 L 1 w 7 3 -> EAGAIN 1r1r0r....1w.2r2r2r. .0w0w.0w0w.......
+T 4 2 L 2 r 10 1 -> 0 1r1r0r....1w.2r2r2r. .0w0w.0w0w....2r..
+T 4 2 L 2 r 4 1 -> EAGAIN 1r1r0r....1w.2r2r2r. .0w0w.0w0w....2r..
+T 4 1 L 2 r 3 0 -> EAGAIN 1r1r0r....1w.2r2r2r. .0w0w.0w0w....2r..
+T 4 0 F -> 0 1r1r0r....1w.2r2r2r. .0w0w.0w0w....2r..
+T 4 0 L 1 u 10 0 -> 0 1r1r0r....1w.2r2r2r. .0w0w.0w0w....2r..
+T 4 2 L 2 r 8 -4 -> EAGAIN 1r1r0r....1w.2r2r2r. .0w0w.0w0w....2r..
+T 4 2 L 2 r 9 4 -> 0 1r1r0r....1w.2r2r2r. .0w0w.0w0w...2r2r2r.
+T 4 2 L 2 w 1 6 -> EAGAIN 1r1r0r....1w.2r2r2r. .0w0w.0w0w...2r2r2r.
+T 4 2 L 2 w 2 2 -> EAGAIN 1r1r0r....1w.2r2r2r. .0w0w.0w0w...2r2r2r.
+T 4 1 L 0 r 10 5 -> 0 1r1r0r....1w.2r1r1r. .0w0w.0w0w...2r2r2r.
+T 4 0 L 2 r 5 2 -> 0 1r1r0r....1w.2r1r1r. .0w0w.0w0r0r..2r2r2r.
+T 4 2 L 0 r 11 -2 -> 0 1r1r0r....1w.2r1r1r. .0w0w.0w0r0r..2r2r2r.
+T 4 2 L 0 r 5 -5 -> 0 1r1r0r2r2r..1w.2r1r1r. .0w0w.0w0r0r..2r2r2r.
+T 4 2 L 0 u 2 0 -> 0 1r1r0r....1w..1r1r. .0w0w.0w0r0r..2r2r2r.
+T 4 2 L 1 u 10 2 -> 0 1r1r0r....1w..1r1r. .0w0w.0w0r0r..2r2r2r.
+T 4 0 F -> 0 1r1r0r....1w..1r1r. .0w0w.0w0r0r..2r2r2r.
+T 4 1 L 0 r 6 3 -> 0 1r1r0r...1r1r1r.1r1r. .0w0w.0w0r0r..2r2r2r.
+T 4 0 L 1 w 0 5 -> EAGAIN 1r1r0r...1r1r1r.1r1r. .0w0w.0w0r0r..2r2r2r.
+T 4 1 L 1 w 11 3 -> 0 1r1r0r...1r1r1r.1r1w. .0w0w.0w0r0r..2r2r2r.
+T 4 1 L 0 w 10 2 -> 0 1r1r0r...1r1r1r.1w1w. .0w0w.0w0r0r..2r2r2r.
+T 4 2 L 0 r 1 2 -> 0 1r1r0r...1r1r1r.1w1w. .0w0w.0w0r0r..2r2r2r.
+T 4 1 L 1 w 0 2 -> EAGAIN 1r1r0r...1r1r1r.1w1w. .0w0w.0w0r0r..2r2r2r.
+T 4 0 L 2 r 8 -5 -> 0 1r1r0r...1r1r1r.1w1w. .0w0w0r0r0r0r0r.2r2r2r.
+T 4 2 L 2 w 7 6 -> EAGAIN 1r1r0r...1r1r1r.1w1w. .0w0w0r0r0r0r0r.2r2r2r.
+T 4 1 L 1 u 6 5 -> 0 1r1r0r........1w. .0w0w0r0r0r0r0r.2r2r2r.
+T 4 1 L 1 u 6 1 -> 0 1r1r0r........1w. .0w0w0r0r0r0r0r.2r2r2r.
+T 4 0 C 0 -> 0 1r1r1r........1w. .0w0w0r0r0r0r0r.2r2r2r.
+T 4 1 L 2 r 4 -4 -> EAGAIN 1r1r1r........1w. .0w0w0r0r0r0r0r.2r2r2r.
+T 4 1 L 1 r 2 0 -> 0 1r1r1r1r1r1r1r1r1r1r1r1r1r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 2 L 0 w 11 6 -> EAGAIN 1r1r1r1r1r1r1r1r1r1r1r1r1r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 0 L 1 r 4 3 -> 0 1r1r1r1r1r1r1r1r1r1r1r1r1r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 0 L 0 r 9 4 -> 0 1r1r1r1r1r1r1r1r1r1r1r1r1r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 1 L 1 u 11 4 -> 0 1r1r1r1r1r1r1r1r1r1r1r0r1r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 2 L 1 r 2 3 -> 0 1r1r1r1r1r1r1r1r1r1r1r0r1r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 2 L 2 u 1 5 -> 0 1r1r1r1r1r1r1r1r1r1r1r0r1r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 0 L 0 r 6 3 -> 0 1r1r1r1r1r1r1r1r1r1r1r0r1r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 2 L 0 w 9 -2 -> EAGAIN 1r1r1r1r1r1r1r1r1r1r1r0r1r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 2 L 0 r 7 4 -> 0 1r1r1r1r1r1r1r1r1r1r1r0r1r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 1 L 0 w 7 0 -> EAGAIN 1r1r1r1r1r1r1r1r1r1r1r0r1r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 1 L 2 r 3 0 -> EAGAIN 1r1r1r1r1r1r1r1r1r1r1r0r1r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 1 L 2 w 10 3 -> EAGAIN 1r1r1r1r1r1r1r1r1r1r1r0r1r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 0 O 0 -> 0 1r1r1r1r1r1r1r1r1r1r1r.1r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 0 O 0 -> 0 1r1r1r1r1r1r1r1r1r1r1r.1r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 0 L 1 u 4 -1 -> 0 1r1r1r1r1r1r1r1r1r1r1r.1r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 2 L 1 r 2 0 -> 0 1r1r1r1r1r1r1r1r1r1r1r2r1r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 1 X -> 0 2r2r2r2r2r2r2r2r2r2r2r2r2r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 1 D 1 1 -> 0 2r2r2r2r2r2r2r2r2r2r2r2r2r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 1 X -> 0 2r2r2r2r2r2r2r2r2r2r2r2r2r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 1 L 2 r 0 0 -> EAGAIN 2r2r2r2r2r2r2r2r2r2r2r2r2r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 0 L 1 r 3 5 -> 0 2r2r2r2r2r2r2r2r2r2r2r2r2r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 0 O 0 -> 0 2r2r2r2r2r2r2r2r2r2r2r2r2r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 1 L 1 u 1 6 -> 0 2r2r2r2r2r2r2r2r2r2r2r2r2r .0w0w0r0r0r0r0r.2r2r2r.
+T 4 0 L 2 u 7 2 -> 0 2r2r2r2r2r2r2r2r2r2r2r2r2r .0w0w0r0r0r0r..2r2r2r.
+T 5 0 F -> 0 ............. .............
+T 5 2 L 1 w 11 3 -> 0 ...........2w. .............
+T 5 1 L 1 r 4 1 -> 0 ....1r......2w. .............
+T 5 2 L 2 u 7 6 -> 0 ....1r......2w. .............
+T 5 1 L 0 r 3 2 -> 0 ...1r1r......2w. .............
+T 5 2 L 2 u 8 5 -> 0 ...1r1r......2w. .............
+T 5 0 F -> 0 ...1r1r......2w. .............
+T 5 2 L 2 r 3 0 -> 0 ...1r1r......2w. ...2r2r2r2r2r2r2r2r2r2r
+T 5 2 L 1 u 5 -1 -> 0 ...1r1r......2w. ...2r2r2r2r2r2r2r2r2r2r
+T 5 0 L 2 r 3 5 -> 0 ...1r1r......2w. ...2r2r2r2r2r2r2r2r2r2r
+T 5 0 F -> 0 ...1r1r......2w. ...2r2r2r2r2r2r2r2r2r2r
+T 5 1 L 2 w 2 -1 -> 0 ...1r1r......2w. .1w.2r2r2r2r2r2r2r2r2r2r
+T 5 0 L 2 r 4 0 -> 0 ...1r1r......2w. .1w.2r2r2r2r2r2r2r2r2r2r
+T 5 2 L 1 u 6 6 -> 0 ...1r1r........ .1w.2r2r2r2r2r2r2r2r2r2r
+T 5 2 L 2 r 2 5 -> 0 ...1r1r........ .1w2r2r2r2r2r2r2r2r2r2r2r
+T 5 1 L 2 r 6 6 -> 0 ...1r1r........ .1w2r2r2r2r2r2r2r2r2r2r2r
+T 5 2 L 2 u 4 -2 -> 0 ...1r1r........ .1w.0r2r2r2r2r2r2r2r2r2r
+T 5 2 L 1 u 0 2 -> 0 ...1r1r........ .1w.0r2r2r2r2r2r2r2r2r2r
+T 5 0 D 1 0 -> 0 ...1r1r........ .1w.0r2r2r2r2r2r2r2r2r2r
+T 5 1 X -> 0 ............. ...0r2r2r2r2r2r2r2r2r2r
+T 5 0 L 1 w 8 0 -> EAGAIN ............. ...0r2r2r2r2r2r2r2r2r2r
+T 5 0 L 1 w 5 -1 -> 0 ....0w........ ...0r2r2r2r2r2r2r2r2r2r
+T 5 1 L 1 r 8 2 -> 0 ....0w...1r1r... ...0r2r2r2r2r2r2r2r2r2r
+T 5 2 L 2 r 3 5 -> 0 ....0w...1r1r... ...2r2r2r2r2r2r2r2r2r2r
+T 5 0 F -> 0 ....0w...1r1r... ...2r2r2r2r2r2r2r2r2r2r
+T 5 0 L 2 r 2 4 -> 0 ....0w...1r1r... ..0r2r2r2r2r2r2r2r2r2r2r
+T 5 2 L 2 r 0 0 -> 0 ....0w...1r1r... 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 2 L 0 w 9 1 -> EAGAIN ....0w...1r1r... 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 2 L 1 u 1 4 -> 0 ....0w...1r1r... 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 0 L 0 u 3 3 -> 0 ........1r1r... 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 1 C 0 -> 0 ............. 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 2 F -> 0 ............. 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 2 L 1 w 2 1 -> 0 ..2w.......... 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 2 L 2 w 8 0 -> EAGAIN ..2w.......... 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 2 D 1 1 -> 0 ..2w.......... 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 2 L 2 w 1 0 -> EAGAIN ..2w.......... 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 2 L 2 w 1 4 -> EAGAIN ..2w.......... 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 1 L 1 u 1 -1 -> 0 ..2w.......... 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 2 L 0 w 10 0 -> 0 ..2w.......2w2w2w 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 2 L 1 w 7 -4 -> 0 ..2w2w2w2w2w...2w2w2w 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 0 L 0 r 3 6 -> EAGAIN ..2w2w2w2w2w...2w2w2w 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 1 L 1 w 1 3 -> EAGAIN ..2w2w2w2w2w...2w2w2w 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 1 L 2 r 7 -4 -> 0 ..2w2w2w2w2w...2w2w2w 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 0 L 1 w 11 -1 -> EAGAIN ..2w2w2w2w2w...2w2w2w 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 1 L 1 r 11 0 -> EAGAIN ..2w2w2w2w2w...2w2w2w 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 0 L 1 u 8 4 -> 0 ..2w2w2w2w2w...2w2w2w 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 0 L 1 w 5 1 -> EAGAIN ..2w2w2w2w2w...2w2w2w 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 1 C 2 -> 0 ..2w2w2w2w2w...2w2w2w 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 2 L 2 w 7 1 -> EAGAIN ..2w2w2w2w2w...2w2w2w 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 2 L 2 r 5 4 -> 0 ..2w2w2w2w2w...2w2w2w 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 1 L 2 w 2 3 -> EAGAIN ..2w2w2w2w2w...2w2w2w 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 2 L 1 r 9 6 -> 0 ..2w2w2w2w2w..2r2r2r2w 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 0 L 1 w 6 5 -> EAGAIN ..2w2w2w2w2w..2r2r2r2w 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 0 L 1 r 5 5 -> EAGAIN ..2w2w2w2w2w..2r2r2r2w 2r2r2r2r2r2r2r2r2r2r2r2r2r
+T 5 2 L 2 u 1 4 -> 0 ..2w2w2w2w2w..2r2r2r2w 2r.0r0r0r2r2r2r2r2r2r2r2r
+T 5 1 L 2 w 6 2 -> EAGAIN ..2w2w2w2w2w..2r2r2r2w 2r.0r0r0r2r2r2r2r2r2r2r2r
+T 5 2 L 2 w 7 1 -> EAGAIN ..2w2w2w2w2w..2r2r2r2w 2r.0r0r0r2r2r2r2r2r2r2r2r
+T 5 2 L 0 w 0 2 -> 0 2w2w2w2w2w2w2w..2r2r2r2w 2r.0r0r0r2r2r2r2r2r2r2r2r
+T 5 0 L 0 u 0 6 -> 0 2w2w2w2w2w2w2w..2r2r2r2w 2r.0r0r0r2r2r2r2r2r2r2r2r
+T 5 2 L 0 r 2 3 -> 0 2w2w2r2r2r2w2w..2r2r2r2w 2r.0r0r0r2r2r2r2r2r2r2r2r
+T 5 0 L 2 w 11 2 -> EAGAIN 2w2w2r2r2r2w2w..2r2r2r2w 2r.0r0r0r2r2r2r2r2r2r2r2r
+T 5 0 O 0 -> 0 2w2w2r2r2r2w2w..2r2r2r2w 2r.0r0r0r2r2r2r2r2r2r2r2r
+T 5 0 L 2 u 0 4 -> 0 2w2w2r2r2r2w2w..2r2r2r2w 2r...0r2r2r2r2r2r2r2r2r
+T 5 0 C 1 -> 0 2w2w2r2r2r2w2w..2r2r2r2w 2r...0r2r2r2r2r2r2r2r2r
+T 5 2 L 1 r 7 -5 -> 0 2w2w2r2r2r2r2r..2r2r2r2w 2r...0r2r2r2r2r2r2r2r2r
+T 5 0 L 1 u 4 3 -> 0 2w2w2r2r2r2r2r..2r2r2r2w 2r...0r2r2r2r2r2r2r2r2r
+T 5 1 L 1 w 10 2 -> EAGAIN 2w2w2r2r2r2r2r..2r2r2r2w 2r...0r2r2r2r2r2r2r2r2r
+T 5 2 L 0 w 6 4 -> 0 2w2w2r2r2r2r2w2w2w2w2r2r2w 2r...0r2r2r2r2r2r2r2r2r
+T 5 1 L 1 w 6 -3 -> EAGAIN 2w2w2r2r2r2r2w2w2w2w2r2r2w 2r...0r2r2r2r2r2r2r2r2r
+T 5 0 L 1 w 0 5 -> EAGAIN 2w2w2r2r2r2r2w2w2w2w2r2r2w 2r...0r2r2r2r2r2r2r2r2r
+T 5 0 L 2 u 9 5 -> 0 2w2w2r2r2r2r2w2w2w2w2r2r2w 2r...0r2r2r2r2r2r2r2r2r
+T 5 1 L 0 r 2 6 -> EAGAIN 2w2w2r2r2r2r2w2w2w2w2r2r2w 2r...0r2r2r2r2r2r2r2r2r
+T 5 1 L 2 u 7 -3 -> 0 2w2w2r2r2r2r2w2w2w2w2r2r2w 2r...0r2r2r2r2r2r2r2r2r
+T 5 1 X -> 0 2w2w2r2r2r2r2w2w2w2w2r2r2w 2r...0r2r2r2r2r2r2r2r2r
+T 5 1 L 1 u 9 5 -> 0 2w2w2r2r2r2r2w2w2w2w2r2r2w 2r...0r2r2r2r2r2r2r2r2r
+T 5 1 O 2 -> 0 2w2w2r2r2r2r2w2w2w2w2r2r2w 2r...0r2r2r2r2r2r2r2r2r
+T 5 1 L 2 u 11 3 -> 0 2w2w2r2r2r2r2w2w2w2w2r2r2w 2r...0r2r2r2r2r2r2r2r2r
+T 5 2 C 0 -> 0 ............. 2r...0r2r2r2r2r2r2r2r2r
+T 5 1 L 0 u 6 -6 -> 0 ............. 2r...0r2r2r2r2r2r2r2r2r
+T 5 0 L 0 u 0 3 -> 0 ............. 2r...0r2r2r2r2r2r2r2r2r
+T 5 2 L 2 u 8 5 -> 0 ............. 2r...0r2r2r2r0r...2r
+T 5 0 L 0 r 5 3 -> 0 .....0r0r0r..... 2r...0r2r2r2r0r...2r
+T 5 1 L 2 w 3 4 -> EAGAIN .....0r0r0r..... 2r...0r2r2r2r0r...2r
+T 5 2 L 0 w 1 5 -> EAGAIN .....0r0r0r..... 2r...0r2r2r2r0r...2r
+T 5 1 C 1 -> 0 .....0r0r0r..... 2r...0r2r2r2r0r...2r
+T 5 1 L 1 u 1 3 -> 0 .....0r0r0r..... 2r...0r2r2r2r0r...2r
+T 5 0 L 0 w 4 1 -> 0 ....0w0r0r0r..... 2r...0r2r2r2r0r...2r
+T 5 2 C 2 -> 0 ....0w0r0r0r..... ....0r0r0r0r0r...0r
+T 5 1 L 0 r 9 -1 -> 0 ....0w0r0r0r1r.... ....0r0r0r0r0r...0r
+T 5 1 L 2 u 7 0 -> 0 ....0w0r0r0r1r.... ....0r0r0r0r0r...0r
+T 5 1 F -> 0 ....0w0r0r0r1r.... ....0r0r0r0r0r...0r
+T 5 0 L 0 w 4 1 -> 0 ....0w0r0r0r1r.... ....0r0r0r0r0r...0r
+T 5 2 L 1 w 0 2 -> 0 2w2w..0w0r0r0r1r.... ....0r0r0r0r0r...0r
+T 5 0 L 0 u 8 3 -> 0 2w2w..0w0r0r0r1r.... ....0r0r0r0r0r...0r
+T 5 2 L 1 w 3 -2 -> 0 2w2w2w.0w0r0r0r1r.... ....0r0r0r0r0r...0r
+T 5 1 L 1 w 8 1 -> 0 2w2w2w.0w0r0r0r1w.... ....0r0r0r0r0r...0r
+T 5 1 F -> 0 2w2w2w.0w0r0r0r1w.... ....0r0r0r0r0r...0r
+T 5 0 L 1 w 10 6 -> 0 2w2w2w.0w0r0r0r1w.0w0w. ....0r0r0r0r0r...0r
+T 5 2 L 0 r 0 5 -> EAGAIN 2w2w2w.0w0r0r0r1w.0w0w. ....0r0r0r0r0r...0r
+T 5 1 D 2 1 -> 0 2w2w2w.0w0r0r0r..0w0w. ....0r0r0r0r0r...0r
+T 6 2 L 1 r 9 -2 -> 0 .......2r2r.... .............
+T 6 2 L 2 u 11 -1 -> 0 .......2r2r.... .............
+T 6 1 L 1 u 1 5 -> 0 .......2r2r.... .............
+T 6 1 L 0 u 10 6 -> 0 .......2r2r.... .............
+T 6 1 L 0 w 7 -3 -> 0 ....1w1w1w2r2r.... .............
+T 6 2 L 1 u 0 4 -> 0 ....1w1w1w2r2r.... .............
+T 6 0 L 0 w 7 4 -> EAGAIN ....1w1w1w2r2r.... .............
+T 6 0 L 0 u 9 -1 -> 0 ....1w1w1w2r2r.... .............
+T 6 0 L 1 u 10 0 -> 0 ....1w1w1w2r2r.... .............
+T 6 0 L 1 r 3 5 -> EAGAIN ....1w1w1w2r2r.... .............
+T 6 0 L 0 w 8 6 -> EAGAIN ....1w1w1w2r2r.... .............
+T 6 0 L 0 u 10 6 -> 0 ....1w1w1w2r2r.... .............
+T 6 2 L 1 r 2 6 -> EAGAIN ....1w1w1w2r2r.... .............
+T 6 1 L 1 w 6 3 -> EAGAIN ....1w1w1w2r2r.... .............
+T 6 0 L 0 u 3 5 -> 0 ....1w1w1w2r2r.... .............
+T 6 2 L 1 r 0 1 -> 0 2r...1w1w1w2r2r.... .............
+T 6 2 L 1 w 3 3 -> EAGAIN 2r...1w1w1w2r2r.... .............
+T 6 0 L 2 w 7 4 -> 0 2r...1w1w1w2r2r.... .......0w0w0w0w..
+T 6 1 L 0 w 9 4 -> 0 2r...1w1w1w2r2r1w1w1w. .......0w0w0w0w..
+T 6 0 L 2 w 5 1 -> 0 2r...1w1w1w2r2r1w1w1w. .....0w.0w0w0w0w..
+T 6 1 L 0 w 5 -4 -> 0 2r1w1w1w1w1w1w2r2r1w1w1w. .....0w.0w0w0w0w..
+T 6 2 L 2 u 10 5 -> 0 2r1w1w1w1w1w1w2r2r1w1w1w. .....0w.0w0w0w0w..
+T 6 2 F -> 0 2r1w1w1w1w1w1w2r2r1w1w1w. .....0w.0w0w0w0w..
+T 6 0 L 1 u 7 5 -> 0 2r1w1w1w1w1w1w2r2r1w1w1w. .....0w.0w0w0w0w..
+T 6 2 L 2 u 5 -3 -> 0 2r1w1w1w1w1w1w2r2r1w1w1w. .....0w.0w0w0w0w..
+T 6 2 D 0 0 -> 0 2r1w1w1w1w1w1w2r2r1w1w1w. .....0w.0w0w0w0w..
+T 6 1 L 0 r 5 0 -> 0 2r1w1w1w1w1r1r2r2r1r1r1r1r .....0w.0w0w0w0w..
+T 6 2 O 1 -> 0 .1w1w1w1w1r1r1r1r1r1r1r1r .....0w.0w0w0w0w..
+T 6 0 L 0 w 6 -2 -> EAGAIN .1w1w1w1w1r1r1r1r1r1r1r1r .....0w.0w0w0w0w..
+T 6 0 L 0 u 11 0 -> 0 .1w1w1w1w1r1r1r1r1r1r1r1r .....0w.0w0w0w0w..
+T 6 0 O 0 -> 0 .1w1w1w1w1r1r1r1r1r1r1r1r .....0w.0w0w0w0w..
+T 6 1 L 1 w 1 0 -> 0 .1w1w1w1w1w1w1w1w1w1w1w1w .....0w.0w0w0w0w..
+T 6 1 L 0 u 10 5 -> 0 .1w1w1w1w1w1w1w1w1w..1w .....0w.0w0w0w0w..
+T 6 2 L 0 u 6 -4 -> 0 .1w1w1w1w1w1w1w1w1w..1w .....0w.0w0w0w0w..
+T 6 0 L 1 r 6 5 -> EAGAIN .1w1w1w1w1w1w1w1w1w..1w .....0w.0w0w0w0w..
+T 6 0 L 0 w 8 4 -> EAGAIN .1w1w1w1w1w1w1w1w1w..1w .....0w.0w0w0w0w..
+T 6 0 L 2 r 8 4 -> 0 .1w1w1w1w1w1w1w1w1w..1w .....0w.0w0r0r0r0r.
+T 6 0 L 2 w 5 6 -> 0 .1w1w1w1w1w1w1w1w1w..1w .....0w0w0w0w0w0w0r.
+T 6 2 F -> 0 .1w1w1w1w1w1w1w1w1w..1w .....0w0w0w0w0w0w0r.
+T 6 1 L 2 u 3 0 -> 0 .1w1w1w1w1w1w1w1w1w..1w .....0w0w0w0w0w0w0r.
+T 6 1 L 0 r 1 5 -> 0 .1r1r1r1r1r1w1w1w1w..1w .....0w0w0w0w0w0w0r.
+T 6 2 L 1 w 8 4 -> EAGAIN .1r1r1r1r1r1w1w1w1w..1w .....0w0w0w0w0w0w0r.
+T 6 2 L 2 u 2 4 -> 0 .1r1r1r1r1r1w1w1w1w..1w .....0w0w0w0w0w0w0r.
+T 6 2 L 0 r 4 2 -> 0 .1r1r1r1r1r1w1w1w1w..1w .....0w0w0w0w0w0w0r.
+T 6 2 O 2 -> 0 .1r1r1r1r1r1w1w1w1w..1w .....0w0w0w0w0w0w0r.
+T 6 1 L 2 w 0 3 -> 0 .1r1r1r1r1r1w1w1w1w..1w 1w1w1w..0w0w0w0w0w0w0r.
+T 6 1 L 1 w 0 5 -> EAGAIN .1r1r1r1r1r1w1w1w1w..1w 1w1w1w..0w0w0w0w0w0w0r.
+T 6 0 L 0 w 1 0 -> EAGAIN .1r1r1r1r1r1w1w1w1w..1w 1w1w1w..0w0w0w0w0w0w0r.
+T 6 0 L 1 r 1 1 -> 0 .1r1r1r1r1r1w1w1w1w..1w 1w1w1w..0w0w0w0w0w0w0r.
+T 6 2 L 1 u 7 0 -> 0 .1r1r1r1r1r1w1w1w1w..1w 1w1w1w..0w0w0w0w0w0w0r.
+T 6 2 L 2 u 11 3 -> 0 .1r1r1r1r1r1w1w1w1w..1w 1w1w1w..0w0w0w0w0w0w0r.
+T 6 0 L 1 u 1 1 -> 0 .1r1r1r1r1r1w1w1w1w..1w 1w1w1w..0w0w0w0w0w0w0r.
+T 6 1 L 2 u 5 0 -> 0 .1r1r1r1r1r1w1w1w1w..1w 1w1w1w..0w0w0w0w0w0w0r.
+T 6 2 L 1 w 11 5 -> EAGAIN .1r1r1r1r1r1w1w1w1w..1w 1w1w1w..0w0w0w0w0w0w0r.
+T 6 2 L 2 u 3 4 -> 0 .1r1r1r1r1r1w1w1w1w..1w 1w1w1w..0w0w0w0w0w0w0r.
+T 6 2 L 2 w 6 3 -> EAGAIN .1r1r1r1r1r1w1w1w1w..1w 1w1w1w..0w0w0w0w0w0w0r.
+T 6 2 L 2 r 9 5 -> EAGAIN .1r1r1r1r1r1w1w1w1w..1w 1w1w1w..0w0w0w0w0w0w0r.
+T 6 1 L 1 w 2 0 -> EAGAIN .1r1r1r1r1r1w1w1w1w..1w 1w1w1w..0w0w0w0w0w0w0r.
+T 6 0 L 2 w 8 1 -> 0 .1r1r1r1r1r1w1w1w1w..1w 1w1w1w..0w0w0w0w0w0w0r.
+T 6 1 L 2 w 11 6 -> EAGAIN .1r1r1r1r1r1w1w1w1w..1w 1w1w1w..0w0w0w0w0w0w0r.
+T 6 0 L 2 u 5 0 -> 0 .1r1r1r1r1r1w1w1w1w..1w 1w1w1w..........
+T 6 2 X -> 0 .1r1r1r1r1r1w1w1w1w..1w 1w1w1w..........
+T 6 0 L 1 r 10 5 -> 0 .1r1r1r1r1r1w1w1w1w0r0r1w 1w1w1w..........
+T 6 0 L 1 u 0 1 -> 0 .1r1r1r1r1r1w1w1w1w0r0r1w 1w1w1w..........
+T 6 1 L 1 w 5 5 -> 0 .1r1r1r1r1w1w1w1w1w0r0r1w 1w1w1w..........
+T 6 2 D 0 0 -> 0 .1r1r1r1r1w1w1w1w1w0r0r1w 1w1w1w..........
+T 6 0 L 0 r 2 2 -> 0 .1r1r1r1r1w1w1w1w1w0r0r1w 1w1w1w..........
+T 6 2 L 2 u 5 3 -> 0 .1r1r1r1r1w1w1w1w1w0r0r1w 1w1w1w..........
+T 6 0 L 2 w 1 4 -> EAGAIN .1r1r1r1r1w1w1w1w1w0r0r1w 1w1w1w..........
+T 6 0 L 2 r 7 -4 -> 0 .1r1r1r1r1w1w1w1w1w0r0r1w 1w1w1w0r0r0r0r......
+T 6 0 L 0 w 5 5 -> EAGAIN .1r1r1r1r1w1w1w1w1w0r0r1w 1w1w1w0r0r0r0r......
+T 6 1 L 1 r 8 4 -> 0 .1r1r1r1r1w1w1w1r1r1r1r1w 1w1w1w0r0r0r0r......
+T 6 1 O 1 -> 0 ..0r0r......0r0r. 1w1w1w0r0r0r0r......
+T 6 0 L 2 u 4 -1 -> 0 ..0r0r......0r0r. 1w1w1w.0r0r0r......
+T 6 1 L 2 r 7 -3 -> 0 ..0r0r......0r0r. 1w1w1w.1r1r1r......
+T 6 1 L 1 r 8 -4 -> 0 ..0r0r1r1r1r1r..0r0r. 1w1w1w.1r1r1r......
+T 6 0 C 0 -> 0 ....1r1r1r1r..... 1w1w1w.1r1r1r......
+T 6 0 L 2 u 9 2 -> 0 ....1r1r1r1r..... 1w1w1w.1r1r1r......
+T 6 2 L 1 u 7 3 -> 0 ....1r1r1r1r..... 1w1w1w.1r1r1r......
+T 6 0 L 2 r 10 3 -> 0 ....1r1r1r1r..... 1w1w1w.1r1r1r...0r0r.
+T 6 2 L 1 u 2 0 -> 0 ....1r1r1r1r..... 1w1w1w.1r1r1r...0r0r.
+T 6 2 L 0 u 9 0 -> 0 ....1r1r1r1r..... 1w1w1w.1r1r1r...0r0r.
+T 6 2 L 2 w 4 0 -> EAGAIN ....1r1r1r1r..... 1w1w1w.1r1r1r...0r0r.
+T 6 2 L 1 w 2 4 -> EAGAIN ....1r1r1r1r..... 1w1w1w.1r1r1r...0r0r.
+T 6 0 L 0 u 7 6 -> 0 ....1r1r1r1r..... 1w1w1w.1r1r1r...0r0r.
+T 6 2 L 1 r 8 6 -> 0 ....1r1r1r1r2r2r2r2r. 1w1w1w.1r1r1r...0r0r.
+T 6 1 C 2 -> 0 ....1r1r1r1r2r2r2r2r. ....0r0r0r...0r0r.
+T 6 0 L 0 w 9 3 -> EAGAIN ....1r1r1r1r2r2r2r2r. ....0r0r0r...0r0r.
+T 6 1 L 0 u 9 1 -> 0 ....1r1r1r1r2r2r2r2r. ....0r0r0r...0r0r.
+T 6 2 C 1 -> 0 ....1r1r1r1r..... ....0r0r0r...0r0r.
+T 6 2 L 2 r 9 0 -> 0 ....1r1r1r1r..... ....0r0r0r..2r0r0r2r
+T 6 1 L 2 r 5 4 -> 0 ....1r1r1r1r..... ....0r0r0r1r1r2r0r0r2r
+T 6 2 L 1 u 4 1 -> 0 ....1r1r1r1r..... ....0r0r0r1r1r2r0r0r2r
+T 6 2 L 0 w 8 -3 -> EAGAIN ....1r1r1r1r..... ....0r0r0r1r1r2r0r0r2r
+T 6 1 L 1 r 5 5 -> 0 ....1r1r1r1r1r1r... ....0r0r0r1r1r2r0r0r2r
+T 6 0 L 0 r 9 0 -> 0 ....1r1r1r1r1r1r0r0r0r ....0r0r0r1r1r2r0r0r2r
+T 6 2 L 1 r 9 2 -> 0 ....1r1r1r1r1r1r0r0r0r ....0r0r0r1r1r2r0r0r2r
+T 6 1 L 0 u 3 0 -> 0 .........0r0r0r0r ....0r0r0r1r1r2r0r0r2r
+T 6 2 L 1 r 6 2 -> 0 ......2r2r.0r0r0r0r ....0r0r0r1r1r2r0r0r2r
+T 6 0 L 1 r 11 2 -> 0 ......2r2r.0r0r0r0r ....0r0r0r1r1r2r0r0r2r
+T 7 1 L 2 u 11 5 -> 0 ............. .............
+T 7 2 O 0 -> 0 ............. .............
+T 7 2 D 1 2 -> 0 ............. .............
+T 7 2 D 1 0 -> 0 ............. .............
+T 7 2 L 1 r 2 5 -> 0 ..2r2r2r2r2r...... .............
+T 7 0 L 1 u 9 0 -> 0 ..2r2r2r2r2r...... .............
+T 7 0 L 1 u 9 1 -> 0 ..2r2r2r2r2r...... .............
+T 7 0 L 0 w 8 0 -> 0 ..2r2r2r2r2r.0w0w0w0w0w .............
+T 7 2 L 0 w 11 -3 -> EAGAIN ..2r2r2r2r2r.0w0w0w0w0w .............
+T 7 2 L 0 r 10 2 -> EAGAIN ..2r2r2r2r2r.0w0w0w0w0w .............
+T 7 2 F -> 0 ..2r2r2r2r2r.0w0w0w0w0w .............
+T 7 1 F -> 0 ..2r2r2r2r2r.0w0w0w0w0w .............
+T 7 2 L 0 r 1 4 -> 0 .2r2r2r2r2r2r.0w0w0w0w0w .............
+T 7 1 X -> 0 .2r2r2r2r2r2r.0w0w0w0w0w .............
+T 7 0 O 1 -> 0 .2r2r2r2r2r2r...... .............
+T 7 0 L 0 r 10 6 -> 0 .2r2r2r2r2r2r...0r0r. .............
+T 7 2 L 2 w 2 3 -> 0 .2r2w2w2w2r2r...0r0r. .............
+T 7 0 L 0 r 2 5 -> EAGAIN .2r2w2w2w2r2r...0r0r. .............
+T 7 0 L 1 r 0 4 -> EAGAIN .2r2w2w2w2r2r...0r0r. .............
+T 7 2 L 0 w 8 3 -> EAGAIN .2r2w2w2w2r2r...0r0r. .............
+T 7 0 L 0 u 5 4 -> 0 .2r2w2w2w2r2r...0r0r. .............
+T 7 1 L 1 w 6 5 -> EAGAIN .2r2w2w2w2r2r...0r0r. .............
+T 7 2 L 2 u 1 3 -> 0 ....2w2r2r...0r0r. .............
+T 7 0 X -> 0 ....2w2r2r...... .............
+T 7 2 L 2 w 5 1 -> 0 ....2w2w2r...... .............
+T 7 0 L 2 r 4 0 -> 0 ....2w2w2r...... ....0r0r0r0r0r0r0r0r0r
+T 7 1 L 2 w 9 6 -> EAGAIN ....2w2w2r...... ....0r0r0r0r0r0r0r0r0r
+T 7 2 L 0 r 8 -6 -> 0 ..2r2r2r2r2r2r..... ....0r0r0r0r0r0r0r0r0r
+T 7 2 L 1 r 4 6 -> 0 ..2r2r2r2r2r2r2r2r... ....0r0r0r0r0r0r0r0r0r
+T 7 1 L 2 r 11 -2 -> 0 ..2r2r2r2r2r2r2r2r... ....0r0r0r0r0r0r0r0r0r
+T 7 2 L 0 u 10 1 -> 0 ..2r2r2r2r2r2r2r2r... ....0r0r0r0r0r0r0r0r0r
+T 7 2 L 2 r 3 3 -> 0 ..2r2r2r2r2r2r2r2r... ....0r0r0r0r0r0r0r0r0r
+T 7 0 L 2 w 5 0 -> EAGAIN ..2r2r2r2r2r2r2r2r... ....0r0r0r0r0r0r0r0r0r
+T 7 0 L 0 u 8 2 -> 0 ..2r2r2r2r2r2r2r2r... ....0r0r0r0r0r0r0r0r0r
+T 7 1 L 0 u 2 -1 -> 0 ..2r2r2r2r2r2r2r2r... ....0r0r0r0r0r0r0r0r0r
+T 7 0 L 0 w 6 4 -> EAGAIN ..2r2r2r2r2r2r2r2r... ....0r0r0r0r0r0r0r0r0r
+T 7 0 D 1 1 -> 0 ..2r2r2r2r2r2r2r2r... ....0r0r0r0r0r0r0r0r0r
+T 7 2 L 2 r 7 2 -> 0 ..2r2r2r2r2r2r2r2r... ....0r0r0r0r0r0r0r0r0r
+T 7 0 L 1 u 4 3 -> 0 ..2r2r2r2r2r2r2r2r... ....0r0r0r0r0r0r0r0r0r
+T 7 1 L 2 r 0 6 -> 0 ..2r2r2r2r2r2r2r2r... 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 2 L 1 u 1 1 -> 0 ..2r2r2r2r2r2r2r2r... 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 0 L 2 w 3 -3 -> EAGAIN ..2r2r2r2r2r2r2r2r... 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 1 L 0 r 9 -4 -> 0 ..2r2r2r2r2r2r2r2r... 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 0 L 2 w 6 1 -> 0 ..2r2r2r2r2r2r2r2r... 1r1r1r1r0r0r0w0r0r0r0r0r0r
+T 7 2 L 1 u 5 5 -> 0 ..2r2r2r1r1r1r1r.... 1r1r1r1r0r0r0w0r0r0r0r0r0r
+T 7 2 L 0 w 5 5 -> EAGAIN ..2r2r2r1r1r1r1r.... 1r1r1r1r0r0r0w0r0r0r0r0r0r
+T 7 2 F -> 0 ..2r2r2r1r1r1r1r.... 1r1r1r1r0r0r0w0r0r0r0r0r0r
+T 7 2 L 1 u 10 -4 -> 0 ..2r2r2r1r1r1r1r.... 1r1r1r1r0r0r0w0r0r0r0r0r0r
+T 7 2 F -> 0 ..2r2r2r1r1r1r1r.... 1r1r1r1r0r0r0w0r0r0r0r0r0r
+T 7 0 L 2 r 4 5 -> 0 ..2r2r2r1r1r1r1r.... 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 2 D 0 2 -> 0 .....1r1r1r1r.... 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 2 L 1 u 3 6 -> 0 .....1r1r1r1r.... 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 2 L 1 r 8 3 -> 0 .....1r1r1r1r2r2r.. 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 2 L 1 r 6 4 -> 0 .....1r1r1r1r2r2r.. 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 1 L 0 w 9 -2 -> EAGAIN .....1r1r1r1r2r2r.. 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 0 L 1 w 10 0 -> EAGAIN .....1r1r1r1r2r2r.. 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 2 L 0 u 4 2 -> 0 .....1r1r1r1r2r2r.. 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 1 L 2 w 9 1 -> EAGAIN .....1r1r1r1r2r2r.. 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 2 L 2 u 7 0 -> 0 .....1r1r1r1r.... 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 2 L 0 r 6 2 -> 0 .....1r1r1r1r.... 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 2 L 1 u 6 -5 -> 0 .....1r1r1r1r.... 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 2 L 0 u 8 2 -> 0 .....1r1r1r1r.... 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 1 L 0 r 3 2 -> 0 ...1r1r1r1r1r1r.... 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 0 L 0 u 4 6 -> 0 ...1r1r1r1r1r1r.... 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 0 L 1 r 3 6 -> 0 ...1r1r1r1r1r1r.... 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 1 L 1 r 9 2 -> 0 ...1r1r1r1r1r1r1r1r.. 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 1 L 1 u 5 0 -> 0 ...1r1r0r2r2r0r.... 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 0 L 1 u 5 2 -> 0 ...1r1r.2r2r0r.... 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 0 L 1 w 10 5 -> 0 ...1r1r.2r2r0r.0w0w. 1r1r1r1r0r0r0r0r0r0r0r0r0r
+T 7 0 L 2 u 10 3 -> 0 ...1r1r.2r2r0r.0w0w. 1r1r1r1r0r0r0r0r0r0r1r.0r
+T 7 1 L 2 r 11 5 -> 0 ...1r1r.2r2r0r.0w0w. 1r1r1r1r0r0r0r0r0r0r1r1r0r
+T 7 0 L 2 u 6 6 -> 0 ...1r1r.2r2r0r.0w0w. 1r1r1r1r0r0r...1r1r1r0r
+T 7 0 L 1 w 3 2 -> EAGAIN ...1r1r.2r2r0r.0w0w. 1r1r1r1r0r0r...1r1r1r0r
+T 7 0 L 2 w 9 3 -> EAGAIN ...1r1r.2r2r0r.0w0w. 1r1r1r1r0r0r...1r1r1r0r
+T 7 0 L 2 w 2 3 -> EAGAIN ...1r1r.2r2r0r.0w0w. 1r1r1r1r0r0r...1r1r1r0r
+T 7 1 L 2 w 4 0 -> EAGAIN ...1r1r.2r2r0r.0w0w. 1r1r1r1r0r0r...1r1r1r0r
+T 7 1 L 2 u 4 1 -> 0 ...1r1r.2r2r0r.0w0w. 1r1r1r1r0r0r...1r1r1r0r
+T 7 2 L 2 u 2 4 -> 0 ...1r1r.2r2r0r.0w0w. 1r1r1r1r0r0r...1r1r1r0r
+T 7 2 L 1 r 11 -3 -> EAGAIN ...1r1r.2r2r0r.0w0w. 1r1r1r1r0r0r...1r1r1r0r
+T 7 0 L 1 u 1 5 -> 0 ...1r1r.2r2r0r.0w0w. 1r1r1r1r0r0r...1r1r1r0r
+T 7 2 L 2 w 6 4 -> EAGAIN ...1r1r.2r2r0r.0w0w. 1r1r1r1r0r0r...1r1r1r0r
+T 7 2 L 1 u 5 3 -> 0 ...1r1r..0r0r.0w0w. 1r1r1r1r0r0r...1r1r1r0r
+T 7 1 F -> 0 ...1r1r..0r0r.0w0w. 1r1r1r1r0r0r...1r1r1r0r
+T 7 1 D 2 2 -> 0 ...1r1r..0r0r.0w0w. 1r1r1r1r0r0r...1r1r1r0r
+T 7 2 L 0 u 10 5 -> 0 ...1r1r..0r0r.0w0w. 1r1r1r1r0r0r...1r1r1r0r
+T 7 2 L 1 r 11 0 -> EAGAIN ...1r1r..0r0r.0w0w. 1r1r1r1r0r0r...1r1r1r0r
+T 7 2 L 2 w 8 3 -> EAGAIN ...1r1r..0r0r.0w0w. 1r1r1r1r0r0r...1r1r1r0r
+T 7 1 L 2 u 3 0 -> 0 ...1r1r..0r0r.0w0w. 1r1r1r.0r0r......0r
+T 7 0 L 2 u 9 1 -> 0 ...1r1r..0r0r.0w0w. 1r1r1r.0r0r......0r
+T 7 1 F -> 0 ...1r1r..0r0r.0w0w. 1r1r1r.0r0r......0r
+T 7 1 L 1 u 0 4 -> 0 ....1r..0r0r.0w0w. 1r1r1r.0r0r......0r
+T 7 1 L 0 u 11 2 -> 0 ....1r..0r0r.0w0w. 1r1r1r.0r0r......0r
+T 7 1 L 1 u 0 5 -> 0 .......0r0r.0w0w. 1r1r1r.0r0r......0r
+T 7 1 C 1 -> 0 .......0r0r.0w0w. 1r1r1r.0r0r......0r
+T 7 0 X -> 0 ............. 1r1r1r..........
+T 7 2 X -> 0 ............. 1r1r1r..........
+T 7 1 L 1 u 4 3 -> 0 ............. 1r1r1r..........
+T 7 0 L 2 r 8 -6 -> 0 ............. 1r1r1r0r0r0r0r0r.....
+T 7 2 L 0 u 7 1 -> 0 ............. 1r1r1r0r0r0r0r0r.....
+T 7 2 F -> 0 ............. 1r1r1r0r0r0r0r0r.....
+T 8 0 L 2 r 0 3 -> 0 ............. 0r0r0r..........
+T 8 0 L 1 w 0 0 -> 0 0w0w0w0w0w0w0w0w0w0w0w0w0w 0r0r0r..........
+T 8 2 L 2 u 2 1 -> 0 0w0w0w0w0w0w0w0w0w0w0w0w0w 0r0r0r..........
+T 8 0 O 0 -> 0 ............. 0r0r0r..........
+T 8 1 L 2 r 1 0 -> 0 ............. 0r0r0r1r1r1r1r1r1r1r1r1r1r
+T 8 0 L 2 u 5 1 -> 0 ............. 0r0r0r1r1r1r1r1r1r1r1r1r1r
+T 8 0 L 1 u 1 5 -> 0 ............. 0r0r0r1r1r1r1r1r1r1r1r1r1r
+T 8 2 O 0 -> 0 ............. 0r0r0r1r1r1r1r1r1r1r1r1r1r
+T 8 0 F -> 0 ............. 0r0r0r1r1r1r1r1r1r1r1r1r1r
+T 8 0 L 2 u 11 -6 -> 0 ............. 0r0r0r1r1r1r1r1r1r1r1r1r1r
+T 8 0 L 0 u 1 5 -> 0 ............. 0r0r0r1r1r1r1r1r1r1r1r1r1r
+T 8 1 L 0 w 10 5 -> 0 ..........1w1w. 0r0r0r1r1r1r1r1r1r1r1r1r1r
+T 8 1 L 0 w 6 4 -> 0 ......1w1w1w1w1w1w. 0r0r0r1r1r1r1r1r1r1r1r1r1r
+T 8 0 X -> 0 ......1w1w1w1w1w1w. .1r1r1r1r1r1r1r1r1r1r1r1r
+T 8 1 L 1 w 8 2 -> 0 ......1w1w1w1w1w1w. .1r1r1r1r1r1r1r1r1r1r1r1r
+T 8 2 L 0 w 4 6 -> EAGAIN ......1w1w1w1w1w1w. .1r1r1r1r1r1r1r1r1r1r1r1r
+T 8 2 O 2 -> 0 ......1w1w1w1w1w1w. .1r1r1r1r1r1r1r1r1r1r1r1r
+T 8 0 L 1 u 7 3 -> 0 ......1w1w1w1w1w1w. .1r1r1r1r1r1r1r1r1r1r1r1r
+T 8 2 L 1 u 3 2 -> 0 ......1w1w1w1w1w1w. .1r1r1r1r1r1r1r1r1r1r1r1r
+T 8 2 F -> 0 ......1w1w1w1w1w1w. .1r1r1r1r1r1r1r1r1r1r1r1r
+T 8 0 L 1 r 3 2 -> 0 ...0r0r.1w1w1w1w1w1w. .1r1r1r1r1r1r1r1r1r1r1r1r
+T 8 2 L 1 w 3 -3 -> 0 2w2w2w0r0r.1w1w1w1w1w1w. .1r1r1r1r1r1r1r1r1r1r1r1r
+T 8 1 L 0 w 5 5 -> 0 2w2w2w0r0r1w1w1w1w1w1w1w. .1r1r1r1r1r1r1r1r1r1r1r1r
+T 8 2 L 1 u 2 0 -> 0 2w2w.0r0r1w1w1w1w1w1w1w. .1r1r1r1r1r1r1r1r1r1r1r1r
+T 8 1 L 2 u 3 3 -> 0 2w2w.0r0r1w1w1w1w1w1w1w. .1r1r...1r1r1r1r1r1r1r
+T 8 0 L 0 w 6 0 -> EAGAIN 2w2w.0r0r1w1w1w1w1w1w1w. .1r1r...1r1r1r1r1r1r1r
+T 8 2 L 2 w 0 5 -> EAGAIN 2w2w.0r0r1w1w1w1w1w1w1w. .1r1r...1r1r1r1r1r1r1r
+T 8 1 L 2 u 9 1 -> 0 2w2w.0r0r1w1w1w1w1w1w1w. .1r1r...1r1r1r.1r1r1r
+T 8 1 L 0 w 2 4 -> EAGAIN 2w2w.0r0r1w1w1w1w1w1w1w. .1r1r...1r1r1r.1r1r1r
+T 8 2 L 0 u 3 4 -> 0 2w2w.0r0r1w1w1w1w1w1w1w. .1r1r...1r1r1r.1r1r1r
+T 8 1 L 0 r 9 2 -> 0 2w2w.0r0r1w1w1w1w1r1r1w. .1r1r...1r1r1r.1r1r1r
+T 8 1 L 1 r 2 6 -> 0 2w2w1r1r1r1r1r1r1w1r1r1w. .1r1r...1r1r1r.1r1r1r
+T 8 2 L 0 u 0 5 -> 0 ..1r1r1r1r1r1r1w1r1r1w. .1r1r...1r1r1r.1r1r1r
+T 8 1 L 2 w 2 3 -> 0 ..1r1r1r1r1r1r1w1r1r1w. .1r1w1w1w.1r1r1r.1r1r1r
+T 8 1 L 2 r 4 4 -> 0 ..1r1r1r1r1r1r1w1r1r1w. .1r1w1w1r1r1r1r1r.1r1r1r
+T 8 2 L 0 u 8 -6 -> 0 ..1r1r1r1r1r1r1w1r1r1w. .1r1w1w1r1r1r1r1r.1r1r1r
+T 8 2 L 1 r 9 -2 -> EAGAIN ..1r1r1r1r1r1r1w1r1r1w. .1r1w1w1r1r1r1r1r.1r1r1r
+T 8 1 L 2 r 7 6 -> 0 ..1r1r1r1r1r1r1w1r1r1w. .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 0 L 0 r 4 0 -> EAGAIN ..1r1r1r1r1r1r1w1r1r1w. .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 0 L 0 r 0 2 -> 0 0r0r1r1r1r1r1r1r1w1r1r1w. .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 0 L 2 u 7 3 -> 0 0r0r1r1r1r1r1r1r1w1r1r1w. .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 1 F -> 0 0r0r1r1r1r1r1r1r1w1r1r1w. .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 2 L 1 u 0 5 -> 0 0r0r1r1r1r1r1r1r1w1r1r1w. .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 1 L 1 w 7 0 -> 0 0r0r1r1r1r1r1r1w1w1w1w1w1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 0 L 1 w 6 0 -> EAGAIN 0r0r1r1r1r1r1r1w1w1w1w1w1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 1 L 0 u 10 -2 -> 0 0r0r1r1r1r1r1r1w..1w1w1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 2 L 0 r 2 5 -> 0 0r0r1r1r1r1r1r1w..1w1w1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 0 F -> 0 0r0r1r1r1r1r1r1w..1w1w1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 2 L 1 r 5 -4 -> 0 0r0r1r1r1r1r1r1w..1w1w1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 0 L 2 u 1 0 -> 0 0r0r1r1r1r1r1r1w..1w1w1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 0 L 2 r 1 2 -> EAGAIN 0r0r1r1r1r1r1r1w..1w1w1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 0 L 1 u 8 -5 -> 0 0r0r1r1r1r1r1r1w..1w1w1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 2 F -> 0 0r0r1r1r1r1r1r1w..1w1w1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 1 L 2 w 9 0 -> 0 0r0r1r1r1r1r1r1w..1w1w1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 1 L 1 u 7 2 -> 0 0r0r1r1r1r1r1r...1w1w1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 2 L 0 w 0 0 -> EAGAIN 0r0r1r1r1r1r1r...1w1w1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 2 L 2 w 3 5 -> EAGAIN 0r0r1r1r1r1r1r...1w1w1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 1 L 1 r 1 -1 -> 0 1r0r1r1r1r1r1r...1w1w1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 1 L 1 r 6 6 -> 0 1r0r1r1r1r1r1r1r1r1r1r1r1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 2 L 0 w 7 -2 -> EAGAIN 1r0r1r1r1r1r1r1r1r1r1r1r1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 2 L 1 r 1 1 -> 0 1r0r1r1r1r1r1r1r1r1r1r1r1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 2 L 2 u 11 4 -> 0 1r0r1r1r1r1r1r1r1r1r1r1r1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 0 L 1 w 11 4 -> EAGAIN 1r0r1r1r1r1r1r1r1r1r1r1r1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 0 L 1 w 7 0 -> EAGAIN 1r0r1r1r1r1r1r1r1r1r1r1r1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 0 L 0 r 9 -6 -> 0 1r0r1r1r1r1r1r1r1r1r1r1r1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 1 F -> 0 1r0r1r1r1r1r1r1r1r1r1r1r1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 0 L 0 r 11 5 -> EAGAIN 1r0r1r1r1r1r1r1r1r1r1r1r1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 1 L 0 u 9 3 -> 0 1r0r1r1r1r1r1r1r1r...1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 2 L 0 r 8 1 -> 0 1r0r1r1r1r1r1r1r1r...1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 2 L 1 u 11 0 -> 0 1r0r1r1r1r1r1r1r1r...1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 0 L 1 w 11 -2 -> 0 1r0r1r1r1r1r1r1r1r0w0w.1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 0 L 0 r 1 0 -> EAGAIN 1r0r1r1r1r1r1r1r1r0w0w.1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 2 L 1 w 0 0 -> EAGAIN 1r0r1r1r1r1r1r1r1r0w0w.1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 2 L 0 r 8 5 -> EAGAIN 1r0r1r1r1r1r1r1r1r0w0w.1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 2 L 0 u 10 6 -> 0 1r0r1r1r1r1r1r1r1r0w0w.1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 1 L 0 u 10 4 -> 0 1r0r1r1r1r1r1r1r1r0w0w.1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 0 L 1 u 6 6 -> 0 1r0r1r1r1r1r1r1r1r...1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 1 L 0 r 10 4 -> 0 1r0r1r1r1r1r1r1r1r.1r1r1w .1r1w1w1r1r1r1r1r1w1w1w1w
+T 8 1 L 2 r 4 0 -> 0 1r0r1r1r1r1r1r1r1r.1r1r1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 2 L 0 w 4 2 -> EAGAIN 1r0r1r1r1r1r1r1r1r.1r1r1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 1 L 0 r 1 3 -> 0 1r1r1r1r1r1r1r1r1r.1r1r1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 2 D 2 0 -> 0 1r1r1r1r1r1r1r1r1r.1r1r1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 1 L 0 u 4 4 -> 0 1r1r1r1r0r0r..1r.1r1r1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 2 L 0 u 8 3 -> 0 1r1r1r1r0r0r..1r.1r1r1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 0 L 0 r 1 0 -> EAGAIN 1r1r1r1r0r0r..1r.1r1r1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 0 L 0 r 7 0 -> EAGAIN 1r1r1r1r0r0r..1r.1r1r1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 0 L 2 r 6 3 -> 0 1r1r1r1r0r0r..1r.1r1r1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 2 L 1 w 8 2 -> EAGAIN 1r1r1r1r0r0r..1r.1r1r1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 0 L 1 w 9 -3 -> EAGAIN 1r1r1r1r0r0r..1r.1r1r1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 0 L 0 u 9 1 -> 0 1r1r1r1r0r0r..1r.1r1r1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 0 L 2 w 5 0 -> EAGAIN 1r1r1r1r0r0r..1r.1r1r1w .1r1w1w1r1r1r1r1r1r1r1r1r
+T 8 1 X -> 0 0r0r.0r0r0r....... ......0r0r0r....
+T 8 1 X -> 0 0r0r.0r0r0r....... ......0r0r0r....
+T 8 2 L 0 w 8 0 -> EAGAIN 0r0r.0r0r0r....... ......0r0r0r....
+T 8 0 L 2 w 0 5 -> 0 0r0r.0r0r0r....... 0w0w0w0w0w.0r0r0r....
+T 8 1 L 0 r 7 -5 -> 0 0r0r1r0r0r0r1r...... 0w0w0w0w0w.0r0r0r....
+T 8 2 L 1 u 7 3 -> 0 0r0r1r0r0r0r1r...... 0w0w0w0w0w.0r0r0r....
+T 8 2 D 2 1 -> 0 0r0r1r0r0r0r1r...... 0w0w0w0w0w.0r0r0r....
+T 8 1 L 0 u 3 6 -> 0 0r0r1r0r0r0r....... 0w0w0w0w0w.0r0r0r....
+T 8 1 L 0 u 6 1 -> 0 0r0r1r0r0r0r....... 0w0w0w0w0w.0r0r0r....
+T 9 2 L 2 u 10 1 -> 0 ............. .............
+T 9 1 L 1 r 9 0 -> 0 .........1r1r1r1r .............
+T 9 2 L 0 w 4 -3 -> 0 .2w2w2w.....1r1r1r1r .............
+T 9 0 L 2 r 8 0 -> 0 .2w2w2w.....1r1r1r1r ........0r0r0r0r0r
+T 9 0 L 1 r 7 -3 -> 0 .2w2w2w0r0r0r..1r1r1r1r ........0r0r0r0r0r
+T 9 1 X -> 0 .2w2w2w0r0r0r...... ........0r0r0r0r0r
+T 9 0 C 0 -> 0 .2w2w2w......... ........0r0r0r0r0r
+T 9 1 L 2 r 8 1 -> 0 .2w2w2w......... ........0r0r0r0r0r
+T 9 2 L 0 w 11 0 -> 0 .2w2w2w.......2w2w ........0r0r0r0r0r
+T 9 0 L 0 w 6 -2 -> 0 .2w2w2w0w0w.....2w2w ........0r0r0r0r0r
+T 9 2 L 2 u 1 3 -> 0 .2w2w2w0w0w.....2w2w ........0r0r0r0r0r
+T 9 0 L 1 u 10 0 -> 0 .2w2w2w0w0w.....2w2w ........0r0r0r0r0r
+T 9 0 L 0 u 3 4 -> 0 .2w2w2w.......2w2w ........0r0r0r0r0r
+T 9 0 L 0 u 11 5 -> 0 .2w2w2w.......2w2w ........0r0r0r0r0r
+T 9 0 L 1 u 6 -4 -> 0 .2w2w2w.......2w2w ........0r0r0r0r0r
+T 9 0 L 1 w 9 1 -> 0 .2w2w2w.....0w.2w2w ........0r0r0r0r0r
+T 9 2 L 2 w 1 6 -> 0 .2w2w2w.....0w.2w2w .2w2w2w2w2w2w.0r0r0r0r0r
+T 9 1 L 0 r 9 0 -> EAGAIN .2w2w2w.....0w.2w2w .2w2w2w2w2w2w.0r0r0r0r0r
+T 9 0 L 2 w 0 2 -> EAGAIN .2w2w2w.....0w.2w2w .2w2w2w2w2w2w.0r0r0r0r0r
+T 9 0 F -> 0 .2w2w2w.....0w.2w2w .2w2w2w2w2w2w.0r0r0r0r0r
+T 9 2 L 1 w 3 3 -> 0 .2w2w2w2w2w...0w.2w2w .2w2w2w2w2w2w.0r0r0r0r0r
+T 9 1 L 2 u 9 2 -> 0 .2w2w2w2w2w...0w.2w2w .2w2w2w2w2w2w.0r0r0r0r0r
+T 9 2 L 2 w 10 0 -> EAGAIN .2w2w2w2w2w...0w.2w2w .2w2w2w2w2w2w.0r0r0r0r0r
+T 9 2 L 2 u 8 3 -> 0 .2w2w2w2w2w...0w.2w2w .2w2w2w2w2w2w.0r0r0r0r0r
+T 9 2 L 2 w 2 5 -> 0 .2w2w2w2w2w...0w.2w2w .2w2w2w2w2w2w.0r0r0r0r0r
+T 9 1 L 1 r 0 2 -> EAGAIN .2w2w2w2w2w...0w.2w2w .2w2w2w2w2w2w.0r0r0r0r0r
+T 9 0 L 2 u 1 6 -> 0 .2w2w2w2w2w...0w.2w2w .2w2w2w2w2w2w.0r0r0r0r0r
+T 9 2 L 0 r 11 0 -> 0 .2w2w2w2w2w...0w.2r2r .2w2w2w2w2w2w.0r0r0r0r0r
+T 9 2 L 0 u 5 4 -> 0 .2w2w2w2w....0w.2r2r .2w2w2w2w2w2w.0r0r0r0r0r
+T 9 0 L 0 r 9 4 -> 0 .2w2w2w2w....0r0r2r2r .2w2w2w2w2w2w.0r0r0r0r0r
+T 9 2 F -> 0 .2w2w2w2w....0r0r2r2r .2w2w2w2w2w2w.0r0r0r0r0r
+T 9 2 L 2 u 6 -3 -> 0 .2w2w2w2w....0r0r2r2r .2w2w...2w.0r0r0r0r0r
+T 9 0 L 0 u 8 4 -> 0 .2w2w2w2w......2r2r .2w2w...2w.0r0r0r0r0r
+T 9 2 F -> 0 .2w2w2w2w......2r2r .2w2w...2w.0r0r0r0r0r
+T 9 0 L 0 w 3 6 -> EAGAIN .2w2w2w2w......2r2r .2w2w...2w.0r0r0r0r0r
+T 9 2 L 0 r 9 -3 -> 0 .2w2w2w2w.2r2r2r..2r2r .2w2w...2w.0r0r0r0r0r
+T 9 2 L 0 w 3 0 -> EAGAIN .2w2w2w2w.2r2r2r..2r2r .2w2w...2w.0r0r0r0r0r
+T 9 2 L 0 r 10 0 -> 0 .2w2w2w2w.2r2r2r.2r2r2r .2w2w...2w.0r0r0r0r0r
+T 9 0 L 2 r 10 5 -> 0 .2w2w2w2w.2r2r2r.2r2r2r .2w2w...2w.0r0r0r0r0r
+T 9 2 L 2 w 1 4 -> 0 .2w2w2w2w.2r2r2r.2r2r2r .2w2w2w2w.2w.0r0r0r0r0r
+T 9 1 L 1 w 3 0 -> EAGAIN .2w2w2w2w.2r2r2r.2r2r2r .2w2w2w2w.2w.0r0r0r0r0r
+T 9 2 L 0 r 11 -6 -> 0 .2w2w2w2w2r2r2r2r2r2r2r2r .2w2w2w2w.2w.0r0r0r0r0r
+T 9 2 L 2 w 1 0 -> EAGAIN .2w2w2w2w2r2r2r2r2r2r2r2r .2w2w2w2w.2w.0r0r0r0r0r
+T 9 1 F -> 0 .2w2w2w2w2r2r2r2r2r2r2r2r .2w2w2w2w.2w.0r0r0r0r0r
+T 9 1 L 0 w 10 5 -> EAGAIN .2w2w2w2w2r2r2r2r2r2r2r2r .2w2w2w2w.2w.0r0r0r0r0r
+T 9 1 L 0 u 8 1 -> 0 .2w2w2w2w2r2r2r2r2r2r2r2r .2w2w2w2w.2w.0r0r0r0r0r
+T 9 2 X -> 0 ............. ........0r0r0r0r0r
+T 9 2 L 0 w 5 0 -> EAGAIN ............. ........0r0r0r0r0r
+T 9 2 L 0 r 10 3 -> 0 ..........2r2r. ........0r0r0r0r0r
+T 9 2 L 2 u 6 0 -> 0 ..........2r2r. ........0r0r0r0r0r
+T 9 1 O 2 -> 0 ..........2r2r. ........0r0r0r0r0r
+T 9 2 L 1 u 9 3 -> 0 ............. ........0r0r0r0r0r
+T 9 2 L 2 r 7 5 -> 0 ............. .......2r0r0r0r0r0r
+T 9 2 L 0 r 4 5 -> 0 ....2r2r2r2r2r.... .......2r0r0r0r0r0r
+T 9 0 C 2 -> 0 ....2r2r2r2r2r.... .......2r2r2r2r2r.
+T 9 2 X -> 0 ............. .............
+T 9 0 L 0 r 4 2 -> 0 ....0r0r....... .............
+T 9 2 C 1 -> 0 ....0r0r....... .............
+T 9 1 L 2 w 11 -6 -> 0 ....0r0r....... .....1w1w1w1w1w1w..
+T 9 1 L 1 w 4 6 -> EAGAIN ....0r0r....... .....1w1w1w1w1w1w..
+T 9 0 L 2 w 3 1 -> 0 ....0r0r....... ...0w.1w1w1w1w1w1w..
+T 9 1 L 1 u 10 -2 -> 0 ....0r0r....... ...0w.1w1w1w1w1w1w..
+T 9 2 L 1 w 5 2 -> EAGAIN ....0r0r....... ...0w.1w1w1w1w1w1w..
+T 9 1 L 1 r 11 6 -> 0 ....0r0r.....1r. ...0w.1w1w1w1w1w1w..
+T 9 2 L 0 u 0 5 -> 0 ....0r0r.....1r. ...0w.1w1w1w1w1w1w..
+T 9 0 X -> 0 ...........1r. .....1w1w1w1w1w1w..
+T 9 1 L 1 r 6 4 -> 0 ......1r1r1r1r.1r. .....1w1w1w1w1w1w..
+T 9 0 L 0 r 4 0 -> 0 ....0r0r1r1r1r1r0r1r0r .....1w1w1w1w1w1w..
+T 9 2 L 2 w 0 4 -> 0 ....0r0r1r1r1r1r0r1r0r 2w2w2w2w.1w1w1w1w1w1w..
+T 9 2 L 1 w 4 5 -> EAGAIN ....0r0r1r1r1r1r0r1r0r 2w2w2w2w.1w1w1w1w1w1w..
+T 9 1 L 2 r 3 4 -> EAGAIN ....0r0r1r1r1r1r0r1r0r 2w2w2w2w.1w1w1w1w1w1w..
+T 9 2 L 2 r 11 0 -> 0 ....0r0r1r1r1r1r0r1r0r 2w2w2w2w.1w1w1w1w1w1w2r2r
+T 9 0 L 1 r 10 4 -> 0 ....0r0r1r1r1r1r0r1r0r 2w2w2w2w.1w1w1w1w1w1w2r2r
+T 9 2 L 1 r 4 -3 -> 0 .2r2r2r0r0r1r1r1r1r0r1r0r 2w2w2w2w.1w1w1w1w1w1w2r2r
+T 9 1 L 0 u 0 5 -> 0 .2r2r2r0r0r1r1r1r1r0r1r0r 2w2w2w2w.1w1w1w1w1w1w2r2r
+T 9 1 L 2 r 8 3 -> 0 .2r2r2r0r0r1r1r1r1r0r1r0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 0 L 2 w 0 4 -> EAGAIN .2r2r2r0r0r1r1r1r1r0r1r0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 1 F -> 0 .2r2r2r0r0r1r1r1r1r0r1r0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 0 D 0 2 -> 0 .2r2r2r0r0r1r1r1r1r0r1r0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 1 L 0 w 10 6 -> EAGAIN .2r2r2r0r0r1r1r1r1r0r1r0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 2 L 1 r 2 -2 -> 0 2r2r2r2r0r0r1r1r1r1r0r1r0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 2 L 1 w 6 -6 -> EAGAIN 2r2r2r2r0r0r1r1r1r1r0r1r0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 1 L 0 r 0 6 -> 0 1r1r1r1r1r1r1r1r1r1r0r1r0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 1 L 2 w 11 5 -> EAGAIN 1r1r1r1r1r1r1r1r1r1r0r1r0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 0 L 2 u 10 6 -> 0 1r1r1r1r1r1r1r1r1r1r.1r0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 2 D 1 1 -> 0 1r1r1r1r1r1r1r1r1r1r.1r0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 2 L 0 u 6 -1 -> 0 1r1r1r1r1r1r1r1r1r1r.1r0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 2 L 0 w 6 0 -> EAGAIN 1r1r1r1r1r1r1r1r1r1r.1r0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 1 O 1 -> 0 2r2r2r2r0r0r0r0r0r0r..0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 1 L 0 u 4 4 -> 0 2r2r2r2r0r0r0r0r0r0r..0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 2 L 0 u 11 1 -> 0 2r2r2r2r0r0r0r0r0r0r..0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 2 C 0 -> 0 ....0r0r0r0r0r0r..0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 1 F -> 0 ....0r0r0r0r0r0r..0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 2 L 1 w 0 0 -> EAGAIN ....0r0r0r0r0r0r..0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 1 C 0 -> 0 ....0r0r0r0r0r0r..0r 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 0 L 2 u 6 0 -> 0 ....0r0r....... 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 0 L 1 r 11 5 -> 0 ....0r0r.....0r. 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 2 L 1 u 3 -1 -> 0 ....0r0r.....0r. 2w2w2w2w.1w1w1w1r1r1r2r2r
+T 9 1 L 2 r 4 0 -> 0 ....0r0r.....0r. 2w2w2w2w1r1r1r1r1r1r1r1r1r
+T 9 0 L 2 r 4 2 -> 0 ....0r0r.....0r. 2w2w2w2w1r1r1r1r1r1r1r1r1r
+T 10 1 L 2 w 0 6 -> 0 ............. 1w1w1w1w1w1w.......
+T 10 2 L 0 w 7 2 -> 0 .......2w2w.... 1w1w1w1w1w1w.......
+T 10 0 L 0 w 8 0 -> EAGAIN .......2w2w.... 1w1w1w1w1w1w.......
+T 10 1 D 0 2 -> 0 .......2w2w.... .............
+T 10 1 L 2 u 10 1 -> 0 .......2w2w.... .............
+T 10 0 L 1 r 7 -3 -> 0 ....0r0r0r2w2w.... .............
+T 10 1 L 1 w 10 2 -> 0 ....0r0r0r2w2w.1w1w. .............
+T 10 1 L 1 w 6 3 -> EAGAIN ....0r0r0r2w2w.1w1w. .............
+T 10 0 C 0 -> 0 .......2w2w.1w1w. .............
+T 10 2 L 0 r 0 1 -> 0 2r......2w2w.1w1w. .............
+T 10 2 L 1 u 11 2 -> 0 2r......2w2w.1w1w. .............
+T 10 2 L 1 r 1 1 -> 0 2r2r.....2w2w.1w1w. .............
+T 10 0 L 2 u 4 1 -> 0 2r2r.....2w2w.1w1w. .............
+T 10 0 L 0 u 4 3 -> 0 2r2r.....2w2w.1w1w. .............
+T 10 2 L 0 r 0 6 -> 0 2r2r2r2r2r2r.2w2w.1w1w. .............
+T 10 0 L 2 u 3 3 -> 0 2r2r2r2r2r2r.2w2w.1w1w. .............
+T 10 1 L 0 u 11 -2 -> 0 2r2r2r2r2r2r.2w2w..1w. .............
+T 10 1 L 1 w 1 5 -> EAGAIN 2r2r2r2r2r2r.2w2w..1w. .............
+T 10 1 L 0 w 6 0 -> EAGAIN 2r2r2r2r2r2r.2w2w..1w. .............
+T 10 1 L 2 r 3 4 -> 0 2r2r2r2r2r2r1r2w2w..1w. .............
+T 10 1 L 0 u 0 4 -> 0 2r2r2r2r2r2r1r2w2w..1w. .............
+T 10 1 D 2 2 -> 0 2r2r2r2r2r2r1r2w2w..1w. .............
+T 10 0 L 0 r 10 3 -> EAGAIN 2r2r2r2r2r2r1r2w2w..1w. .............
+T 10 1 L 0 w 10 -2 -> EAGAIN 2r2r2r2r2r2r1r2w2w..1w. .............
+T 10 0 X -> 0 2r2r2r2r2r2r1r2w2w..1w. .............
+T 10 2 L 1 u 0 4 -> 0 ....2r2r1r2w2w..1w. .............
+T 10 1 L 0 u 2 1 -> 0 ....2r2r1r2w2w..1w. .............
+T 10 1 L 2 r 8 -6 -> EAGAIN ....2r2r1r2w2w..1w. .............
+T 10 1 L 0 r 0 3 -> 0 1r1r1r.2r2r1r2w2w..1w. .............
+T 10 1 L 1 r 10 0 -> 0 1r1r1r.2r2r1r2w2w.1r1r1r .............
+T 10 0 L 2 r 6 3 -> 0 1r1r1r.2r2r1r2w2w.1r1r1r ......0r0r0r....
+T 10 2 L 2 u 3 4 -> 0 1r1r1r.2r2r1r2w2w.1r1r1r ......0r0r0r....
+T 10 2 L 1 w 0 3 -> EAGAIN 1r1r1r.2r2r1r2w2w.1r1r1r ......0r0r0r....
+T 10 2 X -> 0 1r1r1r.1r1r1r...1r1r1r ......0r0r0r....
+T 10 2 L 0 u 8 6 -> 0 1r1r1r.1r1r1r...1r1r1r ......0r0r0r....
+T 10 2 L 2 u 9 2 -> 0 1r1r1r.1r1r1r...1r1r1r ......0r0r0r....
+T 10 1 O 2 -> 0 ............. ......0r0r0r....
+T 10 0 L 0 r 0 4 -> 0 0r0r0r0r......... ......0r0r0r....
+T 10 2 L 0 u 4 1 -> 0 0r0r0r0r......... ......0r0r0r....
+T 10 0 L 1 u 11 -4 -> 0 0r0r0r0r......... ......0r0r0r....
+T 10 1 F -> 0 0r0r0r0r......... ......0r0r0r....
+T 10 2 X -> 0 0r0r0r0r......... ......0r0r0r....
+T 10 1 L 1 r 2 5 -> 0 0r0r0r0r1r1r1r...... ......0r0r0r....
+T 10 2 L 0 u 3 4 -> 0 0r0r0r0r1r1r1r...... ......0r0r0r....
+T 10 0 L 1 w 9 1 -> 0 0r0r0r0r1r1r1r..0w... ......0r0r0r....
+T 10 0 L 0 w 10 5 -> 0 0r0r0r0r1r1r1r..0w0w0w. ......0r0r0r....
+T 10 2 O 0 -> 0 0r0r0r0r1r1r1r..0w0w0w. ......0r0r0r....
+T 10 0 L 1 u 1 3 -> 0 0r.1r1r1r1r1r..0w0w0w. ......0r0r0r....
+T 10 0 L 0 r 7 -4 -> 0 0r.1r0r0r0r0r..0w0w0w. ......0r0r0r....
+T 10 0 L 2 w 1 3 -> 0 0r.1r0r0r0r0r..0w0w0w. .0w0w0w..0r0r0r....
+T 10 0 L 2 r 2 3 -> 0 0r.1r0r0r0r0r..0w0w0w. .0w0r0r0r.0r0r0r....
+T 10 2 L 0 w 4 6 -> EAGAIN 0r.1r0r0r0r0r..0w0w0w. .0w0r0r0r.0r0r0r....
+T 10 0 L 2 u 7 4 -> 0 0r.1r0r0r0r0r..0w0w0w. .0w0r0r0r.0r......
+T 10 0 L 1 u 7 5 -> 0 0r.1r0r0r0r0r...... .0w0r0r0r.0r......
+T 10 2 L 2 r 6 0 -> 0 0r.1r0r0r0r0r...... .0w0r0r0r.0r2r2r2r2r2r2r
+T 10 1 L 1 w 0 0 -> EAGAIN 0r.1r0r0r0r0r...... .0w0r0r0r.0r2r2r2r2r2r2r
+T 10 2 L 0 r 5 -4 -> 0 0r2r1r0r0r0r0r...... .0w0r0r0r.0r2r2r2r2r2r2r
+T 10 1 C 0 -> 0 0r2r2r0r0r0r0r...... .0w0r0r0r.0r2r2r2r2r2r2r
+T 10 2 L 0 u 4 0 -> 0 0r2r2r0r0r0r0r...... .0w0r0r0r.0r2r2r2r2r2r2r
+T 10 1 L 1 u 6 3 -> 0 0r2r2r0r0r0r0r...... .0w0r0r0r.0r2r2r2r2r2r2r
+T 10 2 L 2 w 10 6 -> 0 0r2r2r0r0r0r0r...... .0w0r0r0r.0r2r2r2r2w2w2r
+T 10 2 L 1 u 10 1 -> 0 0r2r2r0r0r0r0r...... .0w0r0r0r.0r2r2r2r2w2w2r
+T 10 2 O 1 -> 0 0r..0r0r0r0r...... .0w0r0r0r.0r2r2r2r2w2w2r
+T 10 0 L 1 u 1 3 -> 0 0r...0r0r0r...... .0w0r0r0r.0r2r2r2r2w2w2r
+T 10 2 L 2 u 6 1 -> 0 0r...0r0r0r...... .0w0r0r0r.0r2r2r2r2w2w2r
+T 10 2 L 0 w 7 -5 -> EAGAIN 0r...0r0r0r...... .0w0r0r0r.0r2r2r2r2w2w2r
+T 10 0 L 2 r 7 5 -> EAGAIN 0r...0r0r0r...... .0w0r0r0r.0r2r2r2r2w2w2r
+T 10 0 L 2 u 1 4 -> 0 0r...0r0r0r...... ......0r2r2r2r2w2w2r
+T 10 1 C 2 -> 0 0r...0r0r0r...... ......0r2r2r2r2w2w2r
+T 10 1 L 1 r 0 6 -> 0 0r1r1r1r0r0r0r...... ......0r2r2r2r2w2w2r
+T 10 1 L 2 u 10 -2 -> 0 0r1r1r1r0r0r0r...... ......0r2r2r2r2w2w2r
+T 10 1 L 1 u 8 1 -> 0 0r1r1r1r0r0r0r...... ......0r2r2r2r2w2w2r
+T 10 1 L 0 u 0 1 -> 0 0r1r1r1r0r0r0r...... ......0r2r2r2r2w2w2r
+T 10 2 L 1 w 11 -4 -> 0 0r1r1r1r0r0r0r2w2w2w2w.. ......0r2r2r2r2w2w2r
+T 10 1 L 1 u 6 2 -> 0 0r1r1r1r0r0r0r2w2w2w2w.. ......0r2r2r2r2w2w2r
+T 10 0 L 1 w 0 5 -> EAGAIN 0r1r1r1r0r0r0r2w2w2w2w.. ......0r2r2r2r2w2w2r
+T 10 2 C 0 -> 0 0r1r1r1r0r0r0r...... ......0r2r2r2r2w2w2r
+T 10 0 L 1 u 11 6 -> 0 0r1r1r1r0r0r0r...... ......0r2r2r2r2w2w2r
+T 10 2 F -> 0 0r1r1r1r0r0r0r...... ......0r2r2r2r2w2w2r
+T 10 2 L 0 w 7 4 -> 0 0r1r1r1r0r0r0r2w2w2w2w.. ......0r2r2r2r2w2w2r
+T 10 2 L 1 w 10 0 -> 0 0r1r1r1r0r0r0r2w2w2w2w2w2w ......0r2r2r2r2w2w2r
+T 10 0 F -> 0 0r1r1r1r0r0r0r2w2w2w2w2w2w ......0r2r2r2r2w2w2r
+T 10 1 D 1 0 -> 0 0r...0r0r0r2w2w2w2w2w2w ......0r2r2r2r2w2w2r
+T 10 1 L 2 r 9 4 -> EAGAIN 0r...0r0r0r2w2w2w2w2w2w ......0r2r2r2r2w2w2r
+T 10 2 L 2 w 6 1 -> EAGAIN 0r...0r0r0r2w2w2w2w2w2w ......0r2r2r2r2w2w2r
+T 10 2 L 1 w 11 0 -> 0 0r...0r0r0r2w2w2w2w2w2w ......0r2r2r2r2w2w2r
+T 10 2 L 2 r 7 3 -> 0 0r...0r0r0r2w2w2w2w2w2w ......0r2r2r2r2w2w2r
+T 10 1 L 0 u 10 1 -> 0 0r...0r0r0r2w2w2w2w2w2w ......0r2r2r2r2w2w2r
+T 10 1 L 1 w 7 0 -> EAGAIN 0r...0r0r0r2w2w2w2w2w2w ......0r2r2r2r2w2w2r
+T 10 1 L 0 w 8 3 -> EAGAIN 0r...0r0r0r2w2w2w2w2w2w ......0r2r2r2r2w2w2r
+T 10 1 X -> 0 0r...0r0r0r2w2w2w2w2w2w ......0r2r2r2r2w2w2r
+T 10 2 F -> 0 0r...0r0r0r2w2w2w2w2w2w ......0r2r2r2r2w2w2r
+T 10 2 L 2 w 7 4 -> 0 0r...0r0r0r2w2w2w2w2w2w ......0r2w2w2w2w2w2r
+T 10 2 X -> 0 0r...0r0r0r...... ......0r......
+T 10 0 L 0 r 3 3 -> 0 0r..0r0r0r0r...... ......0r......
+T 10 1 O 1 -> 0 0r..0r0r0r0r...... ......0r......
+T 10 1 L 0 r 0 1 -> 0 0r..0r0r0r0r...... ......0r......
+T 10 0 L 1 u 3 2 -> 0 0r....0r0r...... ......0r......
+T 10 1 F -> 0 0r....0r0r...... ......0r......
+T 10 0 L 0 w 3 6 -> 0 0r..0w0w0w0w0w0w.... ......0r......
+T 11 1 L 1 u 6 3 -> 0 ............. .............
+T 11 1 L 2 w 8 0 -> 0 ............. ........1w1w1w1w1w
+T 11 1 L 1 u 7 3 -> 0 ............. ........1w1w1w1w1w
+T 11 1 L 1 r 7 -1 -> 0 ......1r...... ........1w1w1w1w1w
+T 11 2 L 1 u 8 2 -> 0 ......1r...... ........1w1w1w1w1w
+T 11 2 C 1 -> 0 ......1r...... ........1w1w1w1w1w
+T 11 0 L 2 u 5 2 -> 0 ......1r...... ........1w1w1w1w1w
+T 11 0 L 1 r 0 6 -> 0 0r0r0r0r0r0r1r...... ........1w1w1w1w1w
+T 11 1 L 2 w 6 4 -> 0 0r0r0r0r0r0r1r...... ......1w1w1w1w1w1w1w
+T 11 2 L 0 w 2 2 -> EAGAIN 0r0r0r0r0r0r1r...... ......1w1w1w1w1w1w1w
+T 11 1 L 0 u 7 5 -> 0 0r0r0r0r0r0r1r...... ......1w1w1w1w1w1w1w
+T 11 2 X -> 0 0r0r0r0r0r0r1r...... ......1w1w1w1w1w1w1w
+T 11 1 L 0 u 3 0 -> 0 0r0r0r0r0r0r....... ......1w1w1w1w1w1w1w
+T 11 2 L 2 w 0 2 -> 0 0r0r0r0r0r0r....... 2w2w....1w1w1w1w1w1w1w
+T 11 0 L 2 r 1 4 -> EAGAIN 0r0r0r0r0r0r....... 2w2w....1w1w1w1w1w1w1w
+T 11 2 C 2 -> 0 0r0r0r0r0r0r....... ......1w1w1w1w1w1w1w
+T 11 1 L 1 w 11 3 -> 0 0r0r0r0r0r0r.....1w. ......1w1w1w1w1w1w1w
+T 11 2 L 0 r 11 2 -> EAGAIN 0r0r0r0r0r0r.....1w. ......1w1w1w1w1w1w1w
+T 11 1 L 1 r 2 3 -> 0 0r0r0r0r0r0r.....1w. ......1w1w1w1w1w1w1w
+T 11 0 L 2 r 6 0 -> EAGAIN 0r0r0r0r0r0r.....1w. ......1w1w1w1w1w1w1w
+T 11 1 L 1 r 3 1 -> 0 0r0r0r0r0r0r.....1w. ......1w1w1w1w1w1w1w
+T 11 1 X -> 0 0r0r0r0r0r0r....... .............
+T 11 2 L 0 w 4 4 -> EAGAIN 0r0r0r0r0r0r....... .............
+T 11 0 L 0 r 4 4 -> 0 0r0r0r0r0r0r0r0r..... .............
+T 11 2 X -> 0 0r0r0r0r0r0r0r0r..... .............
+T 11 2 L 0 w 6 3 -> EAGAIN 0r0r0r0r0r0r0r0r..... .............
+T 11 2 L 0 r 7 5 -> 0 0r0r0r0r0r0r0r0r2r2r2r2r. .............
+T 11 1 F -> 0 0r0r0r0r0r0r0r0r2r2r2r2r. .............
+T 11 1 X -> 0 0r0r0r0r0r0r0r0r2r2r2r2r. .............
+T 11 2 O 0 -> 0 0r0r0r0r0r0r0r0r..... .............
+T 11 1 L 2 r 11 6 -> 0 0r0r0r0r0r0r0r0r..... ...........1r.
+T 11 1 D 2 1 -> 0 0r0r0r0r0r0r0r0r..... ...........1r.
+T 11 2 L 1 u 4 3 -> 0 0r0r0r0r0r0r0r0r..... ...........1r.
+T 11 1 F -> 0 0r0r0r0r0r0r0r0r..... ...........1r.
+T 11 1 L 2 r 11 2 -> 0 0r0r0r0r0r0r0r0r..... ...........1r.
+T 11 1 L 0 r 2 6 -> 0 0r0r0r0r0r0r0r0r..... ...........1r.
+T 11 2 L 1 u 11 6 -> 0 0r0r0r0r0r0r0r0r..... ...........1r.
+T 11 2 L 2 r 11 4 -> 0 0r0r0r0r0r0r0r0r..... ...........1r.
+T 11 1 D 1 0 -> 0 0r0r0r0r0r0r0r0r..... ...........1r.
+T 11 2 L 2 r 1 0 -> 0 0r0r0r0r0r0r0r0r..... .2r2r2r2r2r2r2r2r2r2r1r2r
+T 11 0 L 2 u 11 1 -> 0 0r0r0r0r0r0r0r0r..... .2r2r2r2r2r2r2r2r2r2r1r2r
+T 11 0 L 0 w 6 -3 -> 0 0r0r0r0w0w0w0r0r..... .2r2r2r2r2r2r2r2r2r2r1r2r
+T 11 0 L 2 u 8 3 -> 0 0r0r0r0w0w0w0r0r..... .2r2r2r2r2r2r2r2r2r2r1r2r
+T 11 1 L 0 w 6 0 -> EAGAIN 0r0r0r0w0w0w0r0r..... .2r2r2r2r2r2r2r2r2r2r1r2r
+T 11 1 L 0 u 6 4 -> 0 0r0r0r0w0w0w0r0r..... .2r2r2r2r2r2r2r2r2r2r1r2r
+T 11 1 L 1 r 3 3 -> 0 0r0r0r0w0w0w0r0r..... .2r2r1r1r1r2r2r2r2r2r1r2r
+T 11 1 L 1 r 3 4 -> 0 0r0r0r0w0w0w0r0r..... .2r2r1r1r1r1r2r2r2r2r1r2r
+T 11 1 L 1 w 1 3 -> EAGAIN 0r0r0r0w0w0w0r0r..... .2r2r1r1r1r1r2r2r2r2r1r2r
+T 11 2 L 1 r 7 4 -> 0 0r0r0r0w0w0w0r0r2r2r2r.. .2r2r1r1r1r1r2r2r2r2r1r2r
+T 11 2 L 2 u 11 0 -> 0 0r0r0r0w0w0w0r0r2r2r2r.. .2r2r1r1r1r1r2r2r2r2r1r.
+T 11 1 L 0 u 5 -5 -> 0 0r0r0r0w0w0w0r0r2r2r2r.. .2r2r2r2r1r1r2r2r2r2r1r.
+T 11 1 L 2 w 2 2 -> EAGAIN 0r0r0r0w0w0w0r0r2r2r2r.. .2r2r2r2r1r1r2r2r2r2r1r.
+T 11 1 L 1 r 2 4 -> 0 0r0r0r0w0w0w0r0r2r2r2r.. .2r1r1r1r1r1r2r2r2r2r1r.
+T 11 0 L 0 w 3 5 -> EAGAIN 0r0r0r0w0w0w0r0r2r2r2r.. .2r1r1r1r1r1r2r2r2r2r1r.
+T 11 0 L 1 u 5 0 -> 0 0r0r0r0w0w..2r2r2r2r.. .2r1r1r1r1r1r2r2r2r2r1r.
+T 11 0 L 0 r 6 3 -> 0 0r0r0r0w0w.0r0r0r2r2r.. .2r1r1r1r1r1r2r2r2r2r1r.
+T 11 1 L 0 u 7 4 -> 0 0r0r0r0w0w.0r0r0r2r2r.. .2r1r1r1r1r1r2r2r2r2r1r.
+T 11 2 L 0 r 11 0 -> 0 0r0r0r0w0w.0r0r0r2r2r2r2r .2r1r1r1r1r1r2r2r2r2r1r.
+T 11 1 X -> 0 0r0r0r0w0w.0r0r0r2r2r2r2r .2r2r2r2r2r2r2r2r2r2r..
+T 11 2 O 0 -> 0 0r0r0r0w0w.0r0r0r.... .2r2r2r2r2r2r2r2r2r2r..
+T 11 2 L 2 w 1 2 -> 0 0r0r0r0w0w.0r0r0r.... .2w2w2r2r2r2r2r2r2r2r..
+T 11 0 L 2 w 9 3 -> EAGAIN 0r0r0r0w0w.0r0r0r.... .2w2w2r2r2r2r2r2r2r2r..
+T 11 2 L 2 w 1 4 -> 0 0r0r0r0w0w.0r0r0r.... .2w2w2w2w2r2r2r2r2r2r..
+T 11 2 L 1 r 10 2 -> 0 0r0r0r0w0w.0r0r0r.2r2r. .2w2w2w2w2r2r2r2r2r2r..
+T 11 1 L 2 u 4 3 -> 0 0r0r0r0w0w.0r0r0r.2r2r. .2w2w2w2w2r2r2r2r2r2r..
+T 11 2 L 2 u 7 6 -> 0 0r0r0r0w0w.0r0r0r.2r2r. .2w2w2w2w2r2r......
+T 11 1 F -> 0 0r0r0r0w0w.0r0r0r.2r2r. .2w2w2w2w2r2r......
+T 11 0 C 0 -> 0 ..........2r2r. .2w2w2w2w2r2r......
+T 11 1 L 0 w 4 5 -> 0 ....1w1w1w1w1w.2r2r. .2w2w2w2w2r2r......
+T 11 2 L 2 r 3 6 -> 0 ....1w1w1w1w1w.2r2r. .2w2w2r2r2r2r2r2r....
+T 11 2 L 2 r 8 5 -> 0 ....1w1w1w1w1w.2r2r. .2w2w2r2r2r2r2r2r2r2r2r.
+T 11 0 L 2 w 4 6 -> EAGAIN ....1w1w1w1w1w.2r2r. .2w2w2r2r2r2r2r2r2r2r2r.
+T 11 1 L 1 w 11 2 -> EAGAIN ....1w1w1w1w1w.2r2r. .2w2w2r2r2r2r2r2r2r2r2r.
+T 11 2 L 1 u 4 5 -> 0 ....1w1w1w1w1w.2r2r. .2w2w2r2r2r2r2r2r2r2r2r.
+T 11 2 L 2 u 11 6 -> 0 ....1w1w1w1w1w.2r2r. .2w2w2r2r2r2r2r2r2r2r..
+T 11 0 L 0 r 10 6 -> 0 ....1w1w1w1w1w.2r2r. .2w2w2r2r2r2r2r2r2r2r..
+T 11 2 L 0 w 7 0 -> EAGAIN ....1w1w1w1w1w.2r2r. .2w2w2r2r2r2r2r2r2r2r..
+T 11 2 L 2 w 8 1 -> 0 ....1w1w1w1w1w.2r2r. .2w2w2r2r2r2r2r2w2r2r..
+T 11 0 O 2 -> 0 ....1w1w1w1w1w.2r2r. .2w2w2r2r2r2r2r2w2r2r..
+T 11 1 L 1 u 0 1 -> 0 ....1w1w1w1w1w.2r2r. .2w2w2r2r2r2r2r2w2r2r..
+T 11 0 L 0 w 11 5 -> EAGAIN ....1w1w1w1w1w.2r2r. .2w2w2r2r2r2r2r2w2r2r..
+T 11 1 L 0 w 8 3 -> EAGAIN ....1w1w1w1w1w.2r2r. .2w2w2r2r2r2r2r2w2r2r..
+T 11 0 L 2 u 6 2 -> 0 ....1w1w1w1w1w.2r2r. .2w2w2r2r2r2r2r2w2r2r..
+T 11 2 L 2 u 3 6 -> 0 ....1w1w1w1w1w.2r2r. .2w2w......2r2r..
+T 11 0 L 2 r 4 3 -> 0 ....1w1w1w1w1w.2r2r. .2w2w.0r0r0r..2r2r..
+T 11 0 L 0 r 11 -3 -> EAGAIN ....1w1w1w1w1w.2r2r. .2w2w.0r0r0r..2r2r..
+T 11 0 L 0 w 5 -3 -> EAGAIN ....1w1w1w1w1w.2r2r. .2w2w.0r0r0r..2r2r..
+T 11 1 L 1 u 5 3 -> 0 ....1w...1w.2r2r. .2w2w.0r0r0r..2r2r..
+T 11 1 L 0 u 3 4 -> 0 ........1w.2r2r. .2w2w.0r0r0r..2r2r..
+T 11 1 L 0 u 3 0 -> 0 ..........2r2r. .2w2w.0r0r0r..2r2r..
+T 11 0 L 0 u 7 3 -> 0 ..........2r2r. .2w2w.0r0r0r..2r2r..
+T 11 1 L 2 r 9 2 -> 0 ..........2r2r. .2w2w.0r0r0r..2r2r..
+T 11 0 L 0 u 9 -2 -> 0 ..........2r2r. .2w2w.0r0r0r..2r2r..
+T 11 0 L 0 u 5 3 -> 0 ..........2r2r. .2w2w.0r0r0r..2r2r..
+T 11 0 F -> 0 ..........2r2r. .2w2w.0r0r0r..2r2r..
+T 11 0 L 0 w 9 0 -> EAGAIN ..........2r2r. .2w2w.0r0r0r..2r2r..
+T 11 0 C 1 -> 0 ..........2r2r. .2w2w.0r0r0r..2r2r..
+T 11 1 L 0 r 4 6 -> 0 ....1r1r1r1r1r1r2r2r. .2w2w.0r0r0r..2r2r..
+T 11 0 F -> 0 ....1r1r1r1r1r1r2r2r. .2w2w.0r0r0r..2r2r..
+T 11 1 L 2 r 3 -3 -> EAGAIN ....1r1r1r1r1r1r2r2r. .2w2w.0r0r0r..2r2r..
+T 12 0 L 2 u 8 2 -> 0 ............. .............
+T 12 1 X -> 0 ............. .............
+T 12 2 D 1 1 -> 0 ............. .............
+T 12 0 X -> 0 ............. .............
+T 12 2 L 1 w 11 2 -> 0 ...........2w. .............
+T 12 1 L 1 w 6 5 -> 0 ......1w1w1w1w1w2w. .............
+T 12 1 L 2 r 8 -3 -> 0 ......1w1w1w1w1w2w. .....1r1r1r.....
+T 12 1 L 1 w 7 4 -> 0 ......1w1w1w1w1w2w. .....1r1r1r.....
+T 12 2 L 0 r 0 1 -> 0 2r.....1w1w1w1w1w2w. .....1r1r1r.....
+T 12 0 L 1 r 6 2 -> EAGAIN 2r.....1w1w1w1w1w2w. .....1r1r1r.....
+T 12 1 L 0 w 1 6 -> 0 2r1w1w1w1w1w1w1w1w1w1w2w. .....1r1r1r.....
+T 12 1 L 1 w 4 -3 -> 0 2r1w1w1w1w1w1w1w1w1w1w2w. .....1r1r1r.....
+T 12 2 D 2 1 -> 0 .1w1w1w1w1w1w1w1w1w1w.. .....1r1r1r.....
+T 12 1 L 0 w 9 6 -> 0 .1w1w1w1w1w1w1w1w1w1w1w. .....1r1r1r.....
+T 12 2 L 1 u 4 4 -> 0 .1w1w1w1w1w1w1w1w1w1w1w. .....1r1r1r.....
+T 12 0 L 2 r 2 3 -> 0 .1w1w1w1w1w1w1w1w1w1w1w. ..0r0r0r1r1r1r.....
+T 12 0 L 0 u 9 2 -> 0 .1w1w1w1w1w1w1w1w1w1w1w. ..0r0r0r1r1r1r.....
+T 12 1 L 1 r 2 3 -> 0 .1w1r1r1r1w1w1w1w1w1w1w. ..0r0r0r1r1r1r.....
+T 12 0 L 1 r 2 1 -> 0 .1w1r1r1r1w1w1w1w1w1w1w. ..0r0r0r1r1r1r.....
+T 12 1 D 2 1 -> 0 ..0r.......... ..0r0r0r1r1r1r.....
+T 12 2 L 1 w 10 4 -> 0 ..0r.......... ..0r0r0r1r1r1r..2w2w.
+T 12 0 L 2 w 9 1 -> 0 ..0r.......... ..0r0r0r1r1r1r.0w2w2w.
+T 12 1 L 2 u 0 1 -> 0 ..0r.......... ..0r0r0r1r1r1r.0w2w2w.
+T 12 0 L 1 w 6 -6 -> 0 0w0w0w0w0w0w....... ..0r0r0r1r1r1r.0w2w2w.
+T 12 2 L 1 r 2 6 -> 0 0w0w0w0w0w0w....... ..0r0r0r1r1r1r.0w2w2w.
+T 12 1 L 0 u 9 -2 -> 0 0w0w0w0w0w0w....... ..0r0r0r1r1r1r.0w2w2w.
+T 12 1 L 0 r 8 4 -> 0 0w0w0w0w0w0w..1r1r1r1r. ..0r0r0r1r1r1r.0w2w2w.
+T 12 2 L 0 r 11 -6 -> EAGAIN 0w0w0w0w0w0w..1r1r1r1r. ..0r0r0r1r1r1r.0w2w2w.
+T 12 0 L 1 u 5 1 -> 0 0w0w0w0w0w...1r1r1r1r. ..0r0r0r1r1r1r.0w2w2w.
+T 12 1 L 2 r 7 1 -> 0 0w0w0w0w0w...1r1r1r1r. ..0r0r0r1r1r1r.0w2w2w.
+T 12 2 L 1 u 4 6 -> 0 0w0w0w0w0w...1r1r1r1r. ..0r0r0r1r1r1r.0w2w2w.
+T 12 1 L 0 u 9 3 -> 0 0w0w0w0w0w...1r.... ..0r0r0r1r1r1r.0w2w2w.
+T 12 2 L 0 r 0 3 -> EAGAIN 0w0w0w0w0w...1r.... ..0r0r0r1r1r1r.0w2w2w.
+T 12 1 L 2 r 5 6 -> EAGAIN 0w0w0w0w0w...1r.... ..0r0r0r1r1r1r.0w2w2w.
+T 12 0 X -> 0 ........1r.... ..2r2r.1r1r1r..2w2w.
+T 12 1 L 2 u 6 0 -> 0 ........1r.... ..2r2r.1r....2w2w.
+T 12 0 L 0 r 5 1 -> 0 .....0r..1r.... ..2r2r.1r....2w2w.
+T 12 0 L 1 w 9 3 -> 0 .....0r..1r0w0w0w. ..2r2r.1r....2w2w.
+T 12 1 L 1 r 8 2 -> 0 .....0r..1r0w0w0w. ..2r2r.1r..1r1r2w2w.
+T 12 2 L 2 u 3 3 -> 0 .....0r..1r0w0w0w. ..2r..1r..1r1r2w2w.
+T 12 0 L 2 r 10 3 -> EAGAIN .....0r..1r0w0w0w. ..2r..1r..1r1r2w2w.
+T 12 0 L 1 r 8 -1 -> 0 .....0r.0r1r0w0w0w. ..2r..1r..1r1r2w2w.
+T 12 1 L 1 w 5 6 -> EAGAIN .....0r.0r1r0w0w0w. ..2r..1r..1r1r2w2w.
+T 12 1 L 2 u 7 -4 -> 0 .....0r.0r1r0w0w0w. ..2r.....1r1r2w2w.
+T 12 2 L 2 w 4 2 -> 0 .....0r.0r1r0w0w0w. ..2r.2w2w..1r1r2w2w.
+T 12 2 L 2 w 5 6 -> EAGAIN .....0r.0r1r0w0w0w. ..2r.2w2w..1r1r2w2w.
+T 12 2 L 0 u 0 3 -> 0 .....0r.0r1r0w0w0w. ..2r.2w2w..1r1r2w2w.
+T 12 1 L 0 r 5 -3 -> 0 ..1r1r1r0r.0r1r0w0w0w. ..2r.2w2w..1r1r2w2w.
+T 12 2 L 2 r 6 4 -> 0 ..1r1r1r0r.0r1r0w0w0w. ..2r.2w2w2r2r1r1r2w2w.
+T 12 2 L 2 w 5 3 -> 0 ..1r1r1r0r.0r1r0w0w0w. ..2r.2w2w2w2w1r1r2w2w.
+T 12 1 L 0 w 6 2 -> EAGAIN ..1r1r1r0r.0r1r0w0w0w. ..2r.2w2w2w2w1r1r2w2w.
+T 12 2 L 1 u 8 4 -> 0 ..1r1r1r0r.0r1r0w0w0w. ..2r.2w2w2w2w1r1r...
+T 12 2 L 1 r 7 1 -> 0 ..1r1r1r0r.0r1r0w0w0w. ..2r.2w2w2w2r1r1r...
+T 12 2 L 2 r 6 1 -> 0 ..1r1r1r0r.0r1r0w0w0w. ..2r.2w2w2r2r1r1r...
+T 12 0 X -> 0 ..1r1r1r...1r.... ..2r.2w2w2r2r1r1r...
+T 12 0 F -> 0 ..1r1r1r...1r.... ..2r.2w2w2r2r1r1r...
+T 12 0 L 1 u 11 3 -> 0 ..1r1r1r...1r.... ..2r.2w2w2r2r1r1r...
+T 12 0 L 2 w 0 6 -> EAGAIN ..1r1r1r...1r.... ..2r.2w2w2r2r1r1r...
+T 12 0 L 2 u 7 4 -> 0 ..1r1r1r...1r.... ..2r.2w2w2r2r1r1r...
+T 12 1 L 2 r 5 3 -> EAGAIN ..1r1r1r...1r.... ..2r.2w2w2r2r1r1r...
+T 12 1 L 2 u 10 2 -> 0 ..1r1r1r...1r.... ..2r.2w2w2r2r1r1r...
+T 12 0 L 1 w 4 5 -> EAGAIN ..1r1r1r...1r.... ..2r.2w2w2r2r1r1r...
+T 12 1 O 2 -> 0 ..1r1r1r...1r.... ..2r.2w2w2r2r.....
+T 12 1 L 0 w 10 2 -> 0 ..1r1r1r...1r.1w1w. ..2r.2w2w2r2r.....
+T 12 0 L 0 u 4 5 -> 0 ..1r1r1r...1r.1w1w. ..2r.2w2w2r2r.....
+T 12 1 L 1 r 5 5 -> EAGAIN ..1r1r1r...1r.1w1w. ..2r.2w2w2r2r.....
+T 12 2 L 1 r 0 2 -> 0 ..1r1r1r...1r.1w1w. 2r2r2r.2w2w2r2r.....
+T 12 0 L 2 w 3 0 -> EAGAIN ..1r1r1r...1r.1w1w. 2r2r2r.2w2w2r2r.....
+T 12 2 L 1 r 11 1 -> 0 ..1r1r1r...1r.1w1w. 2r2r2r.2w2w2r2r...2r.
+T 12 1 L 0 u 1 0 -> 0 ............. 2r2r2r.2w2w2r2r...2r.
+T 12 2 L 0 r 2 0 -> 0 ..2r2r2r2r2r2r2r2r2r2r2r 2r2r2r.2w2w2r2r...2r.
+T 12 0 L 2 u 4 1 -> 0 ..2r2r2r2r2r2r2r2r2r2r2r 2r2r2r.2w2w2r2r...2r.
+T 12 0 L 1 w 11 1 -> EAGAIN ..2r2r2r2r2r2r2r2r2r2r2r 2r2r2r.2w2w2r2r...2r.
+T 12 1 L 1 u 7 3 -> 0 ..2r2r2r2r2r2r2r2r2r2r2r 2r2r2r.2w2w2r2r...2r.
+T 12 0 L 0 r 3 -2 -> 0 .0r2r2r2r2r2r2r2r2r2r2r2r 2r2r2r.2w2w2r2r...2r.
+T 12 0 L 0 r 7 4 -> 0 .0r2r2r2r2r2r2r2r2r2r2r2r 2r2r2r.2w2w2r2r...2r.
+T 12 0 L 0 r 9 -6 -> 0 .0r2r2r2r2r2r2r2r2r2r2r2r 2r2r2r.2w2w2r2r...2r.
+T 12 0 L 1 r 7 2 -> 0 .0r2r2r2r2r2r2r2r2r2r2r2r 2r2r2r.2w2w2r2r...2r.
+T 12 2 X -> 0 .0r0r0r0r0r0r0r0r0r0r.. .............
+T 12 0 L 0 u 11 4 -> 0 .0r0r0r0r0r0r0r0r0r0r.. .............
+T 12 0 O 1 -> 0 ............. .............
+T 12 0 L 0 r 8 5 -> 0 ........0r0r0r0r. .............
+T 12 2 L 2 r 7 0 -> 0 ........0r0r0r0r. .......2r2r2r2r2r2r
+T 12 0 L 0 u 8 2 -> 0 ..........0r0r. .......2r2r2r2r2r2r
+T 12 1 L 0 w 6 6 -> EAGAIN ..........0r0r. .......2r2r2r2r2r2r
+T 12 0 L 2 r 10 3 -> 0 ..........0r0r. .......2r2r2r2r2r2r
+T 12 1 L 0 u 5 4 -> 0 ..........0r0r. .......2r2r2r2r2r2r
+T 12 1 L 2 u 8 6 -> 0 ..........0r0r. .......2r2r2r2r2r2r
+T 12 0 L 0 u 4 4 -> 0 ..........0r0r. .......2r2r2r2r2r2r
+T 12 1 L 2 w 6 0 -> EAGAIN ..........0r0r. .......2r2r2r2r2r2r
+T 12 0 C 1 -> 0 ............. .......2r2r2r2r2r2r
+T 12 2 L 1 r 5 6 -> 0 .....2r2r2r2r2r2r.. .......2r2r2r2r2r2r
+T 12 2 L 2 r 7 6 -> 0 .....2r2r2r2r2r2r.. .......2r2r2r2r2r2r
+T 12 1 L 1 r 2 0 -> 0 .....2r2r2r2r2r2r.. ..1r1r1r1r1r2r2r2r2r2r2r
+T 12 1 L 1 u 8 -5 -> 0 .....2r2r2r2r2r2r.. ..1r....2r2r2r2r2r2r
+T 12 0 L 1 w 6 -1 -> EAGAIN .....2r2r2r2r2r2r.. ..1r....2r2r2r2r2r2r
+T 12 1 L 0 r 11 -3 -> 0 .....2r2r2r2r2r2r.. ..1r....2r2r2r2r2r2r
+T 12 0 L 2 r 2 2 -> 0 .....2r2r2r2r2r2r.. ..0r0r...2r2r2r2r2r2r
+T 12 0 L 1 u 8 5 -> 0 .....2r2r2r2r2r2r.. ..0r0r...2r2r2r2r2r2r
+T 12 2 L 0 u 10 1 -> 0 .....2r2r2r2r2r1r.. ..0r0r...2r2r2r2r2r2r
+T 13 2 L 2 u 10 1 -> 0 ............. .............
+T 13 0 L 2 r 2 2 -> 0 ............. ..0r0r.........
+T 13 2 L 2 w 4 2 -> 0 ............. ..0r0r2w2w.......
+T 13 2 L 2 w 5 3 -> 0 ............. ..0r0r2w2w2w2w.....
+T 13 1 L 2 w 11 4 -> 0 ............. ..0r0r2w2w2w2w...1w.
+T 13 1 F -> 0 ............. ..0r0r2w2w2w2w...1w.
+T 13 2 L 1 w 11 4 -> 0 ...........2w. ..0r0r2w2w2w2w...1w.
+T 13 1 L 0 r 7 6 -> EAGAIN ...........2w. ..0r0r2w2w2w2w...1w.
+T 13 0 L 2 r 5 4 -> EAGAIN ...........2w. ..0r0r2w2w2w2w...1w.
+T 13 1 L 0 r 6 0 -> EAGAIN ...........2w. ..0r0r2w2w2w2w...1w.
+T 13 1 L 0 u 11 4 -> 0 ...........2w. ..0r0r2w2w2w2w...1w.
+T 13 0 L 2 u 0 2 -> 0 ...........2w. ..0r0r2w2w2w2w...1w.
+T 13 1 L 1 u 8 -1 -> 0 ...........2w. ..0r0r2w2w2w2w...1w.
+T 13 2 L 0 u 0 5 -> 0 ...........2w. ..0r0r2w2w2w2w...1w.
+T 13 1 L 2 r 8 5 -> 0 ...........2w. ..0r0r2w2w2w2w1r1r1r1r.
+T 13 2 L 0 w 1 1 -> 0 .2w.........2w. ..0r0r2w2w2w2w1r1r1r1r.
+T 13 0 L 0 r 8 4 -> EAGAIN .2w.........2w. ..0r0r2w2w2w2w1r1r1r1r.
+T 13 1 O 0 -> 0 .2w.........2w. ..0r0r2w2w2w2w1r1r1r1r.
+T 13 1 C 0 -> 0 .2w.........2w. ..0r0r2w2w2w2w1r1r1r1r.
+T 13 0 L 1 u 5 -2 -> 0 .2w.........2w. ..0r0r2w2w2w2w1r1r1r1r.
+T 13 1 L 1 w 7 3 -> 0 .2w.....1w1w1w.2w. ..0r0r2w2w2w2w1r1r1r1r.
+T 13 1 L 0 w 10 -3 -> 0 .2w.....1w1w1w.2w. ..0r0r2w2w2w2w1r1r1r1r.
+T 13 2 L 1 u 5 2 -> 0 .2w.....1w1w1w.2w. ..0r0r2w2w2w2w1r1r1r1r.
+T 13 1 O 2 -> 0 .2w.....1w1w1w.2w. ..0r0r2w2w2w2w.....
+T 13 2 L 0 w 2 3 -> 0 .2w2w2w2w..1w1w1w.2w. ..0r0r2w2w2w2w.....
+T 13 1 L 2 r 9 0 -> 0 .2w2w2w2w..1w1w1w.2w. ..0r0r2w2w2w2w.1r1r1r1r
+T 13 2 L 2 u 4 6 -> 0 .2w2w2w2w..1w1w1w.2w. ..0r0r.....1r1r1r1r
+T 13 1 L 2 u 4 6 -> 0 .2w2w2w2w..1w1w1w.2w. ..0r0r......1r1r1r
+T 13 0 L 1 u 6 -1 -> 0 .2w2w2w2w..1w1w1w.2w. ..0r0r......1r1r1r
+T 13 1 L 2 w 3 2 -> EAGAIN .2w2w2w2w..1w1w1w.2w. ..0r0r......1r1r1r
+T 13 2 L 0 r 11 1 -> 0 .2w2w2w2w..1w1w1w.2r. ..0r0r......1r1r1r
+T 13 0 L 0 u 2 0 -> 0 .2w2w2w2w..1w1w1w.2r. ..0r0r......1r1r1r
+T 13 1 X -> 0 .2w2w2w2w......2r. ..0r0r.........
+T 13 0 L 0 u 11 6 -> 0 .2w2w2w2w......2r. ..0r0r.........
+T 13 1 L 1 w 2 2 -> EAGAIN .2w2w2w2w......2r. ..0r0r.........
+T 13 0 L 1 r 2 4 -> EAGAIN .2w2w2w2w......2r. ..0r0r.........
+T 13 0 L 0 r 9 6 -> EAGAIN .2w2w2w2w......2r. ..0r0r.........
+T 13 0 L 2 w 3 6 -> 0 .2w2w2w2w......2r. ..0r0w0w0w0w0w0w....
+T 13 0 L 0 r 6 -3 -> EAGAIN .2w2w2w2w......2r. ..0r0w0w0w0w0w0w....
+T 13 1 L 0 u 10 5 -> 0 .2w2w2w2w......2r. ..0r0w0w0w0w0w0w....
+T 13 2 L 2 r 0 2 -> 0 .2w2w2w2w......2r. 2r2r0r0w0w0w0w0w0w....
+T 13 1 L 2 u 8 1 -> 0 .2w2w2w2w......2r. 2r2r0r0w0w0w0w0w0w....
+T 13 1 L 0 w 11 4 -> EAGAIN .2w2w2w2w......2r. 2r2r0r0w0w0w0w0w0w....
+T 13 0 L 0 w 3 5 -> EAGAIN .2w2w2w2w......2r. 2r2r0r0w0w0w0w0w0w....
+T 13 0 L 1 u 11 3 -> 0 .2w2w2w2w......2r. 2r2r0r0w0w0w0w0w0w....
+T 13 2 L 0 w 4 5 -> 0 .2w2w2w2w2w2w2w2w..2r. 2r2r0r0w0w0w0w0w0w....
+T 13 0 L 1 u 1 6 -> 0 .2w2w2w2w2w2w2w2w..2r. 2r2r0r0w0w0w0w0w0w....
+T 13 2 L 0 r 11 3 -> 0 .2w2w2w2w2w2w2w2w..2r. 2r2r0r0w0w0w0w0w0w....
+T 13 2 L 2 u 5 3 -> 0 .2w2w2w2w2w2w2w2w..2r. 2r2r0r0w0w0w0w0w0w....
+T 13 1 L 0 w 1 0 -> EAGAIN .2w2w2w2w2w2w2w2w..2r. 2r2r0r0w0w0w0w0w0w....
+T 13 2 L 1 w 2 2 -> 0 .2w2w2w2w2w2w2w2w..2r. 2r2r0r0w0w0w0w0w0w....
+T 13 1 L 2 u 0 2 -> 0 .2w2w2w2w2w2w2w2w..2r. 2r2r0r0w0w0w0w0w0w....
+T 13 2 L 1 r 11 2 -> 0 .2w2w2w2w2w2w2w2w..2r. 2r2r0r0w0w0w0w0w0w....
+T 13 2 L 0 u 11 -1 -> 0 .2w2w2w2w2w2w2w2w..2r. 2r2r0r0w0w0w0w0w0w....
+T 13 2 L 0 w 7 4 -> 0 .2w2w2w2w2w2w2w2w2w2w2r. 2r2r0r0w0w0w0w0w0w....
+T 13 2 L 1 r 5 5 -> 0 .2w2w2w2w2r2r2r2r2r2w2r. 2r2r0r0w0w0w0w0w0w....
+T 13 2 L 1 r 0 1 -> 0 2r2w2w2w2w2r2r2r2r2r2w2r. 2r2r0r0w0w0w0w0w0w....
+T 13 1 L 2 r 7 5 -> EAGAIN 2r2w2w2w2w2r2r2r2r2r2w2r. 2r2r0r0w0w0w0w0w0w....
+T 13 2 D 1 0 -> 0 ............. 2r2r0r0w0w0w0w0w0w....
+T 13 1 L 0 r 1 1 -> 0 .1r........... 2r2r0r0w0w0w0w0w0w....
+T 13 2 X -> 0 .1r........... ..0r0w0w0w0w0w0w....
+T 13 1 L 2 r 11 4 -> 0 .1r........... ..0r0w0w0w0w0w0w..1r.
+T 13 0 L 2 w 4 2 -> 0 .1r........... ..0r0w0w0w0w0w0w..1r.
+T 13 1 L 2 u 2 2 -> 0 .1r........... ..0r0w0w0w0w0w0w..1r.
+T 13 1 C 2 -> 0 .1r........... ..0r0w0w0w0w0w0w....
+T 13 1 L 2 r 7 -2 -> EAGAIN .1r........... ..0r0w0w0w0w0w0w....
+T 13 2 L 1 w 1 4 -> EAGAIN .1r........... ..0r0w0w0w0w0w0w....
+T 13 2 L 1 r 4 2 -> 0 .1r..2r2r....... ..0r0w0w0w0w0w0w....
+T 13 0 L 0 u 10 6 -> 0 .1r..2r2r....... ..0r0w0w0w0w0w0w....
+T 13 0 L 0 w 1 2 -> EAGAIN .1r..2r2r....... ..0r0w0w0w0w0w0w....
+T 13 0 L 1 u 1 6 -> 0 .1r..2r2r....... ..0r0w0w0w0w0w0w....
+T 13 0 F -> 0 .1r..2r2r....... ..0r0w0w0w0w0w0w....
+T 13 0 L 0 u 4 0 -> 0 .1r..2r2r....... ..0r0w0w0w0w0w0w....
+T 13 1 L 2 u 11 3 -> 0 .1r..2r2r....... ..0r0w0w0w0w0w0w....
+T 13 0 L 1 w 0 5 -> EAGAIN .1r..2r2r....... ..0r0w0w0w0w0w0w....
+T 13 1 L 2 w 3 5 -> EAGAIN .1r..2r2r....... ..0r0w0w0w0w0w0w....
+T 13 0 L 0 r 11 4 -> 0 .1r..2r2r.....0r. ..0r0w0w0w0w0w0w....
+T 13 0 L 1 w 8 2 -> 0 .1r..2r2r..0w0w.0r. ..0r0w0w0w0w0w0w....
+T 13 1 L 2 r 0 0 -> EAGAIN .1r..2r2r..0w0w.0r. ..0r0w0w0w0w0w0w....
+T 13 2 D 1 0 -> 0 .1r......0w0w.0r. ..0r0w0w0w0w0w0w....
+T 13 2 L 2 w 0 5 -> EAGAIN .1r......0w0w.0r. ..0r0w0w0w0w0w0w....
+T 13 1 L 1 w 0 3 -> 0 1w1w1w.....0w0w.0r. ..0r0w0w0w0w0w0w....
+T 13 2 L 1 u 2 1 -> 0 1w1w1w.....0w0w.0r. ..0r0w0w0w0w0w0w....
+T 13 0 L 1 u 8 -3 -> 0 1w1w1w.....0w0w.0r. ..0r0w0w0w0w0w0w....
+T 13 0 L 2 u 5 3 -> 0 1w1w1w.....0w0w.0r. ..0r0w0w...0w....
+T 13 2 L 0 r 5 5 -> EAGAIN 1w1w1w.....0w0w.0r. ..0r0w0w...0w....
+T 13 0 L 2 u 11 2 -> 0 1w1w1w.....0w0w.0r. ..0r0w0w...0w....
+T 13 2 L 2 r 1 6 -> EAGAIN 1w1w1w.....0w0w.0r. ..0r0w0w...0w....
+T 13 0 O 0 -> 0 1w1w1w.......... ..0r0w0w...0w....
+T 13 2 L 2 u 6 2 -> 0 1w1w1w.......... ..0r0w0w...0w....
+T 13 0 L 1 r 10 -5 -> 0 1w1w1w..0r0r0r0r0r... ..0r0w0w...0w....
+T 13 2 X -> 0 1w1w1w..0r0r0r0r0r... ..0r0w0w...0w....
+T 13 1 L 0 r 8 3 -> 0 1w1w1w..0r0r0r1r1r1r.. ..0r0w0w...0w....
+T 13 0 L 0 w 10 1 -> EAGAIN 1w1w1w..0r0r0r1r1r1r.. ..0r0w0w...0w....
+T 13 1 L 2 u 7 -3 -> 0 1w1w1w..0r0r0r1r1r1r.. ..0r0w0w...0w....
+T 13 2 L 0 w 4 0 -> EAGAIN 1w1w1w..0r0r0r1r1r1r.. ..0r0w0w...0w....
+T 13 1 L 0 r 4 0 -> 0 1w1w1w.1r1r1r1r1r1r1r1r1r ..0r0w0w...0w....
+T 13 0 L 2 w 5 2 -> 0 1w1w1w.1r1r1r1r1r1r1r1r1r ..0r0w0w0w0w.0w....
+T 13 0 L 1 u 4 5 -> 0 1w1w1w.1r1r1r1r1r1r1r1r1r ..0r0w0w0w0w.0w....
+T 13 0 O 0 -> 0 1w1w1w.1r1r1r1r1r1r1r1r1r ..0r0w0w0w0w.0w....
+T 14 0 L 2 u 7 4 -> 0 ............. .............
+T 14 2 L 0 r 2 0 -> 0 ..2r2r2r2r2r2r2r2r2r2r2r .............
+T 14 2 L 2 r 6 6 -> 0 ..2r2r2r2r2r2r2r2r2r2r2r ......2r2r2r2r2r2r.
+T 14 2 L 2 u 8 1 -> 0 ..2r2r2r2r2r2r2r2r2r2r2r ......2r2r.2r2r2r.
+T 14 2 L 0 w 0 2 -> 0 2w2w2r2r2r2r2r2r2r2r2r2r2r ......2r2r.2r2r2r.
+T 14 2 L 1 u 9 0 -> 0 2w2w2r2r2r2r2r2r2r.... ......2r2r.2r2r2r.
+T 14 2 L 1 w 4 1 -> 0 2w2w2r2r2w2r2r2r2r.... ......2r2r.2r2r2r.
+T 14 0 L 2 w 8 0 -> EAGAIN 2w2w2r2r2w2r2r2r2r.... ......2r2r.2r2r2r.
+T 14 0 L 0 r 7 -6 -> EAGAIN 2w2w2r2r2w2r2r2r2r.... ......2r2r.2r2r2r.
+T 14 1 L 2 w 8 0 -> EAGAIN 2w2w2r2r2w2r2r2r2r.... ......2r2r.2r2r2r.
+T 14 2 L 0 r 2 -1 -> 0 2w2r2r2r2w2r2r2r2r.... ......2r2r.2r2r2r.
+T 14 0 O 2 -> 0 2w2r2r2r2w2r2r2r2r.... ......2r2r.2r2r2r.
+T 14 2 D 0 2 -> 0 2w2r2r2r2w2r2r2r2r.... .............
+T 14 2 L 2 r 8 -4 -> 0 2w2r2r2r2r2r2r2r2r.... .............
+T 14 1 L 2 w 2 0 -> 0 2w2r2r2r2r2r2r2r2r.... ..1w1w1w1w1w1w1w1w1w1w1w
+T 14 1 L 1 w 6 3 -> EAGAIN 2w2r2r2r2r2r2r2r2r.... ..1w1w1w1w1w1w1w1w1w1w1w
+T 14 1 L 2 r 0 2 -> 0 2w2r2r2r2r2r2r2r2r.... 1r1r1w1w1w1w1w1w1w1w1w1w1w
+T 14 2 L 2 r 7 3 -> 0 2w2r2r2r2r2r2r2r2r2r... 1r1r1w1w1w1w1w1w1w1w1w1w1w
+T 14 1 L 1 w 6 1 -> EAGAIN 2w2r2r2r2r2r2r2r2r2r... 1r1r1w1w1w1w1w1w1w1w1w1w1w
+T 14 1 L 2 u 5 -1 -> 0 2w2r2r2r2r2r2r2r2r2r... 1r1r1w1w.1w1w1w1w1w1w1w1w
+T 14 0 L 0 w 8 -3 -> EAGAIN 2w2r2r2r2r2r2r2r2r2r... 1r1r1w1w.1w1w1w1w1w1w1w1w
+T 14 0 L 1 u 0 4 -> 0 2w2r2r2r2r2r2r2r2r2r... 1r1r1w1w.1w1w1w1w1w1w1w1w
+T 14 1 L 2 w 1 3 -> 0 2w2r2r2r2r2r2r2r2r2r... 1r1w1w1w.1w1w1w1w1w1w1w1w
+T 14 2 L 1 u 9 2 -> 0 2w2r2r2r2r2r2r2r2r.... 1r1w1w1w.1w1w1w1w1w1w1w1w
+T 14 2 L 2 u 10 5 -> 0 2w2r2r2r2r2r2r2r2r.... 1r1w1w1w.1w1w1w1w1w1w1w1w
+T 14 0 L 2 w 4 4 -> EAGAIN 2w2r2r2r2r2r2r2r2r.... 1r1w1w1w.1w1w1w1w1w1w1w1w
+T 14 1 L 2 u 7 5 -> 0 2w2r2r2r2r2r2r2r2r.... 1r1w1w1w.1w1w.....1w
+T 14 1 L 1 w 10 -1 -> 0 2w2r2r2r2r2r2r2r2r1w... 1r1w1w1w.1w1w.....1w
+T 14 0 L 0 r 5 0 -> EAGAIN 2w2r2r2r2r2r2r2r2r1w... 1r1w1w1w.1w1w.....1w
+T 14 1 L 1 r 5 2 -> 0 2w2r2r2r2r2r2r2r2r1w... 1r1w1w1w.1w1w.....1w
+T 14 1 F -> 0 2w2r2r2r2r2r2r2r2r1w... 1r1w1w1w.1w1w.....1w
+T 14 2 L 2 w 9 0 -> EAGAIN 2w2r2r2r2r2r2r2r2r1w... 1r1w1w1w.1w1w.....1w
+T 14 0 L 1 w 8 6 -> EAGAIN 2w2r2r2r2r2r2r2r2r1w... 1r1w1w1w.1w1w.....1w
+T 14 2 L 1 w 3 1 -> 0 2w2r2r2w2r2r2r2r2r1w... 1r1w1w1w.1w1w.....1w
+T 14 2 O 0 -> 0 .....1r1r..1w... 1r1w1w1w.1w1w.....1w
+T 14 0 L 2 r 1 5 -> EAGAIN .....1r1r..1w... 1r1w1w1w.1w1w.....1w
+T 14 1 D 2 1 -> 0 ............. 1r1w1w1w.1w1w.....1w
+T 14 2 L 1 u 11 0 -> 0 ............. 1r1w1w1w.1w1w.....1w
+T 14 2 L 1 w 3 0 -> 0 ...2w2w2w2w2w2w2w2w2w2w 1r1w1w1w.1w1w.....1w
+T 14 0 L 0 r 1 5 -> EAGAIN ...2w2w2w2w2w2w2w2w2w2w 1r1w1w1w.1w1w.....1w
+T 14 1 O 2 -> 0 ...2w2w2w2w2w2w2w2w2w2w .............
+T 14 0 L 1 r 9 3 -> EAGAIN ...2w2w2w2w2w2w2w2w2w2w .............
+T 14 2 L 0 w 3 1 -> 0 ...2w2w2w2w2w2w2w2w2w2w .............
+T 14 2 L 2 r 6 0 -> 0 ...2w2w2w2r2r2r2r2r2r2r .............
+T 14 2 X -> 0 ............. .............
+T 14 0 L 2 r 0 5 -> 0 ............. 0r0r0r0r0r........
+T 14 2 L 2 r 11 4 -> 0 ............. 0r0r0r0r0r......2r.
+T 14 0 L 0 u 4 1 -> 0 ............. 0r0r0r0r0r......2r.
+T 14 2 L 1 w 4 0 -> 0 ....2w2w2w2w2w2w2w2w2w 0r0r0r0r0r......2r.
+T 14 0 L 1 r 10 -6 -> EAGAIN ....2w2w2w2w2w2w2w2w2w 0r0r0r0r0r......2r.
+T 14 1 L 2 r 4 6 -> 0 ....2w2w2w2w2w2w2w2w2w 0r0r0r0r0r1r1r1r1r1r.2r.
+T 14 0 L 1 u 2 1 -> 0 ....2w2w2w2w2w2w2w2w2w 0r0r0r0r0r1r1r1r1r1r.2r.
+T 14 0 L 0 w 11 6 -> EAGAIN ....2w2w2w2w2w2w2w2w2w 0r0r0r0r0r1r1r1r1r1r.2r.
+T 14 1 L 1 u 4 1 -> 0 ....2w2w2w2w2w2w2w2w2w 0r0r0r0r0r1r1r1r1r1r.2r.
+T 14 0 L 2 w 2 6 -> EAGAIN ....2w2w2w2w2w2w2w2w2w 0r0r0r0r0r1r1r1r1r1r.2r.
+T 14 2 L 1 u 1 2 -> 0 ....2w2w2w2w2w2w2w2w2w 0r0r0r0r0r1r1r1r1r1r.2r.
+T 14 0 L 0 u 7 1 -> 0 ....2w2w2w2w2w2w2w2w2w 0r0r0r0r0r1r1r1r1r1r.2r.
+T 14 1 L 0 r 3 4 -> EAGAIN ....2w2w2w2w2w2w2w2w2w 0r0r0r0r0r1r1r1r1r1r.2r.
+T 14 1 F -> 0 ....2w2w2w2w2w2w2w2w2w 0r0r0r0r0r1r1r1r1r1r.2r.
+T 14 0 L 0 u 11 2 -> 0 ....2w2w2w2w2w2w2w2w2w 0r0r0r0r0r1r1r1r1r1r.2r.
+T 14 1 L 0 u 0 2 -> 0 ....2w2w2w2w2w2w2w2w2w 0r0r0r0r0r1r1r1r1r1r.2r.
+T 14 1 L 2 w 7 -3 -> EAGAIN ....2w2w2w2w2w2w2w2w2w 0r0r0r0r0r1r1r1r1r1r.2r.
+T 14 2 L 1 r 10 1 -> 0 ....2w2w2w2w2w2w2r2w2w 0r0r0r0r0r1r1r1r1r1r.2r.
+T 14 0 L 0 u 4 2 -> 0 ....2w2w2w2w2w2w2r2w2w 0r0r0r0r0r1r1r1r1r1r.2r.
+T 14 2 L 1 w 2 4 -> 0 ..2w2w2w2w2w2w2w2w2r2w2w 0r0r0r0r0r1r1r1r1r1r.2r.
+T 14 2 L 2 w 11 -3 -> EAGAIN ..2w2w2w2w2w2w2w2w2r2w2w 0r0r0r0r0r1r1r1r1r1r.2r.
+T 14 1 L 1 u 6 1 -> 0 ..2w2w2w2w2w2w2w2w2r2w2w 0r0r0r0r0r1r.1r1r1r.2r.
+T 14 2 L 2 w 11 3 -> 0 ..2w2w2w2w2w2w2w2w2r2w2w 0r0r0r0r0r1r.1r1r1r.2w.
+T 14 2 L 0 r 3 -1 -> 0 ..2r2w2w2w2w2w2w2w2r2w2w 0r0r0r0r0r1r.1r1r1r.2w.
+T 14 2 O 0 -> 0 ............. 0r0r0r0r0r1r.1r1r1r.2w.
+T 14 2 L 2 w 10 -5 -> EAGAIN ............. 0r0r0r0r0r1r.1r1r1r.2w.
+T 14 1 L 2 r 10 2 -> EAGAIN ............. 0r0r0r0r0r1r.1r1r1r.2w.
+T 14 2 L 0 w 0 5 -> 0 2w2w2w2w2w........ 0r0r0r0r0r1r.1r1r1r.2w.
+T 14 2 L 1 w 0 2 -> 0 2w2w2w2w2w........ 0r0r0r0r0r1r.1r1r1r.2w.
+T 14 2 L 0 r 8 2 -> 0 2w2w2w2w2w...2r2r... 0r0r0r0r0r1r.1r1r1r.2w.
+T 14 0 L 1 u 11 0 -> 0 2w2w2w2w2w...2r2r... 0r0r0r0r0r1r.1r1r1r.2w.
+T 14 0 L 1 u 9 -3 -> 0 2w2w2w2w2w...2r2r... 0r0r0r0r0r1r.1r1r1r.2w.
+T 14 0 L 1 u 4 -2 -> 0 2w2w2w2w2w...2r2r... 0r0r0r0r0r1r.1r1r1r.2w.
+T 14 2 F -> 0 2w2w2w2w2w...2r2r... 0r0r0r0r0r1r.1r1r1r.2w.
+T 14 2 L 2 r 0 6 -> 0 2w2w2w2w2w...2r2r... 0r0r0r0r0r2r.1r1r1r.2w.
+T 14 0 F -> 0 2w2w2w2w2w...2r2r... 0r0r0r0r0r2r.1r1r1r.2w.
+T 14 2 L 2 u 0 3 -> 0 2w2w2w2w2w...2r2r... 0r0r0r0r0r2r.1r1r1r.2w.
+T 14 2 L 0 w 8 0 -> 0 2w2w2w2w2w...2w2w2w2w2w 0r0r0r0r0r2r.1r1r1r.2w.
+T 14 1 L 1 u 11 3 -> 0 2w2w2w2w2w...2w2w2w2w2w 0r0r0r0r0r2r.1r1r1r.2w.
+T 14 0 L 0 w 4 5 -> EAGAIN 2w2w2w2w2w...2w2w2w2w2w 0r0r0r0r0r2r.1r1r1r.2w.
+T 14 1 L 0 u 8 0 -> 0 2w2w2w2w2w...2w2w2w2w2w 0r0r0r0r0r2r.1r1r1r.2w.
+T 14 2 L 1 u 1 3 -> 0 2w...2w...2w2w2w2w2w 0r0r0r0r0r2r.1r1r1r.2w.
+T 14 1 L 1 r 6 5 -> 0 2w...2w...2w2w2w2w2w 0r0r0r0r0r2r1r1r1r1r1r2w.
+T 14 1 F -> 0 2w...2w...2w2w2w2w2w 0r0r0r0r0r2r1r1r1r1r1r2w.
+T 14 1 L 0 w 7 1 -> 0 2w...2w..1w2w2w2w2w2w 0r0r0r0r0r2r1r1r1r1r1r2w.
+T 14 2 L 2 u 2 5 -> 0 2w...2w..1w2w2w2w2w2w 0r0r0r0r0r1r1r1r1r1r1r2w.
+T 14 1 L 1 w 11 6 -> EAGAIN 2w...2w..1w2w2w2w2w2w 0r0r0r0r0r1r1r1r1r1r1r2w.
+T 14 2 O 1 -> 0 .......1w..... 0r0r0r0r0r1r1r1r1r1r1r2w.
+T 14 0 L 0 u 2 1 -> 0 .......1w..... 0r0r0r0r0r1r1r1r1r1r1r2w.
+T 14 2 L 2 r 0 4 -> 0 .......1w..... 0r0r0r0r0r1r1r1r1r1r1r2w.
+T 14 2 L 2 u 5 -2 -> 0 .......1w..... 0r0r0r0r0r1r1r1r1r1r1r2w.
+T 14 2 L 0 u 0 3 -> 0 .......1w..... 0r0r0r0r0r1r1r1r1r1r1r2w.
+T 14 1 L 2 r 5 6 -> 0 .......1w..... 0r0r0r0r0r1r1r1r1r1r1r2w.
+T 14 2 L 2 u 3 4 -> 0 .......1w..... 0r0r0r0r0r1r1r1r1r1r1r2w.
+T 14 1 L 0 r 2 0 -> 0 ..1r1r1r1r1r1r1r1r1r1r1r 0r0r0r0r0r1r1r1r1r1r1r2w.
+T 15 0 L 2 r 6 0 -> 0 ............. ......0r0r0r0r0r0r0r
+T 15 2 L 2 u 4 0 -> 0 ............. ......0r0r0r0r0r0r0r
+T 15 1 L 1 w 10 6 -> 0 ..........1w1w. ......0r0r0r0r0r0r0r
+T 15 2 L 1 u 2 6 -> 0 ..........1w1w. ......0r0r0r0r0r0r0r
+T 15 0 L 2 w 1 1 -> 0 ..........1w1w. .0w....0r0r0r0r0r0r0r
+T 15 2 L 1 u 6 5 -> 0 ..........1w1w. .0w....0r0r0r0r0r0r0r
+T 15 2 L 2 w 7 1 -> EAGAIN ..........1w1w. .0w....0r0r0r0r0r0r0r
+T 15 2 L 1 r 2 0 -> EAGAIN ..........1w1w. .0w....0r0r0r0r0r0r0r
+T 15 2 C 2 -> 0 ..........1w1w. .0w....0r0r0r0r0r0r0r
+T 15 0 L 2 u 3 1 -> 0 ..........1w1w. .0w....0r0r0r0r0r0r0r
+T 15 2 L 1 u 6 5 -> 0 ..........1w1w. .0w....0r0r0r0r0r0r0r
+T 15 0 L 1 r 6 1 -> 0 ......0r...1w1w. .0w....0r0r0r0r0r0r0r
+T 15 2 L 2 r 10 1 -> 0 ......0r...1w1w. .0w....0r0r0r0r0r0r0r
+T 15 2 L 0 w 3 6 -> EAGAIN ......0r...1w1w. .0w....0r0r0r0r0r0r0r
+T 15 1 L 2 w 4 6 -> EAGAIN ......0r...1w1w. .0w....0r0r0r0r0r0r0r
+T 15 2 L 2 u 7 5 -> 0 ......0r...1w1w. .0w....0r0r0r0r0r0r0r
+T 15 2 O 1 -> 0 ......0r...1w1w. .0w....0r0r0r0r0r0r0r
+T 15 1 L 2 w 6 1 -> EAGAIN ......0r...1w1w. .0w....0r0r0r0r0r0r0r
+T 15 0 L 2 w 6 4 -> 0 ......0r...1w1w. .0w....0w0w0w0w0r0r0r
+T 15 1 L 2 u 4 4 -> 0 ......0r...1w1w. .0w....0w0w0w0w0r0r0r
+T 15 2 L 0 u 1 3 -> 0 ......0r...1w1w. .0w....0w0w0w0w0r0r0r
+T 15 1 L 0 r 4 3 -> 0 ....1r1r1r...1w1w. .0w....0w0w0w0w0r0r0r
+T 15 0 L 0 r 11 4 -> EAGAIN ....1r1r1r...1w1w. .0w....0w0w0w0w0r0r0r
+T 15 1 L 2 w 0 1 -> 0 ....1r1r1r...1w1w. 1w0w....0w0w0w0w0r0r0r
+T 15 2 L 0 r 3 2 -> 0 ...2r1r1r1r...1w1w. 1w0w....0w0w0w0w0r0r0r
+T 15 0 L 1 u 2 -2 -> 0 ...2r1r1r1r...1w1w. 1w0w....0w0w0w0w0r0r0r
+T 15 2 L 2 w 2 1 -> 0 ...2r1r1r1r...1w1w. 1w0w2w...0w0w0w0w0r0r0r
+T 15 1 L 1 u 7 -5 -> 0 ...2r2r.0r...1w1w. 1w0w2w...0w0w0w0w0r0r0r
+T 15 0 L 1 w 4 -4 -> EAGAIN ...2r2r.0r...1w1w. 1w0w2w...0w0w0w0w0r0r0r
+T 15 1 L 0 w 0 4 -> EAGAIN ...2r2r.0r...1w1w. 1w0w2w...0w0w0w0w0r0r0r
+T 15 2 L 0 w 3 3 -> 0 ...2w2w2w0r...1w1w. 1w0w2w...0w0w0w0w0r0r0r
+T 15 1 O 2 -> 0 ...2w2w2w0r...1w1w. .0w2w...0w0w0w0w0r0r0r
+T 15 1 L 0 r 2 2 -> EAGAIN ...2w2w2w0r...1w1w. .0w2w...0w0w0w0w0r0r0r
+T 15 0 L 2 r 4 6 -> 0 ...2w2w2w0r...1w1w. .0w2w.0r0r0r0r0r0r0r0r0r
+T 15 0 L 2 u 1 0 -> 0 ...2w2w2w0r...1w1w. ..2w..........
+T 15 0 L 1 w 11 5 -> EAGAIN ...2w2w2w0r...1w1w. ..2w..........
+T 15 2 L 2 r 1 6 -> 0 ...2w2w2w0r...1w1w. .2r2r2r2r2r2r......
+T 15 2 L 2 u 9 1 -> 0 ...2w2w2w0r...1w1w. .2r2r2r2r2r2r......
+T 15 2 L 2 u 5 4 -> 0 ...2w2w2w0r...1w1w. .2r2r2r2r........
+T 15 1 C 1 -> 0 ...2w2w2w0r...... .2r2r2r2r........
+T 15 0 L 0 u 4 -1 -> 0 ...2w2w2w0r...... .2r2r2r2r........
+T 15 2 L 2 r 9 2 -> 0 ...2w2w2w0r...... .2r2r2r2r....2r2r..
+T 15 0 L 0 u 0 5 -> 0 ...2w2w2w0r...... .2r2r2r2r....2r2r..
+T 15 1 L 2 r 1 3 -> 0 ...2w2w2w0r...... .2r2r2r2r....2r2r..
+T 15 2 L 0 r 3 4 -> 0 ...2r2r2r0r...... .2r2r2r2r....2r2r..
+T 15 1 L 2 u 8 2 -> 0 ...2r2r2r0r...... .2r2r2r2r....2r2r..
+T 15 0 F -> 0 ...2r2r2r0r...... .2r2r2r2r....2r2r..
+T 15 2 O 0 -> 0 ......0r...... .2r2r2r2r....2r2r..
+T 15 1 O 0 -> 0 ......0r...... .2r2r2r2r....2r2r..
+T 15 1 L 2 r 1 0 -> 0 ......0r...... .2r2r2r2r1r1r1r1r2r2r1r1r
+T 15 0 L 0 r 0 0 -> 0 0r0r0r0r0r0r0r0r0r0r0r0r0r .2r2r2r2r1r1r1r1r2r2r1r1r
+T 15 1 L 0 u 8 2 -> 0 0r0r0r0r0r0r0r0r0r0r0r0r0r .2r2r2r2r1r1r1r1r2r2r1r1r
+T 15 1 L 0 r 3 4 -> 0 0r0r0r0r0r0r0r0r0r0r0r0r0r .2r2r2r2r1r1r1r1r2r2r1r1r
+T 15 0 L 2 u 6 2 -> 0 0r0r0r0r0r0r0r0r0r0r0r0r0r .2r2r2r2r1r1r1r1r2r2r1r1r
+T 15 2 L 0 w 2 0 -> EAGAIN 0r0r0r0r0r0r0r0r0r0r0r0r0r .2r2r2r2r1r1r1r1r2r2r1r1r
+T 15 1 L 1 r 7 0 -> 0 0r0r0r0r0r0r0r0r0r0r0r0r0r .2r2r2r2r1r1r1r1r2r2r1r1r
+T 15 1 L 2 r 11 6 -> 0 0r0r0r0r0r0r0r0r0r0r0r0r0r .2r2r2r2r1r1r1r1r2r2r1r1r
+T 15 2 F -> 0 0r0r0r0r0r0r0r0r0r0r0r0r0r .2r2r2r2r1r1r1r1r2r2r1r1r
+T 15 2 F -> 0 0r0r0r0r0r0r0r0r0r0r0r0r0r .2r2r2r2r1r1r1r1r2r2r1r1r
+T 15 2 L 0 r 3 4 -> 0 0r0r0r0r0r0r0r0r0r0r0r0r0r .2r2r2r2r1r1r1r1r2r2r1r1r
+T 15 2 L 2 w 2 4 -> EAGAIN 0r0r0r0r0r0r0r0r0r0r0r0r0r .2r2r2r2r1r1r1r1r2r2r1r1r
+T 15 2 D 2 1 -> 0 0r0r0r0r0r0r0r0r0r0r0r0r0r .2r2r2r2r1r1r1r1r2r2r1r1r
+T 15 1 L 0 u 6 6 -> 0 0r0r0r0r0r0r0r0r0r0r0r0r0r .2r2r2r2r1r1r1r1r2r2r1r1r
+T 15 1 X -> 0 0r0r0r0r0r0r0r0r0r0r0r0r0r .2r2r2r2r....2r2r..
+T 15 1 L 0 w 4 6 -> EAGAIN 0r0r0r0r0r0r0r0r0r0r0r0r0r .2r2r2r2r....2r2r..
+T 15 1 L 2 u 5 0 -> 0 0r0r0r0r0r0r0r0r0r0r0r0r0r .2r2r2r2r....2r2r..
+T 15 1 L 1 r 1 6 -> 0 0r0r0r0r0r0r0r0r0r0r0r0r0r .2r2r2r2r....2r2r..
+T 15 1 C 1 -> 0 0r0r0r0r0r0r0r0r0r0r0r0r0r .2r2r2r2r....2r2r..
+T 15 0 C 1 -> 0 ............. .2r2r2r2r....2r2r..
+T 15 0 L 0 r 0 2 -> 0 0r0r........... .2r2r2r2r....2r2r..
+T 15 0 L 2 u 9 2 -> 0 0r0r........... .2r2r2r2r....2r2r..
+T 15 2 F -> 0 0r0r........... .2r2r2r2r....2r2r..
+T 15 0 L 0 r 1 1 -> 0 0r0r........... .2r2r2r2r....2r2r..
+T 15 0 L 2 r 11 1 -> 0 0r0r........... .2r2r2r2r....2r2r0r.
+T 15 1 L 2 w 5 6 -> EAGAIN 0r0r........... .2r2r2r2r....2r2r0r.
+T 15 2 L 0 r 5 4 -> 0 0r0r...2r2r2r2r.... .2r2r2r2r....2r2r0r.
+T 15 0 L 0 r 2 5 -> 0 0r0r0r0r0r0r0r2r2r.... .2r2r2r2r....2r2r0r.
+T 15 1 L 0 w 2 4 -> EAGAIN 0r0r0r0r0r0r0r2r2r.... .2r2r2r2r....2r2r0r.
+T 15 2 L 2 r 8 6 -> 0 0r0r0r0r0r0r0r2r2r.... .2r2r2r2r...2r2r2r2r.
+T 15 2 L 1 r 7 -6 -> 0 0r0r0r0r0r0r0r2r2r.... .2r2r2r2r2r2r.2r2r2r2r.
+T 15 2 L 2 u 4 6 -> 0 0r0r0r0r0r0r0r2r2r.... .2r2r2r......2r2r.
+T 15 1 L 2 w 7 5 -> EAGAIN 0r0r0r0r0r0r0r2r2r.... .2r2r2r......2r2r.
+T 15 0 L 2 u 11 4 -> 0 0r0r0r0r0r0r0r2r2r.... .2r2r2r......2r2r.
+T 15 2 L 0 w 0 5 -> EAGAIN 0r0r0r0r0r0r0r2r2r.... .2r2r2r......2r2r.
+T 15 0 F -> 0 0r0r0r0r0r0r0r2r2r.... .2r2r2r......2r2r.
+T 15 0 F -> 0 0r0r0r0r0r0r0r2r2r.... .2r2r2r......2r2r.
+T 15 2 L 0 r 8 6 -> 0 0r0r0r0r0r0r0r2r2r2r2r2r. .2r2r2r......2r2r.
+T 15 0 F -> 0 0r0r0r0r0r0r0r2r2r2r2r2r. .2r2r2r......2r2r.
+T 15 2 L 2 r 4 0 -> 0 0r0r0r0r0r0r0r2r2r2r2r2r. .2r2r2r2r2r2r2r2r2r2r2r2r
+T 15 2 D 0 2 -> 0 0r0r0r0r0r0r0r2r2r2r2r2r. .............
+T 15 2 L 1 w 2 5 -> 0 0r0r0r0r0r0r0r2r2r2r2r2r. ..2w2w2w2w2w......
+T 15 1 L 2 w 11 0 -> 0 0r0r0r0r0r0r0r2r2r2r2r2r. ..2w2w2w2w2w....1w1w
+T 15 0 L 1 u 11 3 -> 0 0r0r0r0r0r0r0r2r2r2r2r2r. ..2w2w2w2w2w....1w1w
+T 15 2 L 0 r 10 2 -> 0 0r0r0r0r0r0r0r2r2r2r2r2r. ..2w2w2w2w2w....1w1w
+T 15 2 L 1 r 0 3 -> 0 0r0r0r0r0r0r0r2r2r2r2r2r. 2r2r2r2w2w2w2w....1w1w
+T 15 1 L 0 r 9 5 -> 0 0r0r0r0r0r0r0r2r2r2r2r2r. 2r2r2r2w2w2w2w....1w1w
+T 15 2 L 0 u 8 0 -> 0 0r0r0r0r0r0r0r2r.1r1r1r. 2r2r2r2w2w2w2w....1w1w
+T 15 0 L 1 u 11 4 -> 0 0r0r0r0r0r0r0r2r.1r1r1r. 2r2r2r2w2w2w2w....1w1w
+T 15 2 L 1 w 3 2 -> 0 0r0r0r0r0r0r0r2r.1r1r1r. 2r2r2r2w2w2w2w....1w1w
+T 15 1 L 1 w 6 0 -> EAGAIN 0r0r0r0r0r0r0r2r.1r1r1r. 2r2r2r2w2w2w2w....1w1w
+T 16 2 L 0 r 0 0 -> 0 2r2r2r2r2r2r2r2r2r2r2r2r2r .............
+T 16 2 L 1 w 4 0 -> 0 2r2r2r2r2w2w2w2w2w2w2w2w2w .............
+T 16 2 L 2 w 7 6 -> 0 2r2r2r2r2w2w2w2w2w2w2w2w2w .......2w2w2w2w2w.
+T 16 1 L 1 r 9 0 -> EAGAIN 2r2r2r2r2w2w2w2w2w2w2w2w2w .......2w2w2w2w2w.
+T 16 0 L 1 r 10 6 -> EAGAIN 2r2r2r2r2w2w2w2w2w2w2w2w2w .......2w2w2w2w2w.
+T 16 1 L 1 u 0 3 -> 0 2r2r2r2r2w2w2w2w2w2w2w2w2w .......2w2w2w2w2w.
+T 16 1 L 0 u 6 0 -> 0 2r2r2r2r2w2w2w2w2w2w2w2w2w .......2w2w2w2w2w.
+T 16 0 L 1 r 5 5 -> EAGAIN 2r2r2r2r2w2w2w2w2w2w2w2w2w .......2w2w2w2w2w.
+T 16 1 D 0 0 -> 0 2r2r2r2r2w2w2w2w2w2w2w2w2w .......2w2w2w2w2w.
+T 16 2 F -> 0 2r2r2r2r2w2w2w2w2w2w2w2w2w .......2w2w2w2w2w.
+T 16 2 L 0 w 0 0 -> 0 2w2w2w2w2w2w2w2w2w2w2w2w2w .......2w2w2w2w2w.
+T 16 0 L 1 u 10 4 -> 0 2w2w2w2w2w2w2w2w2w2w2w2w2w .......2w2w2w2w2w.
+T 16 0 O 1 -> 0 2w2w2w2w2w2w2w2w2w2w2w2w2w .......2w2w2w2w2w.
+T 16 2 L 1 u 5 6 -> 0 2w2w2w2w2w......2w2w .......2w2w2w2w2w.
+T 16 1 D 0 1 -> 0 2w2w2w2w2w......2w2w .......2w2w2w2w2w.
+T 16 1 L 2 r 2 1 -> 0 2w2w2w2w2w......2w2w ..1r....2w2w2w2w2w.
+T 16 0 L 0 u 11 6 -> 0 2w2w2w2w2w......2w2w ..1r....2w2w2w2w2w.
+T 16 2 L 2 u 4 0 -> 0 2w2w2w2w2w......2w2w ..1r..........
+T 16 0 L 2 r 7 1 -> 0 2w2w2w2w2w......2w2w ..1r....0r.....
+T 16 2 L 2 r 11 4 -> 0 2w2w2w2w2w......2w2w ..1r....0r...2r.
+T 16 2 L 2 r 4 5 -> 0 2w2w2w2w2w......2w2w ..1r.2r2r2r0r2r..2r.
+T 16 0 L 2 u 11 4 -> 0 2w2w2w2w2w......2w2w ..1r.2r2r2r0r2r..2r.
+T 16 2 L 1 u 5 2 -> 0 2w2w2w2w2w......2w2w ..1r.2r2r2r0r2r..2r.
+T 16 1 L 2 u 10 1 -> 0 2w2w2w2w2w......2w2w ..1r.2r2r2r0r2r..2r.
+T 16 2 L 2 w 6 3 -> EAGAIN 2w2w2w2w2w......2w2w ..1r.2r2r2r0r2r..2r.
+T 16 1 L 1 w 8 6 -> EAGAIN 2w2w2w2w2w......2w2w ..1r.2r2r2r0r2r..2r.
+T 16 2 L 1 w 5 0 -> 0 2w2w2w2w2w2w2w2w2w2w2w2w2w ..1r.2r2r2r0r2r..2r.
+T 16 0 L 2 w 3 0 -> EAGAIN 2w2w2w2w2w2w2w2w2w2w2w2w2w ..1r.2r2r2r0r2r..2r.
+T 16 0 L 1 u 2 3 -> 0 2w2w2w2w2w2w2w2w2w2w2w2w2w ..1r.2r2r2r0r2r..2r.
+T 16 1 L 1 u 6 -2 -> 0 2w2w2w2w2w2w2w2w2w2w2w2w2w ..1r.2r2r2r0r2r..2r.
+T 16 1 L 2 r 11 3 -> 0 2w2w2w2w2w2w2w2w2w2w2w2w2w ..1r.2r2r2r0r2r..1r.
+T 16 0 L 2 r 7 -1 -> 0 2w2w2w2w2w2w2w2w2w2w2w2w2w ..1r.2r2r0r0r2r..1r.
+T 16 2 L 0 u 11 1 -> 0 2w2w2w2w2w2w2w2w2w2w2w.2w ..1r.2r2r0r0r2r..1r.
+T 16 1 L 2 r 8 -4 -> 0 2w2w2w2w2w2w2w2w2w2w2w.2w ..1r.1r1r1r1r2r..1r.
+T 16 0 L 0 w 2 2 -> EAGAIN 2w2w2w2w2w2w2w2w2w2w2w.2w ..1r.1r1r1r1r2r..1r.
+T 16 0 L 2 r 2 4 -> 0 2w2w2w2w2w2w2w2w2w2w2w.2w ..1r0r1r1r1r1r2r..1r.
+T 16 2 O 2 -> 0 2w2w2w2w2w2w2w2w2w2w2w.2w ..1r0r1r1r1r1r...1r.
+T 16 0 L 0 u 3 2 -> 0 2w2w2w2w2w2w2w2w2w2w2w.2w ..1r0r1r1r1r1r...1r.
+T 16 0 L 1 r 2 4 -> EAGAIN 2w2w2w2w2w2w2w2w2w2w2w.2w ..1r0r1r1r1r1r...1r.
+T 16 2 L 2 r 8 4 -> 0 2w2w2w2w2w2w2w2w2w2w2w.2w ..1r0r1r1r1r1r2r2r2r1r.
+T 16 2 L 1 u 5 1 -> 0 2w2w2w2w2w.2w2w2w2w2w.2w ..1r0r1r1r1r1r2r2r2r1r.
+T 16 1 X -> 0 2w2w2w2w2w.2w2w2w2w2w.2w ..0r0r0r0r0r0r2r2r2r2r.
+T 16 2 L 0 u 7 5 -> 0 2w2w2w2w2w.2w.....2w ..0r0r0r0r0r0r2r2r2r2r.
+T 16 2 L 0 r 4 1 -> 0 2w2w2w2w2r.2w.....2w ..0r0r0r0r0r0r2r2r2r2r.
+T 16 0 L 0 u 7 -5 -> 0 2w2w2w2w2r.2w.....2w ..0r0r0r0r0r0r2r2r2r2r.
+T 16 2 L 0 u 2 2 -> 0 2w2w..2r.2w.....2w ..0r0r0r0r0r0r2r2r2r2r.
+T 16 0 L 2 u 8 -5 -> 0 2w2w..2r.2w.....2w ..0r.....2r2r2r2r.
+T 16 2 F -> 0 2w2w..2r.2w.....2w ..0r.....2r2r2r2r.
+T 16 0 L 1 w 2 6 -> EAGAIN 2w2w..2r.2w.....2w ..0r.....2r2r2r2r.
+T 16 1 L 0 u 8 0 -> 0 2w2w..2r.2w.....2w ..0r.....2r2r2r2r.
+T 16 2 L 0 r 7 4 -> 0 2w2w..2r.2w2r2r2r2r.2w ..0r.....2r2r2r2r.
+T 16 0 X -> 0 2w2w..2r.2w2r2r2r2r.2w ........2r2r2r2r.
+T 16 1 L 0 u 3 5 -> 0 2w2w..2r.2w2r2r2r2r.2w ........2r2r2r2r.
+T 16 1 L 1 w 6 3 -> EAGAIN 2w2w..2r.2w2r2r2r2r.2w ........2r2r2r2r.
+T 16 2 L 0 u 3 -3 -> 0 ....2r.2w2r2r2r2r.2w ........2r2r2r2r.
+T 16 0 L 1 r 9 2 -> 0 ....2r.2w2r2r2r2r.2w ........2r2r2r2r.
+T 16 0 L 2 r 3 -1 -> 0 ....2r.2w2r2r2r2r.2w ..0r.....2r2r2r2r.
+T 16 1 L 1 r 4 3 -> EAGAIN ....2r.2w2r2r2r2r.2w ..0r.....2r2r2r2r.
+T 16 1 O 1 -> 0 ....2r.2w2r2r2r2r.2w ..0r.....2r2r2r2r.
+T 16 1 F -> 0 ....2r.2w2r2r2r2r.2w ..0r.....2r2r2r2r.
+T 16 1 L 2 u 1 4 -> 0 ....2r.2w2r2r2r2r.2w ..0r.....2r2r2r2r.
+T 16 2 L 0 r 2 4 -> 0 ..2r2r2r2r2w2r2r2r2r.2w ..0r.....2r2r2r2r.
+T 16 0 L 2 u 3 6 -> 0 ..2r2r2r2r2w2r2r2r2r.2w ..0r.....2r2r2r2r.
+T 16 2 L 2 u 0 2 -> 0 ..2r2r2r2r2w2r2r2r2r.2w ..0r.....2r2r2r2r.
+T 16 2 L 1 r 4 5 -> 0 ..2r2r2r2r2r2r2r2r2r.2w ..0r.....2r2r2r2r.
+T 16 1 F -> 0 ..2r2r2r2r2r2r2r2r2r.2w ..0r.....2r2r2r2r.
+T 16 1 L 0 r 3 4 -> 0 ..2r2r2r2r2r2r2r2r2r.2w ..0r.....2r2r2r2r.
+T 16 1 L 1 w 7 0 -> EAGAIN ..2r2r2r2r2r2r2r2r2r.2w ..0r.....2r2r2r2r.
+T 16 0 F -> 0 ..2r2r2r2r2r2r2r2r2r.2w ..0r.....2r2r2r2r.
+T 16 0 L 0 u 4 -3 -> 0 ..2r2r2r2r2r2r2r2r2r.2w ..0r.....2r2r2r2r.
+T 16 0 L 1 u 10 6 -> 0 ..2r2r2r2r2r2r2r2r2r.2w ..0r.....2r2r2r2r.
+T 16 2 L 1 r 9 6 -> 0 ..2r2r2r2r2r2r2r2r2r2r2w ..0r.....2r2r2r2r.
+T 16 0 X -> 0 ..2r2r2r2r2r2r2r2r2r2r2w ........2r2r2r2r.
+T 16 2 L 1 u 6 1 -> 0 ..2r2r2r2r1r2r2r2r2r2r2w ........2r2r2r2r.
+T 16 2 C 2 -> 0 ..2r2r2r2r1r2r2r2r2r2r2w .............
+T 16 1 L 0 u 10 0 -> 0 ..2r2r2r2r1r2r2r2r2r2r2w .............
+T 16 1 L 2 u 7 2 -> 0 ..2r2r2r2r1r2r2r2r2r2r2w .............
+T 16 1 L 1 w 8 0 -> EAGAIN ..2r2r2r2r1r2r2r2r2r2r2w .............
+T 16 2 L 0 w 2 0 -> EAGAIN ..2r2r2r2r1r2r2r2r2r2r2w .............
+T 16 2 L 1 w 4 0 -> EAGAIN ..2r2r2r2r1r2r2r2r2r2r2w .............
+T 16 0 L 1 r 1 0 -> EAGAIN ..2r2r2r2r1r2r2r2r2r2r2w .............
+T 16 1 L 0 w 9 0 -> EAGAIN ..2r2r2r2r1r2r2r2r2r2r2w .............
+T 16 0 C 2 -> 0 ..2r2r2r2r1r2r2r2r2r2r2w .............
+T 16 2 L 0 u 1 5 -> 0 ...1r1r1r1r2r2r2r2r2r2w .............
+T 16 1 L 0 r 8 -3 -> 0 ...1r1r1r1r2r2r2r2r2r2w .............
+T 16 1 L 0 w 0 4 -> 0 1w1w1w1w1r1r1r2r2r2r2r2r2w .............
+T 16 0 L 0 r 7 -6 -> EAGAIN 1w1w1w1w1r1r1r2r2r2r2r2r2w .............
+T 16 2 L 0 w 7 0 -> EAGAIN 1w1w1w1w1r1r1r2r2r2r2r2r2w .............
+T 16 0 O 1 -> 0 1w1w1w1w1r1r1r2r2r2r2r2r2w .............
+T 16 0 L 2 r 7 4 -> 0 1w1w1w1w1r1r1r2r2r2r2r2r2w .......0r0r0r0r..
+T 16 1 L 2 r 6 1 -> 0 1w1w1w1w1r1r1r2r2r2r2r2r2w ......1r0r0r0r0r..
+T 16 0 L 0 r 10 4 -> 0 1w1w1w1w1r1r1r2r2r2r2r2r2w ......1r0r0r0r0r..
+T 16 1 L 1 u 8 0 -> 0 1w1w1w1w1r1r1r2r2r2r2r2r2w ......1r0r0r0r0r..
+T 16 1 L 1 r 4 -2 -> 0 1w1w1r1r1r1r1r2r2r2r2r2r2w ......1r0r0r0r0r..
+T 16 0 L 2 u 5 6 -> 0 1w1w1r1r1r1r1r2r2r2r2r2r2w ......1r......
+T 16 0 L 0 r 2 4 -> 0 1w1w1r1r1r1r1r2r2r2r2r2r2w ......1r......
+T 16 1 O 1 -> 0 ..0r0r0r0r.2r2r2r2r2r2w ......1r......
+T 16 1 L 2 r 5 6 -> 0 ..0r0r0r0r.2r2r2r2r2r2w .....1r1r1r1r1r1r..
+T 16 1 F -> 0 ..0r0r0r0r.2r2r2r2r2r2w .....1r1r1r1r1r1r..
+T 16 1 L 1 w 11 2 -> EAGAIN ..0r0r0r0r.2r2r2r2r2r2w .....1r1r1r1r1r1r..
+T 17 1 L 1 r 3 4 -> 0 ...1r1r1r1r...... .............
+T 17 2 L 1 u 10 5 -> 0 ...1r1r1r1r...... .............
+T 17 1 L 1 w 1 2 -> 0 .1w1w1r1r1r1r...... .............
+T 17 2 L 1 u 9 1 -> 0 .1w1w1r1r1r1r...... .............
+T 17 1 L 0 r 0 2 -> 0 1r1r1w1r1r1r1r...... .............
+T 17 0 L 1 r 8 0 -> 0 1r1r1w1r1r1r1r.0r0r0r0r0r .............
+T 17 2 D 0 2 -> 0 1r1r1w1r1r1r1r.0r0r0r0r0r .............
+T 17 0 L 2 w 10 5 -> 0 1r1r1w1r1r1r1r.0r0r0r0r0r ..........0w0w.
+T 17 1 L 2 r 5 6 -> EAGAIN 1r1r1w1r1r1r1r.0r0r0r0r0r ..........0w0w.
+T 17 2 L 1 u 10 1 -> 0 1r1r1w1r1r1r1r.0r0r0r0r0r ..........0w0w.
+T 17 1 L 0 w 11 -5 -> EAGAIN 1r1r1w1r1r1r1r.0r0r0r0r0r ..........0w0w.
+T 17 2 L 1 u 7 -5 -> 0 1r1r1w1r1r1r1r.0r0r0r0r0r ..........0w0w.
+T 17 2 L 2 w 5 6 -> EAGAIN 1r1r1w1r1r1r1r.0r0r0r0r0r ..........0w0w.
+T 17 0 L 1 w 1 2 -> EAGAIN 1r1r1w1r1r1r1r.0r0r0r0r0r ..........0w0w.
+T 17 2 F -> 0 1r1r1w1r1r1r1r.0r0r0r0r0r ..........0w0w.
+T 17 2 L 0 w 11 4 -> EAGAIN 1r1r1w1r1r1r1r.0r0r0r0r0r ..........0w0w.
+T 17 1 L 1 w 11 6 -> EAGAIN 1r1r1w1r1r1r1r.0r0r0r0r0r ..........0w0w.
+T 17 0 L 2 w 2 0 -> 0 1r1r1w1r1r1r1r.0r0r0r0r0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 2 L 0 u 3 5 -> 0 1r1r1w1r1r1r1r.0r0r0r0r0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 1 L 1 w 8 4 -> EAGAIN 1r1r1w1r1r1r1r.0r0r0r0r0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 0 L 1 r 7 1 -> 0 1r1r1w1r1r1r1r0r0r0r0r0r0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 1 L 1 u 3 5 -> 0 1r1r1w....0r0r0r0r0r0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 1 L 2 u 6 0 -> 0 1r1r1w....0r0r0r0r0r0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 0 L 0 w 8 1 -> 0 1r1r1w....0r0w0r0r0r0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 1 L 0 w 3 0 -> EAGAIN 1r1r1w....0r0w0r0r0r0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 1 L 0 w 9 0 -> EAGAIN 1r1r1w....0r0w0r0r0r0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 0 L 0 w 11 4 -> 0 1r1r1w....0r0w0r0r0w0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 1 L 1 u 0 2 -> 0 ..1w....0r0w0r0r0w0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 1 L 1 u 2 3 -> 0 .......0r0w0r0r0w0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 2 L 0 r 9 4 -> EAGAIN .......0r0w0r0r0w0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 2 D 2 2 -> 0 .......0r0w0r0r0w0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 2 L 0 w 11 0 -> EAGAIN .......0r0w0r0r0w0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 2 L 0 r 11 -1 -> 0 .......0r0w0r0r0w0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 2 L 2 w 9 -2 -> EAGAIN .......0r0w0r0r0w0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 2 L 2 w 2 -1 -> 0 .2w.....0r0w0r0r0w0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 1 L 2 u 10 -3 -> 0 .2w.....0r0w0r0r0w0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 2 L 0 w 0 4 -> 0 2w2w2w2w...0r0w0r0r0w0r ..0w0w0w0w0w0w0w0w0w0w0w
+T 17 0 L 2 r 8 2 -> 0 2w2w2w2w...0r0w0r0r0w0r ..0w0w0w0w0w0w0r0r0w0w0w
+T 17 1 L 1 u 2 1 -> 0 2w2w2w2w...0r0w0r0r0w0r ..0w0w0w0w0w0w0r0r0w0w0w
+T 17 0 L 2 u 10 2 -> 0 2w2w2w2w...0r0w0r0r0w0r ..0w0w0w0w0w0w0r0r..0w
+T 17 1 L 2 w 7 6 -> EAGAIN 2w2w2w2w...0r0w0r0r0w0r ..0w0w0w0w0w0w0r0r..0w
+T 17 1 L 1 w 4 4 -> EAGAIN 2w2w2w2w...0r0w0r0r0w0r ..0w0w0w0w0w0w0r0r..0w
+T 17 0 L 2 r 7 0 -> 0 2w2w2w2w...0r0w0r0r0w0r ..0w0w0w0w0w0r0r0r0r0r0r
+T 17 0 L 0 u 6 3 -> 0 2w2w2w2w.....0r0r0w0r ..0w0w0w0w0w0r0r0r0r0r0r
+T 17 0 L 0 w 4 3 -> 0 2w2w2w2w0w0w0w..0r0r0w0r ..0w0w0w0w0w0r0r0r0r0r0r
+T 17 2 L 1 w 9 -3 -> EAGAIN 2w2w2w2w0w0w0w..0r0r0w0r ..0w0w0w0w0w0r0r0r0r0r0r
+T 17 2 L 2 r 2 0 -> EAGAIN 2w2w2w2w0w0w0w..0r0r0w0r ..0w0w0w0w0w0r0r0r0r0r0r
+T 17 2 F -> 0 2w2w2w2w0w0w0w..0r0r0w0r ..0w0w0w0w0w0r0r0r0r0r0r
+T 17 2 L 1 r 4 0 -> EAGAIN 2w2w2w2w0w0w0w..0r0r0w0r ..0w0w0w0w0w0r0r0r0r0r0r
+T 17 0 L 1 u 10 0 -> 0 2w2w2w2w0w0w0w..0r2r.. ..0w0w0w0w0w0r0r0r0r0r0r
+T 17 2 L 0 r 10 5 -> 0 2w2w2w2w0w0w0w..0r2r2r. ..0w0w0w0w0w0r0r0r0r0r0r
+T 17 1 L 2 w 10 3 -> EAGAIN 2w2w2w2w0w0w0w..0r2r2r. ..0w0w0w0w0w0r0r0r0r0r0r
+T 17 0 L 1 w 6 -5 -> EAGAIN 2w2w2w2w0w0w0w..0r2r2r. ..0w0w0w0w0w0r0r0r0r0r0r
+T 17 0 D 2 1 -> 0 2w2w2w2w......2r2r. ..0w0w0w0w0w0r0r0r0r0r0r
+T 17 2 L 2 r 11 0 -> 0 2w2w2w2w......2r2r2r ..0w0w0w0w0w0r0r0r0r0r0r
+T 17 1 L 1 r 4 -3 -> EAGAIN 2w2w2w2w......2r2r2r ..0w0w0w0w0w0r0r0r0r0r0r
+T 17 1 L 2 r 9 0 -> 0 2w2w2w2w......2r2r2r ..0w0w0w0w0w0r0r0r0r0r0r
+T 17 0 L 2 u 6 0 -> 0 2w2w2w2w......2r2r2r ..0w0w0w0w...1r1r1r1r
+T 17 1 L 2 u 0 0 -> 0 2w2w2w2w......2r2r2r ..0w0w0w0w.......
+T 17 1 L 1 u 11 1 -> 0 2w2w2w2w......2r2r2r ..0w0w0w0w.......
+T 17 0 L 2 u 0 3 -> 0 2w2w2w2w......2r2r2r ...0w0w0w.......
+T 17 2 L 0 w 8 0 -> 0 2w2w2w2w....2w2w2w2w2w ...0w0w0w.......
+T 17 1 L 1 w 2 1 -> EAGAIN 2w2w2w2w....2w2w2w2w2w ...0w0w0w.......
+T 17 2 L 1 w 0 2 -> 0 2w2w2w2w....2w2w2w2w2w ...0w0w0w.......
+T 17 2 L 0 w 5 -3 -> 0 2w2w2w2w2w...2w2w2w2w2w ...0w0w0w.......
+T 17 0 L 1 r 8 1 -> 0 2w2w2w2w2w...2w2w2w2w2w ...0w0w0w..0r....
+T 17 2 L 0 r 10 5 -> 0 2w2w2w2w2w...2w2w2r2r2w ...0w0w0w..0r....
+T 17 1 L 1 u 5 0 -> 0 2w2w2w2w2w...2w2w2r2r2w ...0w0w0w..0r....
+T 17 2 L 1 r 2 0 -> 0 2w2w2r2r2r2r2r2r2r2r2r2r2r ...0w0w0w..0r....
+T 17 1 L 1 u 7 -6 -> 0 2w2w2r2r2r2r2r2r2r2r2r2r2r ...0w0w0w..0r....
+T 17 0 L 0 u 0 1 -> 0 2w2w2r2r2r2r2r2r2r2r2r2r2r ...0w0w0w..0r....
+T 17 1 L 1 u 3 4 -> 0 2w2w2r2r2r2r2r2r2r2r2r2r2r ...0w0w0w..0r....
+T 17 1 L 0 w 3 0 -> EAGAIN 2w2w2r2r2r2r2r2r2r2r2r2r2r ...0w0w0w..0r....
+T 17 1 L 2 r 11 -1 -> 0 2w2w2r2r2r2r2r2r2r2r2r2r2r ...0w0w0w..0r.1r..
+T 17 1 L 1 w 4 2 -> EAGAIN 2w2w2r2r2r2r2r2r2r2r2r2r2r ...0w0w0w..0r.1r..
+T 17 2 F -> 0 2w2w2r2r2r2r2r2r2r2r2r2r2r ...0w0w0w..0r.1r..
+T 17 0 L 1 w 2 3 -> 0 2w2w2r2r2r2r2r2r2r2r2r2r2r ..0w0w0w0w..0r.1r..
+T 17 2 L 1 r 5 -2 -> 0 2w2w2r2r2r2r2r2r2r2r2r2r2r ..0w0w0w0w..0r.1r..
+T 17 2 L 0 r 3 5 -> 0 2w2w2r2r2r2r2r2r2r2r2r2r2r ..0w0w0w0w..0r.1r..
+T 17 1 O 2 -> 0 2w2w2r2r2r2r2r2r2r2r2r2r2r ..0w0w0w0w..0r....
+T 17 0 L 2 u 4 0 -> 0 2w2w2r2r2r2r2r2r2r2r2r2r2r ..0w0w.........
+T 17 0 L 2 w 0 6 -> 0 2w2w2r2r2r2r2r2r2r2r2r2r2r 0w0w0w0w0w0w.......
+T 17 0 L 0 r 1 6 -> EAGAIN 2w2w2r2r2r2r2r2r2r2r2r2r2r 0w0w0w0w0w0w.......
+T 17 1 L 2 r 6 -4 -> EAGAIN 2w2w2r2r2r2r2r2r2r2r2r2r2r 0w0w0w0w0w0w.......
+T 17 0 F -> 0 2w2w2r2r2r2r2r2r2r2r2r2r2r 0w0w0w0w0w0w.......
+T 17 1 L 0 u 11 6 -> 0 2w2w2r2r2r2r2r2r2r2r2r2r2r 0w0w0w0w0w0w.......
+T 17 1 L 0 u 9 -3 -> 0 2w2w2r2r2r2r2r2r2r2r2r2r2r 0w0w0w0w0w0w.......
+T 17 0 F -> 0 2w2w2r2r2r2r2r2r2r2r2r2r2r 0w0w0w0w0w0w.......
+T 17 0 L 2 w 3 0 -> 0 2w2w2r2r2r2r2r2r2r2r2r2r2r 0w0w0w0w0w0w0w0w0w0w0w0w0w
+T 17 2 L 1 u 11 0 -> 0 2w2w2r2r2r2r2r2r2r2r2r.. 0w0w0w0w0w0w0w0w0w0w0w0w0w
+T 17 0 L 1 w 4 5 -> 0 2w2w2r2r2r2r2r2r2r2r2r.. 0w0w0w0w0w0w0w0w0w0w0w0w0w
+T 17 1 L 2 w 1 4 -> EAGAIN 2w2w2r2r2r2r2r2r2r2r2r.. 0w0w0w0w0w0w0w0w0w0w0w0w0w
+T 17 1 L 0 w 8 6 -> EAGAIN 2w2w2r2r2r2r2r2r2r2r2r.. 0w0w0w0w0w0w0w0w0w0w0w0w0w
+T 17 2 L 2 u 11 5 -> 0 2w2w2r2r2r2r2r2r2r2r2r.. 0w0w0w0w0w0w0w0w0w0w0w0w0w
+T 17 2 L 2 u 6 -1 -> 0 2w2w2r2r2r.2r2r2r2r2r.. 0w0w0w0w0w0w0w0w0w0w0w0w0w
+T 17 1 L 2 r 2 1 -> EAGAIN 2w2w2r2r2r.2r2r2r2r2r.. 0w0w0w0w0w0w0w0w0w0w0w0w0w
+T 17 2 L 0 w 10 0 -> 0 2w2w2r2r2r.2r2r2r2r2w2w2w 0w0w0w0w0w0w0w0w0w0w0w0w0w
+T 17 1 L 0 r 9 4 -> EAGAIN 2w2w2r2r2r.2r2r2r2r2w2w2w 0w0w0w0w0w0w0w0w0w0w0w0w0w
+T 17 1 L 2 r 8 3 -> EAGAIN 2w2w2r2r2r.2r2r2r2r2w2w2w 0w0w0w0w0w0w0w0w0w0w0w0w0w
+T 17 1 L 2 w 8 -1 -> EAGAIN 2w2w2r2r2r.2r2r2r2r2w2w2w 0w0w0w0w0w0w0w0w0w0w0w0w0w
+T 18 2 L 1 u 2 1 -> 0 ............. .............
+T 18 0 L 2 u 5 6 -> 0 ............. .............
+T 18 2 L 1 r 8 0 -> 0 ........2r2r2r2r2r .............
+T 18 2 L 0 w 0 6 -> 0 2w2w2w2w2w2w..2r2r2r2r2r .............
+T 18 0 L 2 u 2 2 -> 0 2w2w2w2w2w2w..2r2r2r2r2r .............
+T 18 2 L 2 w 10 -4 -> 0 2w2w2w2w2w2w..2r2r2r2r2r ......2w2w2w2w...
+T 18 1 L 1 u 9 1 -> 0 2w2w2w2w2w2w..2r2r2r2r2r ......2w2w2w2w...
+T 18 2 L 2 w 9 0 -> 0 2w2w2w2w2w2w..2r2r2r2r2r ......2w2w2w2w2w2w2w
+T 18 2 L 1 w 5 1 -> 0 2w2w2w2w2w2w..2r2r2r2r2r ......2w2w2w2w2w2w2w
+T 18 1 C 2 -> 0 2w2w2w2w2w2w..2r2r2r2r2r ......2w2w2w2w2w2w2w
+T 18 0 L 1 r 4 1 -> EAGAIN 2w2w2w2w2w2w..2r2r2r2r2r ......2w2w2w2w2w2w2w
+T 18 2 L 2 w 8 -4 -> 0 2w2w2w2w2w2w..2r2r2r2r2r ....2w2w2w2w2w2w2w2w2w
+T 18 2 L 2 u 4 0 -> 0 2w2w2w2w2w2w..2r2r2r2r2r .............
+T 18 1 L 0 r 0 0 -> EAGAIN 2w2w2w2w2w2w..2r2r2r2r2r .............
+T 18 0 L 1 u 8 -2 -> 0 2w2w2w2w2w2w..2r2r2r2r2r .............
+T 18 2 L 0 u 8 5 -> 0 2w2w2w2w2w2w......2r .............
+T 18 1 L 0 w 10 3 -> 0 2w2w2w2w2w2w....1w1w2r .............
+T 18 1 L 2 w 9 5 -> 0 2w2w2w2w2w2w....1w1w2r .........1w1w1w.
+T 18 2 L 0 u 9 3 -> 0 2w2w2w2w2w2w....1w1w2r .........1w1w1w.
+T 18 1 L 0 w 5 4 -> EAGAIN 2w2w2w2w2w2w....1w1w2r .........1w1w1w.
+T 18 0 L 0 u 9 1 -> 0 2w2w2w2w2w2w....1w1w2r .........1w1w1w.
+T 18 0 L 1 w 6 3 -> 0 2w2w2w2w2w2w0w0w0w.1w1w2r .........1w1w1w.
+T 18 0 L 2 u 10 1 -> 0 2w2w2w2w2w2w0w0w0w.1w1w2r .........1w1w1w.
+T 18 0 L 0 u 3 6 -> 0 2w2w2w2w2w2w....1w1w2r .........1w1w1w.
+T 18 0 L 0 u 9 1 -> 0 2w2w2w2w2w2w....1w1w2r .........1w1w1w.
+T 18 2 L 2 r 10 6 -> EAGAIN 2w2w2w2w2w2w....1w1w2r .........1w1w1w.
+T 18 2 L 0 r 6 3 -> 0 2w2w2w2w2w2w2r2r2r.1w1w2r .........1w1w1w.
+T 18 1 F -> 0 2w2w2w2w2w2w2r2r2r.1w1w2r .........1w1w1w.
+T 18 1 L 2 w 9 3 -> 0 2w2w2w2w2w2w2r2r2r.1w1w2r .........1w1w1w.
+T 18 0 L 1 u 3 0 -> 0 2w2w2w2w2w2w2r2r2r.1w1w2r .........1w1w1w.
+T 18 2 L 0 r 7 1 -> 0 2w2w2w2w2w2w2r2r2r.1w1w2r .........1w1w1w.
+T 18 1 L 2 w 3 3 -> 0 2w2w2w2w2w2w2r2r2r.1w1w2r ...1w1w1w...1w1w1w.
+T 18 2 L 2 w 9 -4 -> EAGAIN 2w2w2w2w2w2w2r2r2r.1w1w2r ...1w1w1w...1w1w1w.
+T 18 0 L 2 r 2 5 -> EAGAIN 2w2w2w2w2w2w2r2r2r.1w1w2r ...1w1w1w...1w1w1w.
+T 18 2 L 0 u 3 2 -> 0 2w2w2w..2w2r2r2r.1w1w2r ...1w1w1w...1w1w1w.
+T 18 2 F -> 0 2w2w2w..2w2r2r2r.1w1w2r ...1w1w1w...1w1w1w.
+T 18 2 L 1 w 5 1 -> 0 2w2w2w..2w2r2r2r.1w1w2r ...1w1w1w...1w1w1w.
+T 18 2 L 2 u 5 -3 -> 0 2w2w2w..2w2r2r2r.1w1w2r ...1w1w1w...1w1w1w.
+T 18 2 L 0 w 2 0 -> EAGAIN 2w2w2w..2w2r2r2r.1w1w2r ...1w1w1w...1w1w1w.
+T 18 1 O 2 -> 0 2w2w2w..2w2r2r2r.1w1w2r .............
+T 18 2 L 0 u 0 4 -> 0 .....2w2r2r2r.1w1w2r .............
+T 18 2 L 2 u 9 5 -> 0 .....2w2r2r2r.1w1w2r .............
+T 18 2 L 1 w 1 6 -> 0 .2w2w2w2w2w2w2r2r.1w1w2r .............
+T 18 2 L 1 w 2 3 -> 0 .2w2w2w2w2w2w2r2r.1w1w2r .............
+T 18 2 L 0 r 9 1 -> 0 .2w2w2w2w2w2w2r2r2r1w1w2r .............
+T 18 1 L 2 r 8 6 -> 0 .2w2w2w2w2w2w2r2r2r1w1w2r ........1r1r1r1r.
+T 18 2 L 1 r 6 -1 -> 0 .2w2w2w2w2r2w2r2r2r1w1w2r ........1r1r1r1r.
+T 18 1 L 1 r 5 2 -> EAGAIN .2w2w2w2w2r2w2r2r2r1w1w2r ........1r1r1r1r.
+T 18 2 L 1 u 2 5 -> 0 .2w.....2r2r2r1w1w2r ........1r1r1r1r.
+T 18 0 L 1 w 4 0 -> EAGAIN .2w.....2r2r2r1w1w2r ........1r1r1r1r.
+T 18 1 D 0 0 -> 0 .2w.....2r2r2r1w1w2r ........1r1r1r1r.
+T 18 2 L 1 u 9 -6 -> 0 .2w.......2r1w1w2r ........1r1r1r1r.
+T 18 0 L 2 r 1 0 -> 0 .2w.......2r1w1w2r .0r0r0r0r0r0r0r1r1r1r1r0r
+T 18 0 L 1 r 1 3 -> EAGAIN .2w.......2r1w1w2r .0r0r0r0r0r0r0r1r1r1r1r0r
+T 18 2 L 0 u 1 3 -> 0 .........2r1w1w2r .0r0r0r0r0r0r0r1r1r1r1r0r
+T 18 2 L 1 w 8 -1 -> 0 .......2w.2r1w1w2r .0r0r0r0r0r0r0r1r1r1r1r0r
+T 18 0 L 2 u 8 3 -> 0 .......2w.2r1w1w2r .0r0r0r0r0r0r0r1r1r1r1r0r
+T 18 1 L 0 r 7 4 -> EAGAIN .......2w.2r1w1w2r .0r0r0r0r0r0r0r1r1r1r1r0r
+T 18 1 L 1 u 1 6 -> 0 .......2w.2r1w1w2r .0r0r0r0r0r0r0r1r1r1r1r0r
+T 18 1 L 0 w 10 -4 -> EAGAIN .......2w.2r1w1w2r .0r0r0r0r0r0r0r1r1r1r1r0r
+T 18 1 L 1 u 0 2 -> 0 .......2w.2r1w1w2r .0r0r0r0r0r0r0r1r1r1r1r0r
+T 18 1 L 1 r 8 5 -> 0 .......2w1r2r1r1r2r .0r0r0r0r0r0r0r1r1r1r1r0r
+T 18 1 L 1 u 8 -4 -> 0 .......2w1r2r1r1r2r .0r0r0r0r0r0r0r1r1r1r1r0r
+T 18 1 L 2 r 1 4 -> 0 .......2w1r2r1r1r2r .1r1r1r1r0r0r0r1r1r1r1r0r
+T 18 1 L 0 w 10 0 -> EAGAIN .......2w1r2r1r1r2r .1r1r1r1r0r0r0r1r1r1r1r0r
+T 18 1 X -> 0 .......2w.2r..2r .0r0r0r0r0r0r0r...0r0r
+T 18 2 L 2 w 4 3 -> EAGAIN .......2w.2r..2r .0r0r0r0r0r0r0r...0r0r
+T 18 1 L 0 w 8 4 -> EAGAIN .......2w.2r..2r .0r0r0r0r0r0r0r...0r0r
+T 18 2 L 1 w 6 3 -> 0 ......2w2w2w2r..2r .0r0r0r0r0r0r0r...0r0r
+T 18 2 L 1 r 5 1 -> 0 .....2r2w2w2w2r..2r .0r0r0r0r0r0r0r...0r0r
+T 18 2 L 1 w 0 6 -> 0 2w2w2w2w2w2w2w2w2w2r..2r .0r0r0r0r0r0r0r...0r0r
+T 18 2 L 0 w 8 -4 -> 0 2w2w2w2w2w2w2w2w2w2r..2r .0r0r0r0r0r0r0r...0r0r
+T 18 2 L 2 r 9 6 -> 0 2w2w2w2w2w2w2w2w2w2r..2r .0r0r0r0r0r0r0r.2r2r0r0r
+T 18 0 L 1 w 7 -3 -> EAGAIN 2w2w2w2w2w2w2w2w2w2r..2r .0r0r0r0r0r0r0r.2r2r0r0r
+T 18 0 L 0 w 2 -1 -> EAGAIN 2w2w2w2w2w2w2w2w2w2r..2r .0r0r0r0r0r0r0r.2r2r0r0r
+T 18 1 L 0 w 10 3 -> 0 2w2w2w2w2w2w2w2w2w2r1w1w2r .0r0r0r0r0r0r0r.2r2r0r0r
+T 18 0 L 0 r 3 -2 -> EAGAIN 2w2w2w2w2w2w2w2w2w2r1w1w2r .0r0r0r0r0r0r0r.2r2r0r0r
+T 18 0 L 1 u 9 -5 -> 0 2w2w2w2w2w2w2w2w2w2r1w1w2r .0r0r0r0r0r0r0r.2r2r0r0r
+T 18 1 L 2 u 9 3 -> 0 2w2w2w2w2w2w2w2w2w2r1w1w2r .0r0r0r0r0r0r0r.2r2r0r0r
+T 18 0 L 2 u 4 4 -> 0 2w2w2w2w2w2w2w2w2w2r1w1w2r .0r0r0r.....2r2r0r0r
+T 18 2 L 0 w 6 5 -> EAGAIN 2w2w2w2w2w2w2w2w2w2r1w1w2r .0r0r0r.....2r2r0r0r
+T 18 0 L 1 u 10 5 -> 0 2w2w2w2w2w2w2w2w2w2r1w1w2r .0r0r0r.....2r2r0r0r
+T 18 1 L 0 w 8 1 -> EAGAIN 2w2w2w2w2w2w2w2w2w2r1w1w2r .0r0r0r.....2r2r0r0r
+T 18 0 L 1 u 7 2 -> 0 2w2w2w2w2w2w2w2w2w2r1w1w2r .0r0r0r.....2r2r0r0r
+T 18 1 F -> 0 2w2w2w2w2w2w2w2w2w2r1w1w2r .0r0r0r.....2r2r0r0r
+T 18 2 L 2 u 9 2 -> 0 2w2w2w2w2w2w2w2w2w2r1w1w2r .0r0r0r.......0r0r
+T 18 0 L 0 u 3 5 -> 0 2w2w2w2w2w2w2w2w2w2r1w1w2r .0r0r0r.......0r0r
+T 18 1 L 1 u 7 -2 -> 0 2w2w2w2w2w2w2w2w2w2r1w1w2r .0r0r0r.......0r0r
+T 18 0 L 2 w 1 6 -> 0 2w2w2w2w2w2w2w2w2w2r1w1w2r .0w0w0w0w0w0w....0r0r
+T 18 0 L 0 u 6 0 -> 0 2w2w2w2w2w2w2w2w2w2r1w1w2r .0w0w0w0w0w0w....0r0r
+T 18 1 F -> 0 2w2w2w2w2w2w2w2w2w2r1w1w2r .0w0w0w0w0w0w....0r0r
+T 18 2 O 2 -> 0 2w2w2w2w2w2w2w2w2w2r1w1w2r .0w0w0w0w0w0w....0r0r
+T 18 0 L 1 u 3 0 -> 0 2w2w2w2w2w2w2w2w2w2r1w1w2r .0w0w0w0w0w0w....0r0r
+T 18 1 L 0 r 9 6 -> 0 2w2w2w2w2w2w2w2w2w2r1r1r2r .0w0w0w0w0w0w....0r0r
+T 18 2 L 0 r 1 2 -> 0 2w2r2r2w2w2w2w2w2w2r1r1r2r .0w0w0w0w0w0w....0r0r
+T 18 1 L 2 w 4 5 -> EAGAIN 2w2r2r2w2w2w2w2w2w2r1r1r2r .0w0w0w0w0w0w....0r0r
+T 18 1 L 1 u 4 4 -> 0 2w2r2r2w2w2w2w2w2w2r1r1r2r .0w0w0w0w0w0w....0r0r
+T 18 0 F -> 0 2w2r2r2w2w2w2w2w2w2r1r1r2r .0w0w0w0w0w0w....0r0r
+T 18 1 L 0 w 9 5 -> EAGAIN 2w2r2r2w2w2w2w2w2w2r1r1r2r .0w0w0w0w0w0w....0r0r
+T 18 0 L 1 r 3 6 -> EAGAIN 2w2r2r2w2w2w2w2w2w2r1r1r2r .0w0w0w0w0w0w....0r0r
+T 19 0 L 2 r 3 5 -> 0 ............. ...0r0r0r0r0r.....
+T 19 2 L 2 u 9 4 -> 0 ............. ...0r0r0r0r0r.....
+T 19 1 L 1 w 3 2 -> 0 ...1w1w........ ...0r0r0r0r0r.....
+T 19 2 L 0 w 8 2 -> 0 ...1w1w...2w2w... ...0r0r0r0r0r.....
+T 19 2 L 0 u 2 2 -> 0 ...1w1w...2w2w... ...0r0r0r0r0r.....
+T 19 1 L 0 u 8 0 -> 0 ...1w1w...2w2w... ...0r0r0r0r0r.....
+T 19 0 L 1 u 3 3 -> 0 ...1w1w...2w2w... ...0r0r0r0r0r.....
+T 19 1 L 1 u 11 2 -> 0 ...1w1w...2w2w... ...0r0r0r0r0r.....
+T 19 2 L 0 w 5 4 -> 0 ...1w1w2w2w2w2w2w... ...0r0r0r0r0r.....
+T 19 2 L 0 r 9 -2 -> 0 ...1w1w2w2w2r2r2w... ...0r0r0r0r0r.....
+T 19 1 C 1 -> 0 .....2w2w2r2r2w... ...0r0r0r0r0r.....
+T 19 0 D 0 2 -> 0 .....2w2w2r2r2w... .............
+T 19 0 L 2 w 8 5 -> EAGAIN .....2w2w2r2r2w... .............
+T 19 0 L 0 u 11 1 -> 0 .....2w2w2r2r2w... .............
+T 19 1 L 2 w 2 6 -> 0 .....2w2w2r2r2w... ..1w1w1w1w1w1w.....
+T 19 1 L 2 w 8 6 -> 0 .....2w2w2r2r2w... ..1w1w1w1w1w1w1w1w1w1w.
+T 19 0 L 1 r 1 2 -> 0 .0r0r..2w2w2r2r2w... ..1w1w1w1w1w1w1w1w1w1w.
+T 19 0 L 2 u 4 4 -> 0 .0r0r..2w2w2r2r2w... ..1w1w1w1w1w1w1w1w1w1w.
+T 19 2 L 2 u 9 -5 -> 0 .0r0r..2w2w2r2r2w... ..1w1w1w1w1w1w1w1w1w1w.
+T 19 2 L 2 u 5 -4 -> 0 .0r0r..2w2w2r2r2w... ..1w1w1w1w1w1w1w1w1w1w.
+T 19 0 L 1 u 9 2 -> 0 .0r0r..2w2w2r2r2w... ..1w1w1w1w1w1w1w1w1w1w.
+T 19 0 L 2 u 9 1 -> 0 .0r0r..2w2w2r2r2w... ..1w1w1w1w1w1w1w1w1w1w.
+T 19 1 O 2 -> 0 .0r0r..2w2w2r2r2w... .............
+T 19 0 L 2 r 2 3 -> 0 .0r0r0r0r2w2w2r2r2w... .............
+T 19 2 L 0 w 7 4 -> 0 .0r0r0r0r2w2w2w2w2w2w.. .............
+T 19 0 L 0 r 9 1 -> EAGAIN .0r0r0r0r2w2w2w2w2w2w.. .............
+T 19 1 L 1 u 3 4 -> 0 .0r0r0r0r2w2w2w2w2w2w.. .............
+T 19 1 L 0 r 4 -2 -> 0 .0r0r0r0r2w2w2w2w2w2w.. .............
+T 19 1 L 0 u 0 4 -> 0 .0r0r0r0r2w2w2w2w2w2w.. .............
+T 19 0 L 2 u 10 3 -> 0 .0r0r0r0r2w2w2w2w2w2w.. .............
+T 19 1 L 1 w 9 4 -> EAGAIN .0r0r0r0r2w2w2w2w2w2w.. .............
+T 19 2 L 0 w 1 5 -> EAGAIN .0r0r0r0r2w2w2w2w2w2w.. .............
+T 19 0 L 1 r 4 2 -> EAGAIN .0r0r0r0r2w2w2w2w2w2w.. .............
+T 19 1 L 2 w 3 2 -> 0 .0r0r0r0r2w2w2w2w2w2w.. ...1w1w........
+T 19 2 L 2 u 8 0 -> 0 .0r0r0r0r2w2w2w2w2w2w.. ...1w1w........
+T 19 0 L 1 w 4 -3 -> 0 .0w0w0w0r2w2w2w2w2w2w.. ...1w1w........
+T 19 2 L 1 w 5 -2 -> EAGAIN .0w0w0w0r2w2w2w2w2w2w.. ...1w1w........
+T 19 2 L 2 w 8 0 -> 0 .0w0w0w0r2w2w2w2w2w2w.. ...1w1w...2w2w2w2w2w
+T 19 2 L 0 r 1 3 -> EAGAIN .0w0w0w0r2w2w2w2w2w2w.. ...1w1w...2w2w2w2w2w
+T 19 1 L 2 r 5 -3 -> 0 .0w0w0w0r2w2w2w2w2w2w.. ..1r1r1r...2w2w2w2w2w
+T 19 2 D 0 1 -> 0 .0w0w0w0r........ ..1r1r1r...2w2w2w2w2w
+T 19 2 L 0 r 0 6 -> EAGAIN .0w0w0w0r........ ..1r1r1r...2w2w2w2w2w
+T 19 1 L 2 u 2 6 -> 0 .0w0w0w0r........ ........2w2w2w2w2w
+T 19 2 L 1 r 7 6 -> 0 .0w0w0w0r..2r2r2r2r2r. ........2w2w2w2w2w
+T 19 1 L 1 w 10 1 -> EAGAIN .0w0w0w0r..2r2r2r2r2r. ........2w2w2w2w2w
+T 19 1 L 0 r 7 3 -> 0 .0w0w0w0r..2r2r2r2r2r. ........2w2w2w2w2w
+T 19 0 L 1 w 6 -5 -> 0 .0w0w0w0w0w.2r2r2r2r2r. ........2w2w2w2w2w
+T 19 0 L 2 r 4 6 -> 0 .0w0w0w0r0r0r0r0r0r2r2r. ........2w2w2w2w2w
+T 19 2 L 2 w 5 -1 -> 0 .0w0w0w0r0r0r0r0r0r2r2r. ....2w...2w2w2w2w2w
+T 19 1 X -> 0 .0w0w0w0r0r0r0r0r0r2r2r. ....2w...2w2w2w2w2w
+T 19 0 L 1 r 2 1 -> 0 .0w0r0w0r0r0r0r0r0r2r2r. ....2w...2w2w2w2w2w
+T 19 2 L 2 w 11 0 -> 0 .0w0r0w0r0r0r0r0r0r2r2r. ....2w...2w2w2w2w2w
+T 19 0 L 2 u 0 3 -> 0 ...0w0r0r0r0r0r0r2r2r. ....2w...2w2w2w2w2w
+T 19 0 L 2 r 8 2 -> 0 ...0w0r0r0r0r0r0r2r2r. ....2w...2w2w2w2w2w
+T 19 1 L 1 w 11 -4 -> EAGAIN ...0w0r0r0r0r0r0r2r2r. ....2w...2w2w2w2w2w
+T 19 1 L 1 u 0 3 -> 0 ...0w0r0r0r0r0r0r2r2r. ....2w...2w2w2w2w2w
+T 19 1 L 2 r 9 5 -> EAGAIN ...0w0r0r0r0r0r0r2r2r. ....2w...2w2w2w2w2w
+T 19 2 L 2 w 11 3 -> 0 ...0w0r0r0r0r0r0r2r2r. ....2w...2w2w2w2w2w
+T 19 0 L 2 r 1 5 -> 0 .0r0r0r0r0r0r0r0r0r2r2r. ....2w...2w2w2w2w2w
+T 19 0 L 2 r 7 -2 -> 0 .0r0r0r0r0r0r0r0r0r2r2r. ....2w...2w2w2w2w2w
+T 19 1 L 2 w 7 0 -> EAGAIN .0r0r0r0r0r0r0r0r0r2r2r. ....2w...2w2w2w2w2w
+T 19 1 L 1 w 8 3 -> EAGAIN .0r0r0r0r0r0r0r0r0r2r2r. ....2w...2w2w2w2w2w
+T 19 2 L 1 u 9 0 -> 0 .0r0r0r0r0r0r0r0r0r... ....2w...2w2w2w2w2w
+T 19 2 L 0 r 9 -5 -> 0 .0r0r0r0r0r0r0r0r0r... ....2w...2w2w2w2w2w
+T 19 2 L 2 u 0 4 -> 0 .0r0r0r0r0r0r0r0r0r... ....2w...2w2w2w2w2w
+T 19 1 L 1 u 5 3 -> 0 .0r0r0r0r0r0r0r0r0r... ....2w...2w2w2w2w2w
+T 19 1 C 2 -> 0 .0r0r0r0r0r0r0r0r0r... ....2w...2w2w2w2w2w
+T 19 0 L 0 u 1 6 -> 0 ....2r2r2r0r0r0r... ....2w...2w2w2w2w2w
+T 19 1 O 2 -> 0 ....2r2r2r0r0r0r... ....2w...2w2w2w2w2w
+T 19 2 L 1 u 10 2 -> 0 ....2r2r2r0r0r0r... ....2w...2w2w2w2w2w
+T 19 0 L 2 r 2 3 -> 0 ..0r0r0r2r2r0r0r0r... ....2w...2w2w2w2w2w
+T 19 2 L 2 u 2 6 -> 0 ..0r0r0r2r2r0r0r0r... ........2w2w2w2w2w
+T 19 2 L 2 w 9 4 -> 0 ..0r0r0r2r2r0r0r0r... ........2w2w2w2w2w
+T 19 1 L 0 u 3 3 -> 0 ..0r0r0r2r2r0r0r0r... ........2w2w2w2w2w
+T 19 2 L 0 w 0 5 -> EAGAIN ..0r0r0r2r2r0r0r0r... ........2w2w2w2w2w
+T 19 1 L 0 r 7 -1 -> 0 ..0r0r0r2r2r0r0r0r... ........2w2w2w2w2w
+T 19 0 L 1 u 10 4 -> 0 ..0r0r0r2r2r0r0r0r... ........2w2w2w2w2w
+T 19 0 L 0 u 8 1 -> 0 ..0r0r0r2r2r0r2r0r... ........2w2w2w2w2w
+T 19 1 L 1 r 1 6 -> 0 .1r0r0r0r2r2r0r2r0r... ........2w2w2w2w2w
+T 19 0 L 1 r 9 0 -> 0 .1r0r0r0r2r2r0r2r0r0r0r0r ........2w2w2w2w2w
+T 19 0 L 0 r 5 2 -> 0 .1r0r0r0r0r0r0r2r0r0r0r0r ........2w2w2w2w2w
+T 19 2 L 0 w 5 5 -> EAGAIN .1r0r0r0r0r0r0r2r0r0r0r0r ........2w2w2w2w2w
+T 19 2 F -> 0 .1r0r0r0r0r0r0r2r0r0r0r0r ........2w2w2w2w2w
+T 19 1 L 2 r 0 5 -> 0 .1r0r0r0r0r0r0r2r0r0r0r0r 1r1r1r1r1r...2w2w2w2w2w
+T 19 2 L 1 w 3 6 -> EAGAIN .1r0r0r0r0r0r0r2r0r0r0r0r 1r1r1r1r1r...2w2w2w2w2w
+T 19 1 L 1 r 3 0 -> 0 .1r0r0r0r0r0r0r2r0r0r0r0r 1r1r1r1r1r...2w2w2w2w2w
+T 19 2 L 2 u 9 5 -> 0 .1r0r0r0r0r0r0r2r0r0r0r0r 1r1r1r1r1r...2w...2w
+T 19 0 L 1 u 9 2 -> 0 .1r0r0r0r0r0r0r2r1r1r0r0r 1r1r1r1r1r...2w...2w
+T 19 1 L 2 r 11 0 -> EAGAIN .1r0r0r0r0r0r0r2r1r1r0r0r 1r1r1r1r1r...2w...2w
+T 19 0 F -> 0 .1r0r0r0r0r0r0r2r1r1r0r0r 1r1r1r1r1r...2w...2w
+T 19 1 L 0 w 8 6 -> EAGAIN .1r0r0r0r0r0r0r2r1r1r0r0r 1r1r1r1r1r...2w...2w
+T 19 1 L 1 u 9 4 -> 0 .1r0r0r0r0r0r0r2r..0r0r 1r1r1r1r1r...2w...2w
+T 19 1 L 1 w 3 -3 -> EAGAIN .1r0r0r0r0r0r0r2r..0r0r 1r1r1r1r1r...2w...2w
+T 19 1 L 2 w 11 6 -> EAGAIN .1r0r0r0r0r0r0r2r..0r0r 1r1r1r1r1r...2w...2w
+T 19 2 L 1 u 10 6 -> 0 .1r0r0r0r0r0r0r2r..0r0r 1r1r1r1r1r...2w...2w
+T 19 2 L 2 w 11 3 -> 0 .1r0r0r0r0r0r0r2r..0r0r 1r1r1r1r1r...2w..2w2w
+T 19 1 L 1 w 5 5 -> EAGAIN .1r0r0r0r0r0r0r2r..0r0r 1r1r1r1r1r...2w..2w2w
+T 19 0 L 0 w 3 3 -> EAGAIN .1r0r0r0r0r0r0r2r..0r0r 1r1r1r1r1r...2w..2w2w
+T 19 2 D 1 2 -> 0 .1r0r0r0r0r0r0r2r..0r0r 1r1r1r1r1r........
+T 19 0 L 1 w 11 3 -> EAGAIN .1r0r0r0r0r0r0r2r..0r0r 1r1r1r1r1r........
+T 20 0 L 2 r 0 0 -> 0 ............. 0r0r0r0r0r0r0r0r0r0r0r0r0r
+T 20 0 L 0 w 8 0 -> 0 ........0w0w0w0w0w 0r0r0r0r0r0r0r0r0r0r0r0r0r
+T 20 1 L 1 w 11 -3 -> EAGAIN ........0w0w0w0w0w 0r0r0r0r0r0r0r0r0r0r0r0r0r
+T 20 0 L 1 r 5 0 -> 0 .....0r0r0r0r0r0r0r0r 0r0r0r0r0r0r0r0r0r0r0r0r0r
+T 20 2 L 2 w 0 3 -> EAGAIN .....0r0r0r0r0r0r0r0r 0r0r0r0r0r0r0r0r0r0r0r0r0r
+T 20 1 L 0 u 4 2 -> 0 .....0r0r0r0r0r0r0r0r 0r0r0r0r0r0r0r0r0r0r0r0r0r
+T 20 0 O 2 -> 0 .....0r0r0r0r0r0r0r0r .............
+T 20 1 O 2 -> 0 .....0r0r0r0r0r0r0r0r .............
+T 20 1 F -> 0 .....0r0r0r0r0r0r0r0r .............
+T 20 0 L 1 u 5 3 -> 0 ........0r0r0r0r0r .............
+T 20 2 L 2 w 10 1 -> 0 ........0r0r0r0r0r ..........2w..
+T 20 1 L 0 u 10 6 -> 0 ........0r0r0r0r0r ..........2w..
+T 20 2 X -> 0 ........0r0r0r0r0r .............
+T 20 2 L 1 w 2 2 -> 0 ..2w2w....0r0r0r0r0r .............
+T 20 2 L 2 r 7 1 -> 0 ..2w2w....0r0r0r0r0r .......2r.....
+T 20 1 L 1 w 3 6 -> EAGAIN ..2w2w....0r0r0r0r0r .......2r.....
+T 20 2 L 2 w 5 5 -> 0 ..2w2w....0r0r0r0r0r .....2w2w2w2w2w...
+T 20 1 L 1 w 3 2 -> EAGAIN ..2w2w....0r0r0r0r0r .....2w2w2w2w2w...
+T 20 2 L 2 r 5 -3 -> 0 ..2w2w....0r0r0r0r0r ..2r2r2r2w2w2w2w2w...
+T 20 1 L 0 r 10 1 -> 0 ..2w2w....0r0r0r0r0r ..2r2r2r2w2w2w2w2w...
+T 20 2 L 0 w 3 6 -> EAGAIN ..2w2w....0r0r0r0r0r ..2r2r2r2w2w2w2w2w...
+T 20 0 L 0 u 0 3 -> 0 ..2w2w....0r0r0r0r0r ..2r2r2r2w2w2w2w2w...
+T 20 1 O 0 -> 0 ..2w2w....0r0r0r0r0r ..2r2r2r2w2w2w2w2w...
+T 20 2 L 2 r 11 2 -> 0 ..2w2w....0r0r0r0r0r ..2r2r2r2w2w2w2w2w.2r.
+T 20 2 L 2 r 7 5 -> 0 ..2w2w....0r0r0r0r0r ..2r2r2r2w2w2r2r2r2r2r.
+T 20 1 L 2 w 5 6 -> EAGAIN ..2w2w....0r0r0r0r0r ..2r2r2r2w2w2r2r2r2r2r.
+T 20 2 L 2 r 8 5 -> 0 ..2w2w....0r0r0r0r0r ..2r2r2r2w2w2r2r2r2r2r.
+T 20 0 L 2 r 11 5 -> 0 ..2w2w....0r0r0r0r0r ..2r2r2r2w2w2r2r2r2r2r.
+T 20 2 L 2 r 7 4 -> 0 ..2w2w....0r0r0r0r0r ..2r2r2r2w2w2r2r2r2r2r.
+T 20 1 F -> 0 ..2w2w....0r0r0r0r0r ..2r2r2r2w2w2r2r2r2r2r.
+T 20 0 D 0 2 -> 0 ..2w2w....0r0r0r0r0r ..2r2r2r2w2w2r2r2r2r2r.
+T 20 2 L 1 u 2 0 -> 0 ........0r0r0r0r0r ..2r2r2r2w2w2r2r2r2r2r.
+T 20 0 L 1 w 2 4 -> 0 ..0w0w0w0w..0r0r0r0r0r ..2r2r2r2w2w2r2r2r2r2r.
+T 20 1 C 2 -> 0 ..0w0w0w0w..0r0r0r0r0r ..2r2r2r2w2w2r2r2r2r2r.
+T 20 2 L 2 u 9 4 -> 0 ..0w0w0w0w..0r0r0r0r0r ..2r2r2r2w2w2r2r....
+T 20 0 L 1 w 9 0 -> 0 ..0w0w0w0w..0r0w0w0w0w ..2r2r2r2w2w2r2r....
+T 20 0 L 2 w 5 -4 -> 0 .0w0w0w0w0w..0r0w0w0w0w ..2r2r2r2w2w2r2r....
+T 20 2 L 2 r 5 -2 -> 0 .0w0w0w0w0w..0r0w0w0w0w ..2r2r2r2w2w2r2r....
+T 20 1 L 0 w 7 0 -> EAGAIN .0w0w0w0w0w..0r0w0w0w0w ..2r2r2r2w2w2r2r....
+T 20 2 L 2 u 5 4 -> 0 .0w0w0w0w0w..0r0w0w0w0w ..2r2r2r........
+T 20 1 L 2 w 6 5 -> 0 .0w0w0w0w0w..0r0w0w0w0w ..2r2r2r.1w1w1w1w1w..
+T 20 2 L 2 w 9 0 -> EAGAIN .0w0w0w0w0w..0r0w0w0w0w ..2r2r2r.1w1w1w1w1w..
+T 20 2 L 0 w 9 5 -> EAGAIN .0w0w0w0w0w..0r0w0w0w0w ..2r2r2r.1w1w1w1w1w..
+T 20 2 L 1 r 6 -5 -> EAGAIN .0w0w0w0w0w..0r0w0w0w0w ..2r2r2r.1w1w1w1w1w..
+T 20 0 L 2 w 11 5 -> 0 .0w0w0w0w0w..0r0w0w0w0w ..2r2r2r.1w1w1w1w1w..
+T 20 1 L 0 u 2 2 -> 0 .0w0w0w0w0w..0r0w0w0w0w ..2r2r2r.1w1w1w1w1w..
+T 20 2 L 1 w 10 -4 -> EAGAIN .0w0w0w0w0w..0r0w0w0w0w ..2r2r2r.1w1w1w1w1w..
+T 20 1 L 1 r 0 4 -> EAGAIN .0w0w0w0w0w..0r0w0w0w0w ..2r2r2r.1w1w1w1w1w..
+T 20 0 L 0 r 2 4 -> 0 .0w0r0r0r0r..0r0w0w0w0w ..2r2r2r.1w1w1w1w1w..
+T 20 2 L 1 w 5 0 -> EAGAIN .0w0r0r0r0r..0r0w0w0w0w ..2r2r2r.1w1w1w1w1w..
+T 20 0 L 2 u 11 5 -> 0 .0w0r0r0r0r..0r0w0w.0w ..2r2r2r.1w1w1w1w1w..
+T 20 1 L 1 r 1 4 -> EAGAIN .0w0r0r0r0r..0r0w0w.0w ..2r2r2r.1w1w1w1w1w..
+T 20 1 L 2 u 11 5 -> 0 .0w0r0r0r0r..0r0w0w.0w ..2r2r2r.1w1w1w1w1w..
+T 20 1 L 2 u 0 5 -> 0 .0w0r0r0r0r..0r0w0w.0w ..2r2r2r.1w1w1w1w1w..
+T 20 0 L 1 r 10 3 -> 0 .0w0r0r0r0r..0r0w0r0r0w ..2r2r2r.1w1w1w1w1w..
+T 20 1 L 0 w 3 2 -> EAGAIN .0w0r0r0r0r..0r0w0r0r0w ..2r2r2r.1w1w1w1w1w..
+T 20 2 L 1 u 5 -4 -> 0 .0w0r0r0r0r..0r0w0r0r0w ..2r2r2r.1w1w1w1w1w..
+T 20 2 L 2 w 4 3 -> EAGAIN .0w0r0r0r0r..0r0w0r0r0w ..2r2r2r.1w1w1w1w1w..
+T 20 1 L 0 r 1 1 -> EAGAIN .0w0r0r0r0r..0r0w0r0r0w ..2r2r2r.1w1w1w1w1w..
+T 20 2 L 0 r 11 1 -> 0 .0w0r0r0r0r..0r0w0r0r0w ..2r2r2r.1w1w1w1w1w..
+T 20 2 O 2 -> 0 .0w0r0r0r0r..0r0w0r0r0w ......1w1w1w1w1w..
+T 20 1 L 0 u 5 1 -> 0 .0w0r0r0r0r..0r0w0r0r0w ......1w1w1w1w1w..
+T 20 2 L 0 r 0 2 -> EAGAIN .0w0r0r0r0r..0r0w0r0r0w ......1w1w1w1w1w..
+T 20 0 L 2 w 6 6 -> EAGAIN .0w0r0r0r0r..0r0w0r0r0w ......1w1w1w1w1w..
+T 20 2 L 1 r 1 6 -> EAGAIN .0w0r0r0r0r..0r0w0r0r0w ......1w1w1w1w1w..
+T 20 1 L 1 r 3 6 -> 0 .0w0r0r0r0r1r1r0r0w0r0r0w ......1w1w1w1w1w..
+T 20 1 L 2 w 3 0 -> 0 .0w0r0r0r0r1r1r0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 0 L 1 r 3 1 -> 0 .0w0r0r0r0r1r1r0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 0 L 1 w 9 -6 -> EAGAIN .0w0r0r0r0r1r1r0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 2 L 0 u 0 3 -> 0 .0w0r0r0r0r1r1r0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 2 L 1 w 9 1 -> EAGAIN .0w0r0r0r0r1r1r0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 2 L 0 u 0 0 -> 0 .0w0r0r0r0r1r1r0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 2 L 1 u 9 5 -> 0 .0w0r0r0r0r1r1r0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 0 L 1 u 7 1 -> 0 .0w0r0r0r0r1r1r0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 0 F -> 0 .0w0r0r0r0r1r1r0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 2 L 0 w 11 1 -> EAGAIN .0w0r0r0r0r1r1r0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 2 L 1 u 9 -4 -> 0 .0w0r0r0r0r1r1r0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 0 L 0 r 2 1 -> 0 .0w0r0r0r0r1r1r0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 1 L 0 u 7 3 -> 0 .0w0r0r0r0r1r.0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 2 L 2 u 0 4 -> 0 .0w0r0r0r0r1r.0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 2 L 1 w 3 5 -> EAGAIN .0w0r0r0r0r1r.0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 1 L 2 w 6 5 -> 0 .0w0r0r0r0r1r.0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 1 L 2 w 9 -5 -> 0 .0w0r0r0r0r1r.0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 1 L 0 w 6 6 -> EAGAIN .0w0r0r0r0r1r.0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 2 L 2 r 3 6 -> EAGAIN .0w0r0r0r0r1r.0r0w0r0r0w ...1w1w1w1w1w1w1w1w1w1w
+T 20 1 X -> 0 .0w0r0r0r0r..0r0w0r0r0w .............
+T 20 0 C 2 -> 0 ............. .............
+T 20 2 L 0 w 0 5 -> 0 2w2w2w2w2w........ .............
+T 20 0 L 1 r 0 1 -> EAGAIN 2w2w2w2w2w........ .............
+T 20 1 L 0 r 4 3 -> EAGAIN 2w2w2w2w2w........ .............
+T 20 2 L 2 r 4 0 -> 0 2w2w2w2w2w........ ....2r2r2r2r2r2r2r2r2r
+T 20 1 L 0 w 8 1 -> 0 2w2w2w2w2w...1w.... ....2r2r2r2r2r2r2r2r2r
+T 20 0 L 1 w 8 -3 -> 0 2w2w2w2w2w0w0w0w1w.... ....2r2r2r2r2r2r2r2r2r
+T 20 0 C 0 -> 0 2w2w2w2w2w...1w.... ....2r2r2r2r2r2r2r2r2r
+T 20 2 L 0 r 0 3 -> 0 2r2r2r2w2w...1w.... ....2r2r2r2r2r2r2r2r2r
+T 20 2 O 2 -> 0 2r2r2r2w2w...1w.... .............
+T 20 2 D 2 2 -> 0 2r2r2r2w2w...1w.... .............
+T 20 1 L 1 w 5 1 -> 0 2r2r2r2w2w1w..1w.... .............
+T 20 0 L 1 w 3 5 -> EAGAIN 2r2r2r2w2w1w..1w.... .............
+T 20 0 L 2 r 0 0 -> EAGAIN 2r2r2r2w2w1w..1w.... .............
