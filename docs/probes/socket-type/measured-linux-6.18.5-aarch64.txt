@@ -1,0 +1,185 @@
+# socket-type.c: Linux 6.18.5 aarch64
+# SO_TYPE 0x3
+# SO_ACCEPTCONN 0x1e
+# SO_DOMAIN 0x27
+# SO_PROTOCOL 0x26
+G inet-stream-0 idle SO_TYPE 0 1 4
+G inet-stream-0 idle SO_ACCEPTCONN 0 0 4
+G inet-stream-0 idle SO_DOMAIN 0 2 4
+G inet-stream-0 idle SO_PROTOCOL 0 6 4
+G inet-stream-tcp idle SO_TYPE 0 1 4
+G inet-stream-tcp idle SO_ACCEPTCONN 0 0 4
+G inet-stream-tcp idle SO_DOMAIN 0 2 4
+G inet-stream-tcp idle SO_PROTOCOL 0 6 4
+G inet-dgram-0 idle SO_TYPE 0 2 4
+G inet-dgram-0 idle SO_ACCEPTCONN 0 0 4
+G inet-dgram-0 idle SO_DOMAIN 0 2 4
+G inet-dgram-0 idle SO_PROTOCOL 0 17 4
+G inet-dgram-udp idle SO_TYPE 0 2 4
+G inet-dgram-udp idle SO_ACCEPTCONN 0 0 4
+G inet-dgram-udp idle SO_DOMAIN 0 2 4
+G inet-dgram-udp idle SO_PROTOCOL 0 17 4
+G inet6-stream-0 idle SO_TYPE 0 1 4
+G inet6-stream-0 idle SO_ACCEPTCONN 0 0 4
+G inet6-stream-0 idle SO_DOMAIN 0 10 4
+G inet6-stream-0 idle SO_PROTOCOL 0 6 4
+G inet6-stream-tcp idle SO_TYPE 0 1 4
+G inet6-stream-tcp idle SO_ACCEPTCONN 0 0 4
+G inet6-stream-tcp idle SO_DOMAIN 0 10 4
+G inet6-stream-tcp idle SO_PROTOCOL 0 6 4
+G inet6-dgram-0 idle SO_TYPE 0 2 4
+G inet6-dgram-0 idle SO_ACCEPTCONN 0 0 4
+G inet6-dgram-0 idle SO_DOMAIN 0 10 4
+G inet6-dgram-0 idle SO_PROTOCOL 0 17 4
+G inet6-dgram-udp idle SO_TYPE 0 2 4
+G inet6-dgram-udp idle SO_ACCEPTCONN 0 0 4
+G inet6-dgram-udp idle SO_DOMAIN 0 10 4
+G inet6-dgram-udp idle SO_PROTOCOL 0 17 4
+G unix-stream-0 idle SO_TYPE 0 1 4
+G unix-stream-0 idle SO_ACCEPTCONN 0 0 4
+G unix-stream-0 idle SO_DOMAIN 0 1 4
+G unix-stream-0 idle SO_PROTOCOL 0 0 4
+G unix-stream-1 idle SO_TYPE 0 1 4
+G unix-stream-1 idle SO_ACCEPTCONN 0 0 4
+G unix-stream-1 idle SO_DOMAIN 0 1 4
+G unix-stream-1 idle SO_PROTOCOL 0 0 4
+G unix-dgram-0 idle SO_TYPE 0 2 4
+G unix-dgram-0 idle SO_ACCEPTCONN 0 0 4
+G unix-dgram-0 idle SO_DOMAIN 0 1 4
+G unix-dgram-0 idle SO_PROTOCOL 0 0 4
+G unix-raw-0 idle SO_TYPE 0 2 4
+G unix-raw-0 idle SO_ACCEPTCONN 0 0 4
+G unix-raw-0 idle SO_DOMAIN 0 1 4
+G unix-raw-0 idle SO_PROTOCOL 0 0 4
+G unix-seqpacket-0 idle SO_TYPE 0 5 4
+G unix-seqpacket-0 idle SO_ACCEPTCONN 0 0 4
+G unix-seqpacket-0 idle SO_DOMAIN 0 1 4
+G unix-seqpacket-0 idle SO_PROTOCOL 0 0 4
+G inet-stream-0 bound SO_TYPE 0 1 4
+G inet-stream-0 bound SO_ACCEPTCONN 0 0 4
+G inet-stream-0 bound SO_DOMAIN 0 2 4
+G inet-stream-0 bound SO_PROTOCOL 0 6 4
+G inet-stream-0 listening SO_TYPE 0 1 4
+G inet-stream-0 listening SO_ACCEPTCONN 0 1 4
+G inet-stream-0 listening SO_DOMAIN 0 2 4
+G inet-stream-0 listening SO_PROTOCOL 0 6 4
+G inet-stream-0 connected SO_TYPE 0 1 4
+G inet-stream-0 connected SO_ACCEPTCONN 0 0 4
+G inet-stream-0 connected SO_DOMAIN 0 2 4
+G inet-stream-0 connected SO_PROTOCOL 0 6 4
+G inet-stream-0 accepted SO_TYPE 0 1 4
+G inet-stream-0 accepted SO_ACCEPTCONN 0 0 4
+G inet-stream-0 accepted SO_DOMAIN 0 2 4
+G inet-stream-0 accepted SO_PROTOCOL 0 6 4
+G inet-stream-0 refused SO_TYPE 0 1 4
+G inet-stream-0 refused SO_ACCEPTCONN 0 0 4
+G inet-stream-0 refused SO_DOMAIN 0 2 4
+G inet-stream-0 refused SO_PROTOCOL 0 6 4
+G inet-dgram-0 connected SO_TYPE 0 2 4
+G inet-dgram-0 connected SO_ACCEPTCONN 0 0 4
+G inet-dgram-0 connected SO_DOMAIN 0 2 4
+G inet-dgram-0 connected SO_PROTOCOL 0 17 4
+G inet6-stream-0 bound SO_TYPE 0 1 4
+G inet6-stream-0 bound SO_ACCEPTCONN 0 0 4
+G inet6-stream-0 bound SO_DOMAIN 0 10 4
+G inet6-stream-0 bound SO_PROTOCOL 0 6 4
+G inet6-stream-0 listening SO_TYPE 0 1 4
+G inet6-stream-0 listening SO_ACCEPTCONN 0 1 4
+G inet6-stream-0 listening SO_DOMAIN 0 10 4
+G inet6-stream-0 listening SO_PROTOCOL 0 6 4
+G inet6-stream-0 connected SO_TYPE 0 1 4
+G inet6-stream-0 connected SO_ACCEPTCONN 0 0 4
+G inet6-stream-0 connected SO_DOMAIN 0 10 4
+G inet6-stream-0 connected SO_PROTOCOL 0 6 4
+G inet6-stream-0 accepted SO_TYPE 0 1 4
+G inet6-stream-0 accepted SO_ACCEPTCONN 0 0 4
+G inet6-stream-0 accepted SO_DOMAIN 0 10 4
+G inet6-stream-0 accepted SO_PROTOCOL 0 6 4
+G inet6-stream-0 refused SO_TYPE 0 1 4
+G inet6-stream-0 refused SO_ACCEPTCONN 0 0 4
+G inet6-stream-0 refused SO_DOMAIN 0 10 4
+G inet6-stream-0 refused SO_PROTOCOL 0 6 4
+G inet6-dgram-0 connected SO_TYPE 0 2 4
+G inet6-dgram-0 connected SO_ACCEPTCONN 0 0 4
+G inet6-dgram-0 connected SO_DOMAIN 0 10 4
+G inet6-dgram-0 connected SO_PROTOCOL 0 17 4
+T SO_TYPE 0 0 5555555555555555 0
+T SO_TYPE 0x1 0 0155555555555555 0x1
+T SO_TYPE 0x2 0 0100555555555555 0x2
+T SO_TYPE 0x3 0 0100005555555555 0x3
+T SO_TYPE 0x4 0 0100000055555555 0x4
+T SO_TYPE 0x5 0 0100000055555555 0x4
+T SO_TYPE 0x7fffffff 0 0100000055555555 0x4
+T SO_TYPE 0x80000000 EINVAL 5555555555555555 0x80000000
+T SO_TYPE 0xffffffff EINVAL 5555555555555555 0xffffffff
+T SO_ACCEPTCONN 0 0 5555555555555555 0
+T SO_ACCEPTCONN 0x1 0 0155555555555555 0x1
+T SO_ACCEPTCONN 0x2 0 0100555555555555 0x2
+T SO_ACCEPTCONN 0x3 0 0100005555555555 0x3
+T SO_ACCEPTCONN 0x4 0 0100000055555555 0x4
+T SO_ACCEPTCONN 0x5 0 0100000055555555 0x4
+T SO_ACCEPTCONN 0x7fffffff 0 0100000055555555 0x4
+T SO_ACCEPTCONN 0x80000000 EINVAL 5555555555555555 0x80000000
+T SO_ACCEPTCONN 0xffffffff EINVAL 5555555555555555 0xffffffff
+T SO_DOMAIN 0 0 5555555555555555 0
+T SO_DOMAIN 0x1 0 0255555555555555 0x1
+T SO_DOMAIN 0x2 0 0200555555555555 0x2
+T SO_DOMAIN 0x3 0 0200005555555555 0x3
+T SO_DOMAIN 0x4 0 0200000055555555 0x4
+T SO_DOMAIN 0x5 0 0200000055555555 0x4
+T SO_DOMAIN 0x7fffffff 0 0200000055555555 0x4
+T SO_DOMAIN 0x80000000 EINVAL 5555555555555555 0x80000000
+T SO_DOMAIN 0xffffffff EINVAL 5555555555555555 0xffffffff
+T SO_PROTOCOL 0 0 5555555555555555 0
+T SO_PROTOCOL 0x1 0 0655555555555555 0x1
+T SO_PROTOCOL 0x2 0 0600555555555555 0x2
+T SO_PROTOCOL 0x3 0 0600005555555555 0x3
+T SO_PROTOCOL 0x4 0 0600000055555555 0x4
+T SO_PROTOCOL 0x5 0 0600000055555555 0x4
+T SO_PROTOCOL 0x7fffffff 0 0600000055555555 0x4
+T SO_PROTOCOL 0x80000000 EINVAL 5555555555555555 0x80000000
+T SO_PROTOCOL 0xffffffff EINVAL 5555555555555555 0xffffffff
+Z SO_TYPE value EFAULT 4
+Z SO_TYPE length EFAULT -1
+Z SO_TYPE both EFAULT -1
+Z SO_ACCEPTCONN value EFAULT 4
+Z SO_ACCEPTCONN length EFAULT -1
+Z SO_ACCEPTCONN both EFAULT -1
+Z SO_DOMAIN value EFAULT 4
+Z SO_DOMAIN length EFAULT -1
+Z SO_DOMAIN both EFAULT -1
+Z SO_PROTOCOL value EFAULT 4
+Z SO_PROTOCOL length EFAULT -1
+Z SO_PROTOCOL both EFAULT -1
+O SO_TYPE 0 04000000
+O SO_ACCEPTCONN 0 04000000
+O SO_DOMAIN 0 04000000
+O SO_PROTOCOL 0 04000000
+N closed SO_TYPE EBADF 4
+N closed SO_ACCEPTCONN EBADF 4
+N closed SO_DOMAIN EBADF 4
+N closed SO_PROTOCOL EBADF 4
+N minus-one SO_TYPE EBADF 4
+N minus-one SO_ACCEPTCONN EBADF 4
+N minus-one SO_DOMAIN EBADF 4
+N minus-one SO_PROTOCOL EBADF 4
+N pipe SO_TYPE ENOTSOCK 4
+N pipe SO_ACCEPTCONN ENOTSOCK 4
+N pipe SO_DOMAIN ENOTSOCK 4
+N pipe SO_PROTOCOL ENOTSOCK 4
+N null SO_TYPE ENOTSOCK 4
+N null SO_ACCEPTCONN ENOTSOCK 4
+N null SO_DOMAIN ENOTSOCK 4
+N null SO_PROTOCOL ENOTSOCK 4
+N directory SO_TYPE ENOTSOCK 4
+N directory SO_ACCEPTCONN ENOTSOCK 4
+N directory SO_DOMAIN ENOTSOCK 4
+N directory SO_PROTOCOL ENOTSOCK 4
+N queue SO_TYPE ENOTSOCK 4
+N queue SO_ACCEPTCONN ENOTSOCK 4
+N queue SO_DOMAIN ENOTSOCK 4
+N queue SO_PROTOCOL ENOTSOCK 4
+S SO_TYPE ENOPROTOOPT 1
+S SO_ACCEPTCONN ENOPROTOOPT 0
+S SO_DOMAIN ENOPROTOOPT 2
+S SO_PROTOCOL ENOPROTOOPT 6

@@ -313,6 +313,10 @@ type internal SocketOptionRefusal =
     /// does not know. These are options a real kernel does know, or numbers this
     /// library has not measured a real kernel's answer for.
     | UnmodelledOption of socket : SocketId * level : int * optionName : int
+    /// A `setsockopt` of an option that only `getsockopt` has. Both flavours
+    /// answer `ENOPROTOOPT` (measured, `docs/probes/socket-type`), but where that
+    /// comes among the call's other checks has not been.
+    | SetOfFixedOption of socket : SocketId * level : int * optionName : int
     /// A buffer the call reaches has no answer at the step it is reached.
     | Buffer of BufferRefusal
     /// A Linux `SO_LINGER` set turning lingering on with a negative `l_linger`.
@@ -355,7 +359,9 @@ module internal SocketOptionRefusal =
         match refusal with
         | SocketOptionRefusal.Buffer refusal -> BufferRefusal.describe refusal
         | SocketOptionRefusal.UnmodelledOption (socket, level, optionName) ->
-            $"socket %O{socket} was asked about option %d{optionName} at level %d{level}. This kernel models SO_REUSEADDR, SO_LINGER (and Darwin's SO_LINGER_SEC) at SOL_SOCKET, TCP_NODELAY at IPPROTO_TCP and IPV6_V6ONLY at IPPROTO_IPV6 for setsockopt(2) and getsockopt(2), and SO_ERROR at SOL_SOCKET for getsockopt(2) alone. A real kernel either knows this option, in which case its value is socket state nothing here holds, or answers an errno nobody has measured for it; ENOPROTOOPT would be a guess either way. Model the option before asking for it."
+            $"socket %O{socket} was asked about option %d{optionName} at level %d{level}. This kernel models SO_REUSEADDR, SO_LINGER (and Darwin's SO_LINGER_SEC) at SOL_SOCKET, TCP_NODELAY at IPPROTO_TCP and IPV6_V6ONLY at IPPROTO_IPV6 for setsockopt(2) and getsockopt(2), and SO_ERROR, SO_TYPE, SO_ACCEPTCONN and Linux's SO_DOMAIN and SO_PROTOCOL at SOL_SOCKET for getsockopt(2) alone. A real kernel either knows this option, in which case its value is socket state nothing here holds, or answers an errno nobody has measured for it; ENOPROTOOPT would be a guess either way. Model the option before asking for it."
+        | SocketOptionRefusal.SetOfFixedOption (socket, level, optionName) ->
+            $"socket %O{socket} was asked to set option %d{optionName} at level %d{level}, which states a fact about the socket that nothing changes. A real kernel answers ENOPROTOOPT, but this library has not measured whether it does so before or after it looks at the option's value and length, so it cannot say which failure a call with several has."
         | SocketOptionRefusal.LinuxReuseAddressInTimeWait socket ->
             $"socket %O{socket} is one end of a TCP connection in TIME_WAIT, and the call would change its SO_REUSEADDR. Measured on Linux, a bind of the endpoint is judged by the flag the end had when it entered TIME_WAIT, whether the socket stays open or closes, and a later change does not reach it. This kernel does not keep that copy: it judges the end by the socket's flag, which agrees only while the flag is unchanged."
         | SocketOptionRefusal.Ipv6OnlyOnGivenBackPort socket ->
@@ -367,10 +373,60 @@ module internal SocketOptionRefusal =
     let kind (refusal : SocketOptionRefusal) : RefusalKind =
         match refusal with
         | SocketOptionRefusal.UnmodelledOption _ -> RefusalKind.Unmodelled
+        | SocketOptionRefusal.SetOfFixedOption _ -> RefusalKind.Unmodelled
         | SocketOptionRefusal.Buffer refusal -> BufferRefusal.kind refusal
         | SocketOptionRefusal.NegativeLingerTime _ -> RefusalKind.Unmodelled
         | SocketOptionRefusal.LinuxReuseAddressInTimeWait _ -> RefusalKind.Unmodelled
         | SocketOptionRefusal.Ipv6OnlyOnGivenBackPort _ -> RefusalKind.Unmodelled
+
+/// What Darwin's `proc_pidfdinfo(PROC_PIDFDSOCKETINFO)` says a socket is: four
+/// fields of its `struct socket_info`, in Darwin's own numbering.
+///
+/// The structure has many others, which this library does not state. A client
+/// refuses a process that reads one, rather than leave it zero.
+type ProcSocketInfo =
+    {
+        /// `soi_family`: `AF_INET`, `AF_INET6` or `AF_UNIX`.
+        SoiFamily : int
+        /// `soi_type`: `SOCK_STREAM` or `SOCK_DGRAM`.
+        SoiType : int
+        /// `soi_protocol`: `IPPROTO_TCP` or `IPPROTO_UDP`, whatever protocol
+        /// `socket(2)` was given, and 0 for an `AF_UNIX` socket.
+        SoiProtocol : int
+        /// `soi_options`: `SO_ACCEPTCONN` if the socket is listening, with
+        /// `SO_REUSEADDR` and `SO_LINGER` if those are set.
+        SoiOptions : int
+    }
+
+/// What Darwin's `proc_pidfdinfo(PROC_PIDFDSOCKETINFO)` answers.
+[<RequireQualifiedAccess>]
+type ProcSocketInfoAnswer =
+    /// The client stores the structure into the process's buffer, and the
+    /// process's call returns the structure's size.
+    | Reported of info : ProcSocketInfo
+    /// The process's call returns 0 with errno set to `error`, and the client
+    /// writes nothing.
+    | Failed of error : UnixError
+
+/// Why this kernel will not answer a `proc_pidfdinfo`.
+[<RequireQualifiedAccess>]
+type internal ProcSocketInfoRefusal =
+    /// This flavour has no such call: only Darwin does.
+    | NoSuchCall of flavour : SimulatedUnixFlavour
+
+[<RequireQualifiedAccess>]
+module internal ProcSocketInfoRefusal =
+    /// What this kernel knows about why it will not answer. A client adds which
+    /// entry point asked.
+    let describe (refusal : ProcSocketInfoRefusal) : string =
+        match refusal with
+        | ProcSocketInfoRefusal.NoSuchCall flavour ->
+            $"%O{flavour} has no proc_pidfdinfo; it is Darwin's. Linux answers getsockopt(2) for a socket's SO_DOMAIN, SO_TYPE, SO_PROTOCOL and SO_ACCEPTCONN."
+
+    /// Which exception a public entry point raises this refusal as.
+    let kind (refusal : ProcSocketInfoRefusal) : RefusalKind =
+        match refusal with
+        | ProcSocketInfoRefusal.NoSuchCall _ -> RefusalKind.NotOnPlatform
 
 /// Whether a `setsockopt(2)` reaches the point at which the kernel copies the
 /// option's value in, as `UnixSocket.tryAdmitSetSockOpt` answers it: the step
@@ -2387,6 +2443,15 @@ module UnixSocket =
         | Linger
         /// Darwin's `SO_LINGER_SEC`: `SO_LINGER` in seconds.
         | LingerSeconds
+        /// `SO_TYPE`, which `getsockopt(2)` reads and nothing sets, as with the
+        /// three below.
+        | Type
+        /// `SO_ACCEPTCONN`: whether the socket is listening.
+        | AcceptsConnections
+        /// Linux's `SO_DOMAIN`.
+        | Domain
+        /// Linux's `SO_PROTOCOL`.
+        | Protocol
 
     let private optionSize (option : ModelledOption) : int =
         match option with
@@ -2395,7 +2460,11 @@ module UnixSocket =
         | ModelledOption.ReuseAddress
         | ModelledOption.Error
         | ModelledOption.NoDelay
-        | ModelledOption.Ipv6Only -> optionIntSize
+        | ModelledOption.Ipv6Only
+        | ModelledOption.Type
+        | ModelledOption.AcceptsConnections
+        | ModelledOption.Domain
+        | ModelledOption.Protocol -> optionIntSize
 
     let private decodeOption
         (platform : SimulatedUnixPlatform)
@@ -2412,6 +2481,14 @@ module UnixSocket =
                 Some ModelledOption.Linger
             elif Some optionName = SimulatedUnixPlatform.lingerSecondsOption platform then
                 Some ModelledOption.LingerSeconds
+            elif optionName = SimulatedUnixPlatform.socketTypeOption platform then
+                Some ModelledOption.Type
+            elif optionName = SimulatedUnixPlatform.acceptsConnectionsOption platform then
+                Some ModelledOption.AcceptsConnections
+            elif Some optionName = SimulatedUnixPlatform.socketDomainOption platform then
+                Some ModelledOption.Domain
+            elif Some optionName = SimulatedUnixPlatform.socketProtocolOption platform then
+                Some ModelledOption.Protocol
             else
                 None
         elif
@@ -2426,6 +2503,37 @@ module UnixSocket =
             Some ModelledOption.Ipv6Only
         else
             None
+
+    /// The number `socket(2)` takes for this socket's domain.
+    let private familyNumber (platform : SimulatedUnixPlatform) (socket : SocketDescription) : int =
+        match socket.Domain with
+        | SocketDomain.Inet -> SimulatedUnixPlatform.internetAddressFamily
+        | SocketDomain.Inet6 -> SimulatedUnixPlatform.internetV6AddressFamily platform
+        | SocketDomain.Unix -> AfUnix
+
+    /// The number `socket(2)` takes for this socket's type, on both flavours.
+    let private typeNumber (socket : SocketDescription) : int =
+        match socket.Kind with
+        | SocketKind.Stream -> SockStream
+        | SocketKind.Datagram -> SockDgram
+        | SocketKind.SeqPacket -> SockSeqPacket
+
+    /// The protocol a kernel says this socket speaks. Measured
+    /// (`docs/probes/socket-type`): an internet socket made with protocol 0
+    /// reports the one it was given, and an `AF_UNIX` socket 0 always.
+    let private protocolNumber (socket : SocketDescription) : int =
+        match socket.Domain, socket.Kind with
+        | SocketDomain.Unix, _ -> 0
+        | (SocketDomain.Inet | SocketDomain.Inet6), SocketKind.Stream -> IpProtoTcp
+        | (SocketDomain.Inet | SocketDomain.Inet6), SocketKind.Datagram -> IpProtoUdp
+        | (SocketDomain.Inet | SocketDomain.Inet6), SocketKind.SeqPacket ->
+            failwith
+                "UnixSocket: an internet SOCK_SEQPACKET socket, which `socket` never creates (this is a bug in this library, or in a caller that assembled the state by hand)."
+
+    let private isListening (socket : SocketDescription) : bool =
+        match socket.Phase with
+        | SocketPhase.Listening _ -> true
+        | _ -> false
 
     [<RequireQualifiedAccess>]
     type private OptionCall =
@@ -2449,7 +2557,16 @@ module UnixSocket =
         | ModelledOption.ReuseAddress
         | ModelledOption.Error
         | ModelledOption.Linger
-        | ModelledOption.LingerSeconds -> None
+        | ModelledOption.LingerSeconds
+        | ModelledOption.Type
+        | ModelledOption.Domain
+        | ModelledOption.Protocol -> None
+        // Measured (`docs/probes/socket-type`): Darwin has no such option, for any
+        // socket.
+        | ModelledOption.AcceptsConnections ->
+            match flavour with
+            | SimulatedUnixFlavour.Linux -> None
+            | SimulatedUnixFlavour.Darwin -> Some UnixError.ENOPROTOOPT
         | ModelledOption.NoDelay ->
             match socket.Domain, socket.Kind, flavour with
             | (SocketDomain.Inet | SocketDomain.Inet6), SocketKind.Stream, _ -> None
@@ -2563,6 +2680,8 @@ module UnixSocket =
         match decodeOption platform level optionName with
         | None
         | Some ModelledOption.Error -> Error (SocketOptionRefusal.UnmodelledOption (socketId, level, optionName))
+        | Some (ModelledOption.Type | ModelledOption.AcceptsConnections | ModelledOption.Domain | ModelledOption.Protocol) ->
+            Error (SocketOptionRefusal.SetOfFixedOption (socketId, level, optionName))
         | Some option ->
 
         let socket = UnixMachineState.socket socketId system.Machine
@@ -2695,9 +2814,13 @@ module UnixSocket =
             // instead.
             let changed : Result<SocketDescription, Result<UnixError, SocketOptionRefusal>> =
                 match option with
-                | ModelledOption.Error ->
+                | ModelledOption.Error
+                | ModelledOption.Type
+                | ModelledOption.AcceptsConnections
+                | ModelledOption.Domain
+                | ModelledOption.Protocol ->
                     failwith
-                        "UnixSocket.setsockopt: SO_ERROR passed the admission, which refuses it (this is a bug in this library)."
+                        $"UnixSocket.setsockopt: %A{option}, which nothing sets, passed the admission, which refuses it (this is a bug in this library)."
                 | ModelledOption.ReuseAddress ->
                     Ok
                         { socket with
@@ -3026,6 +3149,10 @@ module UnixSocket =
                     | SimulatedUnixFlavour.Linux -> ints [ enabled ; int (linger.Hundredths / 100L) ], system
                     | SimulatedUnixFlavour.Darwin -> ints [ enabled ; int linger.Hundredths ], system
                 | ModelledOption.LingerSeconds -> ints [ enabled ; int (linger.Hundredths / 100L) ], system
+                | ModelledOption.Type -> ints [ typeNumber socket ], system
+                | ModelledOption.AcceptsConnections -> ints [ flag (isListening socket) 1 ], system
+                | ModelledOption.Domain -> ints [ familyNumber platform socket ], system
+                | ModelledOption.Protocol -> ints [ protocolNumber socket ], system
                 | ModelledOption.Error ->
                     match socket.Phase with
                     | SocketPhase.Connecting _ -> ReservedConnecting.fail "UnixSocket.getsockopt" socketId
@@ -3684,3 +3811,73 @@ module UnixSocket =
         =
         tryGetsockoptWithLength declaredLength paused
         |> Refusal.orRaise "UnixSocket.getsockoptWithLength" SocketOptionRefusal.kind SocketOptionRefusal.describe
+
+    /// `tryProcPidFdSocketInfo` once `Entry` has admitted its caller.
+    let private tryProcPidFdSocketInfoIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (fd : int)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ProcSocketInfoAnswer, ProcSocketInfoRefusal>
+        =
+        let platform = system.Machine.UnixPlatform
+
+        match SimulatedUnixPlatform.flavour platform with
+        | SimulatedUnixFlavour.Linux -> Error (ProcSocketInfoRefusal.NoSuchCall SimulatedUnixFlavour.Linux)
+        | SimulatedUnixFlavour.Darwin ->
+
+        match socketOf fd system with
+        | Error error -> Ok (ProcSocketInfoAnswer.Failed error)
+        | Ok socketId ->
+
+        let socket = UnixMachineState.socket socketId system.Machine
+        let flag (isSet : bool) (number : int) : int = if isSet then number else 0
+
+        Ok (
+            ProcSocketInfoAnswer.Reported
+                {
+                    SoiFamily = familyNumber platform socket
+                    SoiType = typeNumber socket
+                    SoiProtocol = protocolNumber socket
+                    SoiOptions =
+                        flag (isListening socket) (SimulatedUnixPlatform.acceptsConnectionsOption platform)
+                        ||| flag socket.ReuseAddress (SimulatedUnixPlatform.reuseAddressOption platform)
+                        ||| flag socket.Options.Linger.Enabled (SimulatedUnixPlatform.lingerOption platform)
+                }
+        )
+
+    /// `procPidFdSocketInfo`, with a refusal answered as the `Error` rather than raised.
+    let internal tryProcPidFdSocketInfo<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<ProcSocketInfoAnswer, ProcSocketInfoRefusal>
+        =
+        Entry.call
+            "UnixSocket.procPidFdSocketInfo"
+            CallerRequirement.Running
+            caller
+            Shape.answer
+            (tryProcPidFdSocketInfoIn fd)
+            system
+
+    /// Darwin's `proc_pidfdinfo(getpid(), fd, PROC_PIDFDSOCKETINFO, ...)`: what
+    /// the caller's descriptor `fd` says its socket is.
+    ///
+    /// A descriptor the process does not have open is `EBADF`, and one that is not
+    /// a socket is `ENOTSOCK`.
+    ///
+    /// This function takes no buffer: the client stores the answer in the
+    /// process's, whose size the client checks. It answers for the calling
+    /// process's descriptors alone.
+    ///
+    /// Throws `PlatformNotSupportedException` on Linux, which has no such call.
+    let procPidFdSocketInfo<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ProcSocketInfoAnswer
+        =
+        tryProcPidFdSocketInfo caller fd system
+        |> Refusal.orRaise "UnixSocket.procPidFdSocketInfo" ProcSocketInfoRefusal.kind ProcSocketInfoRefusal.describe

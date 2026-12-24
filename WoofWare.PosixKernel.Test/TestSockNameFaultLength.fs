@@ -647,9 +647,46 @@ module TestSockNameFaultLength =
                         failwith
                             $"%s{recording.Resource} %s{label} at %d{declared}: the faulting get answered %A{other}"
 
+    /// The options whose store order `docs/probes/socket-type` measured (its
+    /// section O, which `TestSocketType` replays), by the numbers it recorded.
+    /// All are at SOL_SOCKET.
+    let private measuredWithSocketType (platform : SimulatedUnixPlatform) : Set<int * int> =
+        let label =
+            match SimulatedUnixPlatform.flavour platform with
+            | SimulatedUnixFlavour.Linux -> "linux"
+            | SimulatedUnixFlavour.Darwin -> "darwin"
+
+        use stream =
+            Assembly.GetExecutingAssembly().GetManifestResourceStream
+                $"WoofWare.PosixKernel.Test.socket-type.%s{label}.txt"
+
+        use reader = new StreamReader (stream)
+
+        let lines =
+            reader.ReadToEnd().Split '\n'
+            |> Array.map (fun line -> line.Split ' ')
+            |> Array.toList
+
+        lines
+        |> List.choose (fun fields ->
+            if fields.[0] = "O" then
+                lines
+                |> List.pick (fun header ->
+                    if header.Length = 3 && header.[0] = "#" && header.[1] = fields.[1] then
+                        Some (SimulatedUnixPlatform.socketOptionLevel platform, Convert.ToInt32 (header.[2], 16))
+                    else
+                        None
+                )
+                |> Some
+            else
+                None
+        )
+        |> Set.ofList
+
     /// The options the model answers a getsockopt of are exactly the ones each
-    /// recording measured the store order of: any other is refused as
-    /// unmodelled, so the model states no order that was not measured.
+    /// recording, or the socket-type probe, measured the store order of: any
+    /// other is refused as unmodelled, so the model states no order that was not
+    /// measured.
     [<Test>]
     let ``every option getsockopt answers has a recorded store order`` () : unit =
         for recording in overlapRecordings.Force () do
@@ -691,6 +728,7 @@ module TestSockNameFaultLength =
                     let _, level, name = optionOf platform label
                     level, name
                 )
+                |> Set.union (measuredWithSocketType platform)
 
             (recording.Resource, answered) |> shouldEqual (recording.Resource, recorded)
 

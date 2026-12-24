@@ -229,6 +229,9 @@ module TestCallerChecks =
                     |> ignore
                 )
             running
+                "UnixSocket.procPidFdSocketInfo"
+                (fun caller system -> UnixSocket.procPidFdSocketInfo caller 0 system |> ignore<ProcSocketInfoAnswer>)
+            running
                 "UnixSocket.getsockopt"
                 (fun caller system ->
                     let level, option = socketOption system

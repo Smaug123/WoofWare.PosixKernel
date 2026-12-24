@@ -351,6 +351,7 @@ module TestSockOptAgainstHost =
         match refusal with
         | SocketOptionRefusal.NegativeLingerTime _ -> true
         | SocketOptionRefusal.UnmodelledOption _
+        | SocketOptionRefusal.SetOfFixedOption _
         | SocketOptionRefusal.Buffer _
         | SocketOptionRefusal.LinuxReuseAddressInTimeWait _
         | SocketOptionRefusal.Ipv6OnlyOnGivenBackPort _ -> false
