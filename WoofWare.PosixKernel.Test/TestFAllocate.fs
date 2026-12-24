@@ -75,12 +75,16 @@ module TestFAllocate =
         | Ok (FileStatusAnswer.Reported status) -> status
         | other -> failwith $"%s{context}: fstat: %A{other}"
 
-    /// `st_blocks` as the probe printed them, or as this library states them: APFS's are not stated
-    /// for a file of any bytes, nor for one given storage.
-    let private blocks (measured : string) (status : FileStatus) : string =
-        match status.AllocatedBlocks with
-        | Some blocks -> string<int64> blocks
-        | None -> measured
+    /// Fails unless the library states the `st_blocks` the probe printed, or on APFS states none where
+    /// the file holds bytes or has storage.
+    let private blocksAgree (platform : string) (measured : string) (status : FileStatus) : unit =
+        let expected =
+            if platform = "linux" || (status.Size = 0L && measured = "0") then
+                Some (int64 measured)
+            else
+                None
+
+        status.AllocatedBlocks |> shouldEqual expected
 
     let private truncate (fd : int) (length : int64) (system : UnixSystem<int, string, unit>) =
         match UnixDescriptor.tryFtruncate (Callers.leader system) fd length system with
@@ -180,14 +184,10 @@ module TestFAllocate =
                         |> List.choose (fun (time, moved) -> if moved then Some time else None)
                         |> String.concat ""
 
-                    (row,
-                     [
-                         printed actual
-                         string<int64> after.Size
-                         blocks blocksAfter after
-                         moved + "-"
-                     ])
-                    |> shouldEqual (row, [ answer ; size ; blocksAfter ; times ])
+                    (row, [ printed actual ; string<int64> after.Size ; moved + "-" ])
+                    |> shouldEqual (row, [ answer ; size ; times ])
+
+                    blocksAgree platform blocksAfter after
             | row -> failwith $"unexpected row: %A{row}"
 
         refused |> shouldEqual 3
@@ -224,13 +224,81 @@ module TestFAllocate =
                 | [| size ; blocksAfter |] ->
                     let status = stat fd system
 
-                    (row, call, [ string<int64> status.Size ; blocks blocksAfter status ])
-                    |> shouldEqual (row, call, [ size ; blocksAfter ])
+                    (row, call, string<int64> status.Size) |> shouldEqual (row, call, size)
+                    blocksAgree platform blocksAfter status
                 | _ -> failwith $"unexpected answer %s{seen}"
 
                 system
             )
             |> ignore
+
+    /// Section L.
+    [<Test>]
+    let ``a clone releases the storage its source was given`` () : unit =
+        let measured = rows "L" "darwin"
+        measured.Length |> shouldEqual 8
+
+        for row in measured do
+            match row with
+            | [ holds ; given ; _before ; after ; cloned ; moved ] ->
+                let fd, system = emptyFile "darwin"
+
+                let system =
+                    match int holds with
+                    | 0 -> system
+                    | holds -> write fd holds system
+
+                let system =
+                    match int64 given with
+                    | 0L -> system
+                    | given -> snd (allocate fd given system)
+
+                let before = stat fd system
+                let system = UnixSystem.advanceClock 1_000_000_000L system
+
+                let system =
+                    let call = Syscall.CloneFile (PathArg.ofText "f", PathArg.ofText "clone", 0)
+
+                    match UnixSystem.tryStep (Callers.leader system) call system with
+                    | Ok (SteppedCall.CloneFile (SyscallAnswer.Completed 0L, system)) -> system
+                    | other -> failwith $"%s{context}: clonefile: %A{other}"
+
+                let clone, system = FcntlWorld.openRaw 0 "clone" system
+
+                for fd, seen in [ fd, after ; clone, cloned ] do
+                    match seen.Split '/' with
+                    | [| size ; blocks |] ->
+                        let status = stat fd system
+                        (row, string<int64> status.Size) |> shouldEqual (row, size)
+                        blocksAgree "darwin" blocks status
+                    | _ -> failwith $"unexpected answer %s{seen}"
+
+                let after = stat fd system
+                moved |> shouldEqual "0"
+
+                (after.ModificationTime, after.StatusChangeTime)
+                |> shouldEqual (before.ModificationTime, before.StatusChangeTime)
+            | row -> failwith $"unexpected row: %A{row}"
+
+    /// Section J.
+    [<Test>]
+    let ``a negative offset is EINVAL once the descriptor is known to be open`` () : unit =
+        let measured = rows "J" "linux"
+        measured.Length |> shouldEqual 3
+
+        for row in measured do
+            match EveryDescriptor.tryMake row.Head (FcntlWorld.system (runNamed "linux")) with
+            | None -> failwith $"%s{row.Head} is not made"
+            | Some (fd, system) ->
+                let answers =
+                    [ 4096L ; 0L ]
+                    |> List.map (fun length ->
+                        match UnixDescriptor.tryFallocate (Callers.leader system) fd 1 -1L length system with
+                        | Ok (answer, _) -> printed answer
+                        | Error refusal -> failwith $"%s{row.Head}: %s{AllocationRefusal.describe refusal}"
+                    )
+
+                row.Head :: answers |> shouldEqual row
 
     /// An empty file's blocks are stated once more when the storage it was given has gone.
     [<Test>]

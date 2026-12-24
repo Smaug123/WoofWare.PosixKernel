@@ -1128,8 +1128,27 @@ module VirtualFileSystem =
         (vfs : VirtualFileSystem)
         : Result<InodeNumber * VfsMutation, UnixError>
         =
+        // Measured on APFS (`docs/probes/fallocate`, section L): the storage that the
+        // source had been given ahead of its bytes goes, the clone has none, and
+        // none of the source's times move.
+        let released =
+            { vfs with
+                Inodes =
+                    vfs.Inodes
+                    |> Map.change
+                        source
+                        (Option.map (fun entry ->
+                            match entry.Content with
+                            | InodeContent.RegularFile (contents, permissions) when FileContents.isReserved contents ->
+                                { entry with
+                                    Content = InodeContent.RegularFile (FileContents.released contents, permissions)
+                                }
+                            | _ -> entry
+                        ))
+            }
+
         let contents, sourceTimes, hidden =
-            match Map.tryFind source vfs.Inodes with
+            match Map.tryFind source released.Inodes with
             | Some {
                        Content = InodeContent.RegularFile (contents, _)
                        Times = times
@@ -1147,7 +1166,7 @@ module VirtualFileSystem =
         | Ok () ->
 
         let inode, allocated =
-            allocate (InodeContent.RegularFile (contents, permissions)) owner now vfs
+            allocate (InodeContent.RegularFile (contents, permissions)) owner now released
 
         let allocated =
             { allocated with

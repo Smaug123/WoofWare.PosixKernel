@@ -300,6 +300,7 @@ module TestFileContents =
                     }
                     1, Gen.elements [ 0L ; 1L ; int64 page ; int64 page + 1L ] |> Gen.map Op.Truncate
                     1, Gen.elements [ 0L ; 1L ; int64 page ] |> Gen.map Op.FaultedWrite
+                    1, Gen.elements [ 1L ; int64 page + 1L ; 3L * int64 page ] |> Gen.map Op.Reserve
                 ]
 
         let history = Gen.listOf smallOp |> Gen.resize 4
@@ -308,8 +309,15 @@ module TestFileContents =
             let x = (FileContents.empty, left) ||> List.fold apply
             let y = (FileContents.empty, right) ||> List.fold apply
 
+            // The model's pages are those with storage, which with those that hold
+            // data say which are reserved and do not.
+            let storage (ops : Op list) : Set<int64> =
+                ((modelOf [||], ops) ||> List.fold applyModel).Held
+
             let sameBytesAndHoles =
-                bytesOf x = bytesOf y && FileContents.heldPages x = FileContents.heldPages y
+                bytesOf x = bytesOf y
+                && FileContents.heldPages x = FileContents.heldPages y
+                && storage left = storage right
 
             (x = y) = sameBytesAndHoles
             && (compare x y = 0) = (x = y)

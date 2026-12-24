@@ -15,6 +15,12 @@
 //      st_blocks after each call. The calls: fN allocates N bytes; wN writes N
 //      bytes at the descriptor's offset; tN is ftruncate to N; o opens the file
 //      again with O_TRUNC.
+//   J  Linux: an offset of -1. Columns: the descriptor, and the answers for
+//      lengths 4096 and 0.
+//   L  Darwin: clonefile(2) of a file, whose st_size and st_blocks are given
+//      before it, and then those of the file and of its clone. Columns: the
+//      bytes it holds, the bytes it was allocated, those, and whether the
+//      file's modification or status-change time moved.
 //   M  a file of ten bytes with each mode, in the caller's group. Its mode
 //      before, the answer, and its mode after.
 //   G  fcntl(F_GETFL) of a descriptor either side of the call through it.
@@ -43,6 +49,7 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 #ifdef __APPLE__
+#include <sys/clonefile.h>
 #include <sys/event.h>
 #define ATIM st_atimespec
 #define MTIM st_mtimespec
@@ -229,6 +236,44 @@ int main(int argc, char **argv) {
         "f10000,t0,w1,t0",        "f40000,w1,t9000,w20000",
     };
     for (unsigned i = 0; i < sizeof histories / sizeof histories[0]; i++) history(histories[i]);
+
+#ifdef __APPLE__
+    static const int held[] = {0, 1, 5000, 20000};
+    for (unsigned i = 0; i < sizeof held / sizeof held[0]; i++) {
+        for (int given = 0; given < 2; given++) {
+            static char bytes[20000];
+            int source = opened("source", O_RDWR | O_CREAT | O_TRUNC);
+            if (write(source, bytes, (size_t)held[i]) != held[i]) die("write");
+            if (given && allocate(source, 10000) != 0) die("allocate");
+            struct stat before = status(source);
+            if (clonefile("source", "clone", 0) != 0) die("clonefile");
+            struct stat after = status(source);
+            int clone = opened("clone", O_RDONLY);
+            struct stat cloned = status(clone);
+            printf("L %d %d %lld/%lld %lld/%lld %lld/%lld %d\n", held[i], given ? 10000 : 0,
+                   (long long)before.st_size, (long long)before.st_blocks, (long long)after.st_size,
+                   (long long)after.st_blocks, (long long)cloned.st_size, (long long)cloned.st_blocks,
+                   differs(before.CTIM, after.CTIM) || differs(before.MTIM, after.MTIM));
+            close(source);
+            close(clone);
+            unlink("source");
+            unlink("clone");
+        }
+    }
+#else
+    static const struct {
+        const char *name;
+        int flags;
+    } ways[] = {{"file-rdwr", O_RDWR}, {"file-rdonly", O_RDONLY}, {"closed", -1}};
+    for (unsigned i = 0; i < sizeof ways / sizeof ways[0]; i++) {
+        int subject = ways[i].flags < 0 ? 900 : opened("file", ways[i].flags);
+        int four = fallocate(subject, FALLOC_FL_KEEP_SIZE, -1, 4096) == -1 ? errno : 0;
+        int none = fallocate(subject, FALLOC_FL_KEEP_SIZE, -1, 0) == -1 ? errno : 0;
+        printf("J %s", ways[i].name);
+        printf(" %s", named(four));
+        printf(" %s\n", named(none));
+    }
+#endif
 
     // The group is made one the caller is in, so that Darwin keeps its bit.
     static const unsigned bits[] = {06755, 06745, 04644, 02755, 0644};

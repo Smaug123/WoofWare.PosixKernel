@@ -90,11 +90,12 @@ type FileStatus =
         /// `struct stat` chooses what to report for `None`.
         ///
         /// On tmpfs a regular file has 8 for each 4096-byte page that holds
-        /// data, a hole holding none, and for the page a write allocated
-        /// before its buffer faulted, even one past the end of the file; a
+        /// data, a hole holding none unless `fallocate(2)` gave it one, and for
+        /// the page a write allocated before its buffer faulted; either may be
+        /// past the end of the file. A
         /// symbolic link has 8 once its target is 128 bytes or longer. On APFS
-        /// a regular file of no bytes has 0, and one of any other length
-        /// `None`: APFS allocates as it writes the file back, by when and how
+        /// a regular file of no bytes has 0, unless `F_PREALLOCATE` has given it
+        /// storage, and one of any other length `None`: APFS allocates as it writes the file back, by when and how
         /// quickly the writes came, filling some holes and allocating ahead of
         /// some appends. Everything on NFS is `None`, being the server's. A
         /// Darwin pipe has 1 while it holds bytes. Everything else has 0.
