@@ -1605,6 +1605,7 @@ module TestPipe =
                 (fun machine ->
                     { machine with
                         Pipes = Map.remove pipeId machine.Pipes
+                        MadePipePages = 0L
                     }
                 )
                 system
@@ -1629,6 +1630,7 @@ module TestPipe =
                 (fun machine ->
                     { machine with
                         Pipes = Map.add (PipeId 7L) machine.Pipes.[pipeId] machine.Pipes
+                        MadePipePages = 2L * machine.MadePipePages
                         NextPipeId = PipeId 8L
                         NextPipeInode = InodeNumber 100L
                     }
@@ -1638,6 +1640,21 @@ module TestPipe =
 
         defectsOf forged
         |> shouldEqual [ UnixSystemDefect.UnreferencedPipe (PipeId 7L) ]
+
+    [<Test>]
+    let ``a count of the pipes' pages that is not theirs is a defect`` () : unit =
+        let system, _ = withPipe SimulatedUnixPlatform.linuxX64
+
+        let forged =
+            Kernel.mapMachine
+                (fun machine ->
+                    { machine with
+                        MadePipePages = machine.MadePipePages + 1L
+                    }
+                )
+                system
+
+        defectsOf forged |> shouldEqual [ UnixSystemDefect.StalePipePages (17L, 16L) ]
 
     [<Test>]
     let ``a pipe at or past the next identity is a defect`` () : unit =
@@ -1710,6 +1727,11 @@ module TestPipe =
                         Buffer = (UnixSystem.pipes darwin).[pipeId].Buffer
                     }
                 )
+            |> Kernel.mapMachine (fun machine ->
+                { machine with
+                    MadePipePages = 0L
+                }
+            )
 
         defectsOf darwinBuffer
         |> shouldEqual [ UnixSystemDefect.PipeNotOfPlatform (pipeId, SimulatedUnixPlatform.linuxX64) ]

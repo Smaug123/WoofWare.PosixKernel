@@ -418,6 +418,7 @@ module ObjectLifetime =
                         Machine =
                             { system.Machine with
                                 Pipes = Map.remove pipeId system.Machine.Pipes
+                                MadePipePages = system.Machine.MadePipePages - PipeState.madePages pipe
                             }
                     }
         | OpenFileTarget.Socket socketId ->

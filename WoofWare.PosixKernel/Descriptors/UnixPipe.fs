@@ -186,7 +186,7 @@ module UnixPipe =
         let buffer = PipeBuffer.empty platform
 
         let pages =
-            PipeLimits.linuxPages machine
+            machine.MadePipePages
             + int64 (PipeBuffer.linuxPages buffer |> Option.defaultValue 0)
 
         if pages > PipeLimits.LinuxUserPages then
@@ -251,6 +251,7 @@ module UnixPipe =
                 Machine =
                     { machine with
                         Pipes = Map.add pipeId pipe machine.Pipes
+                        MadePipePages = pages
                         NextPipeId = PipeId (rawPipe + 1L)
                         NextPipeInode = nextInode
                     }

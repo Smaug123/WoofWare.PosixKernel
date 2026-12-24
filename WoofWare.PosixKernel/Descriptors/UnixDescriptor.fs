@@ -2910,16 +2910,14 @@ module UnixDescriptor =
             Ok (SyscallAnswer.Failed UnixError.EPERM, system)
         else
 
-        // Only growing a pipe can be refused for the pages. A launched one's are
-        // its launcher's, of whom nothing is known but that they made it.
+        // What the pipes made here come to once this one has its new size.
         let pagesAfter =
             match pipe.Origin with
-            | PipeOrigin.Made _ when grows -> PipeLimits.linuxPages machine - int64 (pagesOf pipeId pipe) + int64 pages
-            | PipeOrigin.Launched _ when grows -> int64 pages
-            | PipeOrigin.Made _
-            | PipeOrigin.Launched _ -> 0L
+            | PipeOrigin.Made _ -> machine.MadePipePages - int64 (pagesOf pipeId pipe) + int64 pages
+            | PipeOrigin.Launched _ -> machine.MadePipePages
 
-        if pagesAfter > PipeLimits.LinuxUserPages then
+        // Only a pipe that grows can go past what a user may have.
+        if grows && pagesAfter > PipeLimits.LinuxUserPages then
             Error (PipeResizeRefusal.PagesOfOneUser pagesAfter)
         else
 
@@ -2936,6 +2934,7 @@ module UnixDescriptor =
 
         let machine =
             { machine with
+                MadePipePages = pagesAfter
                 Pipes =
                     Map.add
                         pipeId

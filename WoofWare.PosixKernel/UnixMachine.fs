@@ -210,6 +210,14 @@ type internal UnixMachineState =
             /// ends is open (`UnixSystem.checkInvariants` states both halves), and
             /// `UnixDescriptor.close` removes it with the last one.
             Pipes : Map<PipeId, PipeState>
+            /// How many pages the pipes in `Pipes` that the machine's processes made
+            /// have between them, kept beside them so that making or growing one
+            /// does not look at the rest (see `PipeLimits.LinuxUserPages`). 0 on
+            /// Darwin, where nothing counts them.
+            ///
+            /// A launched pipe is not counted. Its launcher made it, outside the
+            /// machine, and is no user of it.
+            MadePipePages : int64
             /// The identity the next pipe will be given, by `UnixPipe.pipe2`.
             /// Monotonic and never reused, for the replay-trace reason
             /// `NextSocketId` gives.
@@ -1603,22 +1611,3 @@ module internal PipeLimits =
     /// machine's pipes to `pages` pages, more than `LinuxUserPages`.
     let describeUserPages (pages : int64) : string =
         $"the machine's pipes would have %d{pages} pages, which is more than the 16384 that /proc/sys/fs/pipe-user-pages-soft allows one user by default. Measured, a user past that is given pipes of two pages rather than sixteen, and may not make one larger; this kernel does not model whose each pipe's pages are."
-
-    /// The pages that the pipes the machine's processes made have between them,
-    /// whoever made each: on Darwin, none, since nothing there counts them.
-    ///
-    /// A launched pipe is not counted. Its launcher made it, outside the machine,
-    /// and is no user of it.
-    let linuxPages (machine : UnixMachineState) : int64 =
-        match SimulatedUnixPlatform.flavour machine.UnixPlatform with
-        | SimulatedUnixFlavour.Darwin -> 0L
-        | SimulatedUnixFlavour.Linux ->
-
-        OpenFileTable.describedPipes machine.OpenFiles
-        |> List.sumBy (fun pipeId ->
-            let pipe = UnixMachineState.pipe pipeId machine
-
-            match pipe.Origin with
-            | PipeOrigin.Launched _ -> 0L
-            | PipeOrigin.Made _ -> PipeBuffer.linuxPages pipe.Buffer |> Option.defaultValue 0 |> int64
-        )

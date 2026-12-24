@@ -794,6 +794,9 @@ type UnixSystemDefect<'Thread, 'Address> =
     /// description names either end, and the client holds neither. A close that
     /// should have freed it did not.
     | UnreferencedPipe of pipe : PipeId
+    /// The machine's count of the pages of the pipes its processes made is
+    /// `recorded`, where those pipes have `actual`.
+    | StalePipePages of recorded : int64 * actual : int64
     /// A pipe the client drains holds bytes. The client reads every byte the
     /// moment it is written, so a write into such a pipe leaves it empty.
     | DrainedPipeHoldsBytes of pipe : PipeId * held : int
@@ -3725,8 +3728,19 @@ module UnixSystem =
                 else
                     [ UnixSystemDefect.PipeDeviceNotOfFlavour (device, flavour) ]
 
+            let pages =
+                let actual =
+                    (0L, machine.Pipes)
+                    ||> Map.fold (fun pages _ pipe -> pages + PipeState.madePages pipe)
+
+                if machine.MadePipePages = actual then
+                    []
+                else
+                    [ UnixSystemDefect.StalePipePages (machine.MadePipePages, actual) ]
+
             dangling
             @ unreferenced
+            @ pages
             @ undrained
             @ unsupplied
             @ freshness

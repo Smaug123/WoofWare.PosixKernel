@@ -1199,6 +1199,7 @@ module UnixBootImage =
                 OpenFiles = OpenFileTable.empty
                 Sockets = SocketTable.empty
                 Pipes = Map.empty
+                MadePipePages = 0L
                 NextPipeId = PipeId 0L
                 // Any start would do; one, because no filesystem hands out
                 // inode 0.

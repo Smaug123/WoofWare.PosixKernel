@@ -269,6 +269,13 @@ module PipeState =
         | PipeOrigin.Launched (_, ClientEnd.ReadEndClosed), _
         | PipeOrigin.Made _, _ -> false
 
+    /// The pages of `pipe` that `UnixMachineState.MadePipePages` counts: a Linux
+    /// pipe's that a process of the machine made, and no other's.
+    let internal madePages (pipe : PipeState) : int64 =
+        match pipe.Origin with
+        | PipeOrigin.Launched _ -> 0L
+        | PipeOrigin.Made _ -> PipeBuffer.linuxPages pipe.Buffer |> Option.defaultValue 0 |> int64
+
     /// The outside end that reads `pipe` as fast as it is written, if the pipe
     /// was launched as `LaunchDescriptor.Drained`.
     let drainedBy (pipe : PipeState) : ExternalEndpoint option =
