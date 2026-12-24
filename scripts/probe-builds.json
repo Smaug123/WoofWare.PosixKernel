@@ -56,6 +56,7 @@
     "probes/inotify-device-write/inotify-device-write-probe.c",
     "probes/inotify-removed-directory/inotify-removed-directory-probe.c",
     "probes/local-port-range/local-port-range.c",
+    "probes/pipe-size/pipe-size.c",
     "probes/rename/mountpoint-self-rename.c",
     "probes/seteuid/seteuid-linux.c",
     "probes/so-error/consumed-epoll.c",

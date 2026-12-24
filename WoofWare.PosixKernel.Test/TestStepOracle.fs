@@ -1611,7 +1611,7 @@ module TestStepOracle =
                 (Gen.frequency
                     [
                         4, Gen.choose (0, 12)
-                        1, Gen.elements [ -1 ; 67 ; 1024 ; 1025 ; 1030 ; 1031 ; 1032 ; 1033 ; 1034 ]
+                        1, Gen.elements [ -1 ; 51 ; 67 ; 1024 ; 1025 ; 1030 ; 1031 ; 1032 ; 1033 ; 1034 ]
                     ])
                 (Gen.frequency
                     [

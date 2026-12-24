@@ -14,7 +14,7 @@ type internal LinuxPipeSlot =
         Bytes : ByteQueue
     }
 
-/// A Linux pipe's buffer: a ring of sixteen page-sized slots, the oldest first.
+/// A Linux pipe's buffer: a ring of page-sized slots, the oldest first.
 [<NoComparison>]
 type internal LinuxPipeBuffer =
     {
@@ -22,6 +22,9 @@ type internal LinuxPipeBuffer =
         /// The most bytes one write moves (`MAX_RW_COUNT`), from
         /// `SimulatedUnixPlatform.transferCountLimit`.
         MaxTransfer : int
+        /// How many slots the ring has: a power of two. `Slots` holds at most
+        /// this many.
+        SlotLimit : int
         Slots : LinuxPipeSlot list
     }
 
@@ -106,13 +109,14 @@ type PipeBuffer =
 [<RequireQualifiedAccess>]
 module PipeBuffer =
 
-    // Linux: `fs/pipe.c`'s default ring of sixteen buffers, each a page. The
+    // Linux: `fs/pipe.c`'s default ring of sixteen buffers, each a page, which
+    // `F_SETPIPE_SZ` changes the length of and nothing else. The
     // rule below was checked against 120,000 recorded calls on Linux 6.18.5
     // aarch64 with 4 KiB pages, and agrees with every one; a buffer that counts
     // bytes against a 64 KiB capacity agreed with none of the 200 seeds. See
     // docs/plans/2026-08-23-posix-kernel-extraction/pipe-buffer-trace.c.
     [<Literal>]
-    let private LinuxSlots = 16
+    let private LinuxDefaultSlots = 16
 
     // Darwin: the size a buffer may have before the write end stops polling
     // ready, and the most a write may take all-or-nothing. Checked against
@@ -136,6 +140,7 @@ module PipeBuffer =
                 {
                     PageSize = SimulatedPageSize.bytes (SimulatedUnixPlatform.pageSize platform)
                     MaxTransfer = TransferCountLimit.maxTransfer (SimulatedUnixPlatform.transferCountLimit platform)
+                    SlotLimit = LinuxDefaultSlots
                     Slots = []
                 }
         | SimulatedUnixFlavour.Darwin ->
@@ -147,12 +152,15 @@ module PipeBuffer =
 
     /// Whether `buffer` is one a pipe on `platform`'s kernel could hold: the
     /// flavour's kind of buffer, with the platform's page size and transfer
-    /// limit where the flavour's rule uses them.
+    /// limit where the flavour's rule uses them, and no more in it than it has
+    /// room for.
     let isOf (platform : SimulatedUnixPlatform) (buffer : PipeBuffer) : bool =
         match buffer, SimulatedUnixPlatform.flavour platform with
         | PipeBuffer.Linux linux, SimulatedUnixFlavour.Linux ->
             linux.PageSize = SimulatedPageSize.bytes (SimulatedUnixPlatform.pageSize platform)
             && linux.MaxTransfer = TransferCountLimit.maxTransfer (SimulatedUnixPlatform.transferCountLimit platform)
+            && System.Numerics.BitOperations.IsPow2 linux.SlotLimit
+            && List.length linux.Slots <= linux.SlotLimit
         | PipeBuffer.Darwin _, SimulatedUnixFlavour.Darwin -> true
         | PipeBuffer.Linux _, SimulatedUnixFlavour.Darwin
         | PipeBuffer.Darwin _, SimulatedUnixFlavour.Linux -> false
@@ -162,6 +170,38 @@ module PipeBuffer =
         match buffer with
         | PipeBuffer.Linux linux -> linux.Slots |> List.sumBy (fun slot -> ByteQueue.length slot.Bytes)
         | PipeBuffer.Darwin darwin -> ByteQueue.length darwin.Bytes
+
+    /// The pages a Linux pipe's ring has room for, full or not: what
+    /// `F_GETPIPE_SZ` reports, in pages. `None` for a Darwin buffer, which no
+    /// call reports the size of.
+    let internal linuxPages (buffer : PipeBuffer) : int option =
+        match buffer with
+        | PipeBuffer.Linux linux -> Some linux.SlotLimit
+        | PipeBuffer.Darwin _ -> None
+
+    /// `buffer` with a ring of `pages` slots, a power of two, or `None` if more
+    /// slots than that hold something.
+    ///
+    /// Only a Linux buffer has a ring: this throws for a Darwin one.
+    let internal linuxResized (pages : int) (buffer : PipeBuffer) : PipeBuffer option =
+        if not (System.Numerics.BitOperations.IsPow2 pages) then
+            failwith
+                $"PipeBuffer.linuxResized: a ring of %d{pages} slots, which is not a power of two (this is a bug in the caller of PipeBuffer.linuxResized)."
+
+        match buffer with
+        | PipeBuffer.Darwin _ ->
+            failwith
+                "PipeBuffer.linuxResized: a Darwin pipe's buffer, which has no ring of slots (this is a bug in the caller of PipeBuffer.linuxResized)."
+        | PipeBuffer.Linux linux ->
+            if List.length linux.Slots > pages then
+                None
+            else
+                Some (
+                    PipeBuffer.Linux
+                        { linux with
+                            SlotLimit = pages
+                        }
+                )
 
     // `st_blksize` of an end whose pipe still has its read end. Measured
     // 2026-10-18 by `stat-blocks.c` (docs/probes/stat-blocks/): 4096 on
@@ -188,13 +228,13 @@ module PipeBuffer =
     /// Whether the write end polls ready to write.
     ///
     /// Not the same as "a write would take something". On Linux the write end
-    /// is ready when one of the sixteen slots is free, however many bytes the
+    /// is ready when one of the ring's slots is free, however many bytes the
     /// taken slots have room for; on Darwin it is ready when 512 bytes are free
     /// below 16 KiB or the size the buffer has grown to, whichever is larger,
     /// though a write may grow the buffer and be taken regardless.
     let writable (buffer : PipeBuffer) : bool =
         match buffer with
-        | PipeBuffer.Linux linux -> List.length linux.Slots < LinuxSlots
+        | PipeBuffer.Linux linux -> List.length linux.Slots < linux.SlotLimit
         | PipeBuffer.Darwin darwin ->
             max DarwinReadyFloor (DarwinPipeBufferSize.bytes darwin.Size)
             - ByteQueue.length darwin.Bytes
@@ -255,7 +295,7 @@ module PipeBuffer =
                 | Some _
                 | None -> 0
 
-            let freeSlots = LinuxSlots - List.length linux.Slots
+            let freeSlots = linux.SlotLimit - List.length linux.Slots
             merged + int (min (int64 (count - merged)) (int64 freeSlots * int64 page))
         | PipeBuffer.Darwin darwin ->
             let holding = ByteQueue.length darwin.Bytes
@@ -345,7 +385,7 @@ module PipeBuffer =
 
             // The rest takes whole slots, a page at a time, while any is free.
             let rec fill (taken : int) (slots : LinuxPipeSlot list) (count : int) =
-                if taken = n || count = LinuxSlots then
+                if taken = n || count = linux.SlotLimit then
                     taken, slots
                 else
                     let length = min page (n - taken)
@@ -456,7 +496,7 @@ module PipeBuffer =
             // frees a slot, and only then: a page of its bytes into each free
             // slot. A sleeping write of 100 bytes took a fresh slot rather than
             // merging.
-            let freeSlots = LinuxSlots - List.length linux.Slots
+            let freeSlots = linux.SlotLimit - List.length linux.Slots
             int (min (int64 rest) (int64 freeSlots * int64 linux.PageSize))
         | PipeBuffer.Darwin darwin ->
             if darwin.Size <> DarwinPipeBufferSize.B65536 then

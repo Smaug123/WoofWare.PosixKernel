@@ -1580,3 +1580,27 @@ module UnixMachineState =
                     }
                 )
                 machine
+
+/// What a Linux machine's settings allow its pipes, which this library holds at
+/// their defaults.
+[<RequireQualifiedAccess>]
+module internal PipeLimits =
+    // Read from Linux 6.18.5 by `docs/probes/pipe-size`, which found each to bind
+    // where this says.
+
+    /// `/proc/sys/fs/pipe-max-size`: the most bytes a pipe can be given room for
+    /// without `CAP_SYS_RESOURCE`.
+    [<Literal>]
+    let LinuxMaxSize : uint32 = 1048576u
+
+    /// `/proc/sys/fs/pipe-user-pages-soft`: how many pages one user's pipes may
+    /// have before a new one is given two of them rather than sixteen, and none
+    /// may be given more than it has.
+    [<Literal>]
+    let LinuxUserPages : int64 = 16384L
+
+    /// The pages every pipe on the Linux machine `machine` has between them,
+    /// whoever made each.
+    let linuxPages (machine : UnixMachineState) : int64 =
+        (0L, machine.Pipes)
+        ||> Map.fold (fun pages _ pipe -> pages + int64 (PipeBuffer.linuxPages pipe.Buffer |> Option.defaultValue 0))
