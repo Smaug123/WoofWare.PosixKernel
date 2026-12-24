@@ -2910,10 +2910,14 @@ module UnixDescriptor =
             Ok (SyscallAnswer.Failed UnixError.EPERM, system)
         else
 
+        // Only growing a pipe can be refused for the pages.
         let pagesAfter =
-            PipeLimits.linuxPages machine - int64 (pagesOf pipeId pipe) + int64 pages
+            if grows then
+                PipeLimits.linuxPages machine - int64 (pagesOf pipeId pipe) + int64 pages
+            else
+                0L
 
-        if grows && pagesAfter > PipeLimits.LinuxUserPages then
+        if pagesAfter > PipeLimits.LinuxUserPages then
             Error (PipeResizeRefusal.PagesOfOneUser pagesAfter)
         else
 
