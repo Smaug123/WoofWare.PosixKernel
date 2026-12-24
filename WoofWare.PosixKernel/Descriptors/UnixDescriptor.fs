@@ -153,6 +153,26 @@ type FileAdviceAnswer =
     /// The call returns `error` — as a positive number, not through errno.
     | Failed of error : UnixError
 
+/// Why this kernel will not say what flushing a file to its storage answers.
+[<RequireQualifiedAccess>]
+type internal FileSyncRefusal =
+    /// The descriptor names a file on a mount of this type, whose answer is
+    /// unmeasured.
+    | UnmeasuredFileSystem of fileSystem : EmulatedFileSystemType
+
+[<RequireQualifiedAccess>]
+module internal FileSyncRefusal =
+    /// What this kernel knows about why it cannot answer.
+    let describe (refusal : FileSyncRefusal) : string =
+        match refusal with
+        | FileSyncRefusal.UnmeasuredFileSystem fileSystem ->
+            $"the descriptor names a file on a %O{fileSystem} mount, where the flush goes to the server, and what that answers has not been measured."
+
+    /// Which exception a public entry point raises this refusal as.
+    let kind (refusal : FileSyncRefusal) : RefusalKind =
+        match refusal with
+        | FileSyncRefusal.UnmeasuredFileSystem _ -> RefusalKind.Unmodelled
+
 /// Why this kernel will not commit a truncation.
 [<RequireQualifiedAccess>]
 type internal TruncationRefusal =
@@ -334,11 +354,14 @@ type internal FcntlRefusal =
     /// assumes the process's `RLIMIT_NOFILE` reaches.
     | DescriptorLimit of DescriptorLimitRefusal
     /// The command is none of `F_DUPFD`, `F_DUPFD_CLOEXEC`, `F_GETFD`,
-    /// `F_SETFD`, `F_GETFL` and `F_SETFL` in the flavour's numbering.
+    /// `F_SETFD`, `F_GETFL`, `F_SETFL` and Darwin's `F_FULLFSYNC` in the
+    /// flavour's numbering.
     | UnmodelledCommand of command : int
     /// An `F_SETFL` word would set these flags, which change what later calls
     /// on the description do, in ways this kernel does not model.
     | UnmodelledStatusFlags of word : int * flags : UnmodelledStatusFlag list
+    /// Darwin's `F_FULLFSYNC`.
+    | FullSync of FileSyncRefusal
 
 [<RequireQualifiedAccess>]
 module internal FcntlRefusal =
@@ -348,10 +371,11 @@ module internal FcntlRefusal =
         match refusal with
         | FcntlRefusal.DescriptorLimit refusal -> DescriptorLimitRefusal.describe refusal
         | FcntlRefusal.UnmodelledCommand command ->
-            $"fcntl command %d{command} is none of F_DUPFD, F_DUPFD_CLOEXEC, F_GETFD, F_SETFD, F_GETFL and F_SETFL in this flavour's numbering. Both kernels answer EBADF for a descriptor that is not open whatever the command, and that is answered; what a command they know does is not modelled."
+            $"fcntl command %d{command} is none of F_DUPFD, F_DUPFD_CLOEXEC, F_GETFD, F_SETFD, F_GETFL, F_SETFL and Darwin's F_FULLFSYNC in this flavour's numbering. Both kernels answer EBADF for a descriptor that is not open whatever the command, and that is answered; what a command they know does is not modelled."
         | FcntlRefusal.UnmodelledStatusFlags (word, flags) ->
             let names = flags |> List.map UnmodelledStatusFlag.name |> String.concat ", "
             $"F_SETFL with 0x%x{word} would set %s{names}, which change what later reads and writes on the description do (or, for O_NOATIME and O_DIRECT, answer EPERM or EINVAL depending on the file's owner and filesystem), and this kernel models none of that."
+        | FcntlRefusal.FullSync refusal -> $"F_FULLFSYNC: %s{FileSyncRefusal.describe refusal}"
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : FcntlRefusal) : RefusalKind =
@@ -359,6 +383,7 @@ module internal FcntlRefusal =
         | FcntlRefusal.DescriptorLimit _ -> RefusalKind.Unmodelled
         | FcntlRefusal.UnmodelledCommand _ -> RefusalKind.Unmodelled
         | FcntlRefusal.UnmodelledStatusFlags _ -> RefusalKind.Unmodelled
+        | FcntlRefusal.FullSync inner -> FileSyncRefusal.kind inner
 
 /// Why this kernel will not answer a `dup2(2)`.
 [<RequireQualifiedAccess>]
@@ -573,6 +598,10 @@ module FcntlNumbering =
         match flavour with
         | SimulatedUnixFlavour.Linux -> 1030
         | SimulatedUnixFlavour.Darwin -> 67
+
+    /// Darwin's `F_FULLFSYNC`.
+    [<Literal>]
+    let DarwinFullSync : int = 51
 
     /// `FD_CLOEXEC`, on both flavours.
     [<Literal>]
@@ -1241,6 +1270,70 @@ module UnixDescriptor =
         =
         tryPosixFadvise caller fd offset length advice system
         |> Refusal.orRaise "UnixDescriptor.posixFadvise" PosixFadviseRefusal.kind PosixFadviseRefusal.describe
+
+    /// `tryFsync` once `Entry` has admitted its caller.
+    let private tryFsyncIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (fd : int)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer, FileSyncRefusal>
+        =
+        // Measured by `docs/probes/fsync` on Darwin 27.3 (APFS) and Linux 6.18.5
+        // (tmpfs), section F: the access mode does not matter, nor whether the
+        // file still has a name. Section T: the flush moves none of the file's
+        // times.
+        match FileDescriptorRegistry.tryFindTarget fd (UnixSystemState.fileDescriptors system) with
+        | None -> Ok (SyscallAnswer.Failed UnixError.EBADF)
+        | Some target ->
+
+        match target with
+        | OpenFileTarget.File (inode, _)
+        | OpenFileTarget.Directory (inode, _) ->
+            match UnixMachineState.fileSystemOf inode system.Machine with
+            | InodeFileSystem.Typed (EmulatedFileSystemType.Nfs as fileSystem) ->
+                Error (FileSyncRefusal.UnmeasuredFileSystem fileSystem)
+            | InodeFileSystem.Typed EmulatedFileSystemType.Tmpfs
+            | InodeFileSystem.Typed EmulatedFileSystemType.Apfs
+            | InodeFileSystem.Devfs -> Ok (SyscallAnswer.Completed 0L)
+        | OpenFileTarget.CharacterDevice _ ->
+            match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
+            | SimulatedUnixFlavour.Linux -> Ok (SyscallAnswer.Failed UnixError.EINVAL)
+            | SimulatedUnixFlavour.Darwin -> Ok (SyscallAnswer.Completed 0L)
+        | OpenFileTarget.Fifo (inode, _) -> ReservedFifo.fail "UnixDescriptor.fsync" inode
+        | OpenFileTarget.Pipe _
+        | OpenFileTarget.Socket _
+        | OpenFileTarget.Epoll _
+        | OpenFileTarget.Inotify _
+        | OpenFileTarget.Kqueue _ -> Ok (SyscallAnswer.Failed UnixError.EINVAL)
+
+    /// `fsync`, with a refusal answered as the `Error` rather than raised.
+    let internal tryFsync<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer, FileSyncRefusal>
+        =
+        Entry.call "UnixDescriptor.fsync" CallerRequirement.Running caller Shape.answer (tryFsyncIn fd) system
+
+    /// `fsync(2)`: have what has been written to a file reach its storage.
+    ///
+    /// This kernel's machine never loses power, so there is nothing for the call
+    /// to do, and it changes nothing. It answers 0 for a file or a directory,
+    /// however it was opened, and `EINVAL` for a pipe, a socket, an epoll or
+    /// inotify instance and a kqueue. For a device it answers `EINVAL` on Linux
+    /// and 0 on Darwin.
+    ///
+    /// Darwin's `fsync` leaves the bytes in the drive's own cache, and its
+    /// `F_FULLFSYNC`, which does not, is `UnixDescriptor.fcntl`'s to answer.
+    let fsync<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer
+        =
+        tryFsync caller fd system
+        |> Refusal.orRaise "UnixDescriptor.fsync" FileSyncRefusal.kind FileSyncRefusal.describe
 
     /// `tryFlock` once `Entry` has admitted its caller.
     let private tryFlockIn<'Thread, 'Handler, 'Address
@@ -2704,6 +2797,8 @@ module UnixDescriptor =
         | GetStatusFlags
         /// `F_SETFL`.
         | SetStatusFlags
+        /// Darwin's `F_FULLFSYNC`.
+        | FullSync
 
     let private decodeCommand (flavour : SimulatedUnixFlavour) (command : int) : FcntlCommand option =
         match command with
@@ -2714,6 +2809,7 @@ module UnixDescriptor =
         | FcntlNumbering.SetStatusFlags -> Some FcntlCommand.SetStatusFlags
         | command when command = FcntlNumbering.duplicateCloseOnExec flavour ->
             Some (FcntlCommand.DuplicateAtOrAbove true)
+        | FcntlNumbering.DarwinFullSync when flavour = SimulatedUnixFlavour.Darwin -> Some FcntlCommand.FullSync
         | _ -> None
 
     /// The flavour's `O_NONBLOCK`.
@@ -2792,6 +2888,28 @@ module UnixDescriptor =
 
         match decodeCommand flavour command with
         | None -> Error (FcntlRefusal.UnmodelledCommand command)
+        | Some FcntlCommand.FullSync ->
+            // Measured by `docs/probes/fsync`, section F's second answer, on
+            // APFS: as `fsync`, but that a device answers ENODEV, a directory of
+            // devfs ENOTSUP, and what has no vnode EBADF.
+            match description.Target with
+            | OpenFileTarget.File (inode, _)
+            | OpenFileTarget.Directory (inode, _) ->
+                match UnixMachineState.fileSystemOf inode system.Machine with
+                | InodeFileSystem.Devfs -> Ok (SyscallAnswer.Failed UnixError.ENOTSUP, system)
+                | InodeFileSystem.Typed EmulatedFileSystemType.Apfs -> Ok (SyscallAnswer.Completed 0L, system)
+                | InodeFileSystem.Typed (EmulatedFileSystemType.Nfs as fileSystem)
+                | InodeFileSystem.Typed (EmulatedFileSystemType.Tmpfs as fileSystem) ->
+                    Error (FcntlRefusal.FullSync (FileSyncRefusal.UnmeasuredFileSystem fileSystem))
+            | OpenFileTarget.CharacterDevice _ -> Ok (SyscallAnswer.Failed UnixError.ENODEV, system)
+            | OpenFileTarget.Fifo (inode, _) -> ReservedFifo.fail "UnixDescriptor.fcntl" inode
+            | OpenFileTarget.Pipe _
+            | OpenFileTarget.Socket _
+            | OpenFileTarget.Kqueue _ -> Ok (SyscallAnswer.Failed UnixError.EBADF, system)
+            | OpenFileTarget.Epoll _
+            | OpenFileTarget.Inotify _ ->
+                failwith
+                    $"UnixDescriptor.fcntl: fd %d{fd} names an epoll or inotify instance under the Darwin flavour, which has neither (this is a bug in the caller's state construction)."
         | Some FcntlCommand.GetStatusFlags ->
             Ok (SyscallAnswer.Completed (int64 (statusWord platform description)), system)
         | Some FcntlCommand.SetStatusFlags ->
@@ -2915,7 +3033,7 @@ module UnixDescriptor =
 
     /// `fcntl(fd, command, argument)`, for the commands that manage
     /// descriptors and status flags: `F_DUPFD`, `F_DUPFD_CLOEXEC`, `F_GETFD`,
-    /// `F_SETFD`, `F_GETFL` and `F_SETFL`.
+    /// `F_SETFD`, `F_GETFL` and `F_SETFL`; and for Darwin's `F_FULLFSYNC`.
     ///
     /// `command` and `argument` are raw, as a caller of the flavour's libc
     /// passes them, in its `<fcntl.h>` numbering: Linux's `F_DUPFD_CLOEXEC` is
@@ -2942,6 +3060,10 @@ module UnixDescriptor =
     ///   `argument` name the same description, with neither descriptor flag;
     ///   `F_DUPFD_CLOEXEC` gives it `FD_CLOEXEC`. A negative `argument` is
     ///   `EINVAL`.
+    /// - Darwin's `F_FULLFSYNC` answers 0 for a file or a directory on APFS,
+    ///   `ENOTSUP` for a directory of devfs, `ENODEV` for a device, and `EBADF`
+    ///   for a pipe, a socket or a kqueue. As with `fsync`, there is nothing for
+    ///   it to do. It takes no argument, and `argument` is ignored.
     ///
     /// An `F_DUPFD` whose descriptor would lie at or above the bound
     /// (`SimulatedUnixPlatform.descriptorBound`) is refused, after `EBADF` and

@@ -1,0 +1,27 @@
+# fsync.c: Darwin 27.3.0 arm64
+F file-rdwr 0 0
+F file-rdonly 0 0
+F file-wronly 0 0
+F file-unlinked 0 0
+F directory 0 0
+F root 0 0
+F dev 0 ENOTSUP
+F dev-null-rdonly 0 errno19
+F dev-null-wronly 0 errno19
+F dev-null-rdwr 0 errno19
+F dev-zero-rdonly 0 errno19
+F dev-random-rdonly 0 errno19
+F dev-urandom-rdonly 0 errno19
+F pipe-read EINVAL EBADF
+F pipe-write EINVAL EBADF
+F fifo 0 0
+F tcp EINVAL EBADF
+F udp EINVAL EBADF
+F tcp-listening EINVAL EBADF
+F unix-connected EINVAL EBADF
+F kqueue EINVAL EBADF
+F closed EBADF EBADF
+F minus-one EBADF EBADF
+T fsync 0 -
+T F_FULLFSYNC 0 -
+S 55

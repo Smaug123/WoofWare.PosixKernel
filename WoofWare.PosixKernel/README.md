@@ -429,7 +429,7 @@ A `DescriptorAnswer` is the descriptor a call that makes one returns (`Descripto
 | `dup(2)` | `UnixDescriptor.dup (caller : Caller) (fd : int)` | `DescriptorAnswer * UnixSystem` |
 | `dup2(2)` | `UnixDescriptor.dup2 (caller : Caller) (oldFd : int) (newFd : int)` | `DescriptorAnswer * UnixSystem` |
 | `dup3(2)` | `UnixDescriptor.dup3 (caller : Caller) (oldFd : int) (newFd : int) (flags : int)` | `DescriptorAnswer * UnixSystem` |
-| `fcntl(2)`: `F_DUPFD`, `F_DUPFD_CLOEXEC`, `F_GETFD`, `F_SETFD`, `F_GETFL`, `F_SETFL` | `UnixDescriptor.fcntl (caller : Caller) (fd : int) (command : int) (argument : int)` | `SyscallAnswer * UnixSystem` |
+| `fcntl(2)`: `F_DUPFD`, `F_DUPFD_CLOEXEC`, `F_GETFD`, `F_SETFD`, `F_GETFL`, `F_SETFL`, Darwin's `F_FULLFSYNC` | `UnixDescriptor.fcntl (caller : Caller) (fd : int) (command : int) (argument : int)` | `SyscallAnswer * UnixSystem` |
 | `fcntl(F_SETFL)` of `fcntl(F_GETFL)` with `O_NONBLOCK` changed | `UnixDescriptor.setNonBlocking (caller : Caller) (fd : int) (isNonBlocking : bool)` | `SetNonBlockingAnswer * UnixSystem` |
 | `O_NONBLOCK` in `fcntl(F_GETFL)` | `UnixDescriptor.isNonBlocking (caller : Caller) (fd : int)` | `bool option` |
 | `lseek(2)` | `UnixDescriptor.lseek (caller : Caller) (fd : int) (offset : int64) (whence : int)` | `SyscallAnswer * UnixSystem` |
@@ -439,6 +439,7 @@ A `DescriptorAnswer` is the descriptor a call that makes one returns (`Descripto
 | `close(2)` | `UnixDescriptor.close (caller : Caller) (fd : int)` | `SyscallAnswer * UnixSystem` |
 | `ioctl(FIONREAD)` | `UnixDescriptor.bytesAvailable (caller : Caller) (fd : int) (destination : UserBuffer)` | `BytesAvailableAnswer * UnixSystem` |
 | `ioctl(FICLONE)` | `UnixDescriptor.fileClone (caller : Caller) (destination : int) (source : int)` | `SyscallAnswer * UnixSystem` |
+| `fsync(2)` | `UnixDescriptor.fsync (caller : Caller) (fd : int)` | `SyscallAnswer` |
 | `tcgetattr(3)`, `isatty(3)` | `UnixDescriptor.terminalAttributes (caller : Caller) (fd : int)` | `TerminalAttributesAnswer` |
 
 #### Paths and their files

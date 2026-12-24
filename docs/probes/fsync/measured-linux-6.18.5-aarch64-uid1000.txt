@@ -1,0 +1,27 @@
+# fsync.c: Linux 6.18.5 aarch64
+F file-rdwr 0
+F file-rdonly 0
+F file-wronly 0
+F file-unlinked 0
+F directory 0
+F root 0
+F dev 0
+F dev-null-rdonly EINVAL
+F dev-null-wronly EINVAL
+F dev-null-rdwr EINVAL
+F dev-zero-rdonly EINVAL
+F dev-random-rdonly EINVAL
+F dev-urandom-rdonly EINVAL
+F pipe-read EINVAL
+F pipe-write EINVAL
+F fifo EINVAL
+F tcp EINVAL
+F udp EINVAL
+F tcp-listening EINVAL
+F unix-connected EINVAL
+F epoll EINVAL
+F inotify EINVAL
+F closed EBADF
+F minus-one EBADF
+T fsync 0 -
+S 55
