@@ -198,7 +198,7 @@ module TestStepOracle =
             |> Result.mapError SyscallRefusal.FStatFs
         | Syscall.GetCwd (destination, capacity) ->
             UnixPathResolution.tryGetcwd caller destination capacity system
-            |> Result.map SteppedCall.GetCwd
+            |> Result.map (fun (answer, system) -> SteppedCall.GetCwd (answer, system))
             |> Result.mapError SyscallRefusal.GetCwd
         | Syscall.ChDir path ->
             UnixPathResolution.tryChdir caller path system

@@ -192,62 +192,6 @@ type SimulatedUnixPlatform =
 
         this.Release |> Seq.fold (fun acc c -> acc * 31 + int c) fields
 
-/// What `getcwd(3)` answers when the current directory has been *removed* — so
-/// there is no path to report — and how small a buffer can still change that
-/// answer.
-///
-/// `UnixPathResolution.getcwd` already applies this rule; a client reads it
-/// only to learn what the kernel will do (see "Flavours and divergence from
-/// host platforms" in the README).
-///
-/// Measured on
-/// both with the cwd removed out from under the process, sweeping the size from
-/// 1 past the length of the path that used to be there: a zero-length buffer is
-/// EINVAL everywhere (libc's own `getcwd(3)` guard, before the kernel is asked),
-/// and everything else splits on the *first byte* only.
-[<RequireQualifiedAccess>]
-type GetCwdOrphanAnswer =
-    /// ENOENT whatever the size. Linux's `sys_getcwd` builds the path, fails
-    /// because it is disconnected, and never reaches the length comparison —
-    /// measured ENOENT at every size from 1 up.
-    | AlwaysDetached
-    /// ENOENT unless the buffer cannot hold even `"/"` and a terminator, which
-    /// is ERANGE. Darwin's `getcwd(3)` builds the path from the root downwards,
-    /// so it needs those two bytes before it can start; measured, size 1 is
-    /// ERANGE and *every* larger size is ENOENT — including sizes far below the
-    /// length of the path that used to be there. It is a minimum, not a
-    /// comparison against a path that no longer exists.
-    ///
-    /// **This flavour's failing `getcwd` scribbles on the caller's buffer, and
-    /// this library does not reproduce what it leaves.** `GetCwdAnswer.Failed`
-    /// carries an errno and says nothing about the destination's contents; the
-    /// errno itself is exact. Measured by sweeping the capacity with the
-    /// destination prefilled `0xAA` and reporting every byte that changed:
-    ///
-    /// * orphaned, capacity 1: nothing written, ERANGE;
-    /// * orphaned, 2 ≤ capacity < PATH_MAX: a NUL at the buffer's *last* byte;
-    /// * orphaned, capacity ≥ PATH_MAX: that NUL, and the stale path at offset
-    ///   0 as well;
-    /// * intact but the path does not fit: a *suffix* of the path, filled
-    ///   backwards from the last byte — 976 bytes at offsets 48..1023 for a
-    ///   1418-byte path in a 1024-byte buffer — and ERANGE.
-    ///
-    /// That last shape is BSD `getcwd(3)` assembling the path backwards from
-    /// the end of the buffer and moving it to the front once it fits, so the
-    /// residue is a function of libc's internal progress rather than of
-    /// anything a kernel decides. Reproducing it faithfully means reproducing
-    /// that algorithm, including which of its paths a given capacity takes;
-    /// reproducing it approximately means inventing bytes a process can read.
-    /// So this library reports the errno and leaves the buffer alone, a
-    /// divergence only a caller that reads the destination after a NULL return
-    /// could see — recorded in
-    /// https://github.com/Smaug123/WoofWare.PawPrint/blob/6b4aeb4fce455e8c187157ce020d1058fb0821bf/docs/divergences.md
-    /// rather than left to be discovered.
-    ///
-    /// Linux writes nothing on any failure path at any capacity, which is why
-    /// only this case needs the note.
-    | ShortestPathFirst
-
 /// What an unwritable destination does to a `getcwd(3)` that has got as far as
 /// storing into it — which is a question about *where the bytes are copied*,
 /// and so splits by flavour rather than by kernel behaviour.
@@ -677,13 +621,6 @@ module SimulatedUnixPlatform =
         match flavour platform with
         | SimulatedUnixFlavour.Linux -> SignalNumbering.Linux
         | SimulatedUnixFlavour.Darwin -> SignalNumbering.Darwin
-
-    /// What this platform's `getcwd(3)` reports for a removed current directory.
-    /// See `GetCwdOrphanAnswer`.
-    let getCwdOrphanAnswer (platform : SimulatedUnixPlatform) : GetCwdOrphanAnswer =
-        match flavour platform with
-        | SimulatedUnixFlavour.Linux -> GetCwdOrphanAnswer.AlwaysDetached
-        | SimulatedUnixFlavour.Darwin -> GetCwdOrphanAnswer.ShortestPathFirst
 
     /// What this platform's `getcwd(3)` does with a destination it cannot write.
     /// See `GetCwdDestinationFault`.

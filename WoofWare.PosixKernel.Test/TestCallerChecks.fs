@@ -419,7 +419,7 @@ module TestCallerChecks =
                 "UnixPathResolution.getcwd"
                 (fun caller system ->
                     UnixPathResolution.getcwd caller (UserBuffer.Mapped ()) 4096UL system
-                    |> ignore<GetCwdAnswer>
+                    |> ignore<GetCwdAnswer * UnixSystem<int, string, unit>>
                 )
             running
                 "UnixPathResolution.chdir"
