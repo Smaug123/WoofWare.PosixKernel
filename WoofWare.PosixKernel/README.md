@@ -440,6 +440,8 @@ A `DescriptorAnswer` is the descriptor a call that makes one returns (`Descripto
 | `ioctl(FIONREAD)` | `UnixDescriptor.bytesAvailable (caller : Caller) (fd : int) (destination : UserBuffer)` | `BytesAvailableAnswer * UnixSystem` |
 | `ioctl(FICLONE)` | `UnixDescriptor.fileClone (caller : Caller) (destination : int) (source : int)` | `SyscallAnswer * UnixSystem` |
 | `fcntl(2)`: Linux's `F_SETLK` | `UnixDescriptor.setRecordLock (caller : Caller) (fd : int) (lock : RecordLockPointer)` | `SyscallAnswer * UnixSystem` |
+| Linux's `fallocate(2)` | `UnixDescriptor.fallocate (caller : Caller) (fd : int) (mode : int) (offset : int64) (length : int64)` | `SyscallAnswer * UnixSystem` |
+| Darwin's `fcntl(2)` with `F_PREALLOCATE` | `UnixDescriptor.preallocate (caller : Caller) (fd : int) (length : int64)` | `SyscallAnswer * UnixSystem` |
 | `fsync(2)` | `UnixDescriptor.fsync (caller : Caller) (fd : int)` | `SyscallAnswer` |
 | `tcgetattr(3)`, `isatty(3)` | `UnixDescriptor.terminalAttributes (caller : Caller) (fd : int)` | `TerminalAttributesAnswer` |
 

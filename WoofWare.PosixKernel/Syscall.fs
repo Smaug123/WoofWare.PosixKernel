@@ -776,6 +776,11 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
     | FSync of fd : int
     /// `fcntl(2)` with `F_SETLK`.
     | SetRecordLock of fd : int * lock : RecordLockPointer
+    /// Linux's `fallocate(2)`.
+    | FAllocate of fd : int * mode : int * offset : int64 * length : int64
+    /// Darwin's `fcntl(2)` with `F_PREALLOCATE`, as
+    /// `UnixDescriptor.preallocate` makes it.
+    | Preallocate of fd : int * length : int64
 
 /// What `UnixSystem.step` answers for a `Syscall.Nanosleep`: what
 /// `SteppedCall.Nanosleep` holds.
@@ -1176,6 +1181,10 @@ type SteppedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Hand
     | FSync of answer : SyscallAnswer
     /// `fcntl(2)` with `F_SETLK`.
     | SetRecordLock of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
+    /// Linux's `fallocate(2)`.
+    | FAllocate of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
+    /// Darwin's `fcntl(2)` with `F_PREALLOCATE`.
+    | Preallocate of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
 
 [<RequireQualifiedAccess>]
 module SteppedCall =
@@ -1288,6 +1297,8 @@ module SteppedCall =
         | SteppedCall.SetGroups (_, system)
         | SteppedCall.SetEUid (_, system)
         | SteppedCall.SetRecordLock (_, system)
+        | SteppedCall.FAllocate (_, system)
+        | SteppedCall.Preallocate (_, system)
         | SteppedCall.Spawn (_, system)
         | SteppedCall.ExitGroup (_, system)
         | SteppedCall.Futex (_, system) -> system

@@ -2262,6 +2262,57 @@ module VirtualFileSystem =
 
         Ok (mutation vfs after changes)
 
+    /// The regular file at `inode` with storage reserved as `reserve` says, by a
+    /// caller with `credentials`, who loses it the set-ID bits a write would
+    /// under `rule`, if there is one. `mtime` and `ctime` move to `now`, and the
+    /// bytes the file holds do not change.
+    ///
+    /// Partial in the inode as `writeFile` is.
+    ///
+    /// Reports what a write does: `FsChange.ContentChanged`, preceded by
+    /// `AttributesChanged` when the call stripped a set-ID bit.
+    let internal reserveFile
+        (inode : InodeNumber)
+        (reserve : FileContents -> FileContents)
+        (rule : SetGroupIdOnWrite option)
+        (credentials : Credentials)
+        (now : UnixTimestamp)
+        (vfs : VirtualFileSystem)
+        : VfsMutation
+        =
+        match Map.tryFind inode vfs.Inodes with
+        | Some ({
+                    Content = InodeContent.RegularFile (contents, permissions)
+                } as entry) ->
+            let stripped =
+                match rule with
+                | None -> permissions
+                | Some rule ->
+                    PermissionBits.afterContentChangingWrite rule (Standing.toward credentials entry.Owner) permissions
+
+            let after =
+                { vfs with
+                    Inodes =
+                        Map.add
+                            inode
+                            { entry with
+                                Content = InodeContent.RegularFile (reserve contents, stripped)
+                                Times = InodeTimes.contentsChangedAt now entry.Times
+                            }
+                            vfs.Inodes
+                }
+
+            let changes =
+                if stripped = permissions then
+                    [ FsChange.ContentChanged inode ]
+                else
+                    [ FsChange.AttributesChanged inode ; FsChange.ContentChanged inode ]
+
+            mutation vfs after changes
+        | found ->
+            failwith
+                $"VirtualFileSystem.reserveFile: inode %O{inode} is %A{found |> Option.map (fun entry -> entry.Content)}, where only a regular file's descriptor permits writing and reaches this (this is a bug in the caller)."
+
     /// What a write of `count` bytes at `offset` into the regular file at
     /// `inode`, by a writer with `credentials`, does before it answers EFAULT
     /// because its copy from the caller's buffer faulted at the first byte:

@@ -110,6 +110,8 @@ type internal SyscallRefusal<'Thread, 'Address> =
     | SetEUid of SetIdsRefusal
     | FSync of FileSyncRefusal
     | SetRecordLock of RecordLockRefusal
+    | FAllocate of AllocationRefusal
+    | Preallocate of AllocationRefusal
     | Spawn of SpawnRefusal<'Thread>
     | ExitThread of ThreadExitRefusal<'Thread>
     | ExitGroup of ProcessEndRefusal
@@ -230,6 +232,8 @@ module internal SyscallRefusal =
         | SyscallRefusal.SetEUid refusal -> $"seteuid: %s{SetIdsRefusal.describe refusal}"
         | SyscallRefusal.FSync refusal -> $"fsync: %s{FileSyncRefusal.describe refusal}"
         | SyscallRefusal.SetRecordLock refusal -> $"fcntl(F_SETLK): %s{RecordLockRefusal.describe refusal}"
+        | SyscallRefusal.FAllocate refusal -> $"fallocate: %s{AllocationRefusal.describe refusal}"
+        | SyscallRefusal.Preallocate refusal -> $"fcntl(F_PREALLOCATE): %s{AllocationRefusal.describe refusal}"
         | SyscallRefusal.Spawn refusal -> $"clone(CLONE_THREAD): %s{SpawnRefusal.describe refusal}"
         | SyscallRefusal.ExitThread refusal -> $"exit: %s{ThreadExitRefusal.describe refusal}"
         | SyscallRefusal.ExitGroup refusal -> $"exit_group: %s{ProcessEndRefusal.describe refusal}"
@@ -344,6 +348,8 @@ module internal SyscallRefusal =
         | SyscallRefusal.SetEUid inner -> SetIdsRefusal.kind inner
         | SyscallRefusal.FSync inner -> FileSyncRefusal.kind inner
         | SyscallRefusal.SetRecordLock inner -> RecordLockRefusal.kind inner
+        | SyscallRefusal.FAllocate inner -> AllocationRefusal.kind inner
+        | SyscallRefusal.Preallocate inner -> AllocationRefusal.kind inner
         | SyscallRefusal.Spawn inner -> SpawnRefusal.kind inner
         | SyscallRefusal.ExitThread inner -> ThreadExitRefusal.kind inner
         | SyscallRefusal.ExitGroup inner -> ProcessEndRefusal.kind inner
@@ -2394,6 +2400,14 @@ module UnixSystem =
             UnixDescriptor.trySetRecordLock caller fd lock system
             |> Result.map SteppedCall.SetRecordLock
             |> Result.mapError SyscallRefusal.SetRecordLock
+        | Syscall.FAllocate (fd, mode, offset, length) ->
+            UnixDescriptor.tryFallocate caller fd mode offset length system
+            |> Result.map SteppedCall.FAllocate
+            |> Result.mapError SyscallRefusal.FAllocate
+        | Syscall.Preallocate (fd, length) ->
+            UnixDescriptor.tryPreallocate caller fd length system
+            |> Result.map SteppedCall.Preallocate
+            |> Result.mapError SyscallRefusal.Preallocate
         | Syscall.Spawn (child, cpu) ->
             UnixThreadLifecycle.trySpawn caller child cpu system
             |> Result.map SteppedCall.Spawn

@@ -29,6 +29,9 @@ module TestFileContents =
         /// A truncation to whatever length the file has, which a generated
         /// `Truncate` would rarely hit.
         | TruncateInPlace
+        /// Storage given to the first `length` bytes, which is positive, whether
+        /// or not the file is that long.
+        | Reserve of length : int64
 
         override this.ToString () : string =
             match this with
@@ -37,8 +40,9 @@ module TestFileContents =
             | Op.Truncate length -> $"Truncate %d{length}"
             | Op.FaultedWrite offset -> $"FaultedWrite %d{offset}"
             | Op.TruncateInPlace -> "TruncateInPlace"
+            | Op.Reserve length -> $"Reserve %d{length}"
 
-    /// The model: the bytes, and which pages hold data.
+    /// The model: the bytes, and which pages the file has storage for.
     type private Model =
         {
             Bytes : byte[]
@@ -78,9 +82,18 @@ module TestFileContents =
             // a page allocated past the end, as `FaultedWrite` can leave one.
             {
                 Bytes = Array.init length (fun i -> if i < model.Bytes.Length then model.Bytes.[i] else 0uy)
-                Held = model.Held |> Set.filter (fun index -> index * int64 page < int64 length)
+                Held =
+                    // A file that grows keeps what it was given past its old end.
+                    if length > model.Bytes.Length then
+                        model.Held
+                    else
+                        model.Held |> Set.filter (fun index -> index * int64 page < int64 length)
             }
         | Op.TruncateInPlace -> applyModel model (Op.Truncate (int64 model.Bytes.Length))
+        | Op.Reserve length ->
+            { model with
+                Held = Set.union model.Held (pagesCovering 0L length)
+            }
         | Op.FaultedWrite offset ->
             let length = max model.Bytes.Length (int offset)
 
@@ -102,6 +115,7 @@ module TestFileContents =
 
             FileContents.allocatePage offset contents
         | Op.TruncateInPlace -> FileContents.truncate (FileContents.length contents) contents
+        | Op.Reserve length -> FileContents.reserve length contents
 
     /// A position near a page boundary, near the start, or anywhere in the
     /// first few pages, so that every way a range can sit across a boundary
@@ -148,6 +162,7 @@ module TestFileContents =
                 1, position |> Gen.map Op.Truncate
                 1, position |> Gen.map Op.FaultedWrite
                 1, Gen.constant Op.TruncateInPlace
+                1, position |> Gen.map (fun length -> Op.Reserve (max 1L length))
             ]
 
     let private caseGen : Gen<byte[] * Op list> =
@@ -164,7 +179,11 @@ module TestFileContents =
         FileContents.invariantViolation contents = None
         && FileContents.length contents = int64 model.Bytes.Length
         && bytesOf contents = model.Bytes
-        && Set.ofList (FileContents.heldPages contents) = model.Held
+        && FileContents.heldPageCount contents = int64 model.Held.Count
+        // A page reserved is storage that holds no data, until it is written to.
+        && Set.isSubset (Set.ofList (FileContents.heldPages contents)) model.Held
+        && (FileContents.isReserved contents
+            || Set.ofList (FileContents.heldPages contents) = model.Held)
 
     [<Test>]
     let ``every write and truncation agrees with the naive model`` () : unit =

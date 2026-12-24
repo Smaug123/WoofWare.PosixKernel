@@ -204,6 +204,12 @@ module TestCallerChecks =
                     |> ignore
                 )
             running
+                "UnixDescriptor.fallocate"
+                (fun caller system -> UnixDescriptor.fallocate caller 0 1 0L 1L system |> ignore)
+            running
+                "UnixDescriptor.preallocate"
+                (fun caller system -> UnixDescriptor.preallocate caller 0 1L system |> ignore)
+            running
                 "UnixPipe.pipe2"
                 (fun caller system -> UnixPipe.pipe2 caller 0 (UserBuffer.Mapped ()) system |> ignore)
             finishing
