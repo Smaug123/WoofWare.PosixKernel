@@ -72,6 +72,7 @@
     <Compile Include="FinishOracle.fs" />
     <Compile Include="ForgedConnection.fs" />
     <Compile Include="FcntlWorld.fs" />
+    <Compile Include="EveryDescriptor.fs" />
     <Compile Include="PendingSignal.fs" />
     <Compile Include="HandlerFrames.fs" />
     <Compile Include="Interruptible.fs" />
@@ -340,6 +341,7 @@
     <Compile Include="KeventWorld.fs" />
     <Compile Include="TestSocketType.fs" />
     <Compile Include="TestLayouts.fs" />
+    <Compile Include="TestFSync.fs" />
     <Compile Include="TestDispositionBeforeReturn.fs" />
     <Compile Include="TestFirstWake.fs" />
     <Compile Include="TestKeventMeasured.fs" />
@@ -764,6 +766,8 @@
     <EmbeddedResource Include="..\docs\probes\socket-type\measured-linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.socket-type.linux.txt" />
     <EmbeddedResource Include="..\docs\probes\layouts\measured-darwin-27.3.txt" LogicalName="WoofWare.PosixKernel.Test.layouts.darwin.txt" />
     <EmbeddedResource Include="..\docs\probes\layouts\measured-linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.layouts.linux.txt" />
+    <EmbeddedResource Include="..\docs\probes\fsync\measured-darwin-27.3-uid501.txt" LogicalName="WoofWare.PosixKernel.Test.fsync.darwin.txt" />
+    <EmbeddedResource Include="..\docs\probes\fsync\measured-linux-6.18.5-aarch64-uid1000.txt" LogicalName="WoofWare.PosixKernel.Test.fsync.linux.txt" />
     <EmbeddedResource Include="..\docs\probes\getcwd\measured-darwin-27.3-uid501.txt" LogicalName="WoofWare.PosixKernel.Test.getcwd.darwin.txt" />
     <EmbeddedResource Include="..\docs\probes\getcwd\measured-linux-6.18.5-aarch64-uid1000.txt" LogicalName="WoofWare.PosixKernel.Test.getcwd.linux.txt" />
     <EmbeddedResource Include="..\docs\plans\2026-08-23-posix-kernel-extraction\readlinkat-empty-path.linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.readlinkatEmptyPath.linux.txt" />

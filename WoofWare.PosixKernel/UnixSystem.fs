@@ -108,6 +108,7 @@ type internal SyscallRefusal<'Thread, 'Address> =
     | SetResGid of SetIdsRefusal
     | SetGroups of SetGroupsRefusal
     | SetEUid of SetIdsRefusal
+    | FSync of FileSyncRefusal
     | Spawn of SpawnRefusal<'Thread>
     | ExitThread of ThreadExitRefusal<'Thread>
     | ExitGroup of ProcessEndRefusal
@@ -226,6 +227,7 @@ module internal SyscallRefusal =
         | SyscallRefusal.SetResGid refusal -> $"setresgid: %s{SetIdsRefusal.describe refusal}"
         | SyscallRefusal.SetGroups refusal -> $"setgroups: %s{SetGroupsRefusal.describe refusal}"
         | SyscallRefusal.SetEUid refusal -> $"seteuid: %s{SetIdsRefusal.describe refusal}"
+        | SyscallRefusal.FSync refusal -> $"fsync: %s{FileSyncRefusal.describe refusal}"
         | SyscallRefusal.Spawn refusal -> $"clone(CLONE_THREAD): %s{SpawnRefusal.describe refusal}"
         | SyscallRefusal.ExitThread refusal -> $"exit: %s{ThreadExitRefusal.describe refusal}"
         | SyscallRefusal.ExitGroup refusal -> $"exit_group: %s{ProcessEndRefusal.describe refusal}"
@@ -338,6 +340,7 @@ module internal SyscallRefusal =
         | SyscallRefusal.SetResGid inner -> SetIdsRefusal.kind inner
         | SyscallRefusal.SetGroups inner -> SetGroupsRefusal.kind inner
         | SyscallRefusal.SetEUid inner -> SetIdsRefusal.kind inner
+        | SyscallRefusal.FSync inner -> FileSyncRefusal.kind inner
         | SyscallRefusal.Spawn inner -> SpawnRefusal.kind inner
         | SyscallRefusal.ExitThread inner -> ThreadExitRefusal.kind inner
         | SyscallRefusal.ExitGroup inner -> ProcessEndRefusal.kind inner
@@ -2374,6 +2377,10 @@ module UnixSystem =
             UnixCredentials.trySeteuid caller effective system
             |> Result.map SteppedCall.SetEUid
             |> Result.mapError SyscallRefusal.SetEUid
+        | Syscall.FSync fd ->
+            UnixDescriptor.tryFsync caller fd system
+            |> Result.map SteppedCall.FSync
+            |> Result.mapError SyscallRefusal.FSync
         | Syscall.Spawn (child, cpu) ->
             UnixThreadLifecycle.trySpawn caller child cpu system
             |> Result.map SteppedCall.Spawn

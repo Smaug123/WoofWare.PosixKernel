@@ -133,6 +133,7 @@ module TestSyscall =
             "UnixCredentials.setresgid", "SetResGid"
             "UnixCredentials.setgroups", "SetGroups"
             "UnixCredentials.seteuid", "SetEUid"
+            "UnixDescriptor.fsync", "FSync"
             "UnixThreadLifecycle.spawn", "Spawn"
             "UnixThreadLifecycle.exitThread", "ExitThread"
             "UnixThreadLifecycle.exitGroup", "ExitGroup"
@@ -299,6 +300,7 @@ module TestSyscall =
             "SetResGid"
             "SetGroups"
             "SetEUid"
+            "FSync"
             "Spawn"
             "ExitThread"
             "ExitGroup"
@@ -374,7 +376,7 @@ module TestSyscall =
         let cases = caseOfFunction |> List.map snd
 
         cases |> List.distinct |> shouldEqual cases
-        List.length cases |> shouldEqual 117
+        List.length cases |> shouldEqual 118
         List.length reserved |> shouldEqual 8
 
         Set.intersect (Set.ofList cases) (Set.ofList reserved) |> shouldEqual Set.empty
@@ -382,7 +384,7 @@ module TestSyscall =
         Set.union (Set.ofList cases) (Set.ofList reserved)
         |> shouldEqual (Set.ofList syscallCaseNames)
 
-        List.length syscallCaseNames |> shouldEqual 125
+        List.length syscallCaseNames |> shouldEqual 126
 
     [<Test>]
     let ``SteppedCall's cases are Syscall's, in the same order`` () : unit =

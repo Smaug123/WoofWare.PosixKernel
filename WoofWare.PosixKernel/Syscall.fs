@@ -772,6 +772,8 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
     /// `seteuid(3)`, as `UnixCredentials.seteuid` makes it. `effective` is raw:
     /// what `(uid_t)-1` does is behaviour this kernel models per flavour.
     | SetEUid of effective : uint32
+    /// `fsync(2)`.
+    | FSync of fd : int
 
 /// What `UnixSystem.step` answers for a `Syscall.Nanosleep`: what
 /// `SteppedCall.Nanosleep` holds.
@@ -1168,6 +1170,8 @@ type SteppedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Hand
     | ProcPidFdSocketInfo of answer : ProcSocketInfoAnswer
     /// What `UnixCredentials.seteuid` answers.
     | SetEUid of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
+    /// `fsync(2)`.
+    | FSync of answer : SyscallAnswer
 
 [<RequireQualifiedAccess>]
 module SteppedCall =
@@ -1292,6 +1296,7 @@ module SteppedCall =
         | SteppedCall.PthreadKill fate -> ofFate fate
         | SteppedCall.PosixFAdvise _
         | SteppedCall.TerminalAttributes _
+        | SteppedCall.FSync _
         | SteppedCall.GetEffectiveUserId _
         | SteppedCall.GetEffectiveGroupId _
         | SteppedCall.GetGroups _

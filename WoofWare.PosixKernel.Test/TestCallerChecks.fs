@@ -195,6 +195,9 @@ module TestCallerChecks =
                     |> ignore<TerminalAttributesAnswer>
                 )
             running
+                "UnixDescriptor.fsync"
+                (fun caller system -> UnixDescriptor.fsync caller 0 system |> ignore<SyscallAnswer>)
+            running
                 "UnixPipe.pipe2"
                 (fun caller system -> UnixPipe.pipe2 caller 0 (UserBuffer.Mapped ()) system |> ignore)
             finishing
