@@ -644,6 +644,10 @@ module TestStepOracle =
             UnixCredentials.trySetgroups caller size words system
             |> Result.map SteppedCall.SetGroups
             |> Result.mapError SyscallRefusal.SetGroups
+        | Syscall.SetEUid effective ->
+            UnixCredentials.trySeteuid caller effective system
+            |> Result.map SteppedCall.SetEUid
+            |> Result.mapError SyscallRefusal.SetEUid
         | Syscall.Spawn (child, cpu) ->
             UnixThreadLifecycle.trySpawn caller child cpu system
             |> Result.map SteppedCall.Spawn
@@ -2229,6 +2233,9 @@ module TestStepOracle =
                     else
                         Syscall.SetGroups (List.length words, GroupListWords.Readable words)
             }
+            "SetEUid",
+            Gen.oneof [ Gen.elements [ 0u ; 501u ; 1000u ; UInt32.MaxValue ] ; CredentialsGen.rawId ]
+            |> Gen.map Syscall.SetEUid
             "Spawn",
             Gen.zip (Gen.elements [ 1 ; 2 ; 2 ; 0 ]) (Gen.elements [ CpuId 0 ; CpuId 0 ; CpuId 1 ; CpuId 64 ])
             |> Gen.map Syscall.Spawn

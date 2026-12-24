@@ -5555,7 +5555,7 @@ WoofWare.PosixKernel.StartingPointRules.get_NonDirectory [method]: unit -> WoofW
 WoofWare.PosixKernel.StartingPointRules.NonDirectory [property]: [read-only] WoofWare.PosixKernel.NonDirectoryDescriptorRule
 WoofWare.PosixKernel.SteppedCall inherit obj
 WoofWare.PosixKernel.SteppedCall.system [static method]: WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.SteppedCall`3 inherit obj - union type with 124 cases
+WoofWare.PosixKernel.SteppedCall`3 inherit obj - union type with 125 cases
 WoofWare.PosixKernel.SteppedCall`3+Accept inherit WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3+Accept.get_outcome [method]: unit -> WoofWare.PosixKernel.AcceptOutcome
 WoofWare.PosixKernel.SteppedCall`3+Accept.get_system [method]: unit -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
@@ -5982,6 +5982,11 @@ WoofWare.PosixKernel.SteppedCall`3+SendMsg.get_fate [method]: unit -> WoofWare.P
 WoofWare.PosixKernel.SteppedCall`3+SendTo inherit WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3+SendTo.fate [property]: [read-only] WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3+SendTo.get_fate [method]: unit -> WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.SteppedCall`3+SetEUid inherit WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.SteppedCall`3+SetEUid.answer [property]: [read-only] WoofWare.PosixKernel.SyscallAnswer
+WoofWare.PosixKernel.SteppedCall`3+SetEUid.get_answer [method]: unit -> WoofWare.PosixKernel.SyscallAnswer
+WoofWare.PosixKernel.SteppedCall`3+SetEUid.get_system [method]: unit -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.SteppedCall`3+SetEUid.system [property]: [read-only] WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3+SetGroups inherit WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3+SetGroups.answer [property]: [read-only] WoofWare.PosixKernel.SyscallAnswer
 WoofWare.PosixKernel.SteppedCall`3+SetGroups.get_answer [method]: unit -> WoofWare.PosixKernel.SyscallAnswer
@@ -6167,6 +6172,7 @@ WoofWare.PosixKernel.SteppedCall`3+Tags.Select [static field]: int = 74
 WoofWare.PosixKernel.SteppedCall`3+Tags.Send [static field]: int = 57
 WoofWare.PosixKernel.SteppedCall`3+Tags.SendMsg [static field]: int = 59
 WoofWare.PosixKernel.SteppedCall`3+Tags.SendTo [static field]: int = 58
+WoofWare.PosixKernel.SteppedCall`3+Tags.SetEUid [static field]: int = 124
 WoofWare.PosixKernel.SteppedCall`3+Tags.SetGroups [static field]: int = 111
 WoofWare.PosixKernel.SteppedCall`3+Tags.SetResGid [static field]: int = 110
 WoofWare.PosixKernel.SteppedCall`3+Tags.SetResUid [static field]: int = 109
@@ -6319,6 +6325,7 @@ WoofWare.PosixKernel.SteppedCall`3.get_IsSelect [method]: unit -> bool
 WoofWare.PosixKernel.SteppedCall`3.get_IsSend [method]: unit -> bool
 WoofWare.PosixKernel.SteppedCall`3.get_IsSendMsg [method]: unit -> bool
 WoofWare.PosixKernel.SteppedCall`3.get_IsSendTo [method]: unit -> bool
+WoofWare.PosixKernel.SteppedCall`3.get_IsSetEUid [method]: unit -> bool
 WoofWare.PosixKernel.SteppedCall`3.get_IsSetGroups [method]: unit -> bool
 WoofWare.PosixKernel.SteppedCall`3.get_IsSetResGid [method]: unit -> bool
 WoofWare.PosixKernel.SteppedCall`3.get_IsSetResUid [method]: unit -> bool
@@ -6444,6 +6451,7 @@ WoofWare.PosixKernel.SteppedCall`3.IsSelect [property]: [read-only] bool
 WoofWare.PosixKernel.SteppedCall`3.IsSend [property]: [read-only] bool
 WoofWare.PosixKernel.SteppedCall`3.IsSendMsg [property]: [read-only] bool
 WoofWare.PosixKernel.SteppedCall`3.IsSendTo [property]: [read-only] bool
+WoofWare.PosixKernel.SteppedCall`3.IsSetEUid [property]: [read-only] bool
 WoofWare.PosixKernel.SteppedCall`3.IsSetGroups [property]: [read-only] bool
 WoofWare.PosixKernel.SteppedCall`3.IsSetResGid [property]: [read-only] bool
 WoofWare.PosixKernel.SteppedCall`3.IsSetResUid [property]: [read-only] bool
@@ -6568,6 +6576,7 @@ WoofWare.PosixKernel.SteppedCall`3.NewSelect [static method]: WoofWare.PosixKern
 WoofWare.PosixKernel.SteppedCall`3.NewSend [static method]: WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3.NewSendMsg [static method]: WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3.NewSendTo [static method]: WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.SteppedCall`3.NewSetEUid [static method]: (WoofWare.PosixKernel.SyscallAnswer, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3.NewSetGroups [static method]: (WoofWare.PosixKernel.SyscallAnswer, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3.NewSetResGid [static method]: (WoofWare.PosixKernel.SyscallAnswer, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3.NewSetResUid [static method]: (WoofWare.PosixKernel.SyscallAnswer, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
@@ -6682,7 +6691,7 @@ WoofWare.PosixKernel.SymlinkTargetModule.toByteString [static method]: WoofWare.
 WoofWare.PosixKernel.SymlinkTargetModule.toEscaped [static method]: WoofWare.PosixKernel.SymlinkTarget -> string
 WoofWare.PosixKernel.SymlinkTargetModule.toUnixPath [static method]: WoofWare.PosixKernel.SymlinkTarget -> WoofWare.PosixKernel.UnixPath
 WoofWare.PosixKernel.SymlinkTargetModule.tryToString [static method]: WoofWare.PosixKernel.SymlinkTarget -> string option
-WoofWare.PosixKernel.Syscall`3 inherit obj, implements WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address> System.IEquatable, System.Collections.IStructuralEquatable - union type with 124 cases
+WoofWare.PosixKernel.Syscall`3 inherit obj, implements WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address> System.IEquatable, System.Collections.IStructuralEquatable - union type with 125 cases
 WoofWare.PosixKernel.Syscall`3+Accept inherit WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3+Accept.declaredLength [property]: [read-only] System.UInt32 option
 WoofWare.PosixKernel.Syscall`3+Accept.destination [property]: [read-only] 'Address WoofWare.PosixKernel.UserBuffer
@@ -7274,6 +7283,9 @@ WoofWare.PosixKernel.Syscall`3+SendTo.get_declaredLength [method]: unit -> Syste
 WoofWare.PosixKernel.Syscall`3+SendTo.get_destination [method]: unit -> WoofWare.PosixKernel.CopiedArgument<'Address, System.Byte System.Collections.Immutable.ImmutableArray>
 WoofWare.PosixKernel.Syscall`3+SendTo.get_fd [method]: unit -> int
 WoofWare.PosixKernel.Syscall`3+SendTo.get_flags [method]: unit -> int
+WoofWare.PosixKernel.Syscall`3+SetEUid inherit WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.Syscall`3+SetEUid.effective [property]: [read-only] System.UInt32
+WoofWare.PosixKernel.Syscall`3+SetEUid.get_effective [method]: unit -> System.UInt32
 WoofWare.PosixKernel.Syscall`3+SetGroups inherit WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3+SetGroups.get_size [method]: unit -> int
 WoofWare.PosixKernel.Syscall`3+SetGroups.get_words [method]: unit -> WoofWare.PosixKernel.GroupListWords
@@ -7474,6 +7486,7 @@ WoofWare.PosixKernel.Syscall`3+Tags.Select [static field]: int = 74
 WoofWare.PosixKernel.Syscall`3+Tags.Send [static field]: int = 57
 WoofWare.PosixKernel.Syscall`3+Tags.SendMsg [static field]: int = 59
 WoofWare.PosixKernel.Syscall`3+Tags.SendTo [static field]: int = 58
+WoofWare.PosixKernel.Syscall`3+Tags.SetEUid [static field]: int = 124
 WoofWare.PosixKernel.Syscall`3+Tags.SetGroups [static field]: int = 111
 WoofWare.PosixKernel.Syscall`3+Tags.SetResGid [static field]: int = 110
 WoofWare.PosixKernel.Syscall`3+Tags.SetResUid [static field]: int = 109
@@ -7636,6 +7649,7 @@ WoofWare.PosixKernel.Syscall`3.get_IsSelect [method]: unit -> bool
 WoofWare.PosixKernel.Syscall`3.get_IsSend [method]: unit -> bool
 WoofWare.PosixKernel.Syscall`3.get_IsSendMsg [method]: unit -> bool
 WoofWare.PosixKernel.Syscall`3.get_IsSendTo [method]: unit -> bool
+WoofWare.PosixKernel.Syscall`3.get_IsSetEUid [method]: unit -> bool
 WoofWare.PosixKernel.Syscall`3.get_IsSetGroups [method]: unit -> bool
 WoofWare.PosixKernel.Syscall`3.get_IsSetResGid [method]: unit -> bool
 WoofWare.PosixKernel.Syscall`3.get_IsSetResUid [method]: unit -> bool
@@ -7769,6 +7783,7 @@ WoofWare.PosixKernel.Syscall`3.IsSelect [property]: [read-only] bool
 WoofWare.PosixKernel.Syscall`3.IsSend [property]: [read-only] bool
 WoofWare.PosixKernel.Syscall`3.IsSendMsg [property]: [read-only] bool
 WoofWare.PosixKernel.Syscall`3.IsSendTo [property]: [read-only] bool
+WoofWare.PosixKernel.Syscall`3.IsSetEUid [property]: [read-only] bool
 WoofWare.PosixKernel.Syscall`3.IsSetGroups [property]: [read-only] bool
 WoofWare.PosixKernel.Syscall`3.IsSetResGid [property]: [read-only] bool
 WoofWare.PosixKernel.Syscall`3.IsSetResUid [property]: [read-only] bool
@@ -7887,6 +7902,7 @@ WoofWare.PosixKernel.Syscall`3.NewSelect [static method]: WoofWare.PosixKernel.S
 WoofWare.PosixKernel.Syscall`3.NewSend [static method]: (int, WoofWare.PosixKernel.CopiedArgument<'Address, System.Byte System.Collections.Immutable.ImmutableArray>, System.UInt64, int) -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3.NewSendMsg [static method]: (int, WoofWare.PosixKernel.CopiedArgument<'Address, 'Address WoofWare.PosixKernel.SentMessage>, int) -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3.NewSendTo [static method]: (int, WoofWare.PosixKernel.CopiedArgument<'Address, System.Byte System.Collections.Immutable.ImmutableArray>, System.UInt64, int, WoofWare.PosixKernel.CopiedArgument<'Address, System.Byte System.Collections.Immutable.ImmutableArray>, System.UInt32) -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.Syscall`3.NewSetEUid [static method]: System.UInt32 -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3.NewSetGroups [static method]: (int, WoofWare.PosixKernel.GroupListWords) -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3.NewSetResGid [static method]: (WoofWare.PosixKernel.GroupId option, WoofWare.PosixKernel.GroupId option, WoofWare.PosixKernel.GroupId option) -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3.NewSetResUid [static method]: (WoofWare.PosixKernel.UserId option, WoofWare.PosixKernel.UserId option, WoofWare.PosixKernel.UserId option) -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
@@ -8240,6 +8256,7 @@ WoofWare.PosixKernel.UnixCredentials.geteuid [static method]: 'Thread WoofWare.P
 WoofWare.PosixKernel.UnixCredentials.getgroups [static method]: 'Thread WoofWare.PosixKernel.Caller -> 'Address WoofWare.PosixKernel.UserBuffer -> int -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.GetGroupsAnswer
 WoofWare.PosixKernel.UnixCredentials.getresgid [static method]: 'Thread WoofWare.PosixKernel.Caller -> 'Address WoofWare.PosixKernel.UserBuffer -> 'Address WoofWare.PosixKernel.UserBuffer -> 'Address WoofWare.PosixKernel.UserBuffer -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.GroupId WoofWare.PosixKernel.GetIdsAnswer
 WoofWare.PosixKernel.UnixCredentials.getresuid [static method]: 'Thread WoofWare.PosixKernel.Caller -> 'Address WoofWare.PosixKernel.UserBuffer -> 'Address WoofWare.PosixKernel.UserBuffer -> 'Address WoofWare.PosixKernel.UserBuffer -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UserId WoofWare.PosixKernel.GetIdsAnswer
+WoofWare.PosixKernel.UnixCredentials.seteuid [static method]: 'Thread WoofWare.PosixKernel.Caller -> System.UInt32 -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> (WoofWare.PosixKernel.SyscallAnswer * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)
 WoofWare.PosixKernel.UnixCredentials.setgroups [static method]: 'Thread WoofWare.PosixKernel.Caller -> int -> WoofWare.PosixKernel.GroupListWords -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> (WoofWare.PosixKernel.SyscallAnswer * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)
 WoofWare.PosixKernel.UnixCredentials.setresgid [static method]: 'Thread WoofWare.PosixKernel.Caller -> WoofWare.PosixKernel.GroupId option -> WoofWare.PosixKernel.GroupId option -> WoofWare.PosixKernel.GroupId option -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> (WoofWare.PosixKernel.SyscallAnswer * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)
 WoofWare.PosixKernel.UnixCredentials.setresuid [static method]: 'Thread WoofWare.PosixKernel.Caller -> WoofWare.PosixKernel.UserId option -> WoofWare.PosixKernel.UserId option -> WoofWare.PosixKernel.UserId option -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> (WoofWare.PosixKernel.SyscallAnswer * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)

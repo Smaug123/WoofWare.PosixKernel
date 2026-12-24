@@ -462,6 +462,7 @@ module TestCallerChecks =
             running
                 "UnixCredentials.setgroups"
                 (fun caller system -> UnixCredentials.setgroups caller 0 (GroupListWords.Readable []) system |> ignore)
+            running "UnixCredentials.seteuid" (fun caller system -> UnixCredentials.seteuid caller 0u system |> ignore)
             running
                 "UnixClock.gettimeofday"
                 (fun caller system -> UnixClock.gettimeofday caller system |> ignore<UnixTimestamp>)

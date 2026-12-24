@@ -6,8 +6,8 @@ open FsUnitTyped
 open NUnit.Framework
 open WoofWare.PosixKernel
 
-/// `UnixCredentials.setresuid`, `setresgid` and `setgroups` are the C library's
-/// functions, which change every thread. Under Linux, glibc's reach the other
+/// `UnixCredentials.setresuid`, `setresgid`, `setgroups` and `seteuid` are the C
+/// library's functions, which change every thread. Under Linux, glibc's reach the other
 /// threads by sending each signal 33, which ends or restarts a call the thread
 /// is asleep in as a caught `SA_RESTART` signal does, and with which the
 /// wrapper never returns while a thread blocks it
@@ -53,6 +53,7 @@ module TestCredentialSetxid =
         | SetResUid of uint32 option list
         | SetResGid of uint32 option list
         | SetGroups of uint32 list
+        | SetEUid of uint32
 
     let private platformOf (flavour : SimulatedUnixFlavour) : SimulatedUnixPlatform =
         match flavour with
@@ -185,6 +186,9 @@ module TestCredentialSetxid =
                 | SetGroupsRefusal.SetxidSignal refusal -> Choice1Of2 refusal
                 | other -> Choice2Of2 (SetGroupsRefusal.describe other)
             )
+        | Request.SetEUid effective ->
+            UnixCredentials.trySeteuid caller effective system
+            |> Result.mapError setIdsRefusal
 
     let private small : Gen<uint32> = Gen.elements [ 0u ; 1u ; 1000u ]
 
@@ -211,6 +215,7 @@ module TestCredentialSetxid =
                 Gen.listOfLength 3 (Gen.optionOf small) |> Gen.map Request.SetResUid
                 Gen.listOfLength 3 (Gen.optionOf small) |> Gen.map Request.SetResGid
                 Gen.listOf small |> Gen.map Request.SetGroups
+                small |> Gen.map Request.SetEUid
             ]
 
     let private othersGen (choices : Other list) : Gen<Other list> =
@@ -319,12 +324,25 @@ module TestCredentialSetxid =
         )
 
     [<Test>]
+    let ``under Linux glibc fails a seteuid of -1 before it signals the other threads`` () : unit =
+        // Measured, the "BLOCKED -1" row of `docs/probes/seteuid`.
+        for user in [ 0u ; 1000u ] do
+            let system =
+                systemWith
+                    SimulatedUnixFlavour.Linux
+                    (Credentials.ofIds (uid user) (gid 0u) [])
+                    [ Other.BlocksSignal33 ; Other.Paused ; Other.OwesReturn ]
+
+            make (Request.SetEUid System.UInt32.MaxValue) system
+            |> shouldEqual (Ok (SyscallAnswer.Failed UnixError.EINVAL, system))
+
+    [<Test>]
     let ``under Darwin another thread's state never stands in a credential call's way`` () : unit =
         // Darwin's calls change the process and end no other thread's call
-        // (measured); this library answers only its unprivileged setgroups.
-        let property (user : uint32, group : uint32, others : Other list, groups : uint32 list) : unit =
+        // (measured); of an unprivileged process this library answers setgroups
+        // and seteuid.
+        let property (user : uint32, group : uint32, others : Other list, request : Request) : unit =
             let credentials = Credentials.ofIds (uid (1000u + user)) (gid group) []
-            let request = Request.SetGroups groups
             let system = systemWith SimulatedUnixFlavour.Darwin credentials others
             let alone = systemWith SimulatedUnixFlavour.Darwin credentials []
 
@@ -352,8 +370,15 @@ module TestCredentialSetxid =
                                     Other.BlocksAnother
                                 ]
 
-                        let! groups = Gen.listOf small
-                        return user, group, others, groups
+                        let! request =
+                            Gen.oneof
+                                [
+                                    Gen.listOf small |> Gen.map Request.SetGroups
+                                    Gen.elements [ 0u ; 1001u ; 1002u ; System.UInt32.MaxValue ]
+                                    |> Gen.map Request.SetEUid
+                                ]
+
+                        return user, group, others, request
                     }
                 ))
                 property

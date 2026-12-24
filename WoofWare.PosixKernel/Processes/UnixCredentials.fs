@@ -57,7 +57,8 @@ module internal SetxidSignalRefusal =
         | SetxidSignalRefusal.OtherThreadInKernel ->
             "under Linux the C library's wrapper makes every other thread repeat the call by sending it signal 33, caught with SA_RESTART, and another thread is asleep in a call or owes a return to user mode. The signal would end or restart that call, or be taken beside the signals the thread takes on its return, and this kernel does not model it."
 
-/// Why this kernel will not answer a `setresuid(2)` or `setresgid(2)`.
+/// Why this kernel will not answer a `setresuid(2)`, `setresgid(2)` or
+/// `seteuid(2)`.
 [<RequireQualifiedAccess>]
 type internal SetIdsRefusal =
     /// This flavour has no such call: Darwin declares neither `setresuid` nor
@@ -73,6 +74,12 @@ type internal SetIdsRefusal =
     /// The C library's signal to the process's other threads would reach one
     /// this kernel cannot answer for.
     | SetxidSignal of SetxidSignalRefusal
+    /// A `seteuid(2)` which Darwin permits and which changes the effective user
+    /// ID, from `effective` to `asked`. The process's real, effective and saved
+    /// IDs would then differ, and this kernel models no such Darwin process:
+    /// `CredentialsRefusal.IdsDifferOnDarwin` is the same limit at launch.
+    /// `asked` is raw, because Darwin permits `(uid_t)-1` too.
+    | IdsWouldDifferOnDarwin of effective : UserId * asked : uint32
 
 [<RequireQualifiedAccess>]
 module internal SetIdsRefusal =
@@ -85,6 +92,8 @@ module internal SetIdsRefusal =
         | SetIdsRefusal.DumpabilityUnmodelled ->
             "the call changes the effective ID of a process that writes core dumps. Linux then sets the process's dumpable flag from the fs.suid_dumpable sysctl, which this kernel does not model, so whether the process would still write a core dump is unknown."
         | SetIdsRefusal.SetxidSignal refusal -> SetxidSignalRefusal.describe refusal
+        | SetIdsRefusal.IdsWouldDifferOnDarwin (effective, asked) ->
+            $"Darwin permits this change of the effective user ID from %O{effective} to %d{asked}, after which the process's real, effective and saved IDs differ. Which of them a Darwin kernel consults has been measured for only a few calls, so this kernel models no Darwin process whose IDs differ."
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : SetIdsRefusal) : RefusalKind =
@@ -92,6 +101,7 @@ module internal SetIdsRefusal =
         | SetIdsRefusal.NoSuchCall _ -> RefusalKind.NotOnPlatform
         | SetIdsRefusal.DumpabilityUnmodelled -> RefusalKind.Unmodelled
         | SetIdsRefusal.SetxidSignal _ -> RefusalKind.Unmodelled
+        | SetIdsRefusal.IdsWouldDifferOnDarwin _ -> RefusalKind.Unmodelled
 
 /// Why this kernel will not answer a `setgroups(2)`.
 [<RequireQualifiedAccess>]
@@ -199,12 +209,12 @@ module internal GetGroupsRefusal =
 
 /// The calls by which a process reads and changes who it is: `geteuid(2)`,
 /// `getegid(2)`, `getresuid(2)`, `getresgid(2)` and `getgroups(2)`, and the C
-/// library's `setresuid(3)`, `setresgid(3)` and `setgroups(3)`.
+/// library's `setresuid(3)`, `setresgid(3)`, `setgroups(3)` and `seteuid(3)`.
 ///
 /// Each change is the whole process's, every thread alike, as the C library's
 /// functions make it. Linux's system calls beneath them change only the
 /// calling thread, and are not modelled: glibc makes every other thread repeat
-/// the call by sending it signal 33, so under Linux each of the three is
+/// the call by sending it signal 33, so under Linux each of the four is
 /// refused while another thread blocks that signal, is asleep in a call, or
 /// owes a return to user mode.
 [<RequireQualifiedAccess>]
@@ -730,6 +740,96 @@ module UnixCredentials =
         =
         trySetresgid caller real effective saved system
         |> Refusal.orRaise "UnixCredentials.setresgid" SetIdsRefusal.kind SetIdsRefusal.describe
+
+    /// Whether Darwin's `seteuid(asked)` succeeds for a process with these user
+    /// IDs, where `asked` is a raw `uid_t`.
+    let internal darwinPermitsEffectiveUser (credentials : Credentials) (asked : uint32) : bool =
+        // Measured on Darwin 27.3 as root (`docs/probes/darwin-root/seteuid.c`),
+        // from every triple over {0, 501, 502} which setreuid and seteuid can
+        // reach, against every request over {0, 501, 502, 503, -1}, and at uid
+        // 501. The effective ID the process already holds is not enough, as it
+        // is on Linux: at real 0, effective 501 and saved 0, seteuid(501) is
+        // EPERM. `(uid_t)-1` is an ID like any other: a privileged process
+        // takes it, and to any other it is EPERM.
+        match CallerPrivilege.ofCredentials credentials with
+        | CallerPrivilege.Privileged -> true
+        | CallerPrivilege.Unprivileged ->
+            asked = UserId.toUInt32 credentials.RealUser
+            || asked = UserId.toUInt32 credentials.SavedUser
+
+    /// `trySeteuid` once `Entry` has admitted its caller.
+    let private trySeteuidIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : 'Thread)
+        (effective : uint32)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, SetIdsRefusal>
+        =
+        match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
+        | SimulatedUnixFlavour.Linux ->
+            // glibc's seteuid is `setresuid(-1, effective, -1)`, but for an
+            // `(uid_t)-1`, which it answers before it signals the other threads.
+            // Measured on Linux 6.18.5 with glibc 2.41
+            // (`docs/probes/seteuid/seteuid-linux.c`): `seteuid(-1)` is EINVAL
+            // for a privileged process too, and returns even while another
+            // thread blocks signal 33, where `seteuid(0)` never does.
+            match UserId.parse effective with
+            | None -> Ok (SyscallAnswer.Failed UnixError.EINVAL, system)
+            | Some effective -> trySetresuidIn caller None (Some effective) None system
+        | SimulatedUnixFlavour.Darwin ->
+
+        let credentials = system.Process.Credentials
+
+        if not (darwinPermitsEffectiveUser credentials effective) then
+            Ok (SyscallAnswer.Failed UnixError.EPERM, system)
+        elif effective = UserId.toUInt32 credentials.EffectiveUser then
+            Ok (SyscallAnswer.Completed 0L, system)
+        else
+            Error (SetIdsRefusal.IdsWouldDifferOnDarwin (credentials.EffectiveUser, effective))
+
+    /// `seteuid`, with a refusal answered as the `Error` rather than raised.
+    let internal trySeteuid<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (effective : uint32)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, SetIdsRefusal>
+        =
+        Entry.call
+            "UnixCredentials.seteuid"
+            CallerRequirement.Running
+            caller
+            (Shape.result Shape.withSystem)
+            (trySeteuidIn (Caller.thread caller) effective)
+            system
+
+    /// `seteuid(3)`: set the process's effective user ID, for every thread, and
+    /// leave its real and saved ones as they are. `effective` is the raw
+    /// `uid_t`, because the flavours read `(uid_t)-1` differently.
+    ///
+    /// A privileged process may set it to anything. Any other process may set
+    /// it on Linux to one of the three IDs it holds, and on Darwin to its real
+    /// or saved one, and is otherwise answered `EPERM` with nothing changed. On
+    /// Linux `(uid_t)-1` is `EINVAL`, whoever asks.
+    ///
+    /// Refused on Darwin when the call would succeed and change the ID, which
+    /// only a privileged process's can: the process's IDs would then differ,
+    /// and this kernel models no such Darwin process.
+    ///
+    /// Refused under Linux, for any ID but `(uid_t)-1`, while another thread of
+    /// the process blocks signal 33, is asleep in a call, or owes a return to
+    /// user mode, because the C library sends that signal to every other
+    /// thread; and for a process that writes core dumps when the call would
+    /// change the ID, because whether it still writes one depends on
+    /// `fs.suid_dumpable`, which this kernel does not model.
+    let seteuid<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (effective : uint32)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+        =
+        trySeteuid caller effective system
+        |> Refusal.orRaise "UnixCredentials.seteuid" SetIdsRefusal.kind SetIdsRefusal.describe
 
     // Asserted wherever a kernel copies the list: a caller that read the
     // wrong number of words would otherwise be answered about a list it

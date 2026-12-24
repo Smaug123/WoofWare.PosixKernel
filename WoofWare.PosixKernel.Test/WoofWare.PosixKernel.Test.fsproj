@@ -703,6 +703,11 @@
     <EmbeddedResource Include="..\docs\plans\2026-08-23-posix-kernel-extraction\setresid.darwin-27.0-root.txt" LogicalName="WoofWare.PosixKernel.Test.setresid.darwin-root.txt" />
     <!-- docs/probes/darwin-root/credentials.c, as root. `TestCredentialChange` replays it. -->
     <EmbeddedResource Include="..\docs\probes\darwin-root\credentials.darwin-27.0-root.txt" LogicalName="WoofWare.PosixKernel.Test.darwin-root.credentials.txt" />
+    <!-- docs/probes/darwin-root/seteuid.c, as root and at uid 501, and docs/probes/seteuid/seteuid-linux.c.
+         `TestCredentialChange` replays them. -->
+    <EmbeddedResource Include="..\docs\probes\darwin-root\seteuid.darwin-27.3-root.txt" LogicalName="WoofWare.PosixKernel.Test.seteuid.darwin-root.txt" />
+    <EmbeddedResource Include="..\docs\probes\darwin-root\seteuid.darwin-27.3-uid501.txt" LogicalName="WoofWare.PosixKernel.Test.seteuid.darwin.txt" />
+    <EmbeddedResource Include="..\docs\probes\seteuid\measured-linux-6.18.5-aarch64-root.txt" LogicalName="WoofWare.PosixKernel.Test.seteuid.linux.txt" />
     <!-- What a blocking write to a connected socket answers when its own bytes
          reset the connection, measured per flavour by
          docs/probes/connection-write-reset. `TestConnectionWriteResetMeasured`
