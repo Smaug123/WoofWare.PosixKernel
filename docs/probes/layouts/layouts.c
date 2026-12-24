@@ -47,6 +47,12 @@ static uint64_t next(void) {
     return state;
 }
 
+// A number of a random width.
+static uint64_t number(void) {
+    unsigned shift = (unsigned)(next() % 64);
+    return next() >> shift;
+}
+
 static void make(uint32_t major_, uint32_t minor_) {
     dev_t dev = makedev(major_, minor_);
     printf("M %u %u %llx\n", major_, minor_, (unsigned long long)dev);
@@ -80,8 +86,8 @@ int main(void) {
     for (int i = 0; i < count; i++)
         for (int j = 0; j < count; j++) make(edges[i], edges[j]);
     for (int i = 0; i < 100; i++) {
-        uint32_t major_ = (uint32_t)(next() >> (next() % 64));
-        uint32_t minor_ = (uint32_t)(next() >> (next() % 64));
+        uint32_t major_ = (uint32_t)number();
+        uint32_t minor_ = (uint32_t)number();
         make(major_, minor_);
     }
 
@@ -90,6 +96,6 @@ int main(void) {
         parts((1ULL << bit) - 1);
     }
     parts(~0ULL);
-    for (int i = 0; i < 200; i++) parts(next() >> (next() % 64));
+    for (int i = 0; i < 200; i++) parts(number());
     return 0;
 }

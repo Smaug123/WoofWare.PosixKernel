@@ -1510,9 +1510,10 @@ No kernel of the other flavour has those calls, so there is no answer to measure
 Some are what a client needs in order to move the process's bytes and speak the platform's numbers:
 
 * `SimulatedUnixPlatform.rawErrnoNumbering`, `SimulatedUnixPlatform.signalNumbering`, the socket-option numbers, and the `sockaddr` encoders and decoders;
-* `SimulatedUnixPlatform.pathLimits`, whose `PathLimits.pathMaxBytes` says how far the client reads a path argument (see `PathArgumentBytes.Bytes`): a client that scanned on past it for a NUL could fault on memory the kernel never reads.
+* `SimulatedUnixPlatform.pathLimits`, whose `PathLimits.pathMaxBytes` says how far the client reads a path argument (see `PathArgumentBytes.Bytes`): a client that scanned on past it for a NUL could fault on memory the kernel never reads;
+* what a C program gets from the platform's headers: the layout of `struct sockaddr_un` (`SimulatedUnixPlatform.unixSocketAddressSize`, `SimulatedUnixPlatform.unixSocketPathOffset` and `SimulatedUnixPlatform.unixSocketPathSize`), `CMSG_SPACE` and the data of the two packet-information messages (`SimulatedUnixPlatform.controlMessageSpace`, `SimulatedUnixPlatform.internetPacketInformationSize` and `SimulatedUnixPlatform.internetV6PacketInformationSize`), and the macros between a `dev_t` and its numbers (`SimulatedUnixPlatform.makedev` and `SimulatedUnixPlatform.deviceNumber`).
 
-Some are facts the client reports to the process itself, such as `SimulatedUnixPlatform.architecture` and `SimulatedUnixPlatform.unixRelease` for `uname(2)`.
+Some are facts the client reports to the process itself, such as `SimulatedUnixPlatform.architecture` and `SimulatedUnixPlatform.unixRelease` for `uname(2)`, and `SimulatedUnixPlatform.clockTicksPerSecond` for `sysconf(3)`.
 The rest describe a rule the simulated kernel already applies, such as `SimulatedUnixPlatform.renameRules`.
 A client may read one of those to learn what the kernel will do, but has no use for one otherwise: no syscall takes one, and building one by hand changes nothing. (`PathWalk.resolveExistingFromRoot`, which resolves a path outside any syscall, takes a `PathLimits` and a `SymlinkProtection` from the machine.)
 What a different administrator could change is configuration instead: a machine's settings are set on the boot image by `UnixBootImage`'s setters, and a process's own, such as its pending-signal limit, by `ProcessLaunch`'s.
