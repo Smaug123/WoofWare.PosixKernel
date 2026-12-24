@@ -105,6 +105,8 @@ System.MemoryExtensions::StartsWith
 System.Numerics.BigInteger::.ctor
 System.Numerics.BigInteger::get_Zero
 System.Numerics.BigInteger::op_Addition
+System.Numerics.BitOperations::IsPow2
+System.Numerics.BitOperations::RoundUpToPowerOf2
 System.Object::.ctor
 System.Object::Equals
 System.Object::GetHashCode
