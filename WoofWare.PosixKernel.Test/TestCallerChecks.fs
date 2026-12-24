@@ -198,6 +198,12 @@ module TestCallerChecks =
                 "UnixDescriptor.fsync"
                 (fun caller system -> UnixDescriptor.fsync caller 0 system |> ignore<SyscallAnswer>)
             running
+                "UnixDescriptor.setRecordLock"
+                (fun caller system ->
+                    UnixDescriptor.setRecordLock caller 0 RecordLockPointer.Unreadable system
+                    |> ignore
+                )
+            running
                 "UnixPipe.pipe2"
                 (fun caller system -> UnixPipe.pipe2 caller 0 (UserBuffer.Mapped ()) system |> ignore)
             finishing

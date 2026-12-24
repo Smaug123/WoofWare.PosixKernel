@@ -109,6 +109,7 @@ type internal SyscallRefusal<'Thread, 'Address> =
     | SetGroups of SetGroupsRefusal
     | SetEUid of SetIdsRefusal
     | FSync of FileSyncRefusal
+    | SetRecordLock of RecordLockRefusal
     | Spawn of SpawnRefusal<'Thread>
     | ExitThread of ThreadExitRefusal<'Thread>
     | ExitGroup of ProcessEndRefusal
@@ -228,6 +229,7 @@ module internal SyscallRefusal =
         | SyscallRefusal.SetGroups refusal -> $"setgroups: %s{SetGroupsRefusal.describe refusal}"
         | SyscallRefusal.SetEUid refusal -> $"seteuid: %s{SetIdsRefusal.describe refusal}"
         | SyscallRefusal.FSync refusal -> $"fsync: %s{FileSyncRefusal.describe refusal}"
+        | SyscallRefusal.SetRecordLock refusal -> $"fcntl(F_SETLK): %s{RecordLockRefusal.describe refusal}"
         | SyscallRefusal.Spawn refusal -> $"clone(CLONE_THREAD): %s{SpawnRefusal.describe refusal}"
         | SyscallRefusal.ExitThread refusal -> $"exit: %s{ThreadExitRefusal.describe refusal}"
         | SyscallRefusal.ExitGroup refusal -> $"exit_group: %s{ProcessEndRefusal.describe refusal}"
@@ -341,6 +343,7 @@ module internal SyscallRefusal =
         | SyscallRefusal.SetGroups inner -> SetGroupsRefusal.kind inner
         | SyscallRefusal.SetEUid inner -> SetIdsRefusal.kind inner
         | SyscallRefusal.FSync inner -> FileSyncRefusal.kind inner
+        | SyscallRefusal.SetRecordLock inner -> RecordLockRefusal.kind inner
         | SyscallRefusal.Spawn inner -> SpawnRefusal.kind inner
         | SyscallRefusal.ExitThread inner -> ThreadExitRefusal.kind inner
         | SyscallRefusal.ExitGroup inner -> ProcessEndRefusal.kind inner
@@ -935,6 +938,9 @@ type UnixSystemDefect<'Thread, 'Address> =
     /// `recorded`. A call is made in a process found by its key, whose own
     /// state says its ID, so the two must agree.
     | SlotUnderAnotherProcessId of key : ProcessId * recorded : ProcessId
+    /// The process `owner`, which the kernel does not hold, holds a record lock
+    /// on `object`.
+    | RecordLockOfNoProcess of owner : ProcessId * object : OpenFileObject
     /// More than one process records the process ID `processId`.
     | DuplicateProcessId of processId : ProcessId
     /// A thread in no syscall has `signal` pending, unblocked by its mask, in
@@ -2384,6 +2390,10 @@ module UnixSystem =
             UnixDescriptor.tryFsync caller fd system
             |> Result.map SteppedCall.FSync
             |> Result.mapError SyscallRefusal.FSync
+        | Syscall.SetRecordLock (fd, lock) ->
+            UnixDescriptor.trySetRecordLock caller fd lock system
+            |> Result.map SteppedCall.SetRecordLock
+            |> Result.mapError SyscallRefusal.SetRecordLock
         | Syscall.Spawn (child, cpu) ->
             UnixThreadLifecycle.trySpawn caller child cpu system
             |> Result.map SteppedCall.Spawn
@@ -4613,6 +4623,15 @@ module UnixSystem =
                 system.Machine.OpenFiles
             |> List.map UnixSystemDefect.OpenFiles
 
+        // A process's end closes every descriptor it has, and its record locks
+        // go with those.
+        let heldByNoProcess =
+            let live = slots |> List.map (fun (_, slot) -> slot.Process.ProcessId) |> Set.ofList
+
+            OpenFileTable.recordLockHolders system.Machine.OpenFiles
+            |> List.filter (fun (owner, _) -> not (Set.contains owner live))
+            |> List.map UnixSystemDefect.RecordLockOfNoProcess
+
         let misplaced =
             slots
             |> List.choose (fun (key, slot) ->
@@ -4634,7 +4653,14 @@ module UnixSystem =
             else
                 [ UnixSystemDefect.StaleParkIndex ]
 
-        machine @ processes @ tables @ openFiles @ misplaced @ duplicates @ staleParks
+        machine
+        @ processes
+        @ tables
+        @ openFiles
+        @ heldByNoProcess
+        @ misplaced
+        @ duplicates
+        @ staleParks
 
     /// Logical-processor count a freshly-minted simulated process reports.
     /// One, because only single-processor behaviour has been exercised

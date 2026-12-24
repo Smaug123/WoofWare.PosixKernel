@@ -118,6 +118,60 @@ module internal FLockRefusal =
         | FLockRefusal.DarwinConversion -> RefusalKind.Unmodelled
         | FLockRefusal.Interruption inner -> SyscallInterruptionRefusal.kind inner
 
+/// What `fcntl(2)`'s record-lock commands read of a `struct flock`, each field
+/// raw, in the flavour's own numbering.
+type RecordLockArgument =
+    {
+        /// `l_type`: on Linux, 0 for `F_RDLCK`, 1 for `F_WRLCK` and 2 for
+        /// `F_UNLCK`.
+        Type : int16
+        /// `l_whence`: what `Start` counts from, numbered as `lseek(2)`'s.
+        Whence : int16
+        /// `l_start`.
+        Start : int64
+        /// `l_len`: how many bytes from `Start` on, or before it if this is
+        /// negative; 0 for every byte from there on, however long the file grows.
+        Length : int64
+    }
+
+/// The `struct flock` an `fcntl(2)` call's pointer names: what the client found
+/// when it read it.
+[<RequireQualifiedAccess>]
+type RecordLockPointer =
+    /// The pointer names a whole readable `struct flock`, holding this.
+    | Readable of lock : RecordLockArgument
+    /// The pointer is null, or does not name a whole readable `struct flock`.
+    | Unreadable
+
+/// Why this kernel will not answer an `fcntl(F_SETLK)`.
+[<RequireQualifiedAccess>]
+type internal RecordLockRefusal =
+    | UnmodelledFlavour of flavour : SimulatedUnixFlavour
+    /// The lock counts from the descriptor's offset or the file's end.
+    | RelativeStart of whence : int16
+    /// The descriptor names a file on a mount of this type, whose locks its
+    /// server grants.
+    | UnmeasuredFileSystem of fileSystem : EmulatedFileSystemType
+
+[<RequireQualifiedAccess>]
+module internal RecordLockRefusal =
+    /// What this kernel knows about why it cannot answer.
+    let describe (refusal : RecordLockRefusal) : string =
+        match refusal with
+        | RecordLockRefusal.UnmodelledFlavour flavour ->
+            $"this kernel is %O{flavour}-flavoured, and record locks have been measured only on Linux."
+        | RecordLockRefusal.RelativeStart whence ->
+            $"the lock's start counts from l_whence %d{whence}, the descriptor's offset or the end of the file, and only SEEK_SET has been measured."
+        | RecordLockRefusal.UnmeasuredFileSystem fileSystem ->
+            $"the descriptor names a file on a %O{fileSystem} mount, whose server grants its locks, and what that answers has not been measured."
+
+    /// Which exception a public entry point raises this refusal as.
+    let kind (refusal : RecordLockRefusal) : RefusalKind =
+        match refusal with
+        | RecordLockRefusal.UnmodelledFlavour _ -> RefusalKind.Unmodelled
+        | RecordLockRefusal.RelativeStart _ -> RefusalKind.Unmodelled
+        | RecordLockRefusal.UnmeasuredFileSystem _ -> RefusalKind.Unmodelled
+
 /// Why this kernel will not answer a `posix_fadvise(2)`.
 [<RequireQualifiedAccess>]
 type internal PosixFadviseRefusal =
@@ -1739,6 +1793,175 @@ module UnixDescriptor =
         =
         tryFlockAcquire caller system
         |> Refusal.orRaise "UnixDescriptor.flockAcquire" FLockRefusal.kind FLockRefusal.describe
+
+    /// What a `struct flock` asks for: what to do, and to the bytes from the
+    /// first to the last, both included.
+    let private decodeRecordLock
+        (argument : RecordLockArgument)
+        : Result<Result<RecordLockMode option * int64 * int64, UnixError>, RecordLockRefusal>
+        =
+        // Measured (`docs/probes/record-lock`, section A), in this order: a
+        // `whence` that is none, a start or an end outside the file's possible
+        // bytes, and last a type that is none.
+        let bytes : Result<Result<int64 * int64, UnixError>, RecordLockRefusal> =
+            match argument.Whence with
+            | 0s ->
+                if argument.Start < 0L then
+                    Ok (Error UnixError.EINVAL)
+                elif argument.Length > 0L then
+                    if argument.Length - 1L > System.Int64.MaxValue - argument.Start then
+                        Ok (Error UnixError.EOVERFLOW)
+                    else
+                        Ok (Ok (argument.Start, argument.Start + argument.Length - 1L))
+                elif argument.Length < 0L then
+                    if argument.Start + argument.Length < 0L then
+                        Ok (Error UnixError.EINVAL)
+                    else
+                        Ok (Ok (argument.Start + argument.Length, argument.Start - 1L))
+                else
+                    Ok (Ok (argument.Start, System.Int64.MaxValue))
+            | 1s
+            | 2s -> Error (RecordLockRefusal.RelativeStart argument.Whence)
+            | _ -> Ok (Error UnixError.EINVAL)
+
+        bytes
+        |> Result.map (
+            Result.bind (fun (first, last) ->
+                match argument.Type with
+                | 0s -> Ok (Some RecordLockMode.Read, first, last)
+                | 1s -> Ok (Some RecordLockMode.Write, first, last)
+                | 2s -> Ok (None, first, last)
+                | _ -> Error UnixError.EINVAL
+            )
+        )
+
+    /// `trySetRecordLock` once `Entry` has admitted its caller.
+    let private trySetRecordLockIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (fd : int)
+        (lock : RecordLockPointer)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, RecordLockRefusal>
+        =
+        match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
+        | SimulatedUnixFlavour.Darwin -> Error (RecordLockRefusal.UnmodelledFlavour SimulatedUnixFlavour.Darwin)
+        | SimulatedUnixFlavour.Linux ->
+
+        // Measured (`docs/probes/record-lock`, sections P and K): the
+        // descriptor, then the pointer, then what it says, and only then whether
+        // the descriptor was opened for what the lock wants.
+        match FileDescriptorRegistry.tryFindWithId fd (UnixSystemState.fileDescriptors system) with
+        | None -> Ok (SyscallAnswer.Failed UnixError.EBADF, system)
+        | Some (id, description) ->
+
+        match lock with
+        | RecordLockPointer.Unreadable -> Ok (SyscallAnswer.Failed UnixError.EFAULT, system)
+        | RecordLockPointer.Readable argument ->
+
+        match decodeRecordLock argument with
+        | Error refusal -> Error refusal
+        | Ok (Error error) -> Ok (SyscallAnswer.Failed error, system)
+        | Ok (Ok (mode, first, last)) ->
+
+        let permitted =
+            match mode with
+            | None -> true
+            | Some RecordLockMode.Read -> FileAccessMode.permitsRead description.AccessMode
+            | Some RecordLockMode.Write -> FileAccessMode.permitsWrite description.AccessMode
+
+        if not permitted then
+            Ok (SyscallAnswer.Failed UnixError.EBADF, system)
+        else
+
+        let elsewhere =
+            match description.Target with
+            | OpenFileTarget.File (inode, _)
+            | OpenFileTarget.Directory (inode, _) ->
+                match UnixMachineState.fileSystemOf inode system.Machine with
+                | InodeFileSystem.Typed (EmulatedFileSystemType.Nfs as fileSystem) -> Some fileSystem
+                | InodeFileSystem.Typed EmulatedFileSystemType.Tmpfs
+                | InodeFileSystem.Typed EmulatedFileSystemType.Apfs
+                | InodeFileSystem.Devfs -> None
+            | OpenFileTarget.Fifo (inode, _) -> ReservedFifo.fail "UnixDescriptor.setRecordLock" inode
+            | OpenFileTarget.CharacterDevice _
+            | OpenFileTarget.Pipe _
+            | OpenFileTarget.Socket _
+            | OpenFileTarget.Epoll _
+            | OpenFileTarget.Inotify _
+            | OpenFileTarget.Kqueue _ -> None
+
+        match elsewhere with
+        | Some fileSystem -> Error (RecordLockRefusal.UnmeasuredFileSystem fileSystem)
+        | None ->
+
+        let object = OpenFileDescription.object id description
+        let openFiles = system.Machine.OpenFiles
+
+        let after =
+            match mode with
+            | None -> Some (OpenFileTable.releaseRecordLock object system.ProcessId first last openFiles)
+            | Some mode ->
+                OpenFileTable.tryAcquireRecordLock
+                    object
+                    system.ProcessId
+                    {
+                        Mode = mode
+                        First = first
+                        Last = last
+                    }
+                    openFiles
+
+        match after with
+        | None -> Ok (SyscallAnswer.Failed UnixError.EAGAIN, system)
+        | Some openFiles -> Ok (SyscallAnswer.Completed 0L, UnixSystemState.mapOpenFiles (fun _ -> openFiles) system)
+
+    /// `setRecordLock`, with a refusal answered as the `Error` rather than
+    /// raised.
+    let internal trySetRecordLock<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (lock : RecordLockPointer)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, RecordLockRefusal>
+        =
+        Entry.call
+            "UnixDescriptor.setRecordLock"
+            CallerRequirement.Running
+            caller
+            (Shape.result Shape.withSystem)
+            (trySetRecordLockIn fd lock)
+            system
+
+    /// `fcntl(fd, F_SETLK, lock)`: take or let go of a record lock on a range of
+    /// a file's bytes, without waiting.
+    ///
+    /// The lock is the process's, not the descriptor's nor the thread's: two
+    /// threads never obstruct each other, and a new lock replaces whatever the
+    /// process held of its bytes. `EAGAIN` says that another process holds a
+    /// lock in the way: any on a byte this one wants to write-lock, or a write
+    /// lock on one it wants to read-lock. The process loses every lock it holds
+    /// on a file when it closes any descriptor onto it, by `close(2)`, `dup2(2)`
+    /// or ending.
+    ///
+    /// `EBADF` is a descriptor that is not open, or one not open for reading (for
+    /// `F_RDLCK`) or writing (for `F_WRLCK`); `EINVAL` a type or a `whence` that
+    /// is none, or bytes before the start of the file; `EOVERFLOW` bytes past
+    /// the last a file could have.
+    ///
+    /// Linux only: a Darwin system is refused. So are a lock counted from
+    /// anywhere but the start of the file (`SEEK_SET`), and one on a file or
+    /// directory of an NFS mount; each throws `UnmodelledException`.
+    let setRecordLock<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (lock : RecordLockPointer)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+        =
+        trySetRecordLock caller fd lock system
+        |> Refusal.orRaise "UnixDescriptor.setRecordLock" RecordLockRefusal.kind RecordLockRefusal.describe
 
     /// `tryBytesAvailable` once `Entry` has admitted its caller.
     let private tryBytesAvailableIn<'Thread, 'Handler, 'Address

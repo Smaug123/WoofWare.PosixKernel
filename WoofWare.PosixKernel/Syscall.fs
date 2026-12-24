@@ -774,6 +774,8 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
     | SetEUid of effective : uint32
     /// `fsync(2)`.
     | FSync of fd : int
+    /// `fcntl(2)` with `F_SETLK`.
+    | SetRecordLock of fd : int * lock : RecordLockPointer
 
 /// What `UnixSystem.step` answers for a `Syscall.Nanosleep`: what
 /// `SteppedCall.Nanosleep` holds.
@@ -1172,6 +1174,8 @@ type SteppedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Hand
     | SetEUid of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// `fsync(2)`.
     | FSync of answer : SyscallAnswer
+    /// `fcntl(2)` with `F_SETLK`.
+    | SetRecordLock of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
 
 [<RequireQualifiedAccess>]
 module SteppedCall =
@@ -1283,6 +1287,7 @@ module SteppedCall =
         | SteppedCall.SetResGid (_, system)
         | SteppedCall.SetGroups (_, system)
         | SteppedCall.SetEUid (_, system)
+        | SteppedCall.SetRecordLock (_, system)
         | SteppedCall.Spawn (_, system)
         | SteppedCall.ExitGroup (_, system)
         | SteppedCall.Futex (_, system) -> system

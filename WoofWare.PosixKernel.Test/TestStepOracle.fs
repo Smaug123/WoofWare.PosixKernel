@@ -652,6 +652,10 @@ module TestStepOracle =
             UnixDescriptor.tryFsync caller fd system
             |> Result.map SteppedCall.FSync
             |> Result.mapError SyscallRefusal.FSync
+        | Syscall.SetRecordLock (fd, lock) ->
+            UnixDescriptor.trySetRecordLock caller fd lock system
+            |> Result.map SteppedCall.SetRecordLock
+            |> Result.mapError SyscallRefusal.SetRecordLock
         | Syscall.Spawn (child, cpu) ->
             UnixThreadLifecycle.trySpawn caller child cpu system
             |> Result.map SteppedCall.Spawn
@@ -2241,6 +2245,29 @@ module TestStepOracle =
             Gen.oneof [ Gen.elements [ 0u ; 501u ; 1000u ; UInt32.MaxValue ] ; CredentialsGen.rawId ]
             |> Gen.map Syscall.SetEUid
             "FSync", fd |> Gen.map Syscall.FSync
+            "SetRecordLock",
+            gen {
+                let! fd = fd
+                let! lockType = Gen.choose (-1, 3)
+                let! whence = Gen.frequency [ 6, Gen.constant 0 ; 1, Gen.choose (-1, 3) ]
+                let! start = offsetGen
+                let! length = offsetGen
+                let! unreadable = Gen.frequency [ 1, Gen.constant true ; 9, Gen.constant false ]
+
+                let lock =
+                    if unreadable then
+                        RecordLockPointer.Unreadable
+                    else
+                        RecordLockPointer.Readable
+                            {
+                                Type = int16 lockType
+                                Whence = int16 whence
+                                Start = start
+                                Length = length
+                            }
+
+                return Syscall.SetRecordLock (fd, lock)
+            }
             "Spawn",
             Gen.zip (Gen.elements [ 1 ; 2 ; 2 ; 0 ]) (Gen.elements [ CpuId 0 ; CpuId 0 ; CpuId 1 ; CpuId 64 ])
             |> Gen.map Syscall.Spawn
