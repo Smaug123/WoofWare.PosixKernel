@@ -9,10 +9,11 @@ open FsUnitTyped
 open NUnit.Framework
 open WoofWare.PosixKernel
 
-/// `setresuid(2)`, `setresgid(2)`, `setgroups(2)`, `getresuid(2)` and
-/// `getresgid(2)`: how a process changes who it is, and reads it back.
+/// `setresuid(2)`, `setresgid(2)`, `setgroups(2)`, `seteuid(3)`, `getresuid(2)`
+/// and `getresgid(2)`: how a process changes who it is, and reads it back.
 ///
-/// The rows come from `docs/plans/2026-08-23-posix-kernel-extraction/setresid.c`,
+/// But for `seteuid`'s, which its own probes measured
+/// (`docs/probes/darwin-root/seteuid.c`, `docs/probes/seteuid`), the rows come from `docs/plans/2026-08-23-posix-kernel-extraction/setresid.c`,
 /// run on Linux 6.18.5 (aarch64, root in the container, forking a child per row)
 /// and on Darwin 27.0 at uid 501. Its output is embedded from beside it, and
 /// every row is replayed here.
@@ -680,6 +681,147 @@ module TestCredentialChange =
                     .ParamName
                 |> shouldEqual "words"
 
+    // ------------------------------------------------------------- seteuid
+
+    /// One row of a seteuid probe: the uids before (real, effective, saved),
+    /// the one asked for, the answer, the uids after, and what else it printed.
+    type private SeteuidRow =
+        {
+            Before : uint32 * uint32 * uint32
+            Asked : uint32
+            Answer : string
+            After : uint32 * uint32 * uint32
+            Rest : string list
+        }
+
+    let private seteuidLines (recording : string) : string list =
+        use stream =
+            Assembly.GetExecutingAssembly().GetManifestResourceStream
+                $"WoofWare.PosixKernel.Test.seteuid.%s{recording}.txt"
+
+        use reader = new StreamReader (stream)
+
+        reader.ReadToEnd().Split ('\n', StringSplitOptions.RemoveEmptyEntries)
+        |> Array.toList
+
+    let private seteuidRows (recording : string) : SeteuidRow list =
+        let ids (text : string) : uint32 * uint32 * uint32 =
+            match text.Split '/' |> Array.map UInt32.Parse with
+            | [| real ; effective ; saved |] -> real, effective, saved
+            | other -> failwith $"not a triple: %s{text} (%A{other})"
+
+        seteuidLines recording
+        |> List.choose (fun line ->
+            match line.Split ' ' |> Array.toList with
+            | "SETEUID" :: before :: asked :: answer :: after :: rest ->
+                {
+                    Before = ids before
+                    // The probe prints `(uid_t)-1` as -1.
+                    Asked = uint32 (Int32.Parse asked)
+                    Answer = (if answer = "0" then "OK" else answer)
+                    After = ids after
+                    Rest = rest
+                }
+                |> Some
+            | _ -> None
+        )
+
+    let private withUsers (real : uint32, effective : uint32, saved : uint32) : Credentials =
+        { Credentials.ofIds (uid real) (gid 20u) [] with
+            EffectiveUser = uid effective
+            SavedUser = uid saved
+        }
+
+    let private rawUsers (credentials : Credentials) : uint32 * uint32 * uint32 =
+        UserId.toUInt32 credentials.RealUser,
+        UserId.toUInt32 credentials.EffectiveUser,
+        UserId.toUInt32 credentials.SavedUser
+
+    [<Test>]
+    let ``the seteuid probes ran as they should have, with every row present`` () : unit =
+        (seteuidLines "linux").Head
+        |> shouldEqual "# seteuid-linux.c: Linux 6.18.5 aarch64, glibc 2.41, uid 0"
+
+        (seteuidLines "darwin-root").Head
+        |> shouldEqual "# seteuid.c: Darwin 27.3.0 arm64, uid 0"
+
+        (seteuidLines "darwin").Head
+        |> shouldEqual "# seteuid.c: Darwin 27.3.0 arm64, uid 501"
+
+        seteuidRows "linux" |> List.length |> shouldEqual (27 * 5)
+
+        let unreached =
+            seteuidLines "darwin-root"
+            |> List.filter (fun line -> line.StartsWith "UNREACHED")
+
+        // Each triple is either reached, and then asked for all five, or not.
+        seteuidRows "darwin-root"
+        |> List.length
+        |> shouldEqual ((27 - unreached.Length) * 5)
+
+        seteuidRows "darwin-root" |> List.length |> shouldEqual 75
+        seteuidRows "darwin" |> List.length |> shouldEqual 5
+
+        seteuidLines "linux"
+        |> List.filter (fun line -> line.StartsWith "BLOCKED")
+        |> shouldEqual [ "BLOCKED 0 hung" ; "BLOCKED -1 EINVAL" ]
+
+    [<Test>]
+    let ``Linux's seteuid answers every measured row, and leaves the process as the probe found it`` () : unit =
+        for row in seteuidRows "linux" do
+            let system = systemWith linux CoreDumps.Suppressed (withUsers row.Before)
+            let answer, after = UnixCredentials.seteuid (Callers.leader system) row.Asked system
+
+            (row, answerText answer) |> shouldEqual (row, row.Answer)
+            (row, rawUsers (Lone.proc after).Credentials) |> shouldEqual (row, row.After)
+
+            // A process that writes core dumps is refused exactly where the
+            // call cleared the dumpable flag.
+            let writes = systemWith linux CoreDumps.Written (withUsers row.Before)
+
+            match UnixCredentials.trySeteuid (Callers.leader writes) row.Asked writes, row.Rest with
+            | Error SetIdsRefusal.DumpabilityUnmodelled, [ "1->0" ] -> ()
+            | Ok (answer, _), [ "1->1" ] -> (row, answerText answer) |> shouldEqual (row, row.Answer)
+            | other, _ -> failwith $"%A{row}: a process that writes core dumps answered %A{Result.map fst other}"
+
+    [<Test>]
+    let ``Darwin permits exactly the changes of effective user measured`` () : unit =
+        for row in seteuidRows "darwin-root" @ seteuidRows "darwin" do
+            (row, UnixCredentials.darwinPermitsEffectiveUser (withUsers row.Before) row.Asked)
+            |> shouldEqual (row, (row.Answer = "OK"))
+
+            // What a permitted change does, and a refused one does not.
+            let real, effective, saved = row.Before
+            let effective = if row.Answer = "OK" then row.Asked else effective
+            (row, row.After) |> shouldEqual (row, (real, effective, saved))
+
+    [<Test>]
+    let ``Darwin's seteuid answers every measured row that leaves a process's IDs in agreement`` () : unit =
+        let agreeing =
+            seteuidRows "darwin-root" @ seteuidRows "darwin"
+            |> List.filter (fun row ->
+                let real, effective, saved = row.Before
+                real = effective && effective = saved
+            )
+
+        agreeing.Length |> shouldEqual 20
+
+        for row in agreeing do
+            for coreDumps in [ CoreDumps.Written ; CoreDumps.Suppressed ] do
+                let system = systemWith darwin coreDumps (withUsers row.Before)
+
+                match UnixCredentials.trySeteuid (Callers.leader system) row.Asked system with
+                | Ok (answer, after) ->
+                    (row, answerText answer) |> shouldEqual (row, row.Answer)
+                    row.After |> shouldEqual row.Before
+                    after |> shouldEqual system
+                | Error (SetIdsRefusal.IdsWouldDifferOnDarwin (effective, asked)) ->
+                    row.Answer |> shouldEqual "OK"
+                    (row, row.After <> row.Before) |> shouldEqual (row, true)
+                    UserId.toUInt32 effective |> shouldEqual 0u
+                    asked |> shouldEqual row.Asked
+                | Error refusal -> failwith $"%A{row}: refused %s{SetIdsRefusal.describe refusal}"
+
     // ------------------------------------------------------------- getresuid, getresgid
 
     [<Test>]
@@ -1008,6 +1150,8 @@ module TestCredentialChange =
                             else
                                 Syscall.SetGroups (List.length words, GroupListWords.Readable words)
                     }
+                    requestGen
+                    |> Gen.map (fun asked -> Syscall.SetEUid (Option.defaultValue UInt32.MaxValue asked))
                 ]
 
         let primitive
@@ -1028,6 +1172,10 @@ module TestCredentialChange =
                 UnixCredentials.trySetgroups (Callers.leader system) size words system
                 |> Result.map SteppedCall.SetGroups
                 |> Result.mapError SyscallRefusal.SetGroups
+            | Syscall.SetEUid effective ->
+                UnixCredentials.trySeteuid (Callers.leader system) effective system
+                |> Result.map SteppedCall.SetEUid
+                |> Result.mapError SyscallRefusal.SetEUid
             | other -> failwith $"not a credential call: %A{other}"
 
         let property (credentials : Credentials, calls : Syscall<int, string, unit> list) : unit =
@@ -1042,7 +1190,8 @@ module TestCredentialChange =
                 match direct with
                 | Ok (SteppedCall.SetResUid (_, after))
                 | Ok (SteppedCall.SetResGid (_, after))
-                | Ok (SteppedCall.SetGroups (_, after)) ->
+                | Ok (SteppedCall.SetGroups (_, after))
+                | Ok (SteppedCall.SetEUid (_, after)) ->
                     UnixSystem.checkInvariants after |> shouldEqual []
                     system <- after
                 | Ok other -> failwith $"%A{call}: not a credential call's answer: %A{Stepped.view other}"

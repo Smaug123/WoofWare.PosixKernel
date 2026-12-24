@@ -97,7 +97,7 @@ module internal CredentialsRefusal =
         | CredentialsRefusal.TooManySupplementaryGroups (count, limit, flavour) ->
             $"%d{count} supplementary groups is more than the %d{limit} a process can hold on %O{flavour} (setgroups(2) answers EINVAL above NGROUPS_MAX, and on Darwin its list holds the effective group too)."
         | CredentialsRefusal.IdsDifferOnDarwin credentials ->
-            $"the credentials %O{credentials} have real, effective and saved IDs that differ, which this library does not model on Darwin: which of them a Darwin kernel consults has not been measured. Give all three the same user ID and the same group ID."
+            $"the credentials %O{credentials} have real, effective and saved IDs that differ, which this library does not model on Darwin: which of them a Darwin kernel consults has been measured for only a few calls. Give all three the same user ID and the same group ID."
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : CredentialsRefusal) : RefusalKind =

@@ -769,6 +769,9 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
     /// Darwin's `proc_pidfdinfo(PROC_PIDFDSOCKETINFO)`, as
     /// `UnixSocket.procPidFdSocketInfo` makes it.
     | ProcPidFdSocketInfo of fd : int
+    /// `seteuid(3)`, as `UnixCredentials.seteuid` makes it. `effective` is raw:
+    /// what `(uid_t)-1` does is behaviour this kernel models per flavour.
+    | SetEUid of effective : uint32
 
 /// What `UnixSystem.step` answers for a `Syscall.Nanosleep`: what
 /// `SteppedCall.Nanosleep` holds.
@@ -1163,6 +1166,8 @@ type SteppedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Hand
     | PWriteV of answer : WriteAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixSocket.procPidFdSocketInfo` answers.
     | ProcPidFdSocketInfo of answer : ProcSocketInfoAnswer
+    /// What `UnixCredentials.seteuid` answers.
+    | SetEUid of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
 
 [<RequireQualifiedAccess>]
 module SteppedCall =
@@ -1273,6 +1278,7 @@ module SteppedCall =
         | SteppedCall.SetResUid (_, system)
         | SteppedCall.SetResGid (_, system)
         | SteppedCall.SetGroups (_, system)
+        | SteppedCall.SetEUid (_, system)
         | SteppedCall.Spawn (_, system)
         | SteppedCall.ExitGroup (_, system)
         | SteppedCall.Futex (_, system) -> system
