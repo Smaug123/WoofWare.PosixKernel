@@ -10,6 +10,10 @@
 //      a closed one.
 //   H  one process's locks against another's flock(2), and on a second name of
 //      the file.
+//   I  two processes and what shares Linux's anonymous inode. Columns: what the
+//      parent locks byte 0 of for writing, what the child then tries to, and the
+//      child's answer: its own at first, and then once the parent has closed its
+//      other inotify instance.
 //   T  random calls by three processes on two files. Columns: the trace, the
 //      process (0 to 2), the call, its arguments, "->", the answer, and then
 //      each file's locks, as a process which holds none reads them with
@@ -241,6 +245,8 @@ static void traces(int count, int calls) {
                 c.type = types[type];
                 c.start = rnd() % 12;
                 c.length = rnd() % 8 == 0 ? 0 : 1 + rnd() % 6;
+                // Backwards, as far as the start of the file allows.
+                if (c.length != 0 && c.start >= c.length && rnd() % 4 == 0) c.length = -c.length;
                 printf("L %d %c %lld %lld", c.fd, "rwu"[type], c.start, c.length);
                 result = ask(i, &c);
             } else if (which == 34) {
@@ -352,6 +358,49 @@ int main(int argc, char **argv) {
         _exit(0);
     }
     if (waitpid(child, NULL, 0) != child) die("waitpid");
+
+    static const char *const kinds[] = {"epoll", "inotify", "tcp"};
+    for (int held = 0; held < 3; held++) {
+        for (int tried = 0; tried < 3; tried++) {
+            int mine = held == 0 ? epoll_create1(0) : held == 1 ? inotify_init1(0) : socket(AF_INET, SOCK_STREAM, 0);
+            int unrelated = inotify_init1(0);
+            // An inotify instance is open for reading alone.
+            int mode = held == 1 ? F_RDLCK : F_WRLCK;
+            int locked = setlk(mine, mode, SEEK_SET, 0, 1);
+            if (locked != 0) die("lock");
+            int go[2], done[2];
+            if (pipe(go) != 0 || pipe(done) != 0) die("pipe");
+            fflush(stdout);
+            pid_t second = fork();
+            if (second == 0) {
+                int theirs =
+                    tried == 0 ? epoll_create1(0) : tried == 1 ? inotify_init1(0) : socket(AF_INET, SOCK_STREAM, 0);
+                int wanted = tried == 1 ? F_RDLCK : F_WRLCK;
+                char byte;
+                int first_try = setlk(theirs, wanted, SEEK_SET, 0, 1);
+                setlk(theirs, F_UNLCK, SEEK_SET, 0, 1);
+                if (write(done[1], "x", 1) != 1 || read(go[0], &byte, 1) != 1) _exit(2);
+                int second_try = setlk(theirs, wanted, SEEK_SET, 0, 1);
+                printf("I %s-%s %s-%s", kinds[held], mode == F_RDLCK ? "read" : "write", kinds[tried],
+                       wanted == F_RDLCK ? "read" : "write");
+                printf(" %s", named(first_try));
+                printf(" %s\n", named(second_try));
+                fflush(stdout);
+                _exit(0);
+            }
+            char byte;
+            if (read(done[0], &byte, 1) != 1) die("read");
+            close(unrelated);
+            if (write(go[1], "x", 1) != 1) die("write");
+            pid_t reaped_second = waitpid(second, NULL, 0);
+            if (reaped_second != second) die("waitpid");
+            close(mine);
+            for (int i = 0; i < 2; i++) {
+                close(go[i]);
+                close(done[i]);
+            }
+        }
+    }
 
     int count = atoi(argv[1]);
     int calls = atoi(argv[2]);

@@ -219,6 +219,56 @@ module TestRecordLock =
         | Ok (SyscallOutcome.Answered answer, _) -> printed answer |> shouldEqual (answered "flock-ex-against-setlk")
         | other -> failwith $"flock: %A{other}"
 
+    /// Section I: every epoll and inotify instance is one object, whoever made it, so a lock on one is met
+    /// through any other, and closing any of a process's lets go of it.
+    [<Test>]
+    let ``epoll and inotify instances share their locks as measured`` () : unit =
+        let measured = rows "I"
+        measured.Length |> shouldEqual 9
+
+        let made (caller : Caller<int>) (kind : string) (system : UnixSystem<int, string, unit>) =
+            let answer =
+                match kind with
+                | "epoll" ->
+                    UnixPoll.tryEpollCreate1 caller 0 system
+                    |> Result.mapError (fun refusal -> $"%A{refusal}")
+                | "inotify" ->
+                    UnixInotify.tryInotifyInit1 caller 0 system
+                    |> Result.mapError (fun refusal -> $"%A{refusal}")
+                | "tcp" ->
+                    UnixSocket.trySocket caller 2 1 0 system
+                    |> Result.mapError (fun refusal -> $"%A{refusal}")
+                | other -> failwith $"unknown kind %s{other}"
+
+            match answer with
+            | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
+            | other -> failwith $"%s{kind}: %A{other}"
+
+        let parsed (text : string) : string * RecordLockPointer =
+            match text.Split '-' with
+            | [| kind ; "read" |] -> kind, range readLock 0L 1L
+            | [| kind ; "write" |] -> kind, range writeLock 0L 1L
+            | _ -> failwith $"unknown lock %s{text}"
+
+        for row in measured do
+            let heldKind, heldLock = parsed row.[0]
+            let triedKind, triedLock = parsed row.[1]
+            let system = fresh ()
+            let holder = Callers.leader system
+            let mine, system = made holder heldKind system
+            let unrelated, system = made holder "inotify" system
+            let answer, system = setLock holder mine heldLock system
+            answer |> shouldEqual (SyscallAnswer.Completed 0L)
+
+            let pid, system = another system
+            let other = Caller.make pid 0
+            let theirs, system = made other triedKind system
+            let first, system = setLock other theirs triedLock system
+            let _, system = setLock other theirs (range unlock 0L 1L) system
+            let second, _ = closeAs holder unrelated system |> setLock other theirs triedLock
+
+            (row, List.map printed [ first ; second ]) |> shouldEqual (row, List.skip 2 row)
+
     /// The three processes of a trace: each one's descriptors, and which file each names.
     type private Processes = Map<int, ProcessId * (int * int) list>
 
