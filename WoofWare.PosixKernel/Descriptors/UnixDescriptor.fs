@@ -2939,7 +2939,8 @@ module UnixDescriptor =
                         machine.Pipes
                 // Measured, section E: a change of size wakes what waits on the
                 // write end, whether or not it made room, and even where the size
-                // stays as it was. The wake is unkeyed (`pipe_resize_ring`).
+                // stays as it was. The wake is unkeyed: section O, a registration
+                // for EPOLLIN alone is queued by it.
                 OpenFiles =
                     OpenFileTable.signalEpollInstances
                         (UnixMachineState.descriptionsNamingPipeEnd pipeId PipeEnd.Write machine)

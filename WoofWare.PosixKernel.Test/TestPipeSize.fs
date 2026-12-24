@@ -325,6 +325,56 @@ module TestPipeSize =
         step (Some 4096) |> shouldEqual (Some 4u)
         step (Some -1) |> shouldEqual None
 
+    /// Section O, on the two pipes the client drains.
+    [<Test>]
+    let ``a change of size queues a registration that asks for nothing the write end has`` () : unit =
+        rows "O" |> shouldEqual [ [ "0:4" ; "1:4" ] ]
+        let system = fresh ()
+
+        let epoll, system =
+            match UnixPoll.tryEpollCreate1 (Callers.leader system) 0 system with
+            | Ok (DescriptorAnswer.Returned epoll, system) -> epoll, system
+            | other -> failwith $"epoll_create1: %A{other}"
+
+        let control (op : int) (fd : int) (events : uint32) (system : UnixSystem<int, string, unit>) =
+            let event =
+                EpollEventArgument.Readable (events ||| EpollEvents.EdgeTriggered, uint64 (fd - 1))
+
+            match UnixPoll.tryEpollCtl (Callers.leader system) epoll op fd event system with
+            | Ok (EpollCtlAnswer.Changed, system) -> system
+            | other -> failwith $"epoll_ctl: %A{other}"
+
+        let wait (system : UnixSystem<int, string, unit>) =
+            match UnixPoll.tryEpollWait (Callers.leader system) epoll 4 (UserBuffer.Mapped ()) 0 system with
+            | Ok (EpollWaitOutcome.Answered events, system) -> events, system
+            | other -> failwith $"epoll_wait: %A{other}"
+
+        // EPOLL_CTL_ADD is 1, and EPOLL_CTL_MOD 3.
+        let system = system |> control 1 1 EpollEvents.In |> control 1 2 EpollEvents.Out
+        let first, system = wait system
+        first |> shouldEqual [ 1UL, EpollEvents.Out ]
+
+        let system = setSize 1 131072 system |> snd |> setSize 2 131072 |> snd
+        let events, _ = system |> control 3 1 EpollEvents.Out |> wait
+        events |> shouldEqual [ 0UL, EpollEvents.Out ; 1UL, EpollEvents.Out ]
+
+    /// Processes that have ended leave the pipes the client drains in the machine, and their pages
+    /// are nobody's.
+    [<Test>]
+    let ``an ended process's pipes do not count`` () : unit =
+        // Three pipes of sixteen pages each: this many would come to twice the limit.
+        let launches = 2 * 16384 / 48 + 1
+
+        let system =
+            (fresh (), [ 1..launches ])
+            ||> List.fold (fun system _ ->
+                match UnixSystem.tryLaunch (Launched.launch UnixSystem.pipedStandardStreams 0 (CpuId 0)) system with
+                | Ok (pid, system) -> UnixThreadLifecycle.exitGroup (Caller.make pid 0) 0 system |> snd
+                | Error refusal -> failwith $"launch: %s{ProcessCreationRefusal.describe refusal}"
+            )
+
+        PipeLimits.linuxPages system.Machine |> shouldEqual 48L
+
     [<Test>]
     let ``root's larger pipe is refused`` () : unit =
         let (r, _), system = newPipe (FcntlWorld.system (run "linux root"))

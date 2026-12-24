@@ -164,6 +164,7 @@ E grown-again 1 4
 E shrunk 1 4
 E empty-same-size 1 4
 E empty-failed 0 0
+O 0:4 1:4
 S 4096 4096 1
 T 1 W 8 -> 8 0 8 1 65536
 T 1 W 18761 -> 18761 0 18769 1 65536

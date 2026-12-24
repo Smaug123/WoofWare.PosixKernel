@@ -22,6 +22,9 @@
 //   E  edge-triggered epoll on the write end of a full pipe, its first event
 //      taken, and then of an empty one. Columns: what was done, and the events
 //      epoll_wait then reports.
+//   O  edge-triggered epoll on two write ends, the first asking for EPOLLIN alone
+//      until after both pipes have changed size. Each event epoll_wait reports,
+//      in order: which pipe, and the events.
 //   S  fstat either side of a change of size. Columns: st_blksize before and
 //      after, and whether st_ctim stayed.
 //   T  random calls on one pipe, as in pipe-buffer-trace.c, with changes of size
@@ -211,7 +214,8 @@ static void trace(int seeds, int ops) {
             ioctl(p[0], FIONREAD, &held);
             unsigned which = rnd() % 8;
             unsigned level = which == 0 ? 0 : rnd();
-            int writes_now = (int)(level % (unsigned)get(p[0])) >= held;
+            unsigned room = (unsigned)get(p[0]);
+            int writes_now = (int)(level % room) >= held;
             char call;
             int argument;
             long r;
@@ -252,8 +256,9 @@ int main(int argc, char **argv) {
     alarm(100);
     struct utsname u;
     if (uname(&u) != 0) die("uname");
-    printf("# pipe-size.c: %s %s %s, uid %d, page %ld\n", u.sysname, u.release, u.machine, getuid(),
-           sysconf(_SC_PAGESIZE));
+    int uid = (int)getuid();
+    long page_size = sysconf(_SC_PAGESIZE);
+    printf("# pipe-size.c: %s %s %s, uid %d, page %ld\n", u.sysname, u.release, u.machine, uid, page_size);
     printf("# F_GETPIPE_SZ %d\n", F_GETPIPE_SZ);
     printf("# F_SETPIPE_SZ %d\n", F_SETPIPE_SZ);
 
@@ -302,15 +307,18 @@ int main(int argc, char **argv) {
     struct rlimit limit = {8192, 8192};
     if (setrlimit(RLIMIT_NOFILE, &limit) != 0 && getrlimit(RLIMIT_NOFILE, &limit) != 0) die("rlimit");
     static int many[4000][2];
-    int made = 0;
-    while (made < 4000) {
-        if (pipe(many[made]) != 0) break;
-        if (get(many[made][0]) != 65536) break;
-        made++;
+    int made = 0, smaller = 0;
+    while (made < 4000 && !smaller) {
+        if (pipe(many[made]) != 0) {
+            printf("U %d %s\n", made, answer(-1));
+            break;
+        }
+        if (get(many[made][0]) != 65536)
+            smaller = 1;
+        else
+            made++;
     }
-    if (made == 4000 || errno == EMFILE) {
-        printf("U %d no-limit\n", made);
-    } else {
+    if (smaller) {
         int fd = many[made][0];
         printf("U %d %d", made, get(fd));
         printf(" %s", answer(set(fd, 4096)));
@@ -377,6 +385,28 @@ int main(int argc, char **argv) {
     set(p[1], -1);
     n = epoll_wait(ep, &got, 1, 100);
     printf("E empty-failed %d %x\n", n, n > 0 ? got.events : 0);
+
+    // Two empty pipes, the first registered for EPOLLIN alone, which its write
+    // end never has. Both are given a size, the first first; and then the first
+    // is changed to ask for EPOLLOUT. If the wake queued it although it asked for
+    // nothing the wake was about, it keeps that place, ahead of the second.
+    int q[2][2];
+    int order = epoll_create1(0);
+    for (int i = 0; i < 2; i++) {
+        new_pipe(q[i]);
+        struct epoll_event asks = {.events = (i == 0 ? EPOLLIN : EPOLLOUT) | EPOLLET, .data.u32 = (unsigned)i};
+        if (epoll_ctl(order, EPOLL_CTL_ADD, q[i][1], &asks) != 0) die("epoll_ctl");
+    }
+    struct epoll_event both[4];
+    while (epoll_wait(order, both, 4, 100) > 0) {}
+    set(q[0][1], 131072);
+    set(q[1][1], 131072);
+    struct epoll_event out = {.events = EPOLLOUT | EPOLLET, .data.u32 = 0};
+    if (epoll_ctl(order, EPOLL_CTL_MOD, q[0][1], &out) != 0) die("epoll_ctl");
+    n = epoll_wait(order, both, 4, 100);
+    printf("O");
+    for (int i = 0; i < n; i++) printf(" %u:%x", both[i].data.u32, both[i].events);
+    printf("\n");
     close(p[0]);
     close(p[1]);
 
@@ -391,6 +421,8 @@ int main(int argc, char **argv) {
     close(p[0]);
     close(p[1]);
 
-    trace(atoi(argv[1]), atoi(argv[2]));
+    int seeds = atoi(argv[1]);
+    int ops = atoi(argv[2]);
+    trace(seeds, ops);
     return 0;
 }

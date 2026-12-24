@@ -1604,8 +1604,25 @@ module internal PipeLimits =
     let describeUserPages (pages : int64) : string =
         $"the machine's pipes would have %d{pages} pages, which is more than the 16384 that /proc/sys/fs/pipe-user-pages-soft allows one user by default. Measured, a user past that is given pipes of two pages rather than sixteen, and may not make one larger; this kernel does not model whose each pipe's pages are."
 
-    /// The pages every pipe on the Linux machine `machine` has between them,
-    /// whoever made each.
+    /// The pages the machine's pipes have between them, whoever made each: on
+    /// Darwin, none, since nothing there counts them.
+    ///
+    /// A launched pipe that no open file description names any more is not
+    /// counted. The machine keeps the pipe for what the client has read of it,
+    /// but its client, at end of file, has nothing to keep it open for.
     let linuxPages (machine : UnixMachineState) : int64 =
+        match SimulatedUnixPlatform.flavour machine.UnixPlatform with
+        | SimulatedUnixFlavour.Darwin -> 0L
+        | SimulatedUnixFlavour.Linux ->
+
+        let named (pipeId : PipeId) : bool =
+            OpenFileTable.describesPipeEnd pipeId PipeEnd.Read machine.OpenFiles
+            || OpenFileTable.describesPipeEnd pipeId PipeEnd.Write machine.OpenFiles
+
         (0L, machine.Pipes)
-        ||> Map.fold (fun pages _ pipe -> pages + int64 (PipeBuffer.linuxPages pipe.Buffer |> Option.defaultValue 0))
+        ||> Map.fold (fun pages pipeId pipe ->
+            match PipeBuffer.linuxPages pipe.Buffer with
+            | Some held when named pipeId -> pages + int64 held
+            | Some _
+            | None -> pages
+        )
