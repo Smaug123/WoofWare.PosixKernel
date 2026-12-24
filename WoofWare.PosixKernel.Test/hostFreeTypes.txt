@@ -123,6 +123,7 @@ System.InvalidOperationException
 System.Lazy`1
 System.MemoryExtensions
 System.Numerics.BigInteger
+System.Numerics.BitOperations
 System.Object
 System.PlatformNotSupportedException
 System.ReadOnlyMemory`1

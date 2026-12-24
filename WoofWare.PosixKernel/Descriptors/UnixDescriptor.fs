@@ -347,6 +347,37 @@ module internal UnmodelledStatusFlag =
         | UnmodelledStatusFlag.Direct -> "O_DIRECT"
         | UnmodelledStatusFlag.NoAccessTime -> "O_NOATIME"
 
+/// Why this kernel will not say what becomes of a pipe given a new size.
+[<RequireQualifiedAccess>]
+type internal PipeResizeRefusal =
+    /// The size is more than `/proc/sys/fs/pipe-max-size` at its default, and
+    /// the caller is root.
+    | Privileged of size : uint32
+    /// The machine's pipes would have more pages than
+    /// `/proc/sys/fs/pipe-user-pages-soft`, at its default, gives one user's.
+    | PagesOfOneUser of pages : int64
+    /// The pipe is one the client is in the middle of writing into, whose
+    /// writer the call would wake.
+    | ClientWriting
+
+[<RequireQualifiedAccess>]
+module internal PipeResizeRefusal =
+    /// What this kernel knows about why it cannot answer.
+    let describe (refusal : PipeResizeRefusal) : string =
+        match refusal with
+        | PipeResizeRefusal.Privileged size ->
+            $"a pipe was to have %d{size} bytes, which is more than the 1048576 that /proc/sys/fs/pipe-max-size allows by default. The caller is root: with CAP_SYS_RESOURCE the call succeeds, and without it, as in a container, it answers EPERM (measured), and this kernel does not model which capabilities root has."
+        | PipeResizeRefusal.PagesOfOneUser pages -> PipeLimits.describeUserPages pages
+        | PipeResizeRefusal.ClientWriting ->
+            "the pipe was launched with more bytes supplied than it has yet had room for, and the call wakes the write asleep on them, which this kernel moves only as the process reads."
+
+    /// Which exception a public entry point raises this refusal as.
+    let kind (refusal : PipeResizeRefusal) : RefusalKind =
+        match refusal with
+        | PipeResizeRefusal.Privileged _ -> RefusalKind.Unmodelled
+        | PipeResizeRefusal.PagesOfOneUser _ -> RefusalKind.Unmodelled
+        | PipeResizeRefusal.ClientWriting -> RefusalKind.Unmodelled
+
 /// Why this kernel will not answer an `fcntl(2)`.
 [<RequireQualifiedAccess>]
 type internal FcntlRefusal =
@@ -354,14 +385,16 @@ type internal FcntlRefusal =
     /// assumes the process's `RLIMIT_NOFILE` reaches.
     | DescriptorLimit of DescriptorLimitRefusal
     /// The command is none of `F_DUPFD`, `F_DUPFD_CLOEXEC`, `F_GETFD`,
-    /// `F_SETFD`, `F_GETFL`, `F_SETFL` and Darwin's `F_FULLFSYNC` in the
-    /// flavour's numbering.
+    /// `F_SETFD`, `F_GETFL`, `F_SETFL`, Darwin's `F_FULLFSYNC` and Linux's
+    /// `F_GETPIPE_SZ` and `F_SETPIPE_SZ` in the flavour's numbering.
     | UnmodelledCommand of command : int
     /// An `F_SETFL` word would set these flags, which change what later calls
     /// on the description do, in ways this kernel does not model.
     | UnmodelledStatusFlags of word : int * flags : UnmodelledStatusFlag list
     /// Darwin's `F_FULLFSYNC`.
     | FullSync of FileSyncRefusal
+    /// Linux's `F_SETPIPE_SZ`.
+    | PipeResize of PipeResizeRefusal
 
 [<RequireQualifiedAccess>]
 module internal FcntlRefusal =
@@ -371,11 +404,12 @@ module internal FcntlRefusal =
         match refusal with
         | FcntlRefusal.DescriptorLimit refusal -> DescriptorLimitRefusal.describe refusal
         | FcntlRefusal.UnmodelledCommand command ->
-            $"fcntl command %d{command} is none of F_DUPFD, F_DUPFD_CLOEXEC, F_GETFD, F_SETFD, F_GETFL, F_SETFL and Darwin's F_FULLFSYNC in this flavour's numbering. Both kernels answer EBADF for a descriptor that is not open whatever the command, and that is answered; what a command they know does is not modelled."
+            $"fcntl command %d{command} is none of F_DUPFD, F_DUPFD_CLOEXEC, F_GETFD, F_SETFD, F_GETFL, F_SETFL, Darwin's F_FULLFSYNC and Linux's F_GETPIPE_SZ and F_SETPIPE_SZ in this flavour's numbering. Both kernels answer EBADF for a descriptor that is not open whatever the command, and that is answered; what a command they know does is not modelled."
         | FcntlRefusal.UnmodelledStatusFlags (word, flags) ->
             let names = flags |> List.map UnmodelledStatusFlag.name |> String.concat ", "
             $"F_SETFL with 0x%x{word} would set %s{names}, which change what later reads and writes on the description do (or, for O_NOATIME and O_DIRECT, answer EPERM or EINVAL depending on the file's owner and filesystem), and this kernel models none of that."
         | FcntlRefusal.FullSync refusal -> $"F_FULLFSYNC: %s{FileSyncRefusal.describe refusal}"
+        | FcntlRefusal.PipeResize refusal -> $"F_SETPIPE_SZ: %s{PipeResizeRefusal.describe refusal}"
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : FcntlRefusal) : RefusalKind =
@@ -384,6 +418,7 @@ module internal FcntlRefusal =
         | FcntlRefusal.UnmodelledCommand _ -> RefusalKind.Unmodelled
         | FcntlRefusal.UnmodelledStatusFlags _ -> RefusalKind.Unmodelled
         | FcntlRefusal.FullSync inner -> FileSyncRefusal.kind inner
+        | FcntlRefusal.PipeResize inner -> PipeResizeRefusal.kind inner
 
 /// Why this kernel will not answer a `dup2(2)`.
 [<RequireQualifiedAccess>]
@@ -602,6 +637,14 @@ module FcntlNumbering =
     /// Darwin's `F_FULLFSYNC`.
     [<Literal>]
     let DarwinFullSync : int = 51
+
+    /// Linux's `F_SETPIPE_SZ`.
+    [<Literal>]
+    let LinuxSetPipeSize : int = 1031
+
+    /// Linux's `F_GETPIPE_SZ`.
+    [<Literal>]
+    let LinuxGetPipeSize : int = 1032
 
     /// `FD_CLOEXEC`, on both flavours.
     [<Literal>]
@@ -2802,6 +2845,10 @@ module UnixDescriptor =
         | SetStatusFlags
         /// Darwin's `F_FULLFSYNC`.
         | FullSync
+        /// Linux's `F_GETPIPE_SZ`.
+        | GetPipeSize
+        /// Linux's `F_SETPIPE_SZ`.
+        | SetPipeSize
 
     let private decodeCommand (flavour : SimulatedUnixFlavour) (command : int) : FcntlCommand option =
         match command with
@@ -2813,7 +2860,105 @@ module UnixDescriptor =
         | command when command = FcntlNumbering.duplicateCloseOnExec flavour ->
             Some (FcntlCommand.DuplicateAtOrAbove true)
         | FcntlNumbering.DarwinFullSync when flavour = SimulatedUnixFlavour.Darwin -> Some FcntlCommand.FullSync
+        | FcntlNumbering.LinuxGetPipeSize when flavour = SimulatedUnixFlavour.Linux -> Some FcntlCommand.GetPipeSize
+        | FcntlNumbering.LinuxSetPipeSize when flavour = SimulatedUnixFlavour.Linux -> Some FcntlCommand.SetPipeSize
         | _ -> None
+
+    /// The pages the ring of the Linux pipe `pipeId`, which is `pipe`, has room
+    /// for.
+    let private pagesOf (pipeId : PipeId) (pipe : PipeState) : int =
+        match PipeBuffer.linuxPages pipe.Buffer with
+        | Some pages -> pages
+        | None ->
+            failwith
+                $"UnixDescriptor.fcntl: pipe %O{pipeId} of a Linux-flavoured kernel has a Darwin pipe's buffer (this is a bug in this library)."
+
+    /// `F_SETPIPE_SZ` of the pipe `pipeId` to `argument`.
+    let private setPipeSize<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (pipeId : PipeId)
+        (argument : int)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, PipeResizeRefusal>
+        =
+        // Measured by `docs/probes/pipe-size` on Linux 6.18.5, sections R, L and
+        // B. The argument is an unsigned count of bytes, which is rounded up to a
+        // power of two of at least a page; one past 2^31 has none, and is EINVAL.
+        let machine = system.Machine
+        let pipe = UnixMachineState.pipe pipeId machine
+
+        let page =
+            uint32 (SimulatedPageSize.bytes (SimulatedUnixPlatform.pageSize machine.UnixPlatform))
+
+        let size = uint32 argument
+
+        if size > 0x8000_0000u then
+            Ok (SyscallAnswer.Failed UnixError.EINVAL, system)
+        else
+
+        let size = System.Numerics.BitOperations.RoundUpToPowerOf2 (max page size)
+        let pages = int (size / page)
+        let grows = pages > pagesOf pipeId pipe
+
+        if
+            grows
+            && size > PipeLimits.LinuxMaxSize
+            && system.Process.Credentials.EffectiveUser = UserId.root
+        then
+            Error (PipeResizeRefusal.Privileged size)
+        elif grows && size > PipeLimits.LinuxMaxSize then
+            Ok (SyscallAnswer.Failed UnixError.EPERM, system)
+        else
+
+        // What the pipes made here come to once this one has its new size.
+        let pagesAfter =
+            match pipe.Origin with
+            | PipeOrigin.Made _ -> machine.MadePipePages - int64 (pagesOf pipeId pipe) + int64 pages
+            | PipeOrigin.Launched _ -> machine.MadePipePages
+
+        // Only a pipe that grows can go past what a user may have.
+        if grows && pagesAfter > PipeLimits.LinuxUserPages then
+            Error (PipeResizeRefusal.PagesOfOneUser pagesAfter)
+        else
+
+        match PipeBuffer.linuxResized pages pipe.Buffer with
+        | None -> Ok (SyscallAnswer.Failed UnixError.EBUSY, system)
+        | Some buffer ->
+
+        match pipe.Origin with
+        | PipeOrigin.Launched (_, ClientEnd.Supplying _) -> Error PipeResizeRefusal.ClientWriting
+        | PipeOrigin.Launched (_, ClientEnd.Draining)
+        | PipeOrigin.Launched (_, ClientEnd.WriteEndClosed)
+        | PipeOrigin.Launched (_, ClientEnd.ReadEndClosed)
+        | PipeOrigin.Made _ ->
+
+        let machine =
+            { machine with
+                MadePipePages = pagesAfter
+                Pipes =
+                    Map.add
+                        pipeId
+                        { pipe with
+                            Buffer = buffer
+                        }
+                        machine.Pipes
+                // Measured, section E: a change of size wakes what waits on the
+                // write end, whether or not it made room, and even where the size
+                // stays as it was. The wake is unkeyed: section O, a registration
+                // for EPOLLIN alone is queued by it.
+                OpenFiles =
+                    OpenFileTable.signalEpollInstances
+                        (UnixMachineState.descriptionsNamingPipeEnd pipeId PipeEnd.Write machine)
+                        None
+                        machine.OpenFiles
+            }
+
+        Ok (
+            SyscallAnswer.Completed (int64 size),
+            { system with
+                Machine = machine
+            }
+        )
 
     /// The flavour's `O_NONBLOCK`.
     let private nonBlockingBit (flavour : SimulatedUnixFlavour) : int =
@@ -2891,6 +3036,36 @@ module UnixDescriptor =
 
         match decodeCommand flavour command with
         | None -> Error (FcntlRefusal.UnmodelledCommand command)
+        | Some FcntlCommand.GetPipeSize ->
+            // Measured by `docs/probes/pipe-size`, section G: EBADF, not EINVAL,
+            // for what is no pipe. A FIFO opened by its name has a size too.
+            match description.Target with
+            | OpenFileTarget.Pipe (pipeId, _) ->
+                let page =
+                    SimulatedPageSize.bytes (SimulatedUnixPlatform.pageSize system.Machine.UnixPlatform)
+
+                let pages = pagesOf pipeId (UnixMachineState.pipe pipeId system.Machine)
+                Ok (SyscallAnswer.Completed (int64 pages * int64 page), system)
+            | OpenFileTarget.Fifo (inode, _) -> ReservedFifo.fail "UnixDescriptor.fcntl" inode
+            | OpenFileTarget.File _
+            | OpenFileTarget.Directory _
+            | OpenFileTarget.CharacterDevice _
+            | OpenFileTarget.Socket _
+            | OpenFileTarget.Epoll _
+            | OpenFileTarget.Inotify _
+            | OpenFileTarget.Kqueue _ -> Ok (SyscallAnswer.Failed UnixError.EBADF, system)
+        | Some FcntlCommand.SetPipeSize ->
+            match description.Target with
+            | OpenFileTarget.Pipe (pipeId, _) ->
+                setPipeSize pipeId argument system |> Result.mapError FcntlRefusal.PipeResize
+            | OpenFileTarget.Fifo (inode, _) -> ReservedFifo.fail "UnixDescriptor.fcntl" inode
+            | OpenFileTarget.File _
+            | OpenFileTarget.Directory _
+            | OpenFileTarget.CharacterDevice _
+            | OpenFileTarget.Socket _
+            | OpenFileTarget.Epoll _
+            | OpenFileTarget.Inotify _
+            | OpenFileTarget.Kqueue _ -> Ok (SyscallAnswer.Failed UnixError.EBADF, system)
         | Some FcntlCommand.FullSync ->
             // Measured by `docs/probes/fsync`, section F's second answer, on
             // APFS: as `fsync`, but that a device answers ENODEV, a directory of
@@ -3036,7 +3211,8 @@ module UnixDescriptor =
 
     /// `fcntl(fd, command, argument)`, for the commands that manage
     /// descriptors and status flags: `F_DUPFD`, `F_DUPFD_CLOEXEC`, `F_GETFD`,
-    /// `F_SETFD`, `F_GETFL` and `F_SETFL`; and for Darwin's `F_FULLFSYNC`.
+    /// `F_SETFD`, `F_GETFL` and `F_SETFL`; and for Darwin's `F_FULLFSYNC`, and
+    /// Linux's `F_GETPIPE_SZ` and `F_SETPIPE_SZ`.
     ///
     /// `command` and `argument` are raw, as a caller of the flavour's libc
     /// passes them, in its `<fcntl.h>` numbering: Linux's `F_DUPFD_CLOEXEC` is
@@ -3068,6 +3244,19 @@ module UnixDescriptor =
     ///   for a pipe, a socket or a kqueue. As with `fsync`, there is nothing for
     ///   it to do, and it is refused on an NFS mount. It takes no argument, and
     ///   `argument` is ignored.
+    /// - Linux's `F_GETPIPE_SZ` answers how many bytes a pipe has room for,
+    ///   through either end: 65536 until `F_SETPIPE_SZ` changes it. That gives
+    ///   the pipe `argument` bytes, rounded up to a power of two of at least a
+    ///   page, and answers how many it has. It is `EBUSY` if the pipe holds
+    ///   bytes in more pages than that, `EPERM` for more than 1048576 (refused
+    ///   if the caller is root, who may be allowed it), and `EINVAL` for
+    ///   more than 2147483648: `argument` is read as an unsigned number, so
+    ///   that is any negative one but `Int32.MinValue`. Both are `EBADF` for what is no pipe.
+    ///
+    ///   An `F_SETPIPE_SZ` after which the pipes the machine's processes made would
+    ///   have more than 16384 pages between them, which is as many as Linux lets
+    ///   one user have, is refused; so is one on a launched pipe that the client is still
+    ///   writing into (`ClientEnd.Supplying`).
     ///
     /// An `F_DUPFD` whose descriptor would lie at or above the bound
     /// (`SimulatedUnixPlatform.descriptorBound`) is refused, after `EBADF` and

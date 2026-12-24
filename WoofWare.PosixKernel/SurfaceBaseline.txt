@@ -1132,6 +1132,8 @@ WoofWare.PosixKernel.FcntlNumbering.DuplicateAtOrAbove [static field]: int = 0
 WoofWare.PosixKernel.FcntlNumbering.duplicateCloseOnExec [static method]: WoofWare.PosixKernel.SimulatedUnixFlavour -> int
 WoofWare.PosixKernel.FcntlNumbering.GetDescriptorFlags [static field]: int = 1
 WoofWare.PosixKernel.FcntlNumbering.GetStatusFlags [static field]: int = 3
+WoofWare.PosixKernel.FcntlNumbering.LinuxGetPipeSize [static field]: int = 1032
+WoofWare.PosixKernel.FcntlNumbering.LinuxSetPipeSize [static field]: int = 1031
 WoofWare.PosixKernel.FcntlNumbering.SetDescriptorFlags [static field]: int = 2
 WoofWare.PosixKernel.FcntlNumbering.SetStatusFlags [static field]: int = 4
 WoofWare.PosixKernel.FifoAttachment inherit obj, implements WoofWare.PosixKernel.FifoAttachment System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.FifoAttachment System.IComparable, System.IComparable, System.Collections.IStructuralComparable

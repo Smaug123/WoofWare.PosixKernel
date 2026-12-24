@@ -210,6 +210,14 @@ type internal UnixMachineState =
             /// ends is open (`UnixSystem.checkInvariants` states both halves), and
             /// `UnixDescriptor.close` removes it with the last one.
             Pipes : Map<PipeId, PipeState>
+            /// How many pages the pipes in `Pipes` that the machine's processes made
+            /// have between them, kept beside them so that making or growing one
+            /// does not look at the rest (see `PipeLimits.LinuxUserPages`). 0 on
+            /// Darwin, where nothing counts them.
+            ///
+            /// A launched pipe is not counted. Its launcher made it, outside the
+            /// machine, and is no user of it.
+            MadePipePages : int64
             /// The identity the next pipe will be given, by `UnixPipe.pipe2`.
             /// Monotonic and never reused, for the replay-trace reason
             /// `NextSocketId` gives.
@@ -1580,3 +1588,26 @@ module UnixMachineState =
                     }
                 )
                 machine
+
+/// What a Linux machine's settings allow its pipes, which this library holds at
+/// their defaults.
+[<RequireQualifiedAccess>]
+module internal PipeLimits =
+    // Read from Linux 6.18.5 by `docs/probes/pipe-size`, which found each to bind
+    // where this says.
+
+    /// `/proc/sys/fs/pipe-max-size`: the most bytes a pipe can be given room for
+    /// without `CAP_SYS_RESOURCE`.
+    [<Literal>]
+    let LinuxMaxSize : uint32 = 1048576u
+
+    /// `/proc/sys/fs/pipe-user-pages-soft`: how many pages one user's pipes may
+    /// have before a new one is given two of them rather than sixteen, and none
+    /// may be given more than it has.
+    [<Literal>]
+    let LinuxUserPages : int64 = 16384L
+
+    /// Why this kernel will not say what becomes of a pipe that takes the
+    /// machine's pipes to `pages` pages, more than `LinuxUserPages`.
+    let describeUserPages (pages : int64) : string =
+        $"the machine's pipes would have %d{pages} pages, which is more than the 16384 that /proc/sys/fs/pipe-user-pages-soft allows one user by default. Measured, a user past that is given pipes of two pages rather than sixteen, and may not make one larger; this kernel does not model whose each pipe's pages are."

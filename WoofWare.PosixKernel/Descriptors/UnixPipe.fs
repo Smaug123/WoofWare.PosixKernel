@@ -18,6 +18,9 @@ type internal Pipe2Refusal =
     /// A descriptor the call would make lies at or above the bound this kernel
     /// assumes the process's `RLIMIT_NOFILE` reaches.
     | DescriptorLimit of DescriptorLimitRefusal
+    /// The machine's pipes would have this many pages, more than
+    /// `/proc/sys/fs/pipe-user-pages-soft` gives one user's by default.
+    | PagesOfOneUser of pages : int64
     /// Linux's `O_DIRECT`, which makes the pipe a packet pipe: each write is a
     /// packet that a read takes whole or truncates. This kernel's pipes carry
     /// a byte stream only.
@@ -42,6 +45,7 @@ module internal Pipe2Refusal =
     let describe (refusal : Pipe2Refusal) : string =
         match refusal with
         | Pipe2Refusal.DescriptorLimit refusal -> DescriptorLimitRefusal.describe refusal
+        | Pipe2Refusal.PagesOfOneUser pages -> PipeLimits.describeUserPages pages
         | Pipe2Refusal.PacketMode flags ->
             $"flags 0x%x{flags} carry O_DIRECT, which Linux accepts and answers with a packet pipe: a write is one packet of at most PIPE_BUF bytes and a read takes one packet, truncating it to the count. This kernel's pipes carry a byte stream only; model packets before answering."
         | Pipe2Refusal.NotificationPipe flags ->
@@ -54,6 +58,7 @@ module internal Pipe2Refusal =
     let kind (refusal : Pipe2Refusal) : RefusalKind =
         match refusal with
         | Pipe2Refusal.DescriptorLimit _ -> RefusalKind.Unmodelled
+        | Pipe2Refusal.PagesOfOneUser _ -> RefusalKind.Unmodelled
         | Pipe2Refusal.PacketMode _ -> RefusalKind.Unmodelled
         | Pipe2Refusal.NotificationPipe _ -> RefusalKind.Unmodelled
         | Pipe2Refusal.Buffer refusal -> BufferRefusal.kind refusal
@@ -178,6 +183,16 @@ module UnixPipe =
         | UserBuffer.Mapped _ ->
 
         let machine = system.Machine
+        let buffer = PipeBuffer.empty platform
+
+        let pages =
+            machine.MadePipePages
+            + int64 (PipeBuffer.linuxPages buffer |> Option.defaultValue 0)
+
+        if pages > PipeLimits.LinuxUserPages then
+            Error (Pipe2Refusal.PagesOfOneUser pages)
+        else
+
         let pipeId = machine.NextPipeId
         let (PipeId rawPipe) = pipeId
         let (InodeNumber rawInode) = machine.NextPipeInode
@@ -200,7 +215,7 @@ module UnixPipe =
 
         let pipe =
             {
-                Buffer = PipeBuffer.empty platform
+                Buffer = buffer
                 Reads = 0L
                 Origin =
                     PipeOrigin.Made
@@ -236,6 +251,7 @@ module UnixPipe =
                 Machine =
                     { machine with
                         Pipes = Map.add pipeId pipe machine.Pipes
+                        MadePipePages = pages
                         NextPipeId = PipeId (rawPipe + 1L)
                         NextPipeInode = nextInode
                     }

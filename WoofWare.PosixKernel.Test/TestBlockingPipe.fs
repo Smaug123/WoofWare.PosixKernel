@@ -1944,6 +1944,34 @@ module TestBlockingPipe =
                 )
             | Error refusal -> failwith $"%A{refusal}"
 
+    /// Measured (`docs/probes/pipe-size`, section W): a write asleep on a full pipe goes in once
+    /// `F_SETPIPE_SZ` has made room for it.
+    [<Test>]
+    let ``Linux: a sleeping write is woken by a larger pipe`` () : unit =
+        let resized (size : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+            match FcntlWorld.fcntl 3 FcntlNumbering.LinuxSetPipeSize size system with
+            | SyscallAnswer.Completed answered, system ->
+                answered |> shouldEqual (int64 size)
+                system
+            | other -> failwith $"%A{other}"
+
+        let asleep =
+            pipeHolding SimulatedUnixPlatform.linuxX64 false 65536 |> writerAsleep 4096
+
+        // The same size again wakes the writer to no room, so it sleeps on.
+        resized 65536 asleep |> Lone.wakes |> shouldEqual []
+
+        let system = resized 131072 asleep |> Lone.waking [ sleeper ]
+
+        match libraryFinishWrite sleeper (payload 7 4096) system with
+        | Ok (WriteStep.Returns (WriteAnswer.Completed 4096L, system)) ->
+            UnixSystem.checkInvariants system |> shouldEqual []
+
+            FcntlWorld.fcntl 3 1032 0 system
+            |> fst
+            |> shouldEqual (SyscallAnswer.Completed 131072L)
+        | other -> failwith $"expected the write to return 4096, got %A{other}"
+
     /// `thread` asleep in a read of up to 16 bytes through `fd`.
     let private readerAsleepThrough (thread : int) (fd : int) (system : UnixSystem<int, string, unit>) =
         match UnixReadWrite.tryRead (Callers.thread thread system) fd (UserBuffer.Mapped ()) 16UL system with
