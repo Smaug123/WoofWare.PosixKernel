@@ -146,5 +146,6 @@ module internal ReachedThrough =
         | FsChange.EntryRemoved _
         | FsChange.EntryMoved _
         | FsChange.ContentChanged _
+        | FsChange.StorageReleased _
         | FsChange.AttributesChanged _
         | FsChange.InodeForgotten _ -> through

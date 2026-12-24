@@ -3028,6 +3028,7 @@ module OpenFileTable =
                             [ source, sourceName ; destination, destinationName ]
                     | FsChange.EntryAdded _
                     | FsChange.ContentChanged _
+                    | FsChange.StorageReleased _
                     | FsChange.AttributesChanged _
                     | FsChange.InodeForgotten _ -> []
 

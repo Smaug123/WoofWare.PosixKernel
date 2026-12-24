@@ -4,13 +4,30 @@ open System
 open System.Collections.Immutable
 open System.Runtime.InteropServices
 
+/// The storage a file has been given ahead of the bytes written to it.
+[<RequireQualifiedAccess>]
+type internal FileReservation =
+    /// None: a file has storage only for what was written.
+    | Unreserved
+    /// Every page from the start of the file up to this many, which is
+    /// positive, whether or not the file is that long. `written` of them hold
+    /// data, and the last does not: a page which does needs no reserving, so two
+    /// files with storage for the same pages, holding the same data, are equal
+    /// however each came by it.
+    | Pages of count : int64 * written : int64
+    /// Some, on a filesystem that does not say how much storage a file has. Only
+    /// a file of no bytes has this: one of some bytes has storage either way, and
+    /// has none once it is emptied, so nothing tells it from one given none.
+    | Untracked
+
 /// <summary>
 /// The bytes held in a regular file.
 /// </summary>
 /// <remarks>
 /// Two values are equal when they hold the same bytes and the same holes.
 /// A range that reads as zero because nothing was written there is distinct from
-/// one which was explicitly filled with zeros by a write.
+/// one which was explicitly filled with zeros by a write, and so is storage the
+/// file was given before anything was written to it.
 /// </remarks>
 [<CustomEquality>]
 [<CustomComparison>]
@@ -33,6 +50,9 @@ type FileContents =
             // How many pages `Pages` holds, kept beside it because F#'s
             // `Map.Count` walks the whole map, and `stat` reads it.
             Held : int64
+            // Storage given to the file ahead of its bytes. A page reserved and
+            // not in `Pages` reads as zeroes, as a hole does.
+            Reservation : FileReservation
         }
 
     member private this.Display : string =
@@ -64,6 +84,7 @@ type FileContents =
             Object.ReferenceEquals (this, other)
             || this.Length = other.Length
                && this.Held = other.Held
+               && this.Reservation = other.Reservation
                && Seq.forall2
                    (fun (KeyValue (i, p : ReadOnlyMemory<byte>)) (KeyValue (j, q : ReadOnlyMemory<byte>)) ->
                        i = j && p.Span.SequenceEqual q.Span
@@ -95,6 +116,11 @@ type FileContents =
                         )
                         this.Pages
                         other.Pages
+                    |> fun pages ->
+                        if pages = 0 then
+                            compare this.Reservation other.Reservation
+                        else
+                            pages
                 | c -> c
             | _ -> invalidArg "other" $"FileContents: cannot compare with %O{other}"
 
@@ -119,6 +145,7 @@ module FileContents =
             Length = 0L
             Pages = Map.empty
             Held = 0L
+            Reservation = FileReservation.Unreserved
         }
 
     /// <summary>How many bytes the file holds.</summary>
@@ -164,6 +191,7 @@ module FileContents =
             Length = length
             Pages = pages
             Held = pageCount
+            Reservation = FileReservation.Unreserved
         }
 
     /// <summary>
@@ -242,6 +270,21 @@ module FileContents =
         | None -> contents.Pages
         | Some (index, page) -> Map.add index (resized length index page) contents.Pages
 
+    // A reservation of `count` pages, `written` of which are in `pages`: with no
+    // page at its end that holds data.
+    let rec private reservation
+        (count : int64)
+        (written : int64)
+        (pages : Map<int64, ReadOnlyMemory<byte>>)
+        : FileReservation
+        =
+        if count = 0L then
+            FileReservation.Unreserved
+        elif pages.ContainsKey (count - 1L) then
+            reservation (count - 1L) (written - 1L) pages
+        else
+            FileReservation.Pages (count, written)
+
     /// The file after `bytes` are written at `offset`.
     ///
     /// The file grows to reach the end of the write, if it did not already;
@@ -268,9 +311,17 @@ module FileContents =
         let last = offset + int64 bytes.Length
         let length = max contents.Length last
 
-        let pages, held =
-            ((extendedPages length contents, contents.Held), seq { offset / pageSize64 .. (last - 1L) / pageSize64 })
-            ||> Seq.fold (fun (pages, held) index ->
+        let reserved, writtenBefore =
+            match contents.Reservation with
+            | FileReservation.Pages (count, written) -> count, written
+            | FileReservation.Unreserved
+            | FileReservation.Untracked -> 0L, 0L
+
+        // `written` counts those of the reserved pages that hold data.
+        let pages, held, written =
+            ((extendedPages length contents, contents.Held, writtenBefore),
+             seq { offset / pageSize64 .. (last - 1L) / pageSize64 })
+            ||> Seq.fold (fun (pages, held, written) index ->
                 let pageStart = index * pageSize64
 
                 // Zero-initialised, which is what a hole and the page's growth
@@ -279,30 +330,34 @@ module FileContents =
                 // holds nothing of the caller's buffer but what it keeps.
                 let updated = Array.zeroCreate<byte> (pageLength length index)
 
-                let held =
+                let held, written =
                     match Map.tryFind index pages with
                     | Some page ->
                         page.Span.CopyTo (updated.AsSpan ())
-                        held
-                    | None -> held + 1L
+                        held, written
+                    | None -> held + 1L, (if index < reserved then written + 1L else written)
 
                 let from = max offset pageStart
                 let until = min last (pageStart + int64 updated.Length)
 
                 bytes.AsSpan(int (from - offset), int (until - from)).CopyTo (updated.AsSpan (int (from - pageStart)))
 
-                Map.add index (ReadOnlyMemory<byte> updated) pages, held
+                Map.add index (ReadOnlyMemory<byte> updated) pages, held, written
             )
 
         {
             Length = length
             Pages = pages
             Held = held
+            Reservation =
+                match contents.Reservation with
+                | FileReservation.Pages (count, _) -> reservation count written pages
+                | FileReservation.Unreserved
+                | FileReservation.Untracked -> FileReservation.Unreserved
         }
 
-    /// The file after truncation to `length` bytes: shortening discards the
-    /// bytes past `length`, and lengthening leaves a hole.
-    let internal truncate (length : int64) (contents : FileContents) : FileContents =
+    // `truncate` of the bytes and the pages that hold them, whatever is reserved.
+    let private truncated (length : int64) (contents : FileContents) : FileContents =
         if length < 0L then
             invalidArg (nameof length) $"FileContents.truncate: length %d{length} is negative."
 
@@ -313,6 +368,7 @@ module FileContents =
             | Some (index, page) when page.IsEmpty ->
                 {
                     Length = length
+                    Reservation = contents.Reservation
                     Pages = Map.remove index contents.Pages
                     Held = contents.Held - 1L
                 }
@@ -320,6 +376,7 @@ module FileContents =
         elif length > contents.Length then
             {
                 Length = length
+                Reservation = contents.Reservation
                 Pages = extendedPages length contents
                 Held = contents.Held
             }
@@ -359,6 +416,7 @@ module FileContents =
 
             {
                 Length = length
+                Reservation = contents.Reservation
                 Pages = pages
                 Held = held
             }
@@ -368,6 +426,34 @@ module FileContents =
         | Some (index, page) ->
             { shortened with
                 Pages = Map.add index (resized length index page) shortened.Pages
+            }
+
+    /// The file after truncation to `length` bytes: shortening discards the
+    /// bytes past `length`, and lengthening leaves a hole.
+    let internal truncate (length : int64) (contents : FileContents) : FileContents =
+        let after = truncated length contents
+
+        match contents.Reservation with
+        | FileReservation.Unreserved -> after
+        | FileReservation.Pages _ when length > contents.Length -> after
+        // Measured on tmpfs (`docs/probes/fallocate`, section H): what lies wholly
+        // past the new end goes, though the length stays the same.
+        | FileReservation.Pages (count, _) ->
+            let firstGone = (length + pageSize64 - 1L) / pageSize64
+
+            if count <= firstGone then
+                after
+            else
+                { after with
+                    // Every page the file still holds is before `firstGone`.
+                    Reservation = reservation firstGone after.Held after.Pages
+                }
+        // Measured on APFS: all of it goes when a file of some bytes is emptied,
+        // and an empty file keeps it.
+        | FileReservation.Untracked when length = 0L -> after
+        | FileReservation.Untracked ->
+            { after with
+                Reservation = FileReservation.Unreserved
             }
 
     // The file after a write whose copy faulted has allocated the page
@@ -385,17 +471,84 @@ module FileContents =
         if contents.Pages.ContainsKey index then
             contents
         else
+            let pages =
+                Map.add
+                    index
+                    (ReadOnlyMemory<byte> (Array.zeroCreate<byte> (pageLength contents.Length index)))
+                    contents.Pages
+
             { contents with
-                Pages =
-                    Map.add
-                        index
-                        (ReadOnlyMemory<byte> (Array.zeroCreate<byte> (pageLength contents.Length index)))
-                        contents.Pages
+                Pages = pages
                 Held = contents.Held + 1L
+                Reservation =
+                    match contents.Reservation with
+                    | FileReservation.Pages (count, written) when index < count ->
+                        reservation count (written + 1L) pages
+                    | unchanged -> unchanged
             }
 
-    // How many pages hold data rather than a hole.
-    let internal heldPageCount (contents : FileContents) : int64 = contents.Held
+    /// The file with storage for its first `length` bytes, which must be
+    /// positive, whether or not it is that long. The bytes it holds do not
+    /// change.
+    let internal reserve (length : int64) (contents : FileContents) : FileContents =
+        if length <= 0L then
+            invalidArg (nameof length) $"FileContents.reserve: %d{length} bytes are not storage to reserve."
+
+        // Rounded up without the sum's overflowing.
+        let wanted = (length - 1L) / pageSize64 + 1L
+
+        let count, written =
+            match contents.Reservation with
+            | FileReservation.Unreserved -> 0L, 0L
+            | FileReservation.Pages (count, written) -> count, written
+            | FileReservation.Untracked ->
+                failwith
+                    "FileContents.reserve: the file has storage reserved by a filesystem that does not say how much, and no filesystem both says and does not (this is a bug in this library)."
+
+        if wanted <= count then
+            contents
+        else
+
+        let newlyWithin =
+            contents.Pages
+            |> Seq.takeWhile (fun (KeyValue (index, _)) -> index < wanted)
+            |> Seq.filter (fun (KeyValue (index, _)) -> count <= index)
+            |> Seq.length
+
+        { contents with
+            Reservation = reservation wanted (written + int64 newlyWithin) contents.Pages
+        }
+
+    /// The file with some storage reserved, on a filesystem that does not say how
+    /// much a file has.
+    let internal reserveUntracked (contents : FileContents) : FileContents =
+        if contents.Length > 0L then
+            contents
+        else
+            { contents with
+                Reservation = FileReservation.Untracked
+            }
+
+    /// Whether the file is known to have storage it was given ahead of its bytes.
+    /// On a filesystem that does not say how much a file has, that is known only
+    /// of a file of no bytes.
+    let internal isReserved (contents : FileContents) : bool =
+        contents.Reservation <> FileReservation.Unreserved
+
+    /// The file as a clone of it leaves it on such a filesystem, and as the clone
+    /// is: with nothing reserved.
+    let internal released (contents : FileContents) : FileContents =
+        { contents with
+            Reservation = FileReservation.Unreserved
+        }
+
+    // How many pages the file has storage for: those that hold data rather than a
+    // hole, and those reserved.
+    let internal heldPageCount (contents : FileContents) : int64 =
+        match contents.Reservation with
+        | FileReservation.Unreserved
+        | FileReservation.Untracked -> contents.Held
+        | FileReservation.Pages (count, written) -> contents.Held + count - written
 
     // Which pages hold data rather than a hole, in ascending order.
     let internal heldPages (contents : FileContents) : int64 list =
@@ -409,6 +562,21 @@ module FileContents =
             Some $"the length %d{contents.Length} is negative"
         elif contents.Held <> int64 contents.Pages.Count then
             Some $"the count of pages held is %d{contents.Held}, but %d{contents.Pages.Count} are"
+        elif
+            match contents.Reservation with
+            | FileReservation.Pages (count, written) ->
+                count <= 0L
+                || contents.Pages.ContainsKey (count - 1L)
+                || written
+                   <> (contents.Pages
+                       |> Map.filter (fun index _ -> index < count)
+                       |> Map.count
+                       |> int64)
+            | FileReservation.Untracked -> contents.Length > 0L
+            | FileReservation.Unreserved -> false
+        then
+            Some
+                $"the storage reserved is %A{contents.Reservation}, which a file %d{contents.Length} bytes long holding those pages cannot have"
         else
             contents.Pages
             |> Seq.tryPick (fun (KeyValue (index, page)) ->

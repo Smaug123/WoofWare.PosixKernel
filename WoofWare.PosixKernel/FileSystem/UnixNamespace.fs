@@ -3465,7 +3465,9 @@ module UnixNamespace =
     /// directory is (or, for a privileged caller without `CLONE_NOOWNERCOPY`,
     /// as the source is), with the source's access, modification and birth times;
     /// its status-change time is now, and the directory's modification and
-    /// status-change times move. The source does not change.
+    /// status-change times move. The source loses any storage that
+    /// `UnixDescriptor.preallocate` gave it, which the clone does not have
+    /// either, and otherwise does not change.
     /// </summary>
     /// <exception cref="T:System.PlatformNotSupportedException">This kernel is not Darwin-flavoured, and only Darwin has `clonefile`.</exception>
     let cloneFileWithDestination<'Thread, 'Handler, 'Address

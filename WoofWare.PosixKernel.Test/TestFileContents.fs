@@ -29,6 +29,9 @@ module TestFileContents =
         /// A truncation to whatever length the file has, which a generated
         /// `Truncate` would rarely hit.
         | TruncateInPlace
+        /// Storage given to the first `length` bytes, which is positive, whether
+        /// or not the file is that long.
+        | Reserve of length : int64
 
         override this.ToString () : string =
             match this with
@@ -37,8 +40,9 @@ module TestFileContents =
             | Op.Truncate length -> $"Truncate %d{length}"
             | Op.FaultedWrite offset -> $"FaultedWrite %d{offset}"
             | Op.TruncateInPlace -> "TruncateInPlace"
+            | Op.Reserve length -> $"Reserve %d{length}"
 
-    /// The model: the bytes, and which pages hold data.
+    /// The model: the bytes, and which pages the file has storage for.
     type private Model =
         {
             Bytes : byte[]
@@ -78,9 +82,18 @@ module TestFileContents =
             // a page allocated past the end, as `FaultedWrite` can leave one.
             {
                 Bytes = Array.init length (fun i -> if i < model.Bytes.Length then model.Bytes.[i] else 0uy)
-                Held = model.Held |> Set.filter (fun index -> index * int64 page < int64 length)
+                Held =
+                    // A file that grows keeps what it was given past its old end.
+                    if length > model.Bytes.Length then
+                        model.Held
+                    else
+                        model.Held |> Set.filter (fun index -> index * int64 page < int64 length)
             }
         | Op.TruncateInPlace -> applyModel model (Op.Truncate (int64 model.Bytes.Length))
+        | Op.Reserve length ->
+            { model with
+                Held = Set.union model.Held (pagesCovering 0L length)
+            }
         | Op.FaultedWrite offset ->
             let length = max model.Bytes.Length (int offset)
 
@@ -102,6 +115,7 @@ module TestFileContents =
 
             FileContents.allocatePage offset contents
         | Op.TruncateInPlace -> FileContents.truncate (FileContents.length contents) contents
+        | Op.Reserve length -> FileContents.reserve length contents
 
     /// A position near a page boundary, near the start, or anywhere in the
     /// first few pages, so that every way a range can sit across a boundary
@@ -148,6 +162,7 @@ module TestFileContents =
                 1, position |> Gen.map Op.Truncate
                 1, position |> Gen.map Op.FaultedWrite
                 1, Gen.constant Op.TruncateInPlace
+                1, position |> Gen.map (fun length -> Op.Reserve (max 1L length))
             ]
 
     let private caseGen : Gen<byte[] * Op list> =
@@ -164,7 +179,11 @@ module TestFileContents =
         FileContents.invariantViolation contents = None
         && FileContents.length contents = int64 model.Bytes.Length
         && bytesOf contents = model.Bytes
-        && Set.ofList (FileContents.heldPages contents) = model.Held
+        && FileContents.heldPageCount contents = int64 model.Held.Count
+        // A page reserved is storage that holds no data, until it is written to.
+        && Set.isSubset (Set.ofList (FileContents.heldPages contents)) model.Held
+        && (FileContents.isReserved contents
+            || Set.ofList (FileContents.heldPages contents) = model.Held)
 
     [<Test>]
     let ``every write and truncation agrees with the naive model`` () : unit =
@@ -281,6 +300,7 @@ module TestFileContents =
                     }
                     1, Gen.elements [ 0L ; 1L ; int64 page ; int64 page + 1L ] |> Gen.map Op.Truncate
                     1, Gen.elements [ 0L ; 1L ; int64 page ] |> Gen.map Op.FaultedWrite
+                    1, Gen.elements [ 1L ; int64 page + 1L ; 3L * int64 page ] |> Gen.map Op.Reserve
                 ]
 
         let history = Gen.listOf smallOp |> Gen.resize 4
@@ -289,8 +309,15 @@ module TestFileContents =
             let x = (FileContents.empty, left) ||> List.fold apply
             let y = (FileContents.empty, right) ||> List.fold apply
 
+            // The model's pages are those with storage, which with those that hold
+            // data say which are reserved and do not.
+            let storage (ops : Op list) : Set<int64> =
+                ((modelOf [||], ops) ||> List.fold applyModel).Held
+
             let sameBytesAndHoles =
-                bytesOf x = bytesOf y && FileContents.heldPages x = FileContents.heldPages y
+                bytesOf x = bytesOf y
+                && FileContents.heldPages x = FileContents.heldPages y
+                && storage left = storage right
 
             (x = y) = sameBytesAndHoles
             && (compare x y = 0) = (x = y)
@@ -330,6 +357,60 @@ module TestFileContents =
 
             FileContents.length truncated |> shouldEqual length
             FileContents.invariantViolation truncated |> shouldEqual None
+
+    [<Test>]
+    let ``storage of an unstated size tells apart only files of no bytes`` () : unit =
+        let ops =
+            Gen.frequency
+                [
+                    3, opGen
+                    2, Gen.constant (Op.Reserve 1L)
+                    2, Gen.constant (Op.Truncate 0L)
+                ]
+            |> Gen.listOf
+            |> Gen.resize 12
+
+        let property (cover : bool * bool -> unit) (ops : Op list) : unit =
+            ((FileContents.empty, FileContents.empty, false), ops)
+            ||> List.fold (fun (given, plain, reserved) op ->
+                let given, plain, reserved =
+                    match op with
+                    | Op.Reserve _ -> FileContents.reserveUntracked given, plain, FileContents.length plain = 0L
+                    | op ->
+                        let plain = apply plain op
+                        apply given op, plain, reserved && FileContents.length plain = 0L
+
+                cover (FileContents.length given > 0L, reserved)
+                FileContents.invariantViolation given |> shouldEqual None
+                FileContents.isReserved given |> shouldEqual reserved
+                (given = plain) |> shouldEqual (not reserved)
+                (compare given plain = 0) |> shouldEqual (not reserved)
+                FileContents.released given |> shouldEqual plain
+                given, plain, reserved
+            )
+            |> ignore<FileContents * FileContents * bool>
+
+        let coverage = CoverageSample.check config (Arb.fromGen ops) property
+
+        for label in [ true, false ; false, true ; false, false ] do
+            if coverage.Count label < 100 then
+                failwith $"the fixed sample reached %A{label} only %d{coverage.Count label} times"
+
+    [<Test>]
+    let ``reserving the start of a file of many pages allocates in proportion to what is asked`` () : unit =
+        let contents =
+            FileContents.ofImmutableArray (ImmutableArray.CreateRange (Array.create (16 * 1024 * 1024) 1uy))
+
+        for length in [ 1L ; int64 page + 1L ] do
+            let before = GC.GetAllocatedBytesForCurrentThread ()
+            let reserved = FileContents.reserve length contents
+            let allocated = GC.GetAllocatedBytesForCurrentThread () - before
+
+            // Visiting all 4096 pages allocates over 100 KB.
+            if allocated > 16L * 1024L then
+                failwith $"reserving %d{length} bytes of a 16 MiB file allocated %d{allocated} bytes"
+
+            reserved |> shouldEqual contents
 
     [<Test>]
     let ``a write past the end leaves a hole and holds only the pages it touched`` () : unit =

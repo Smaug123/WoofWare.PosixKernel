@@ -33,6 +33,9 @@ type internal FsChange =
     /// end as they were. The `mtime` and `ctime` that moves is part of this
     /// change.
     | ContentChanged of inode : InodeNumber
+    /// The regular file `inode` lost the storage it was given ahead of its bytes
+    /// by being cloned. Its bytes and its timestamps are as they were.
+    | StorageReleased of inode : InodeNumber
     /// `inode`'s mode, owner or timestamps were set, even to what they were; a
     /// write or truncation stripped its set-ID bits; or, being no directory, it
     /// gained or lost a hard link other than by a rename.

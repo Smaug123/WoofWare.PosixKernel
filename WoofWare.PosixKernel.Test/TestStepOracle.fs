@@ -317,6 +317,14 @@ module TestStepOracle =
             UnixReadWrite.tryPread caller fd buffer count offset system
             |> Result.map SteppedCall.PRead
             |> Result.mapError SyscallRefusal.PRead
+        | Syscall.FAllocate (fd, mode, offset, length) ->
+            UnixDescriptor.tryFallocate caller fd mode offset length system
+            |> Result.map SteppedCall.FAllocate
+            |> Result.mapError SyscallRefusal.FAllocate
+        | Syscall.Preallocate (fd, length) ->
+            UnixDescriptor.tryPreallocate caller fd length system
+            |> Result.map SteppedCall.Preallocate
+            |> Result.mapError SyscallRefusal.Preallocate
         | Syscall.PReadV (fd, vectors, count, offset) ->
             UnixReadWrite.tryPreadv caller fd (bufferOf vectors) count offset system
             |> CallProgress.resumeWith (fun paused ->
@@ -2268,6 +2276,15 @@ module TestStepOracle =
 
                 return Syscall.SetRecordLock (fd, lock)
             }
+            "FAllocate",
+            gen {
+                let! fd = fd
+                let! mode = Gen.frequency [ 6, Gen.constant 1 ; 1, Gen.choose (-1, 3) ]
+                let! offset = Gen.frequency [ 4, Gen.constant 0L ; 1, offsetGen ]
+                let! length = offsetGen
+                return Syscall.FAllocate (fd, mode, offset, length)
+            }
+            "Preallocate", Gen.map2 (fun fd length -> Syscall.Preallocate (fd, length)) fd offsetGen
             "Spawn",
             Gen.zip (Gen.elements [ 1 ; 2 ; 2 ; 0 ]) (Gen.elements [ CpuId 0 ; CpuId 0 ; CpuId 1 ; CpuId 64 ])
             |> Gen.map Syscall.Spawn

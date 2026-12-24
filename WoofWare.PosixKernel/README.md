@@ -216,7 +216,7 @@ On Darwin it throws `UnmodelledException` for a directory holding two names that
 The device filesystem keeps what `UnixBootImage.withDeviceFileSystem` set.
 
 The filesystem's type is what `fstatfs(2)` reports for a file, and it changes a directory's `st_size`, every file's `st_blksize` and `st_blocks`, and where `lseek(2)` with `SEEK_END` lands on a directory.
-`FileStatus` states each of those two as `None` where nothing in the machine determines it: both on NFS, where they are the mount's and the server's, and the `st_blocks` of an APFS regular file holding any bytes, which APFS allocates as it writes the file back, by when and how quickly the writes came. A client filling a `struct stat` chooses what to report for `None`.
+`FileStatus` states each of those two as `None` where nothing in the machine determines it: both on NFS, where they are the mount's and the server's, and the `st_blocks` of an APFS regular file holding any bytes, or given storage ahead of them with `F_PREALLOCATE`, which APFS allocates as it writes the file back, by when and how quickly the writes came. A client filling a `struct stat` chooses what to report for `None`.
 It is tmpfs on Linux and APFS on Darwin unless `UnixBootImage.withMount` says otherwise: `Some (EmulatedMount.defaultOf EmulatedFileSystemType.Nfs)`, for example, or `EmulatedMount.Tmpfs` and `EmulatedMount.Apfs` with their fields set.
 `UnixBootImage.boot` refuses a type the flavour could not report: on Linux, which has no APFS, with `ArgumentException`, and on Darwin, where a tmpfs has not been measured, with `UnmodelledException`.
 Path resolution keeps its flavour's limits whichever type is chosen.
@@ -440,6 +440,8 @@ A `DescriptorAnswer` is the descriptor a call that makes one returns (`Descripto
 | `ioctl(FIONREAD)` | `UnixDescriptor.bytesAvailable (caller : Caller) (fd : int) (destination : UserBuffer)` | `BytesAvailableAnswer * UnixSystem` |
 | `ioctl(FICLONE)` | `UnixDescriptor.fileClone (caller : Caller) (destination : int) (source : int)` | `SyscallAnswer * UnixSystem` |
 | `fcntl(2)`: Linux's `F_SETLK` | `UnixDescriptor.setRecordLock (caller : Caller) (fd : int) (lock : RecordLockPointer)` | `SyscallAnswer * UnixSystem` |
+| Linux's `fallocate(2)` | `UnixDescriptor.fallocate (caller : Caller) (fd : int) (mode : int) (offset : int64) (length : int64)` | `SyscallAnswer * UnixSystem` |
+| Darwin's `fcntl(2)` with `F_PREALLOCATE` | `UnixDescriptor.preallocate (caller : Caller) (fd : int) (length : int64)` | `SyscallAnswer * UnixSystem` |
 | `fsync(2)` | `UnixDescriptor.fsync (caller : Caller) (fd : int)` | `SyscallAnswer` |
 | `tcgetattr(3)`, `isatty(3)` | `UnixDescriptor.terminalAttributes (caller : Caller) (fd : int)` | `TerminalAttributesAnswer` |
 

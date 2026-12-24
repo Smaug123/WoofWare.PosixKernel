@@ -199,10 +199,11 @@ module EmulatedFileSystemType =
     ///
     /// On tmpfs a regular file has a page for each 4096 bytes a write has
     /// filled, and for the page a write allocated before its buffer faulted;
-    /// truncation frees the pages from the new end on, and a hole has none.
+    /// truncation frees the pages from the new end on, and a hole has none
+    /// unless `fallocate(2)` gave it one.
     /// APFS allocates as it writes a file back, at a time and by a rule the
-    /// model does not follow, so a regular file of any length but 0 has no
-    /// stated `st_blocks`.
+    /// model does not follow, so a regular file has no stated `st_blocks` if it
+    /// has any length but 0, or storage given to it with `F_PREALLOCATE`.
     let internal allocation
         (fsType : EmulatedFileSystemType)
         (pageSize : SimulatedPageSize)
@@ -265,7 +266,14 @@ module EmulatedFileSystemType =
             // and once a truncation had removed a file's data, as it kept the
             // zeroes it had allocated. Only a file of no bytes is certain.
             | InodeContent.RegularFile (contents, _) ->
-                Some 4096L, (if FileContents.length contents = 0L then Some 0L else None)
+                // An empty file which has been given storage ahead of its bytes
+                // has blocks for it, by a rule the model does not follow either
+                // (`docs/probes/fallocate`, sections A and H).
+                Some 4096L,
+                (if FileContents.length contents = 0L && not (FileContents.isReserved contents) then
+                     Some 0L
+                 else
+                     None)
             // A link measured 0 at every length `symlink(2)` takes, up to
             // 1023 bytes.
             | InodeContent.Symlink _

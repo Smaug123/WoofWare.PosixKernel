@@ -227,6 +227,45 @@ module internal FileSyncRefusal =
         match refusal with
         | FileSyncRefusal.UnmeasuredFileSystem _ -> RefusalKind.Unmodelled
 
+/// Why this kernel will not give a file storage ahead of its bytes.
+[<RequireQualifiedAccess>]
+type internal AllocationRefusal =
+    /// The simulated platform has no such call.
+    | NotOnFlavour of flavour : SimulatedUnixFlavour
+    /// An `fallocate(2)` whose mode is not `FALLOC_FL_KEEP_SIZE` alone.
+    | UnmodelledMode of mode : int
+    /// An `fallocate(2)` that does not begin at the start of the file.
+    | UnmodelledOffset of offset : int64
+    /// More bytes than a file can hold here.
+    | BeyondLongestFile of length : int64
+    /// The file is on a mount of this type, which has not been measured.
+    | UnmeasuredFileSystem of fileSystem : EmulatedFileSystemType
+
+[<RequireQualifiedAccess>]
+module internal AllocationRefusal =
+    /// What this kernel knows about why it cannot answer.
+    let describe (refusal : AllocationRefusal) : string =
+        match refusal with
+        | AllocationRefusal.NotOnFlavour flavour ->
+            $"this kernel is %O{flavour}-flavoured, which has no such call: fallocate is Linux's, and F_PREALLOCATE Darwin's."
+        | AllocationRefusal.UnmodelledMode mode ->
+            $"the mode is 0x%x{mode}, and only FALLOC_FL_KEEP_SIZE (1) is modelled: any other changes the file's length, or takes storage from it."
+        | AllocationRefusal.UnmodelledOffset offset ->
+            $"the storage was to begin at byte %d{offset}, and only storage from the start of the file has been measured."
+        | AllocationRefusal.BeyondLongestFile length ->
+            $"%d{length} bytes of storage were asked for, which is more than the %d{VirtualFileSystem.maxFileLength} bytes the longest file here can hold. A real filesystem grants it or answers ENOSPC as it has room, and this kernel's never runs out of it."
+        | AllocationRefusal.UnmeasuredFileSystem fileSystem ->
+            $"the descriptor names a file on a %O{fileSystem} mount, whose answer has not been measured."
+
+    /// Which exception a public entry point raises this refusal as.
+    let kind (refusal : AllocationRefusal) : RefusalKind =
+        match refusal with
+        | AllocationRefusal.NotOnFlavour _ -> RefusalKind.NotOnPlatform
+        | AllocationRefusal.UnmodelledMode _ -> RefusalKind.Unmodelled
+        | AllocationRefusal.UnmodelledOffset _ -> RefusalKind.Unmodelled
+        | AllocationRefusal.BeyondLongestFile _ -> RefusalKind.Unmodelled
+        | AllocationRefusal.UnmeasuredFileSystem _ -> RefusalKind.Unmodelled
+
 /// Why this kernel will not commit a truncation.
 [<RequireQualifiedAccess>]
 type internal TruncationRefusal =
@@ -1145,6 +1184,7 @@ module UnixDescriptor =
                             match change with
                             | FsChange.AttributesChanged _ -> true
                             | FsChange.ContentChanged _
+                            | FsChange.StorageReleased _
                             | FsChange.EntryAdded _
                             | FsChange.EntryRemoved _
                             | FsChange.EntryMoved _
@@ -1367,6 +1407,251 @@ module UnixDescriptor =
         =
         tryPosixFadvise caller fd offset length advice system
         |> Refusal.orRaise "UnixDescriptor.posixFadvise" PosixFadviseRefusal.kind PosixFadviseRefusal.describe
+
+    /// `system` with the regular file `inode`, which the call reached `through`
+    /// a descriptor, given storage as `reserve` says.
+    let private withStorage<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (through : ReachedThrough)
+        (inode : InodeNumber)
+        (reserve : FileContents -> FileContents)
+        (rule : SetGroupIdOnWrite option)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
+        =
+        let mutation =
+            VirtualFileSystem.reserveFile
+                inode
+                reserve
+                rule
+                system.Process.Credentials
+                (UnixMachineState.realtime system.Scheduling system.Machine)
+                system.Machine.FileSystem
+
+        // Measured (`docs/probes/fallocate`, section N): inotify reports what a
+        // write does.
+        { system with
+            Machine = UnixMachineState.commitFileSystem (ChangeNotice.Written through) mutation system.Machine
+        }
+
+    /// `tryFallocate` once `Entry` has admitted its caller.
+    let private tryFallocateIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (fd : int)
+        (mode : int)
+        (offset : int64)
+        (length : int64)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, AllocationRefusal>
+        =
+        let platform = system.Machine.UnixPlatform
+
+        match SimulatedUnixPlatform.flavour platform with
+        | SimulatedUnixFlavour.Darwin -> Error (AllocationRefusal.NotOnFlavour SimulatedUnixFlavour.Darwin)
+        | SimulatedUnixFlavour.Linux ->
+
+        // Measured (`docs/probes/fallocate`, section K), in this order.
+        match FileDescriptorRegistry.tryFindReached fd (UnixSystemState.fileDescriptors system) with
+        | None -> Ok (SyscallAnswer.Failed UnixError.EBADF, system)
+        | Some reached ->
+
+        let description = reached.Description
+
+        if offset < 0L || length <= 0L then
+            Ok (SyscallAnswer.Failed UnixError.EINVAL, system)
+        // FALLOC_FL_KEEP_SIZE.
+        elif mode <> 1 then
+            Error (AllocationRefusal.UnmodelledMode mode)
+        elif not (FileAccessMode.permitsWrite description.AccessMode) then
+            Ok (SyscallAnswer.Failed UnixError.EBADF, system)
+        else
+
+        match description.Target with
+        | OpenFileTarget.Pipe _ -> Ok (SyscallAnswer.Failed UnixError.ESPIPE, system)
+        | OpenFileTarget.Socket _
+        | OpenFileTarget.CharacterDevice _
+        | OpenFileTarget.Epoll _ -> Ok (SyscallAnswer.Failed UnixError.ENODEV, system)
+        | OpenFileTarget.Fifo (inode, _) -> ReservedFifo.fail "UnixDescriptor.fallocate" inode
+        | OpenFileTarget.Directory _
+        | OpenFileTarget.Inotify _
+        | OpenFileTarget.Kqueue _ ->
+            failwith
+                $"UnixDescriptor.fallocate: fd %d{fd} names %A{description.Target} with an access mode that permits writing, which nothing on Linux opens so (this is a bug in the caller's state construction)."
+        | OpenFileTarget.File (inode, _) ->
+
+        match UnixMachineState.fileSystemOf inode system.Machine with
+        | InodeFileSystem.Typed (EmulatedFileSystemType.Nfs as fileSystem)
+        | InodeFileSystem.Typed (EmulatedFileSystemType.Apfs as fileSystem) ->
+            Error (AllocationRefusal.UnmeasuredFileSystem fileSystem)
+        | InodeFileSystem.Devfs ->
+            failwith
+                $"UnixDescriptor.fallocate: fd %d{fd} names a regular file of devfs, which holds none (this is a bug in this library)."
+        | InodeFileSystem.Typed EmulatedFileSystemType.Tmpfs ->
+
+        if offset <> 0L then
+            Error (AllocationRefusal.UnmodelledOffset offset)
+        elif length > VirtualFileSystem.maxFileLength then
+            Error (AllocationRefusal.BeyondLongestFile length)
+        else
+            let through = ReachedDescription.through "UnixDescriptor.fallocate" reached
+            let rule = SimulatedUnixPlatform.setGroupIdOnWrite platform
+
+            Ok (SyscallAnswer.Completed 0L, withStorage through inode (FileContents.reserve length) (Some rule) system)
+
+    /// `fallocate`, with a refusal answered as the `Error` rather than raised.
+    let internal tryFallocate<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (mode : int)
+        (offset : int64)
+        (length : int64)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, AllocationRefusal>
+        =
+        Entry.call
+            "UnixDescriptor.fallocate"
+            CallerRequirement.Running
+            caller
+            (Shape.result Shape.withSystem)
+            (tryFallocateIn fd mode offset length)
+            system
+
+    /// Linux's `fallocate(2)` with `FALLOC_FL_KEEP_SIZE`, `mode` 1: give the file
+    /// storage for its first `length` bytes, however long it is, and leave its
+    /// length and bytes as they are.
+    ///
+    /// `stat(2)` then reports the storage in `st_blocks`, until a truncation to
+    /// the file's own length or less frees what lies past the new end. Success
+    /// moves `mtime` and `ctime`, takes the set-ID bits a write would, and is an
+    /// `IN_MODIFY` to inotify, even where the file had the storage already.
+    ///
+    /// The errors, in this order: `EBADF` for a descriptor that is not open,
+    /// `EINVAL` for a negative `offset` or a `length` that is not positive,
+    /// `EBADF` for a descriptor not open for writing, `ESPIPE` for a pipe, and
+    /// `ENODEV` for anything else that is not a regular file.
+    ///
+    /// Any other mode throws `UnmodelledException`, and so do an `offset` that is
+    /// not 0, a file on an NFS mount, and more bytes than the longest file here
+    /// can hold: this kernel's filesystem never runs out of room, so it cannot
+    /// say when a real one would answer `ENOSPC`. A Darwin system throws
+    /// `PlatformNotSupportedException`; see `preallocate`.
+    let fallocate<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (mode : int)
+        (offset : int64)
+        (length : int64)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+        =
+        tryFallocate caller fd mode offset length system
+        |> Refusal.orRaise "UnixDescriptor.fallocate" AllocationRefusal.kind AllocationRefusal.describe
+
+    /// `tryPreallocate` once `Entry` has admitted its caller.
+    let private tryPreallocateIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (fd : int)
+        (length : int64)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * ProcessView<'Thread, 'Handler, 'Address>, AllocationRefusal>
+        =
+        match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
+        | SimulatedUnixFlavour.Linux -> Error (AllocationRefusal.NotOnFlavour SimulatedUnixFlavour.Linux)
+        | SimulatedUnixFlavour.Darwin ->
+
+        // Measured (`docs/probes/fallocate`, section K): EBADF for all that has no
+        // vnode open for writing, ahead of the length.
+        match FileDescriptorRegistry.tryFindReached fd (UnixSystemState.fileDescriptors system) with
+        | None -> Ok (SyscallAnswer.Failed UnixError.EBADF, system)
+        | Some reached ->
+
+        let description = reached.Description
+
+        if not (FileAccessMode.permitsWrite description.AccessMode) then
+            Ok (SyscallAnswer.Failed UnixError.EBADF, system)
+        else
+
+        match description.Target with
+        | OpenFileTarget.Pipe _
+        | OpenFileTarget.Socket _
+        | OpenFileTarget.Kqueue _ -> Ok (SyscallAnswer.Failed UnixError.EBADF, system)
+        | OpenFileTarget.CharacterDevice _ -> Ok (SyscallAnswer.Failed UnixError.ENOTSUP, system)
+        | OpenFileTarget.Fifo (inode, _) -> ReservedFifo.fail "UnixDescriptor.preallocate" inode
+        | OpenFileTarget.Directory _
+        | OpenFileTarget.Inotify _
+        | OpenFileTarget.Epoll _ ->
+            failwith
+                $"UnixDescriptor.preallocate: fd %d{fd} names %A{description.Target} with an access mode that permits writing, which nothing on Darwin opens so (this is a bug in the caller's state construction)."
+        | OpenFileTarget.File (inode, _) ->
+
+        match UnixMachineState.fileSystemOf inode system.Machine with
+        | InodeFileSystem.Typed (EmulatedFileSystemType.Nfs as fileSystem)
+        | InodeFileSystem.Typed (EmulatedFileSystemType.Tmpfs as fileSystem) ->
+            Error (AllocationRefusal.UnmeasuredFileSystem fileSystem)
+        | InodeFileSystem.Devfs ->
+            failwith
+                $"UnixDescriptor.preallocate: fd %d{fd} names a regular file of devfs, which holds none (this is a bug in this library)."
+        | InodeFileSystem.Typed EmulatedFileSystemType.Apfs ->
+
+        if length < 0L then
+            Ok (SyscallAnswer.Failed UnixError.EINVAL, system)
+        elif length = 0L then
+            // Measured, section B: it moves no time.
+            Ok (SyscallAnswer.Completed 0L, system)
+        elif length > VirtualFileSystem.maxFileLength then
+            Error (AllocationRefusal.BeyondLongestFile length)
+        else
+            // Measured, sections M and G: no mode bit goes, and the description is
+            // not marked written.
+            let through = ReachedDescription.through "UnixDescriptor.preallocate" reached
+
+            Ok (SyscallAnswer.Completed 0L, withStorage through inode FileContents.reserveUntracked None system)
+
+    /// `preallocate`, with a refusal answered as the `Error` rather than raised.
+    let internal tryPreallocate<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (length : int64)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>, AllocationRefusal>
+        =
+        Entry.call
+            "UnixDescriptor.preallocate"
+            CallerRequirement.Running
+            caller
+            (Shape.result Shape.withSystem)
+            (tryPreallocateIn fd length)
+            system
+
+    /// Darwin's `fcntl(F_PREALLOCATE)`: give the file storage for `length` more
+    /// bytes, past what it has, and leave its length and bytes as they are.
+    /// `length` is the `fst_length` of an `fstore_t` whose `fst_flags` are
+    /// `F_ALLOCATEALL`, whose `fst_posmode` is `F_PEOFPOSMODE`, and whose
+    /// `fst_offset` is 0. The `fst_bytesalloc` that the call stores there is not
+    /// answered.
+    ///
+    /// The file's `st_blocks` are then not stated, even if it is empty. Success
+    /// moves `mtime` and `ctime`, but for a `length` of 0, which changes nothing.
+    ///
+    /// `EBADF` is a descriptor that is not open for writing, or names no file;
+    /// `ENOTSUP` a device; and `EINVAL`, after both, a negative `length`.
+    ///
+    /// A file on an NFS mount throws `UnmodelledException`, and so do more bytes
+    /// than the longest file here can hold: this kernel's filesystem never runs
+    /// out of room, so it cannot say when a real one would answer `ENOSPC`. A
+    /// Linux system throws `PlatformNotSupportedException`; see `fallocate`.
+    let preallocate<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (length : int64)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : SyscallAnswer * UnixSystem<'Thread, 'Handler, 'Address>
+        =
+        tryPreallocate caller fd length system
+        |> Refusal.orRaise "UnixDescriptor.preallocate" AllocationRefusal.kind AllocationRefusal.describe
 
     /// `tryFsync` once `Entry` has admitted its caller.
     let private tryFsyncIn<'Thread, 'Handler, 'Address
