@@ -367,8 +367,7 @@ module internal PipeResizeRefusal =
         match refusal with
         | PipeResizeRefusal.Privileged size ->
             $"a pipe was to have %d{size} bytes, which is more than the 1048576 that /proc/sys/fs/pipe-max-size allows by default. The caller is root: with CAP_SYS_RESOURCE the call succeeds, and without it, as in a container, it answers EPERM (measured), and this kernel does not model which capabilities root has."
-        | PipeResizeRefusal.PagesOfOneUser pages ->
-            $"the machine's pipes would have %d{pages} pages, which is more than the 16384 that /proc/sys/fs/pipe-user-pages-soft allows one user by default. Measured, a user past that is given pipes of two pages, and may not make one larger; this kernel does not model whose each pipe's pages are."
+        | PipeResizeRefusal.PagesOfOneUser pages -> PipeLimits.describeUserPages pages
         | PipeResizeRefusal.ClientWriting ->
             "the pipe was launched with more bytes supplied than it has yet had room for, and the call wakes the write asleep on them, which this kernel moves only as the process reads."
 
@@ -3244,8 +3243,9 @@ module UnixDescriptor =
     ///   the pipe `argument` bytes, rounded up to a power of two of at least a
     ///   page, and answers how many it has. It is `EBUSY` if the pipe holds
     ///   bytes in more pages than that, `EPERM` for more than 1048576 (refused
-    ///   if the caller is root, who may be allowed it), and `EINVAL` for a
-    ///   negative number. Both are `EBADF` for what is no pipe.
+    ///   if the caller is root, who may be allowed it), and `EINVAL` for
+    ///   more than 2147483648: `argument` is read as an unsigned number, so
+    ///   that is any negative one but `Int32.MinValue`. Both are `EBADF` for what is no pipe.
     ///
     ///   An `F_SETPIPE_SZ` after which the machine's pipes would have more than
     ///   16384 pages between them, which is as many as Linux lets one user have,

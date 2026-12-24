@@ -1599,6 +1599,11 @@ module internal PipeLimits =
     [<Literal>]
     let LinuxUserPages : int64 = 16384L
 
+    /// Why this kernel will not say what becomes of a pipe that takes the
+    /// machine's pipes to `pages` pages, more than `LinuxUserPages`.
+    let describeUserPages (pages : int64) : string =
+        $"the machine's pipes would have %d{pages} pages, which is more than the 16384 that /proc/sys/fs/pipe-user-pages-soft allows one user by default. Measured, a user past that is given pipes of two pages rather than sixteen, and may not make one larger; this kernel does not model whose each pipe's pages are."
+
     /// The pages every pipe on the Linux machine `machine` has between them,
     /// whoever made each.
     let linuxPages (machine : UnixMachineState) : int64 =

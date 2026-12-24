@@ -155,7 +155,8 @@ L 2147483647 EPERM 65536 16
 # /proc/sys/fs/pipe-user-pages-soft 16384
 # /proc/sys/fs/pipe-user-pages-hard 0
 U 1020 8192 4096 8192 8192 EPERM 65536
-W returned 4096 0
+W same-size asleep
+W grown returned 4096 0
 E full 0 0
 E same-size 0 0
 E grown 1 4

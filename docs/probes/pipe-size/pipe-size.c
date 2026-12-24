@@ -16,8 +16,9 @@
 //      with 16 pages; the size of the next; and, with that many open,
 //      F_SETPIPE_SZ's answers on it for one page, for two, for the size it has,
 //      and for 16 pages; and once a 16-page pipe has been closed, for 16 pages.
-//   W  a writer asleep on a full pipe, and then the pipe grown. Columns: whether
-//      the write returned within a second, what it answered.
+//   W  a writer asleep on a full pipe, which is then given the size it has, and
+//      then a larger one. Columns: the change, whether the write returned within
+//      a second of it, and what it answered.
 //   E  edge-triggered epoll on the write end of a full pipe, its first event
 //      taken, and then of an empty one. Columns: what was done, and the events
 //      epoll_wait then reports.
@@ -51,6 +52,7 @@
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/utsname.h>
 #include <unistd.h>
 
@@ -105,7 +107,9 @@ static void sized(const char *section, int size) {
     int p[2];
     new_pipe(p);
     const char *said = answer(set(p[0], size));
-    printf("%s %d %s %d %d\n", section, size, said, get(p[1]), fill(p[1]));
+    int after = get(p[1]);
+    int writes = fill(p[1]);
+    printf("%s %d %s %d %d\n", section, size, said, after, writes);
     close(p[0]);
     close(p[1]);
 }
@@ -118,15 +122,54 @@ static void setting(const char *path) {
     printf("# %s %s", path, line);
 }
 
+// What a writer on a thread of its own did, under `lock`: `tid` is 0 until it is
+// about to write.
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static pid_t tid;
+static int returned;
 static ssize_t slept;
 static int slept_errno;
-static volatile int returned;
 
 static void *writer(void *given) {
-    slept = write(*(int *)given, page, sizeof page);
-    slept_errno = errno;
+    pthread_mutex_lock(&lock);
+    tid = (pid_t)syscall(SYS_gettid);
+    pthread_mutex_unlock(&lock);
+    ssize_t result = write(*(int *)given, page, sizeof page);
+    int error = errno;
+    pthread_mutex_lock(&lock);
+    slept = result;
+    slept_errno = error;
     returned = 1;
+    pthread_mutex_unlock(&lock);
     return NULL;
+}
+
+static int has_returned(void) {
+    pthread_mutex_lock(&lock);
+    int now = returned;
+    pthread_mutex_unlock(&lock);
+    return now;
+}
+
+// Waits until the writer is asleep in write(2), which /proc names by its number.
+static void wait_for_sleep(void) {
+    for (int waited = 0; waited < 5000; waited++) {
+        pthread_mutex_lock(&lock);
+        pid_t thread = tid;
+        pthread_mutex_unlock(&lock);
+        if (thread != 0) {
+            char path[64];
+            long call = -1;
+            snprintf(path, sizeof path, "/proc/self/task/%d/syscall", (int)thread);
+            FILE *f = fopen(path, "r");
+            if (f == NULL) die(path);
+            int read_one = fscanf(f, "%ld", &call);
+            fclose(f);
+            if (read_one == 1 && call == SYS_write) return;
+        }
+        usleep(1000);
+    }
+    die("the write did not sleep");
 }
 
 static unsigned long long rng;
@@ -167,6 +210,8 @@ static void trace(int seeds, int ops) {
             int held = 0;
             ioctl(p[0], FIONREAD, &held);
             unsigned which = rnd() % 8;
+            unsigned level = which == 0 ? 0 : rnd();
+            int writes_now = (int)(level % (unsigned)get(p[0])) >= held;
             char call;
             int argument;
             long r;
@@ -175,7 +220,7 @@ static void trace(int seeds, int ops) {
                 call = 'S';
                 argument = size_of();
                 r = set(p[rnd() % 2], argument);
-            } else if ((int)(rnd() % (unsigned)get(p[0])) >= held) {
+            } else if (writes_now) {
                 call = 'W';
                 argument = count_of();
                 for (int k = 0; k < argument; k++) wbuf[k] = (char)(next + k);
@@ -193,8 +238,9 @@ static void trace(int seeds, int ops) {
             ioctl(p[0], FIONREAD, &held);
             struct pollfd ready = {p[1], POLLOUT, 0};
             poll(&ready, 1, 0);
+            int size = get(p[1]);
             printf("T %d %c %d -> %ld %d %d %d %d\n", s, call, argument, r, error, held,
-                   ready.revents != 0, get(p[1]));
+                   ready.revents != 0, size);
         }
         close(p[0]);
         close(p[1]);
@@ -240,7 +286,8 @@ int main(int argc, char **argv) {
             for (int i = 0; i < slots; i++)
                 if (write(p[1], page, sizeof page) != sizeof page) die("write");
             const char *said = answer(set(p[0], pages * 4096));
-            printf("B %d %d %s %d\n", slots, pages * 4096, said, get(p[0]));
+            int after = get(p[0]);
+            printf("B %d %d %s %d\n", slots, pages * 4096, said, after);
             close(p[0]);
             close(p[1]);
         }
@@ -268,7 +315,8 @@ int main(int argc, char **argv) {
         printf("U %d %d", made, get(fd));
         printf(" %s", answer(set(fd, 4096)));
         printf(" %s", answer(set(fd, 8192)));
-        printf(" %s", answer(set(fd, get(fd))));
+        int same = get(fd);
+        printf(" %s", answer(set(fd, same)));
         printf(" %s", answer(set(fd, 65536)));
         close(many[0][0]);
         close(many[0][1]);
@@ -286,16 +334,19 @@ int main(int argc, char **argv) {
     fcntl(p[1], F_SETFL, 0);
     pthread_t thread;
     if (pthread_create(&thread, NULL, writer, &p[1]) != 0) die("pthread_create");
+    wait_for_sleep();
+    if (set(p[0], 65536) != 65536) die("same size");
     usleep(200000);
-    if (returned) die("the write did not sleep");
+    printf("W same-size %s\n", has_returned() ? "returned" : "asleep");
     if (set(p[0], 131072) != 131072) die("grow");
-    usleep(1000000);
-    if (returned)
-        printf("W returned %zd %d\n", slept, slept < 0 ? slept_errno : 0);
-    else
-        printf("W asleep\n");
-    if (!returned && read(p[0], rbuf, sizeof rbuf) < 0) die("read");
+    for (int waited = 0; waited < 1000 && !has_returned(); waited++) usleep(1000);
+    int woken = has_returned();
+    if (!woken && read(p[0], rbuf, sizeof rbuf) < 0) die("read");
     pthread_join(thread, NULL);
+    if (woken)
+        printf("W grown returned %zd %d\n", slept, slept < 0 ? slept_errno : 0);
+    else
+        printf("W grown asleep\n");
     close(p[0]);
     close(p[1]);
 

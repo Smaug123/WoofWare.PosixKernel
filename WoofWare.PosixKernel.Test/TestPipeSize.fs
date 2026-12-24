@@ -246,6 +246,12 @@ module TestPipeSize =
                 |> shouldEqual (where, List.skip 4 row)
             )
 
+    /// Section W, which `TestBlockingPipe` holds the library to.
+    [<Test>]
+    let ``the probe's sleeping write went in only once there was room`` () : unit =
+        rows "W"
+        |> shouldEqual [ [ "same-size" ; "asleep" ] ; [ "grown" ; "returned" ; "4096" ; "0" ] ]
+
     /// Section S.
     [<Test>]
     let ``fstat reports no change of size`` () : unit =
@@ -366,6 +372,13 @@ module TestPipeSize =
         UnixPipe.tryPipe2 (Callers.leader system) 0 (UserBuffer.Mapped ()) system
         |> Result.map fst
         |> shouldEqual (Error (Pipe2Refusal.PagesOfOneUser (int64 (pages + (room + 1) * 16))))
+
+        // A launch makes a pipe for each of its descriptors.
+        match UnixSystem.tryLaunch (Launched.launch UnixSystem.pipedStandardStreams 0 (CpuId 0)) system with
+        | Error (ProcessCreationRefusal.Launch refusal) ->
+            refusal
+            |> shouldEqual (LaunchRefusal.PipePagesOfOneUser (int64 (pages + (room + 3) * 16)))
+        | other -> failwith $"launch: %A{other}"
 
         // Making one smaller is allowed all the same.
         let answer, system = setSize r 4096 system

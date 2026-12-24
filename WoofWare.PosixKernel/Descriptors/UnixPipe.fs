@@ -45,8 +45,7 @@ module internal Pipe2Refusal =
     let describe (refusal : Pipe2Refusal) : string =
         match refusal with
         | Pipe2Refusal.DescriptorLimit refusal -> DescriptorLimitRefusal.describe refusal
-        | Pipe2Refusal.PagesOfOneUser pages ->
-            $"the machine's pipes would have %d{pages} pages, which is more than the 16384 that /proc/sys/fs/pipe-user-pages-soft allows one user by default. Measured, the user would be given a pipe of two pages, not sixteen; this kernel does not model whose each pipe's pages are."
+        | Pipe2Refusal.PagesOfOneUser pages -> PipeLimits.describeUserPages pages
         | Pipe2Refusal.PacketMode flags ->
             $"flags 0x%x{flags} carry O_DIRECT, which Linux accepts and answers with a packet pipe: a write is one packet of at most PIPE_BUF bytes and a read takes one packet, truncating it to the count. This kernel's pipes carry a byte stream only; model packets before answering."
         | Pipe2Refusal.NotificationPipe flags ->
