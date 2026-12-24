@@ -1615,14 +1615,8 @@ module internal PipeLimits =
         | SimulatedUnixFlavour.Darwin -> 0L
         | SimulatedUnixFlavour.Linux ->
 
-        let named (pipeId : PipeId) : bool =
-            OpenFileTable.describesPipeEnd pipeId PipeEnd.Read machine.OpenFiles
-            || OpenFileTable.describesPipeEnd pipeId PipeEnd.Write machine.OpenFiles
-
-        (0L, machine.Pipes)
-        ||> Map.fold (fun pages pipeId pipe ->
-            match PipeBuffer.linuxPages pipe.Buffer with
-            | Some held when named pipeId -> pages + int64 held
-            | Some _
-            | None -> pages
+        OpenFileTable.describedPipes machine.OpenFiles
+        |> List.sumBy (fun pipeId ->
+            let pipe = UnixMachineState.pipe pipeId machine
+            PipeBuffer.linuxPages pipe.Buffer |> Option.defaultValue 0 |> int64
         )

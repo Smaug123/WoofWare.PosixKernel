@@ -1975,6 +1975,11 @@ module private OpenFileEntries =
             | PipeEnd.Read -> counts.Readers > 0
             | PipeEnd.Write -> counts.Writers > 0
 
+    /// Every pipe that a live description names an end of, in time linear in
+    /// their number.
+    let describedPipes (entries : Entries) : PipeId list =
+        entries.PipeEnds |> Map.keys |> Seq.map PipeId |> List.ofSeq
+
     /// The `flock` each live description holding one on `object` holds, by
     /// the value of the description's identity.
     let flocksOn (object : OpenFileObject) (entries : Entries) : Map<int64, FlockMode> =
@@ -2751,6 +2756,11 @@ module OpenFileTable =
     /// `pipeId`, in time logarithmic in the number of pipes.
     let internal describesPipeEnd (pipeId : PipeId) (pipeEnd : PipeEnd) (table : OpenFileTable) : bool =
         OpenFileEntries.describesPipeEnd pipeId pipeEnd table.Entries
+
+    /// Every pipe that a live description names an end of, in time linear in
+    /// their number.
+    let internal describedPipes (table : OpenFileTable) : PipeId list =
+        OpenFileEntries.describedPipes table.Entries
 
     /// The live epoll instances with a registration of the description
     /// `target`, in identity order, in time logarithmic in the number of
