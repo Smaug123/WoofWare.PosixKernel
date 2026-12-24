@@ -265,31 +265,53 @@ module internal DeviceNumber =
             let (DeviceNumber (major, minor)) = number
             major <= 0xFFu && minor <= 0xFFFFFFu
 
+    /// What `makedev` in `flavour`'s headers makes of any pair of numbers, as
+    /// the flavour's `dev_t`. Darwin's keeps the low 8 bits of the major, and
+    /// the bits of the minor past its 24 overlap them.
+    let makedev (flavour : SimulatedUnixFlavour) (number : DeviceNumber) : int64 =
+        // Measured by `docs/probes/layouts`, section M, on both. It is how each
+        // kernel's `stat` encodes the pair: 1,3 is reported as 259 and 1,9 as
+        // 265 on Linux, and 3,2 as 0x3000002 and 17,1 as 0x11000001 on Darwin
+        // (`docs/probes/devfs-darwin`, STAT rows).
+        let (DeviceNumber (major, minor)) = number
+
+        match flavour with
+        | SimulatedUnixFlavour.Darwin ->
+            // A `dev_t` is signed, so a major from 128 is negative, as `st_dev`
+            // is.
+            int64 (int32 ((major <<< 24) ||| minor))
+        | SimulatedUnixFlavour.Linux ->
+            let major = int64 major
+            let minor = int64 minor
+
+            ((major &&& 0xFFFFF000L) <<< 32)
+            ||| ((major &&& 0xFFFL) <<< 8)
+            ||| ((minor &&& 0xFFFFFF00L) <<< 12)
+            ||| (minor &&& 0xFFL)
+
+    /// What `major` and `minor` in `flavour`'s headers make of a `dev_t`.
+    /// Darwin's has 32 bits, and the rest of `device` is ignored.
+    let ofDevice (flavour : SimulatedUnixFlavour) (device : int64) : DeviceNumber =
+        // Measured by `docs/probes/layouts`, section D, on both.
+        match flavour with
+        | SimulatedUnixFlavour.Darwin ->
+            let device = uint32 device
+            DeviceNumber (device >>> 24, device &&& 0xFFFFFFu)
+        | SimulatedUnixFlavour.Linux ->
+            let device = uint64 device
+
+            DeviceNumber (
+                uint32 (((device >>> 8) &&& 0xFFFUL) ||| ((device >>> 32) &&& 0xFFFFF000UL)),
+                uint32 ((device &&& 0xFFUL) ||| ((device >>> 12) &&& 0xFFFFFF00UL))
+            )
+
     /// `st_rdev` for a node holding `number` under a kernel of `flavour`, in
     /// that flavour's `dev_t` encoding.
     ///
     /// Throws on Darwin for a pair it cannot encode (`isEncodableUnder`).
     let specialFileDevice (flavour : SimulatedUnixFlavour) (number : DeviceNumber) : int64 =
-        let (DeviceNumber (major, minor)) = number
+        if not (isEncodableUnder flavour number) then
+            failwith
+                $"DeviceNumber.specialFileDevice: %O{number} does not fit Darwin's dev_t, 8 bits of major and 24 of minor, which the configuration should have refused (this is a bug in the caller)."
 
-        match flavour with
-        | SimulatedUnixFlavour.Darwin ->
-            if not (isEncodableUnder flavour number) then
-                failwith
-                    $"DeviceNumber.specialFileDevice: %O{number} does not fit Darwin's dev_t, 8 bits of major and 24 of minor, which the configuration should have refused (this is a bug in the caller)."
-
-            // `makedev`: measured, 3,2 is reported as 0x3000002 and 17,1 as
-            // 0x11000001 (`docs/probes/devfs-darwin`, STAT rows). A `dev_t` is
-            // signed, so a major from 128 is negative, as `st_dev` is.
-            int64 (int32 ((major <<< 24) ||| minor))
-        | SimulatedUnixFlavour.Linux ->
-
-        let major = int64 major
-        let minor = int64 minor
-
-        // glibc's `makedev`, which is how a 64-bit Linux `stat` encodes the pair:
-        // measured, 1,3 is reported as 259 and 1,9 as 265.
-        ((major &&& 0xFFFFF000L) <<< 32)
-        ||| ((major &&& 0xFFFL) <<< 8)
-        ||| ((minor &&& 0xFFFFFF00L) <<< 12)
-        ||| (minor &&& 0xFFL)
+        makedev flavour number

@@ -1330,6 +1330,71 @@ module SimulatedUnixPlatform =
     /// does not answer them.
     let minimumInternetV6SocketAddressLength : int = 24
 
+    /// `offsetof(struct sockaddr_un, sun_path)`: 2 on both flavours.
+    let unixSocketPathOffset : int = 2
+
+    /// The size of `sun_path` in `struct sockaddr_un`: 108 on Linux, and 104 on
+    /// Darwin.
+    let unixSocketPathSize (platform : SimulatedUnixPlatform) : int =
+        // Measured by `docs/probes/layouts`, section U.
+        match flavour platform with
+        | SimulatedUnixFlavour.Linux -> 108
+        | SimulatedUnixFlavour.Darwin -> 104
+
+    /// `sizeof(struct sockaddr_un)`: 110 on Linux, and 106 on Darwin.
+    let unixSocketAddressSize (platform : SimulatedUnixPlatform) : int =
+        unixSocketPathOffset + unixSocketPathSize platform
+
+    /// `sizeof(struct in_pktinfo)`: 12 on both flavours.
+    let internetPacketInformationSize : int = 12
+
+    /// `sizeof(struct in6_pktinfo)`: 20 on both flavours.
+    let internetV6PacketInformationSize : int = 20
+
+    /// `CMSG_SPACE(dataLength)`: how many bytes of a control buffer a control
+    /// message with `dataLength` bytes of data takes, its header and the padding
+    /// after each included.
+    ///
+    /// A negative `dataLength` throws `ArgumentOutOfRangeException`.
+    let controlMessageSpace (platform : SimulatedUnixPlatform) (dataLength : int) : int64 =
+        if dataLength < 0 then
+            raise (
+                Refusal.exceptionOf
+                    "SimulatedUnixPlatform.controlMessageSpace"
+                    (RefusalKind.OutOfRange "dataLength")
+                    $"a control message has no room for %d{dataLength} bytes of data."
+            )
+
+        // Measured by `docs/probes/layouts`, section C, at 0 to 24 bytes.
+        // Linux's `struct cmsghdr` begins with a `size_t`, and aligns to it;
+        // Darwin's is three `int`s, and aligns to those.
+        let header, alignment =
+            match flavour platform with
+            | SimulatedUnixFlavour.Linux -> 16L, 8L
+            | SimulatedUnixFlavour.Darwin -> 12L, 4L
+
+        header + (int64 dataLength + alignment - 1L) / alignment * alignment
+
+    /// `sysconf(_SC_CLK_TCK)`: how many of the ticks `times(2)` counts in there
+    /// are in a second. 100 on both flavours. It is not the rate the kernel's
+    /// own timer runs at, which this library does not state.
+    let clockTicksPerSecond : int = 100
+
+    /// `makedev(major, minor)`: the `dev_t` for a device's numbers, as
+    /// `mknod(2)` takes it and `stat(2)` reports it in `st_rdev`.
+    ///
+    /// Linux's holds any pair. Darwin's, of 32 bits, holds a major up to 255 and
+    /// a minor up to 16777215: its macro drops the high bits of a larger major,
+    /// and runs those of a larger minor into the major's.
+    let makedev (platform : SimulatedUnixPlatform) (number : DeviceNumber) : int64 =
+        DeviceNumber.makedev (flavour platform) number
+
+    /// `major(device)` and `minor(device)`: the device numbers a `dev_t` stands
+    /// for. Darwin's `dev_t` has 32 bits, and the rest of `device` is ignored
+    /// there.
+    let deviceNumber (platform : SimulatedUnixPlatform) (device : int64) : DeviceNumber =
+        DeviceNumber.ofDevice (flavour platform) device
+
     /// The order `bind(2)` reports its faults in, which is **not** the same on
     /// the two flavours.
     ///
