@@ -83,7 +83,16 @@ module TestFSync =
 
             skipped |> shouldEqual (devices @ [ "fifo" ; "unix-connected" ])
 
-    /// A flush changes nothing `fstat(2)` reports, which is why `fsync` answers no system.
+    /// The rows prefixed `#` are the probe's header.
+    [<Test>]
+    let ``F_FULLFSYNC has the number measured`` () : unit =
+        rows "#" "darwin"
+        |> List.filter (fun row -> row.Head = "F_FULLFSYNC")
+        |> shouldEqual [ [ "F_FULLFSYNC" ; string<int> FcntlNumbering.DarwinFullSync ] ]
+
+    /// A flush moves none of the file's times, nor its size or the descriptor's offset, which is why
+    /// `fsync` answers no system. It can change `st_blocks` on APFS (`docs/probes/stat-blocks`),
+    /// which this library states for no file there that holds bytes.
     [<Test>]
     let ``the probe saw no flush change the file`` () : unit =
         rows "T" "linux" |> shouldEqual [ [ "fsync" ; "0" ; "-" ] ]

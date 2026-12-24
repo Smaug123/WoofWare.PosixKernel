@@ -1,4 +1,5 @@
 # fsync.c: Darwin 27.3.0 arm64
+# F_FULLFSYNC 51
 F file-rdwr 0 0
 F file-rdonly 0 0
 F file-wronly 0 0

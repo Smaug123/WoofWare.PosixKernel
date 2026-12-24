@@ -1326,6 +1326,9 @@ module UnixDescriptor =
     ///
     /// Darwin's `fsync` leaves the bytes in the drive's own cache, and its
     /// `F_FULLFSYNC`, which does not, is `UnixDescriptor.fcntl`'s to answer.
+    ///
+    /// Throws `UnmodelledException` for a file or directory on an NFS mount
+    /// (`UnixBootImage.withMount`), whose server decides the answer.
     let fsync<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (fd : int)
@@ -3063,7 +3066,8 @@ module UnixDescriptor =
     /// - Darwin's `F_FULLFSYNC` answers 0 for a file or a directory on APFS,
     ///   `ENOTSUP` for a directory of devfs, `ENODEV` for a device, and `EBADF`
     ///   for a pipe, a socket or a kqueue. As with `fsync`, there is nothing for
-    ///   it to do. It takes no argument, and `argument` is ignored.
+    ///   it to do, and it is refused on an NFS mount. It takes no argument, and
+    ///   `argument` is ignored.
     ///
     /// An `F_DUPFD` whose descriptor would lie at or above the bound
     /// (`SimulatedUnixPlatform.descriptorBound`) is refused, after `EBADF` and

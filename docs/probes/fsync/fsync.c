@@ -113,6 +113,10 @@ int main(int argc, char **argv) {
     if (uname(&u) != 0) die("uname");
     printf("# fsync.c: %s %s %s\n", u.sysname, u.release, u.machine);
 
+#ifdef __APPLE__
+    printf("# F_FULLFSYNC %d\n", F_FULLFSYNC);
+#endif
+
     int fd = opened("file", O_RDWR | O_CREAT);
     if (write(fd, "0123456789", 10) != 10) die("write");
     row("file-rdwr", fd);
