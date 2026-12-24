@@ -3263,13 +3263,17 @@ module OpenFileTable =
         |> Option.bind (Map.tryFind owner)
         |> Option.defaultValue RecordLocks.empty
 
-    /// Every process holding a record lock, and an object it holds one on.
-    let internal recordLockHolders (table : OpenFileTable) : (ProcessId * OpenFileObject) list =
-        [
-            for KeyValue (object, holders) in table.RecordLocks do
-                for KeyValue (owner, _) in holders do
-                    owner, object
-        ]
+    /// The objects each process holds a record lock on, for every process that
+    /// holds any.
+    let internal recordLocksByOwner (table : OpenFileTable) : Map<ProcessId, OpenFileObject list> =
+        (Map.empty, table.RecordLocks)
+        ||> Map.fold (fun owners object holders ->
+            (owners, holders)
+            ||> Map.fold (fun owners owner _ ->
+                let objects = Map.tryFind owner owners |> Option.defaultValue []
+                Map.add owner (object :: objects) owners
+            )
+        )
 
     /// `table` with `locks` as the record locks `owner` holds on `object`.
     let private withRecordLocks
@@ -5441,26 +5445,25 @@ module FileDescriptorRegistry =
     /// Every way in which `registry`'s descriptor table, the table of the
     /// process `owner`, fails to be one a kernel could produce over the
     /// machine's open file descriptions: a descriptor naming no description,
-    /// and a registration of a kqueue `owner` owns made through a descriptor of
-    /// its table that is closed or names no socket. `kqueuesByOwner` is
-    /// `OpenFileTable.kqueuesByOwner` of the machine's open file descriptions,
-    /// built once for every process's check.
+    /// a registration of a kqueue `owner` owns made through a descriptor of its
+    /// table that is closed or names no socket, and a record lock `owner` holds on
+    /// what none of its descriptors names. `kqueuesByOwner` and
+    /// `recordLocksByOwner` are `OpenFileTable`'s of those names, of the
+    /// machine's open file descriptions, built once for every process's check.
     ///
     /// For a caller that checks the open file table's own rules once against
     /// every process's table, as `UnixSystem.checkInvariants` does.
     let internal checkDescriptorTableInvariants
         (owner : ProcessId)
         (kqueuesByOwner : Map<ProcessId, (OpenFileDescriptionId * KqueueState) list>)
+        (recordLocksByOwner : Map<ProcessId, OpenFileObject list>)
         (registry : FileDescriptorRegistry)
         : FileDescriptorRegistryDefect list
         =
         let owned = Map.tryFind owner kqueuesByOwner |> Option.defaultValue []
         let dangling, kqueueRegistrations = tableDefects owned registry
 
-        let locked =
-            OpenFileTable.recordLockHolders registry.OpenFiles
-            |> List.filter (fun (holder, _) -> holder = owner)
-            |> List.map snd
+        let locked = Map.tryFind owner recordLocksByOwner |> Option.defaultValue []
 
         let recordLocks =
             if locked.IsEmpty then

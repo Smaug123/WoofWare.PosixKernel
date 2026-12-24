@@ -575,6 +575,44 @@ module TestRecordLock =
             ]
 
     [<Test>]
+    let ``a lock whose process has no descriptor onto the file, or is gone, is a defect`` () : unit =
+        let system = fresh ()
+        let pid = Lone.pid system
+
+        let locked (owner : ProcessId) (object : OpenFileObject) (system : UnixSystem<int, string, unit>) =
+            Kernel.mapMachine
+                (fun machine ->
+                    let lock =
+                        {
+                            Mode = RecordLockMode.Read
+                            First = 0L
+                            Last = 9L
+                        }
+
+                    match OpenFileTable.tryAcquireRecordLock object owner lock machine.OpenFiles with
+                    | Some openFiles ->
+                        { machine with
+                            OpenFiles = openFiles
+                        }
+                    | None -> failwith "the lock was refused"
+                )
+                system
+
+        UnixSystem.checkInvariants (locked pid OpenFileObject.AnonymousInode system)
+        |> shouldEqual
+            [
+                UnixSystemDefect.DescriptorTable (
+                    pid,
+                    FileDescriptorRegistryDefect.RecordLockWithoutDescriptor OpenFileObject.AnonymousInode
+                )
+            ]
+
+        let gone = ProcessId.parseOrFail context (ProcessId.toInt32 pid + 1)
+
+        UnixSystem.checkInvariants (locked gone OpenFileObject.AnonymousInode system)
+        |> shouldEqual [ UnixSystemDefect.RecordLockOfNoProcess (gone, OpenFileObject.AnonymousInode) ]
+
+    [<Test>]
     let ``what has not been measured is refused`` () : unit =
         let fd, system = FcntlWorld.make "file-rdwr" (fresh ())
 

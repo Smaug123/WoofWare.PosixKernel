@@ -4607,13 +4607,18 @@ module UnixSystem =
             slots
             |> List.collect (fun (pid, slot) -> processDefects (ProcessView.ofSlot pid slot system))
 
+        let recordLocksByOwner = OpenFileTable.recordLocksByOwner system.Machine.OpenFiles
+
         let tables =
             let kqueuesByOwner = OpenFileTable.kqueuesByOwner system.Machine.OpenFiles
 
             slots
             |> List.collect (fun (pid, slot) ->
                 FileDescriptorRegistry.ofTables slot.Process.FileDescriptors system.Machine.OpenFiles
-                |> FileDescriptorRegistry.checkDescriptorTableInvariants slot.Process.ProcessId kqueuesByOwner
+                |> FileDescriptorRegistry.checkDescriptorTableInvariants
+                    slot.Process.ProcessId
+                    kqueuesByOwner
+                    recordLocksByOwner
                 |> List.map (fun defect -> UnixSystemDefect.DescriptorTable (pid, defect))
             )
 
@@ -4628,9 +4633,13 @@ module UnixSystem =
         let heldByNoProcess =
             let live = slots |> List.map (fun (_, slot) -> slot.Process.ProcessId) |> Set.ofList
 
-            OpenFileTable.recordLockHolders system.Machine.OpenFiles
+            recordLocksByOwner
+            |> Map.toList
             |> List.filter (fun (owner, _) -> not (Set.contains owner live))
-            |> List.map UnixSystemDefect.RecordLockOfNoProcess
+            |> List.collect (fun (owner, objects) ->
+                objects
+                |> List.map (fun object -> UnixSystemDefect.RecordLockOfNoProcess (owner, object))
+            )
 
         let misplaced =
             slots
