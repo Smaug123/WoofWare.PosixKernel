@@ -573,13 +573,14 @@ module TestSendFile =
 
     /// Thread 1's call through `out` from `input`, woken and finished, its peer
     /// reading through `peer`, if there is one, once nothing else wakes it, until
-    /// it returns: as a client makes and remakes it.
+    /// it returns: as a client makes and remakes it. `came` is what its peer has
+    /// read already, the latest first.
     let rec private toTheEnd
         (out : int)
         (input : int)
         (from : int64)
         (peer : int option)
-        (came : byte list)
+        (came : byte list list)
         (sleptOn : bool)
         (system : UnixSystem<int, string, unit>)
         : Ended * UnixSystem<int, string, unit>
@@ -589,7 +590,7 @@ module TestSendFile =
                 Errno = errno
                 Sent = sent
                 Raised = raised
-                Came = came
+                Came = List.concat (List.rev came)
                 SleptOn = sleptOn
             },
             system
@@ -634,7 +635,7 @@ module TestSendFile =
             | Some peer ->
                 match drained peer system with
                 | [], _ -> failwith "nothing will wake the call"
-                | bytes, system -> toTheEnd out input from (Some peer) (came @ bytes) true system
+                | bytes, system -> toTheEnd out input from (Some peer) (bytes :: came) true system
         | woken, _ -> failwith $"%A{woken} woke"
 
     [<TestCase "linux">]
