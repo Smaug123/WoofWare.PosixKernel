@@ -1416,6 +1416,9 @@ type internal SendFileRefusal =
     /// A Linux call to something other than a TCP socket or an epoll instance
     /// that is open for writing.
     | UnmodelledOutput of fd : int
+    /// A Linux call for bytes of a character device that has some, which a real
+    /// one sends.
+    | UnmodelledInput of fd : int * device : CharacterDevice
     /// A call to a socket in a phase, or of a kind, whose answer is unmeasured.
     | UnmodelledSocket of socket : SocketId * domain : SocketDomain * kind : SocketKind * phase : SocketPhase
     /// A Darwin call for more bytes, `count`, than this kernel moves in one
@@ -1435,6 +1438,8 @@ module internal SendFileRefusal =
         match refusal with
         | SendFileRefusal.UnmodelledOutput fd ->
             $"the output, fd %d{fd}, is neither a TCP socket nor an epoll instance, and this kernel sends a file only to a connected TCP socket. A real Linux sends one to a file, a device, a pipe or a socket of another kind too."
+        | SendFileRefusal.UnmodelledInput (fd, device) ->
+            $"the input, fd %d{fd}, is the character device %O{device}, whose bytes a real Linux sends, and this kernel sends only a regular file's."
         | SendFileRefusal.UnmodelledSocket (socket, domain, kind, phase) ->
             $"the output is socket %O{socket}, a %O{domain} socket of kind %O{kind} in %A{phase}, and what a sendfile to one answers has not been measured."
         | SendFileRefusal.TooLong count ->
@@ -1447,6 +1452,7 @@ module internal SendFileRefusal =
     let kind (refusal : SendFileRefusal) : RefusalKind =
         match refusal with
         | SendFileRefusal.UnmodelledOutput _
+        | SendFileRefusal.UnmodelledInput _
         | SendFileRefusal.UnmodelledSocket _
         | SendFileRefusal.TooLong _
         | SendFileRefusal.SourceResized _ -> RefusalKind.Unmodelled
@@ -9731,7 +9737,13 @@ module UnixReadWrite =
                     }
             )
 
-        match output.Target with
+        match source.Target, output.Target with
+        // `/dev/null` alone has nothing to send, which is EINVAL.
+        | OpenFileTarget.CharacterDevice (_, device, _), _ when device <> CharacterDevice.Null && count <> 0L ->
+            Error (SendFileRefusal.UnmodelledInput (inFd, device))
+        | _, target ->
+
+        match target with
         | OpenFileTarget.Epoll _ -> reached SendFileOutput.Epoll
         | OpenFileTarget.Socket socketId ->
             let socket = UnixMachineState.socket socketId system.Machine
@@ -10187,7 +10199,8 @@ module UnixReadWrite =
     /// or raises the signal all the same.
     ///
     /// Fails with `UnmodelledException` for an output that is no TCP socket, but
-    /// for those either flavour's descriptor checks turn away.
+    /// for those either flavour's descriptor checks turn away, and for a Linux
+    /// call for the bytes of a device other than `/dev/null`.
     let sendfile<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (outFd : int)

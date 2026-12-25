@@ -51,7 +51,8 @@
 //   M  four bytes sent and not read yet, and the file then overwritten with
 //      "wxyz": the bytes the peer reads.
 //   Z  Linux: how many of every call above left the caller's offset cell at
-//      anything but the offset given plus the count answered.
+//      anything but the offset given plus the count answered; and how many of
+//      those from /dev/urandom.
 //
 //   cc -Wall -O0 -pthread -o sendfile sendfile.c
 //   ./sendfile "$(mktemp -d /private/tmp/sendfile.XXXXXX)"
@@ -131,8 +132,10 @@ struct answer {
 #ifndef __APPLE__
 // How many calls transfer() has made, and how many left the offset cell at
 // anything but the offset given plus the count answered.
-static atomic_int calls;
-static atomic_int astray;
+// The second of each counts the calls from /dev/urandom, open as random_input.
+static atomic_int calls[2];
+static atomic_int astray[2];
+static int random_input = -1;
 #endif
 
 static struct answer transfer(int out, int in, long long offset, long long count) {
@@ -151,8 +154,9 @@ static struct answer transfer(int out, int in, long long offset, long long count
     a.error = rc >= 0 ? 0 : errno;
     a.sent = rc >= 0 ? rc : 0;
     a.stored = 0;
-    atomic_fetch_add(&calls, 1);
-    if (at != offset + a.sent) atomic_fetch_add(&astray, 1);
+    int random = in == random_input;
+    atomic_fetch_add(&calls[random], 1);
+    if (at != offset + a.sent) atomic_fetch_add(&astray[random], 1);
 #endif
     a.raised = raised;
     return a;
@@ -538,10 +542,10 @@ int main(int argc, char **argv) {
     if (uname(&u) != 0) die("uname");
     printf("# sendfile.c: %s %s %s\n", u.sysname, u.release, u.machine);
 
-    int ten = opened("ten", O_RDWR | O_CREAT);
+    int ten = opened("ten", O_RDWR | O_CREAT | O_EXCL);
     if (write(ten, "0123456789", 10) != 10) die("write");
     for (int i = 0; i < BIG; i++) big[i] = (unsigned char)((i * 7 + i / 251) % 256);
-    int large = opened("large", O_RDWR | O_CREAT);
+    int large = opened("large", O_RDWR | O_CREAT | O_EXCL);
     if (write(large, big, BIG) != BIG) die("write large");
 
     int listening = socket(AF_INET, SOCK_STREAM, 0);
@@ -554,12 +558,16 @@ int main(int argc, char **argv) {
     if (pipe(broken) != 0) die("pipe");
     close(broken[0]);
     int rdonly = opened("ten", O_RDONLY);
-    int wronly = opened("ten-too", O_WRONLY | O_CREAT);
-    int empty = opened("empty", O_RDONLY | O_CREAT);
+    int wronly = opened("ten-too", O_WRONLY | O_CREAT | O_EXCL);
+    int empty = opened("empty", O_RDONLY | O_CREAT | O_EXCL);
     if (mkdir("sub", 0755) != 0) die("mkdir");
     int directory = opened("sub", O_RDONLY);
     int null_read = opened("/dev/null", O_RDONLY);
     int null_write = opened("/dev/null", O_WRONLY);
+    int urandom = opened("/dev/urandom", O_RDONLY);
+#ifndef __APPLE__
+    random_input = urandom;
+#endif
     int target[2];
     connected(target);
 #ifdef __APPLE__
@@ -582,7 +590,8 @@ int main(int argc, char **argv) {
     const struct kind inputs[] = {
         {"file-rdonly", rdonly},      {"file-rdwr", ten},       {"file-wronly", wronly},
         {"empty", empty},             {"directory", directory}, {"dev-null-rdonly", null_read},
-        {"dev-null-wronly", null_write}, {"pipe-read", pipes[0]}, {"pipe-write", pipes[1]},
+        {"dev-null-wronly", null_write}, {"dev-urandom-rdonly", urandom},
+        {"pipe-read", pipes[0]},      {"pipe-write", pipes[1]},
         {"tcp-connected", target[1]}, {"tcp-idle", idle},       {"udp", udp},
         {"event-queue", queue},
 #ifndef __APPLE__
@@ -714,7 +723,8 @@ int main(int argc, char **argv) {
     printf("L %x %x %x\n", flags_before, flags_after, flags_written);
     printf("M %.4s\n", came);
 #ifndef __APPLE__
-    printf("Z %d of %d\n", atomic_load(&astray), atomic_load(&calls));
+    printf("Z %d of %d\n", atomic_load(&astray[0]), atomic_load(&calls[0]));
+    printf("Z /dev/urandom %d of %d\n", atomic_load(&astray[1]), atomic_load(&calls[1]));
 #endif
     return 0;
 }

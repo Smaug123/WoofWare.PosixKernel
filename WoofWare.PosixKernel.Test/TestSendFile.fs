@@ -316,7 +316,7 @@ module TestSendFile =
         let world = systemOn platform false
         let linux = isLinux world
         let measured = rows "G" platform
-        measured.Length |> shouldEqual (if linux then 16 * 15 else 15 * 14)
+        measured.Length |> shouldEqual (if linux then 16 * 16 else 15 * 15)
 
         // The outputs a Linux kernel sends to and this one does not.
         let refusedOutputs =
@@ -350,12 +350,20 @@ module TestSendFile =
                                 after |> shouldEqual system
                             | _ -> ()
                         | Error refusal ->
-                            if not linux || not (Set.contains output refusedOutputs) then
+                            let random = input = "dev-urandom-rdonly" && count <> 0L
+
+                            if not linux || not (Set.contains output refusedOutputs || random) then
                                 failwith
                                     $"%s{output} from %s{input}, %d{count} at %d{offset}: %s{SendFileRefusal.describe refusal}"
 
                             SendFileRefusal.kind refusal |> shouldEqual RefusalKind.Unmodelled
-                            refused <- Set.add output refused
+
+                            if random then
+                                match refusal with
+                                | SendFileRefusal.UnmodelledInput (_, CharacterDevice.URandom) -> ()
+                                | other -> failwith $"%A{other}"
+                            else
+                                refused <- Set.add output refused
             | row -> failwith $"%A{row}"
 
         refused |> shouldEqual (if linux then refusedOutputs else Set.empty)
@@ -1023,7 +1031,7 @@ module TestSendFile =
     [<Test>]
     let ``a Linux call moves the caller's offset by the count it answers`` () : unit =
         match rows "Z" "linux" with
-        | [ [ "0" ; "of" ; calls ] ] -> int calls |> shouldBeGreaterThan 2000
+        | [ [ "0" ; "of" ; calls ] ; "/dev/urandom" :: _ ] -> int calls |> shouldBeGreaterThan 2000
         | other -> failwith $"%A{other}"
 
     /// A Darwin close of the output has ended the call, which then holds the file
