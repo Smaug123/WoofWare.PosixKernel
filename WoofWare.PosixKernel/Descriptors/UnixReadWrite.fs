@@ -10241,46 +10241,34 @@ module UnixReadWrite =
 
         let transfer = (UnixMachineState.connection connectionId system.Machine).Transfer
 
-        if
+        let cannotSend =
             TcpTransfer.hasBeenReset connectionEnd transfer
             || TcpTransfer.sendShut connectionEnd transfer
-        then
-            // As a woken write finds a reset or a shut send side before a
-            // signal under Linux, and after one under Darwin
-            // (`admitFinishConnectionWrite`).
-            match SyscallInterruption.beforeCompleting thread system with
-            | Error refusal -> Error (interruption refusal)
-            | Ok (SyscallInterruption.Completion.Interrupted found) -> interrupted found
-            | Ok SyscallInterruption.Completion.Completes -> resumed ()
-        else
 
-        // As a woken write does, a signalled call takes none of any room there
-        // is.
+        // Measured on Linux 6.18.5 and Darwin 27.3.0 (`docs/probes/first-wake`,
+        // the sendfile rows), a call given room, reset or shut down, and
+        // signalled, in either order, before it ran again. A signal ended every
+        // Darwin call. It ended a Linux call that had sent some with their
+        // count, which took none of the room and left a reset's error pending,
+        // raising no SIGPIPE; and one that had sent none, but for a reset's or a
+        // shutdown's error, which came first.
         match SyscallInterruption.interrupts thread system with
         | Error refusal -> Error (interruption refusal)
-        | Ok false ->
-            // A signal that woke the call and has gone since is refused, as what
-            // a real call then does is unmeasured.
-            match SyscallInterruption.ofPark thread system with
-            | Error refusal -> Error (interruption refusal)
-            | Ok None -> resumed ()
-            | Ok (Some _ as found) ->
-                failwith
-                    $"UnixReadWrite.finishSendFile: no signal interrupts thread %O{thread}'s sendfile, and SyscallInterruption.ofPark answers %A{found} (this is a bug in this library)."
-        | Ok true ->
+        | Ok signalled ->
 
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
-        | SimulatedUnixFlavour.Linux when send.Sent > 0 ->
+        | SimulatedUnixFlavour.Linux when signalled && send.Sent > 0 ->
             Ok (WriteStep.Returns (SendFileAnswer.Completed (int64 send.Sent), returning system))
+        | SimulatedUnixFlavour.Linux when signalled && cannotSend -> resumed ()
         | SimulatedUnixFlavour.Linux
         | SimulatedUnixFlavour.Darwin ->
 
+        // A signal that woke the call and has gone since is refused, whatever
+        // else has happened, as what a real call then does is unmeasured.
         match SyscallInterruption.ofPark thread system with
         | Error refusal -> Error (interruption refusal)
         | Ok (Some found) -> interrupted found
-        | Ok None ->
-            failwith
-                $"UnixReadWrite.finishSendFile: a signal interrupts thread %O{thread}'s sendfile, and SyscallInterruption.ofPark says none does (this is a bug in this library)."
+        | Ok None -> resumed ()
 
     /// `tryFinishSendFile` once `Entry` has admitted its caller.
     let internal tryFinishSendFileIn<'Thread, 'Handler, 'Address

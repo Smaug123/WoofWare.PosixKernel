@@ -1,0 +1,133 @@
+# Darwin 27.3.0 arm64, uid 501
+darwin call=sendfile sleepers=1 order=own,signal trial=0 first-at=19ms woken-by=286ms woken=0 held=0 front=0,all,0 h1=0
+darwin call=sendfile sleepers=1 order=own,signal trial=1 first-at=26ms woken-by=88ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=own,signal trial=2 first-at=33ms woken-by=302ms woken=0 held=0 front=0,all,0 h1=0
+darwin call=sendfile sleepers=1 order=own,signal trial=3 first-at=12ms woken-by=87ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=own,signal trial=4 first-at=17ms woken-by=84ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=own,signal trial=5 first-at=24ms woken-by=289ms woken=0 held=0 front=0,all,0 h1=0
+darwin call=sendfile sleepers=1 order=own,signal trial=6 first-at=38ms woken-by=75ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=own,signal trial=7 first-at=16ms woken-by=270ms woken=0 held=0 front=0,all,0 h1=0
+darwin call=sendfile sleepers=1 order=own,signal trial=8 first-at=28ms woken-by=282ms woken=0 held=0 front=0,all,0 h1=0
+darwin call=sendfile sleepers=1 order=own,signal trial=9 first-at=27ms woken-by=95ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=own,signal summary held=5/10 [front=EINTR,none,0]x5 unheld: [front=0,all,0]x5
+darwin call=sendfile sleepers=1 order=signal,own trial=0 first-at=26ms woken-by=26ms woken=1 held=0 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,own trial=1 first-at=31ms woken-by=31ms woken=1 held=0 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,own trial=2 first-at=22ms woken-by=22ms woken=1 held=0 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,own trial=3 first-at=17ms woken-by=17ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,own trial=4 first-at=37ms woken-by=37ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,own trial=5 first-at=25ms woken-by=25ms woken=1 held=0 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,own trial=6 first-at=32ms woken-by=32ms woken=1 held=0 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,own trial=7 first-at=22ms woken-by=22ms woken=1 held=0 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,own trial=8 first-at=21ms woken-by=21ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,own trial=9 first-at=26ms woken-by=26ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,own summary held=4/10 [front=EINTR,none,0]x4 unheld: [front=EINTR,none,0]x6
+darwin call=sendfile sleepers=1 order=close,signal trial=0 first-at=27ms woken-by=27ms woken=1 held=1 front=EINTR,none,ECONNRESET h1=1
+darwin call=sendfile sleepers=1 order=close,signal trial=1 first-at=29ms woken-by=29ms woken=1 held=1 front=EINTR,none,ECONNRESET h1=1
+darwin call=sendfile sleepers=1 order=close,signal trial=2 first-at=13ms woken-by=13ms woken=1 held=1 front=EINTR,none,ECONNRESET h1=1
+darwin call=sendfile sleepers=1 order=close,signal trial=3 failed (status 25344)
+darwin call=sendfile sleepers=1 order=close,signal trial=4 first-at=27ms woken-by=27ms woken=1 held=1 front=EINTR,none,ECONNRESET h1=1
+darwin call=sendfile sleepers=1 order=close,signal trial=5 first-at=50ms woken-by=50ms woken=1 held=1 front=EINTR,none,ECONNRESET h1=1
+darwin call=sendfile sleepers=1 order=close,signal trial=6 first-at=28ms woken-by=28ms woken=1 held=0 front=EINTR,none,ECONNRESET h1=1
+darwin call=sendfile sleepers=1 order=close,signal trial=7 first-at=34ms woken-by=34ms woken=1 held=1 front=EINTR,none,ECONNRESET h1=1
+darwin call=sendfile sleepers=1 order=close,signal trial=8 first-at=26ms woken-by=26ms woken=1 held=1 front=EINTR,none,ECONNRESET h1=1
+darwin call=sendfile sleepers=1 order=close,signal trial=9 first-at=26ms woken-by=26ms woken=1 held=1 front=EINTR,none,ECONNRESET h1=1
+darwin call=sendfile sleepers=1 order=close,signal summary held=8/10 [front=EINTR,none,ECONNRESET]x8 unheld: [front=EINTR,none,ECONNRESET]x1
+darwin call=sendfile sleepers=1 order=signal,close trial=0 first-at=23ms woken-by=23ms woken=1 held=1 front=EINTR,none,ECONNRESET h1=1
+darwin call=sendfile sleepers=1 order=signal,close trial=1 first-at=13ms woken-by=13ms woken=1 held=1 front=EINTR,none,ECONNRESET h1=1
+darwin call=sendfile sleepers=1 order=signal,close trial=2 first-at=51ms woken-by=51ms woken=1 held=1 front=EINTR,none,ECONNRESET h1=1
+darwin call=sendfile sleepers=1 order=signal,close trial=3 failed (status 25344)
+darwin call=sendfile sleepers=1 order=signal,close trial=4 failed (status 25344)
+darwin call=sendfile sleepers=1 order=signal,close trial=5 first-at=13ms woken-by=13ms woken=1 held=1 front=EINTR,none,ECONNRESET h1=1
+darwin call=sendfile sleepers=1 order=signal,close trial=6 first-at=18ms woken-by=18ms woken=1 held=1 front=EINTR,none,ECONNRESET h1=1
+darwin call=sendfile sleepers=1 order=signal,close trial=7 first-at=13ms woken-by=13ms woken=1 held=0 front=EINTR,none,ECONNRESET h1=1
+darwin call=sendfile sleepers=1 order=signal,close trial=8 first-at=14ms woken-by=14ms woken=1 held=1 front=EINTR,none,ECONNRESET h1=1
+darwin call=sendfile sleepers=1 order=signal,close trial=9 first-at=20ms woken-by=20ms woken=1 held=1 front=EINTR,none,ECONNRESET h1=1
+darwin call=sendfile sleepers=1 order=signal,close summary held=7/10 [front=EINTR,none,ECONNRESET]x7 unheld: [front=EINTR,none,ECONNRESET]x1
+darwin call=sendfile sleepers=1 order=shut,signal trial=0 first-at=13ms woken-by=13ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=shut,signal trial=1 first-at=12ms woken-by=12ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=shut,signal trial=2 first-at=16ms woken-by=16ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=shut,signal trial=3 first-at=13ms woken-by=13ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=shut,signal trial=4 first-at=23ms woken-by=23ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=shut,signal trial=5 first-at=13ms woken-by=13ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=shut,signal trial=6 first-at=13ms woken-by=13ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=shut,signal trial=7 first-at=13ms woken-by=13ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=shut,signal trial=8 first-at=31ms woken-by=31ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=shut,signal trial=9 first-at=30ms woken-by=30ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=shut,signal summary held=10/10 [front=EINTR,none,0]x10 unheld:
+darwin call=sendfile sleepers=1 order=signal,shut trial=0 first-at=12ms woken-by=12ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,shut trial=1 first-at=14ms woken-by=14ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,shut trial=2 first-at=14ms woken-by=14ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,shut trial=3 first-at=14ms woken-by=14ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,shut trial=4 first-at=24ms woken-by=24ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,shut trial=5 first-at=14ms woken-by=14ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,shut trial=6 failed (status 25344)
+darwin call=sendfile sleepers=1 order=signal,shut trial=7 first-at=18ms woken-by=18ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,shut trial=8 first-at=13ms woken-by=13ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,shut trial=9 first-at=14ms woken-by=14ms woken=1 held=1 front=EINTR,none,0 h1=1
+darwin call=sendfile sleepers=1 order=signal,shut summary held=9/10 [front=EINTR,none,0]x9 unheld:
+darwin call=sendfile-part sleepers=1 order=own,signal trial=0 first-at=104ms woken-by=177ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=own,signal trial=1 first-at=134ms woken-by=196ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=own,signal trial=2 first-at=340ms woken-by=399ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=own,signal trial=3 first-at=104ms woken-by=168ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=own,signal trial=4 first-at=109ms woken-by=188ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=own,signal trial=5 first-at=111ms woken-by=178ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=own,signal trial=6 first-at=104ms woken-by=142ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=own,signal trial=7 first-at=108ms woken-by=193ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=own,signal trial=8 first-at=113ms woken-by=181ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=own,signal trial=9 first-at=107ms woken-by=176ms woken=1 held=0 front=EINTR,more,0 h1=1
+darwin call=sendfile-part sleepers=1 order=own,signal summary held=9/10 [front=EINTR,same,0]x9 unheld: [front=EINTR,more,0]x1
+darwin call=sendfile-part sleepers=1 order=signal,own trial=0 first-at=120ms woken-by=120ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,own trial=1 first-at=100ms woken-by=100ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,own trial=2 first-at=101ms woken-by=101ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,own trial=3 first-at=107ms woken-by=107ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,own trial=4 first-at=124ms woken-by=124ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,own trial=5 first-at=119ms woken-by=119ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,own trial=6 first-at=112ms woken-by=112ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,own trial=7 first-at=109ms woken-by=109ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,own trial=8 first-at=101ms woken-by=101ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,own trial=9 first-at=102ms woken-by=102ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,own summary held=10/10 [front=EINTR,same,0]x10 unheld:
+darwin call=sendfile-part sleepers=1 order=close,signal trial=0 first-at=104ms woken-by=104ms woken=1 held=0 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=close,signal trial=1 first-at=106ms woken-by=106ms woken=1 held=1 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=close,signal trial=2 first-at=124ms woken-by=124ms woken=1 held=1 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=close,signal trial=3 first-at=103ms woken-by=104ms woken=1 held=0 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=close,signal trial=4 first-at=114ms woken-by=114ms woken=1 held=0 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=close,signal trial=5 first-at=106ms woken-by=107ms woken=1 held=1 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=close,signal trial=6 first-at=110ms woken-by=110ms woken=1 held=1 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=close,signal trial=7 first-at=104ms woken-by=104ms woken=1 held=1 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=close,signal trial=8 first-at=166ms woken-by=166ms woken=1 held=1 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=close,signal trial=9 first-at=110ms woken-by=113ms woken=1 held=1 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=close,signal summary held=7/10 [front=EINTR,same,ECONNRESET]x7 unheld: [front=EINTR,same,ECONNRESET]x3
+darwin call=sendfile-part sleepers=1 order=signal,close trial=0 first-at=116ms woken-by=116ms woken=1 held=1 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=signal,close trial=1 first-at=107ms woken-by=107ms woken=1 held=1 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=signal,close trial=2 first-at=113ms woken-by=113ms woken=1 held=1 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=signal,close trial=3 first-at=116ms woken-by=116ms woken=1 held=1 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=signal,close trial=4 first-at=127ms woken-by=127ms woken=1 held=1 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=signal,close trial=5 first-at=128ms woken-by=128ms woken=1 held=1 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=signal,close trial=6 first-at=128ms woken-by=128ms woken=1 held=1 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=signal,close trial=7 first-at=107ms woken-by=107ms woken=1 held=1 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=signal,close trial=8 first-at=516ms woken-by=516ms woken=1 held=1 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=signal,close trial=9 first-at=118ms woken-by=118ms woken=1 held=1 front=EINTR,same,ECONNRESET h1=1
+darwin call=sendfile-part sleepers=1 order=signal,close summary held=10/10 [front=EINTR,same,ECONNRESET]x10 unheld:
+darwin call=sendfile-part sleepers=1 order=shut,signal trial=0 first-at=101ms woken-by=101ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=shut,signal trial=1 first-at=108ms woken-by=108ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=shut,signal trial=2 first-at=104ms woken-by=104ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=shut,signal trial=3 failed (status 25344)
+darwin call=sendfile-part sleepers=1 order=shut,signal trial=4 first-at=111ms woken-by=111ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=shut,signal trial=5 first-at=111ms woken-by=111ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=shut,signal trial=6 first-at=129ms woken-by=129ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=shut,signal trial=7 first-at=129ms woken-by=129ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=shut,signal trial=8 first-at=108ms woken-by=108ms woken=1 held=0 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=shut,signal trial=9 first-at=215ms woken-by=215ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=shut,signal summary held=8/10 [front=EINTR,same,0]x8 unheld: [front=EINTR,same,0]x1
+darwin call=sendfile-part sleepers=1 order=signal,shut trial=0 first-at=131ms woken-by=131ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,shut trial=1 first-at=105ms woken-by=105ms woken=1 held=0 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,shut trial=2 first-at=103ms woken-by=103ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,shut trial=3 first-at=114ms woken-by=114ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,shut trial=4 first-at=130ms woken-by=130ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,shut trial=5 first-at=110ms woken-by=110ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,shut trial=6 first-at=329ms woken-by=329ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,shut trial=7 first-at=124ms woken-by=124ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,shut trial=8 first-at=265ms woken-by=265ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,shut trial=9 first-at=145ms woken-by=145ms woken=1 held=1 front=EINTR,same,0 h1=1
+darwin call=sendfile-part sleepers=1 order=signal,shut summary held=9/10 [front=EINTR,same,0]x9 unheld: [front=EINTR,same,0]x1

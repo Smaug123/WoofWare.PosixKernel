@@ -663,6 +663,8 @@ module TestSendFile =
                 | "closes-input" -> Some peer, KeventWorld.close input system
                 | other -> failwith $"no event %s{other}"
 
+            // The probe looks before its peer reads anything.
+            let time = accessTimeMoved "large" system
             let ended, system = toTheEnd out input ready [] false system
 
             let came =
@@ -688,7 +690,7 @@ module TestSendFile =
                     ended.Errno
                     count
                     (if ended.Raised then "1" else "0")
-                    accessTimeMoved "large" system
+                    time
                     if event <> "closes" then
                         pendingError out system
 
@@ -809,6 +811,93 @@ module TestSendFile =
                 | Error (SendFileRefusal.SourceResized (_, was, now)), Some expected ->
                     (was, now) |> shouldEqual (min count (int64 largeLength), expected)
                 | other, _ -> failwith $"%s{platform}, %d{count} of %d{length}: %A{other}"
+
+    /// The sendfile rows of `docs/probes/first-wake`: two of the things that end a
+    /// call's sleep reach it, the first waking it, before it is finished.
+    [<TestCase "linux">]
+    [<TestCase "darwin">]
+    let ``a call two events reach answers as measured`` (platform : string) : unit =
+        let summaries =
+            use stream =
+                Assembly.GetExecutingAssembly().GetManifestResourceStream
+                    $"WoofWare.PosixKernel.Test.first-wake-sendfile.%s{platform}.txt"
+
+            use reader = new StreamReader (stream)
+
+            reader.ReadToEnd().Split ('\n', StringSplitOptions.RemoveEmptyEntries)
+            |> Array.toList
+            |> List.filter (fun line -> line.Contains " summary ")
+
+        summaries.Length |> shouldEqual 12
+
+        for line in summaries do
+            let fields = line.Split ' '
+            let whole = fields.[1] = "call=sendfile"
+
+            let events = fields.[3].Substring("order=".Length).Split ',' |> Array.toList
+
+            // What every held trial answered, `[front=...]xN`, before `unheld:`.
+            let measured =
+                let held = line.Substring (0, line.IndexOf " unheld:")
+                let start = held.IndexOf "[front="
+                start |> shouldBeGreaterThan 0
+                held.IndexOf ("[front=", start + 1) |> shouldEqual -1
+                held.Substring(start + 7).Split(']').[0]
+
+            let out, peer, system = pair (systemOn platform false)
+            let input, system = opened "large" 0 system
+            let system = if whole then snd (filled out system) else system
+            let count = if whole then 1000L else asleepCount
+
+            let system =
+                match send 1 out input 0L count system with
+                | SendFileOutcome.WouldBlock _, system -> system
+                | other, _ -> failwith $"%s{line}: %A{other}"
+
+            let already =
+                match Lone.parkedIn 1 system with
+                | Some (ParkedSyscall.SendFile park) -> int64 park.Sent
+                | other -> failwith $"%A{other}"
+
+            let system =
+                (system, events)
+                ||> List.fold (fun system event ->
+                    match event with
+                    | "own" -> snd (drained peer system)
+                    | "signal" -> signalled 1 system
+                    | "close" -> KeventWorld.close peer system
+                    | "shut" -> shutWrite out system
+                    | other -> failwith $"no event %s{other}"
+                    |> UnixWait.wake
+                    |> snd
+                )
+
+            let outcome, system =
+                match UnixReadWrite.tryFinishSendFile (Callers.thread 1 system) system with
+                | Ok fate -> carriesOn fate
+                | Error refusal -> failwith $"%s{line}: %s{SendFileRefusal.describe refusal}"
+
+            let errno, sent, raised =
+                match outcome with
+                | SendFileOutcome.Interrupted sent -> "EINTR", sent, false
+                | SendFileOutcome.Returns (SendFileAnswer.Completed sent) -> "0", sent, false
+                | SendFileOutcome.ReturnsRaising (SendFileAnswer.Completed sent, _) -> "0", sent, true
+                | SendFileOutcome.Returns (SendFileAnswer.Failed (error, sent)) -> $"%O{error}", sent, false
+                | SendFileOutcome.ReturnsRaising (SendFileAnswer.Failed (error, sent), _) -> $"%O{error}", sent, true
+                | SendFileOutcome.WouldBlock _ -> failwith $"%s{line}: asleep again"
+
+            let relation =
+                if sent = 0L then "none"
+                elif sent = count then "all"
+                elif sent = already then "same"
+                elif sent > already then "more"
+                else "fewer"
+
+            // A Linux call that fails takes the reset's error with it.
+            let mark = if raised then "!" else ""
+
+            (line, $"%s{errno},%s{relation}%s{mark},%s{pendingError out system}")
+            |> shouldEqual (line, measured)
 
     /// The F rows after the sockets are full: what a non-blocking call answers
     /// then, whatever it asks for, and once the send side is shut too.
@@ -1242,3 +1331,17 @@ module TestSendFile =
                     Source = socket
                 }
             |> shouldEqual [ UnixSystemDefect.ParkedSendFileSource (Callers.ofDefault 1, socket) ]
+
+            // Only a Darwin close asks which descriptor the file came through.
+            defects
+                { park with
+                    SourceDescriptor = 900
+                }
+            |> shouldEqual (
+                if platform = "linux" then
+                    []
+                else
+                    [
+                        UnixSystemDefect.ParkedCallDescriptorRebound (Callers.ofDefault 1, 900, park.Source, None)
+                    ]
+            )

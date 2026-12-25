@@ -3898,7 +3898,8 @@ module UnixSystem =
                 | SimulatedUnixFlavour.Darwin -> true
 
             // Under Darwin a close of the descriptor a sleeping accept, or pipe
-            // or connection transfer, was made through ends the call, so while it sleeps the
+            // or connection transfer, was made through ends the call, and one of
+            // a sleeping sendfile's file is refused, so while it sleeps the
             // descriptor still names what it sleeps on. Under Linux the close
             // leaves it asleep, and the number is not consulted.
             let enteredThrough (thread : 'Thread) (fd : int) (description : OpenFileDescriptionId) =
@@ -4385,8 +4386,9 @@ module UnixSystem =
                     // One a close has ended holds neither file.
                     let source =
                         match send.Output, described send.Source |> Option.map (fun found -> found.Target) with
-                        | SleepTarget.EndedByClose _, _
-                        | SleepTarget.Waiting _, Some (OpenFileTarget.File _) -> []
+                        | SleepTarget.EndedByClose _, _ -> []
+                        | SleepTarget.Waiting _, Some (OpenFileTarget.File _) ->
+                            enteredThrough thread send.SourceDescriptor send.Source
                         | SleepTarget.Waiting _, _ ->
                             [ UnixSystemDefect.ParkedSendFileSource (caller thread, send.Source) ]
 
