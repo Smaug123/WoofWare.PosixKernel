@@ -7749,9 +7749,11 @@ module UnixReadWrite =
     ///
     /// Refused: a socket that is neither an IPv4 UDP one nor an IPv4 stream
     /// socket that is an end of a connection, any `msg_controllen` but 0,
-    /// every flag `send` refuses, and on a connection any iovec holding bytes
-    /// that is not real storage (`UserBuffer.Mapped`), even one past what the
-    /// connection takes now, as `send` refuses such a buffer.
+    /// every flag `send` refuses, and on a connection a call that has room for
+    /// a byte of an iovec that is not real storage (`UserBuffer.Mapped`), as
+    /// `send` refuses such a buffer. One that has room only for the bytes before
+    /// it takes those, as a `send` of too many does; if it is blocking it sleeps,
+    /// and `finishSendMsg` refuses it once there is room for that iovec.
     ///
     /// Fails loudly if `caller` is not a thread of one of the system's
     /// processes, or is already asleep in a syscall.

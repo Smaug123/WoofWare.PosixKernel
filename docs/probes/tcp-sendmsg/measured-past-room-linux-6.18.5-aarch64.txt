@@ -1,0 +1,5 @@
+# Linux 6.18.5 aarch64
+call=sendmsg blocking=no: slept=no before=part answer=part received=part prefix=ok agrees=yes
+call=sendmsg blocking=yes: slept=yes before=part answer=part received=part prefix=ok agrees=yes
+call=writev blocking=no: slept=no before=part answer=part received=part prefix=ok agrees=yes
+call=writev blocking=yes: slept=yes before=part answer=part received=part prefix=ok agrees=yes

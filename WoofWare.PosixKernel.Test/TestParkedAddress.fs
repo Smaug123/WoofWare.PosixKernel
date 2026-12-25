@@ -20,15 +20,16 @@ module TestParkedAddress =
 
     let private port : uint16 = 6400us
 
-    /// A connected TCP pair on a Linux system, both ends blocking: the
+    /// A connected TCP pair on a `platform` system, both ends blocking: the
     /// client's descriptor, then the accepted one. Every address the setup
     /// passes is `setup`.
-    let private connectedWith<'Address when 'Address : equality>
+    let private connectedWithOn<'Address when 'Address : equality>
+        (platform : SimulatedUnixPlatform)
         (setup : 'Address)
         : int * int * UnixSystem<int, string, 'Address>
         =
         let system =
-            UnixSystem.initial SimulatedUnixPlatform.linuxArm64
+            UnixSystem.initial platform
             |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.ensure 1
 
@@ -65,7 +66,17 @@ module TestParkedAddress =
         | Ok (AcceptOutcome.Accepted (accepted, _), system) -> client, accepted, system
         | other -> failwith $"accept: %A{other}"
 
-    /// `connectedWith` the address "setup".
+    /// `connectedWithOn` a Linux system.
+    let private connectedWith<'Address when 'Address : equality>
+        (setup : 'Address)
+        : int * int * UnixSystem<int, string, 'Address>
+        =
+        connectedWithOn SimulatedUnixPlatform.linuxArm64 setup
+
+    /// `connectedWithOn` `platform` the address "setup".
+    let private connectedOn (platform : SimulatedUnixPlatform) : int * int * World = connectedWithOn platform "setup"
+
+    /// `connectedOn` a Linux system.
     let private connected () : int * int * World = connectedWith "setup"
 
     [<Test>]
@@ -303,73 +314,160 @@ module TestParkedAddress =
             UnixSystem.checkInvariants system |> shouldEqual []
         | other -> failwith $"the sendmsg did not sleep: %A{other}"
 
-    /// A `sendmsg` reads an iovec only once it has room for its bytes, so one
-    /// that is not mapped, past those there is room for now, does not stop the
-    /// call: it sends the bytes before it, and sleeps holding it.
-    [<Test>]
-    let ``a sendmsg with no room for an unmapped iovec sends those before it and sleeps`` () : unit =
-        let client, accepted, system = connected ()
-        let chunk = ImmutableArray.Create<byte> (Array.zeroCreate<byte> (16 * 1024 * 1024))
+    /// The rows of `docs/probes/tcp-sendmsg/past-room.c` for `call`: whether the
+    /// call was blocking, whether it slept, and what it answered and the peer
+    /// read.
+    let private pastRoomRows (platformName : string) (call : string) : (bool * bool * string * string) list =
+        use stream =
+            System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream
+                $"WoofWare.PosixKernel.Test.pastRoom.%s{platformName}.txt"
 
-        let message : SentMessage<string> =
-            {
-                SentName = CopiedArgument.Unmapped 0UL
-                SentNameLength = 0u
-                SentVectors =
-                    CopiedArgument.Readable (
-                        "iovecs",
-                        ImmutableArray.Create (
-                            {
-                                SentBase = CopiedArgument.Readable ("mapped", chunk)
-                                SentLength = uint64 chunk.Length
-                            },
-                            {
-                                SentBase = CopiedArgument.Unmapped 0x1000UL
-                                SentLength = 1UL
-                            }
+        use reader = new System.IO.StreamReader (stream)
+
+        reader.ReadToEnd().Split ('\n', System.StringSplitOptions.RemoveEmptyEntries)
+        |> List.ofArray
+        |> List.filter (fun line -> line.StartsWith ($"call=%s{call} ", System.StringComparison.Ordinal))
+        |> List.map (fun line ->
+            let fields =
+                line.Replace(":", "").Split ' '
+                |> Array.map (fun field ->
+                    let parts = field.Split '='
+                    parts.[0], parts.[1]
+                )
+                |> Map.ofArray
+
+            (fields.["before"], fields.["prefix"]) |> shouldEqual ("part", "ok")
+            fields.["blocking"] = "yes", fields.["slept"] = "yes", fields.["answer"], fields.["received"]
+        )
+
+    /// A `sendmsg` reads an iovec only once there is room for its bytes: one
+    /// that is not mapped, past those, leaves the call to send the bytes before
+    /// it, as measured, and sleep if it is blocking. Woken, it goes on as a
+    /// `sendmsg` whose every iovec is mapped does, and is refused once the bytes
+    /// that one copies next reach the unmapped iovec: Linux then answers a count
+    /// and Darwin `EFAULT`.
+    [<TestCase("linux", true)>]
+    [<TestCase("linux", false)>]
+    [<TestCase("darwin", true)>]
+    [<TestCase("darwin", false)>]
+    let ``a sendmsg with no room for an unmapped iovec sends those before it``
+        (platformName : string, blocking : bool)
+        : unit
+        =
+        let platform =
+            match platformName with
+            | "linux" -> SimulatedUnixPlatform.linuxArm64
+            | "darwin" -> SimulatedUnixPlatform.macOsArm64
+            | other -> failwith other
+
+        let slept, answer, received =
+            match
+                pastRoomRows platformName "sendmsg"
+                |> List.filter (fun (row, _, _, _) -> row = blocking)
+            with
+            | [ _, slept, answer, received ] -> slept, answer, received
+            | rows -> failwith $"%A{rows}"
+
+        slept |> shouldEqual blocking
+        received |> shouldEqual "part"
+
+        // Larger than the probe's, so that it takes several wakes to send.
+        let chunk = ImmutableArray.Create<byte> (Array.zeroCreate<byte> (24 * 1024 * 1024))
+        let one = ImmutableArray.Create<byte> 0uy
+
+        /// The two iovecs' bytes, the second's storage `last`.
+        let made (last : CopiedArgument<string, ImmutableArray<byte>>) =
+            let client, accepted, system = connectedOn platform
+
+            let system =
+                if blocking then
+                    system
+                else
+                    snd (UnixDescriptor.setNonBlocking (Callers.leader system) client true system)
+
+            let message : SentMessage<string> =
+                {
+                    SentName = CopiedArgument.Unmapped 0UL
+                    SentNameLength = 0u
+                    SentVectors =
+                        CopiedArgument.Readable (
+                            "iovecs",
+                            ImmutableArray.Create (
+                                {
+                                    SentBase = CopiedArgument.Readable ("mapped", chunk)
+                                    SentLength = uint64 chunk.Length
+                                },
+                                {
+                                    SentBase = last
+                                    SentLength = 1UL
+                                }
+                            )
                         )
-                    )
-                SentVectorCount = 2UL
-                SentControl = CopiedArgument.Unmapped 0UL
-                SentControlLength = 0UL
-            }
+                    SentVectorCount = 2UL
+                    SentControl = CopiedArgument.Unmapped 0UL
+                    SentControlLength = 0UL
+                }
 
-        let asleep =
             match
                 UnixSystem.tryStep
                     (Callers.leader system)
                     (Syscall.SendMsg (client, CopiedArgument.Readable ("header", message), 0))
                     system
             with
-            | Ok (SteppedCall.SendMsg (ProcessFate.Continues (WriteOutcome.WouldBlock _, system))) -> system
-            | other -> failwith $"the sendmsg did not sleep: %A{other}"
+            | Ok (SteppedCall.SendMsg (ProcessFate.Continues (outcome, system))) -> accepted, outcome, system
+            | other -> failwith $"the sendmsg: %A{other}"
 
-        UnixSystem.checkInvariants asleep |> shouldEqual []
+        let accepted, outcome, system = made (CopiedArgument.Unmapped 0UL)
+        let _, mappedOutcome, mappedSystem = made (CopiedArgument.Readable ("last", one))
+        outcome |> shouldEqual mappedOutcome
+        UnixSystem.checkInvariants system |> shouldEqual []
 
-        // Woken with room again and again, it sends the mapped iovec's bytes,
-        // and is refused only once the next byte is the unmapped one's.
-        let rec finish (system : UnixSystem<int, string, string>) : int =
-            let written =
-                match Lone.parkedIn 0 system with
-                | Some (ParkedSyscall.ConnectionWrite write) -> write.Written
-                | other -> failwith $"the sendmsg is parked as %A{other}"
+        match outcome with
+        | WriteOutcome.Returns (WriteAnswer.Completed sent) when not blocking ->
+            answer |> shouldEqual "part"
+            (sent > 0L && sent < int64 chunk.Length) |> shouldEqual true
+        | WriteOutcome.WouldBlock _ when blocking ->
 
-            let system = drainedAndWoken accepted system
+            // The ranges the call copies next, and the call resumed with them.
+            let next (system : UnixSystem<int, string, string>) =
+                UnixReadWrite.tryFinishSendMsg (Callers.leader system) system
+                |> Result.map (fun progress ->
+                    match progress with
+                    | CallProgress.Answered fate -> failwith $"finishing the sendmsg: %A{fate}"
+                    | CallProgress.NeedsCopyIn paused ->
+                        let ranges = PausedSendMsgBytes.copyRanges paused |> Seq.map snd |> List.ofSeq
 
-            match UnixReadWrite.tryFinishSendMsg (Callers.leader system) system with
-            | Ok (CallProgress.NeedsCopyIn paused) ->
-                let bytes =
-                    PausedSendMsgBytes.copyRanges paused
-                    |> Seq.map (fun (_, range) -> ImmutableArray.Create (chunk, range.FirstByte, range.ByteCount))
-                    |> ImmutableArray.CreateRange
+                        ranges,
+                        (fun () ->
+                            let bytes =
+                                List.zip [ chunk ; one ] ranges
+                                |> List.map (fun (contents, range) ->
+                                    ImmutableArray.Create (contents, range.FirstByte, range.ByteCount)
+                                )
+                                |> ImmutableArray.CreateRange
 
-                match UnixReadWrite.sendmsgWithBytes bytes paused with
-                | ProcessFate.Continues (WriteOutcome.WouldBlock _, system) -> finish system
-                | other -> failwith $"resuming the sendmsg: %A{other}"
-            | Error (SendRefusal.Resumed (WriteRefusal.ConnectionFault _)) -> written
-            | other -> failwith $"finishing the sendmsg: %A{other}"
+                            match UnixReadWrite.sendmsgWithBytes bytes paused with
+                            | ProcessFate.Continues (WriteOutcome.WouldBlock _, system) -> system
+                            | other -> failwith $"resuming the sendmsg: %A{other}"
+                        )
+                )
 
-        finish asleep |> shouldBeGreaterThan 0
+            let rec finish (wakes : int) (system : UnixSystem<int, string, string>) (mappedSystem : _) : int =
+                let system = drainedAndWoken accepted system
+                let mappedSystem = drainedAndWoken accepted mappedSystem
+
+                match next system, next mappedSystem with
+                | Ok (ranges, resume), Ok (mappedRanges, resumeMapped) ->
+                    ranges |> shouldEqual mappedRanges
+                    ranges.[1].ByteCount |> shouldEqual 0
+                    finish (wakes + 1) (resume ()) (resumeMapped ())
+                | Error (SendRefusal.Resumed (WriteRefusal.ConnectionFault _)), Ok (mappedRanges, _) ->
+                    mappedRanges.[1].ByteCount |> shouldEqual 1
+                    wakes
+                | other -> failwith $"finishing the sendmsg: %A{other}"
+
+            finish 0 system mappedSystem |> shouldBeGreaterThan 0
+        | other -> failwith $"the sendmsg answered %A{other}"
 
     /// A token unequal to itself, a NaN, is still the one a sleeping
     /// `sendmsg` holds: the park is no defect.
