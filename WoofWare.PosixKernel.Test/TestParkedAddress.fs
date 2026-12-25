@@ -1,5 +1,6 @@
 namespace WoofWare.PosixKernel.Test
 
+open System
 open System.Collections.Immutable
 open FsCheck
 open FsCheck.FSharp
@@ -118,11 +119,13 @@ module TestParkedAddress =
         Check.One (config.WithMaxTest 10, Prop.forAll (ArbMap.defaults |> ArbMap.arbitrary<NonNull<string>>) property)
 
     /// Every byte the accepted end `accepted` can take without waiting, taken
-    /// by thread 1, and then the threads that can go on woken.
-    let private drainedAndWoken (accepted : int) (system : World) : World =
+    /// by thread 1.
+    let private drained (accepted : int) (system : World) : byte array * World =
         let dontWait =
             MessageFlag.number (SimulatedUnixPlatform.flavour (UnixSystem.platform system)) MessageFlag.DontWait
             |> Option.get
+
+        let taken = ResizeArray<byte> ()
 
         let rec drain (system : World) =
             match
@@ -134,11 +137,18 @@ module TestParkedAddress =
                     dontWait
                     system
             with
-            | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length > 0 -> drain system
+            | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length > 0 ->
+                taken.AddRange (CopyOutBytes.bytes bytes)
+                drain system
             | Ok (ReadOutcome.Answered _, system) -> system
             | other -> failwith $"recv: %A{other}"
 
-        match Lone.wake (drain system) with
+        let system = drain system
+        taken.ToArray (), system
+
+    /// `drained`, and then the threads that can go on woken.
+    let private drainedAndWoken (accepted : int) (system : World) : World =
+        match Lone.wake (snd (drained accepted system)) with
         | [], _ -> failwith "draining the peer woke nothing"
         | _, system -> system
 
@@ -372,7 +382,19 @@ module TestParkedAddress =
         received |> shouldEqual "part"
 
         // Larger than the probe's, so that it takes several wakes to send.
-        let chunk = ImmutableArray.Create<byte> (Array.zeroCreate<byte> (24 * 1024 * 1024))
+        let chunk =
+            ImmutableArray.Create<byte> (Array.init (24 * 1024 * 1024) (fun i -> byte (i % 251)))
+
+        // The peer reads what it holds, which must be the mapped iovec's bytes from
+        // the `before`th: how many it has read by then, and the system after.
+        let received (accepted : int) (before : int) (system : World) : int * World =
+            let bytes, system = drained accepted system
+
+            if not (bytes.AsSpan().SequenceEqual (chunk.AsSpan (before, bytes.Length))) then
+                failwith $"%d{bytes.Length} bytes from byte %d{before} are not the iovec's"
+
+            before + bytes.Length, system
+
         let one = ImmutableArray.Create<byte> 0uy
 
         /// The two iovecs' bytes, the second's storage `last`.
@@ -426,6 +448,7 @@ module TestParkedAddress =
         | WriteOutcome.Returns (WriteAnswer.Completed sent) when not blocking ->
             answer |> shouldEqual "part"
             (sent > 0L && sent < int64 chunk.Length) |> shouldEqual true
+            received accepted 0 system |> fst |> shouldEqual (int sent)
         | WriteOutcome.WouldBlock _ when blocking ->
 
             // The ranges the call copies next, and the call resumed with them.
@@ -452,21 +475,34 @@ module TestParkedAddress =
                         )
                 )
 
-            let rec finish (wakes : int) (system : UnixSystem<int, string, string>) (mappedSystem : _) : int =
-                let system = drainedAndWoken accepted system
+            let rec finish (wakes : int) (read : int) (system : World) (mappedSystem : World) : int =
+                let written =
+                    match Lone.parkedIn 0 system with
+                    | Some (ParkedSyscall.ConnectionWrite write) -> write.Written
+                    | other -> failwith $"the sendmsg is parked as %A{other}"
+
+                // Every byte it has written so far, and no other.
+                let read, system = received accepted read system
+                read |> shouldEqual written
+
+                let system =
+                    match Lone.wake system with
+                    | [], _ -> failwith "draining the peer woke nothing"
+                    | _, system -> system
+
                 let mappedSystem = drainedAndWoken accepted mappedSystem
 
                 match next system, next mappedSystem with
                 | Ok (ranges, resume), Ok (mappedRanges, resumeMapped) ->
                     ranges |> shouldEqual mappedRanges
                     ranges.[1].ByteCount |> shouldEqual 0
-                    finish (wakes + 1) (resume ()) (resumeMapped ())
+                    finish (wakes + 1) read (resume ()) (resumeMapped ())
                 | Error (SendRefusal.Resumed (WriteRefusal.ConnectionFault _)), Ok (mappedRanges, _) ->
                     mappedRanges.[1].ByteCount |> shouldEqual 1
                     wakes
                 | other -> failwith $"finishing the sendmsg: %A{other}"
 
-            finish 0 system mappedSystem |> shouldBeGreaterThan 0
+            finish 0 0 system mappedSystem |> shouldBeGreaterThan 0
         | other -> failwith $"the sendmsg answered %A{other}"
 
     /// A token unequal to itself, a NaN, is still the one a sleeping
