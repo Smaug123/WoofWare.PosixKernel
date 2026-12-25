@@ -349,6 +349,34 @@ type ParkedConnectionWrite<'Address> =
         Call : TcpSendCall<'Address>
     }
 
+/// One thread's in-flight blocking `sendfile(2)` to a connected stream socket
+/// whose buffers had no room for all of it.
+///
+/// Holds no bytes: the call reads the next of them from the file as room
+/// appears.
+type ParkedSendFile =
+    {
+        /// The open file description of the socket the call sends to, and the
+        /// descriptor it was made through; or the socket, once a close has
+        /// ended the call.
+        Socket : SleepTarget<SocketId>
+        /// The open file description of the file the call sends, which it holds
+        /// until it returns.
+        Source : OpenFileDescriptionId
+        /// The descriptor the call was given for `Source`.
+        SourceDescriptor : int
+        /// Where in the file the first of the call's bytes is.
+        Offset : int64
+        /// The count the call was given, as it was given it.
+        Asked : int64
+        /// How many bytes the call sends in all, as it found the file when it
+        /// was made: up to the file's end, or fewer.
+        Count : int
+        /// How many of them, from the start, the connection has taken already:
+        /// less than `Count`.
+        Sent : int
+    }
+
 /// What an interrupted sleep reports of the time it had left: whether
 /// `nanosleep(2)` or a relative `clock_nanosleep(2)` writes its `rem` argument.
 /// Fixed when the call is made.
@@ -656,6 +684,10 @@ type ParkedSyscall<'Address> =
     | ConnectionRead of ParkedConnectionRead<'Address>
     /// A blocking `write(2)` or `send(2)` to a connected stream socket.
     | ConnectionWrite of ParkedConnectionWrite<'Address>
+    /// A blocking `sendfile(2)` to a connected stream socket. Holds the
+    /// socket's open file description, until a close ends the call, and the
+    /// file's.
+    | SendFile of ParkedSendFile
     /// `sigsuspend(2)`, or `pause(2)`, which is `sigsuspend` with the mask the
     /// thread already has (`UnixSignal.pause`). Carries nothing: the temporary
     /// mask is the thread's mask while it sleeps, and the mask the call replaced
@@ -768,6 +800,10 @@ module ParkedSyscall =
         | ParkedSyscall.PipeWrite write -> SleepTarget.description write.Writer |> Option.toList
         | ParkedSyscall.ConnectionRead read -> SleepTarget.description read.Socket |> Option.toList
         | ParkedSyscall.ConnectionWrite write -> SleepTarget.description write.Socket |> Option.toList
+        | ParkedSyscall.SendFile send ->
+            match send.Socket with
+            | SleepTarget.Waiting (socket, _) -> [ socket ; send.Source ]
+            | SleepTarget.EndedByClose _ -> []
         | ParkedSyscall.SigSuspend
         | ParkedSyscall.Sleep _ -> []
         | ParkedSyscall.FifoOpen fifoOpen -> [ fifoOpen.Opener ]
@@ -1316,6 +1352,7 @@ module UnixThreadTable =
             | ParkedSyscall.DatagramSend _ -> 17
             | ParkedSyscall.Connect _ -> 18
             | ParkedSyscall.Futex _ -> 19
+            | ParkedSyscall.SendFile _ -> 20
 
         let sameSyscall =
             match existing.Parked with

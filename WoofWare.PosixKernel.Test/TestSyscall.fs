@@ -137,6 +137,7 @@ module TestSyscall =
             "UnixDescriptor.setRecordLock", "SetRecordLock"
             "UnixDescriptor.fallocate", "FAllocate"
             "UnixDescriptor.preallocate", "Preallocate"
+            "UnixReadWrite.sendfile", "SendFile"
             "UnixThreadLifecycle.spawn", "Spawn"
             "UnixThreadLifecycle.exitThread", "ExitThread"
             "UnixThreadLifecycle.exitGroup", "ExitGroup"
@@ -162,6 +163,7 @@ module TestSyscall =
             "UnixReadWrite.finishRecvFrom", finisher
             "UnixReadWrite.finishWrite", finisher
             "UnixReadWrite.finishSendMsg", finisher
+            "UnixReadWrite.finishSendFile", finisher
             "UnixSignal.finishSigsuspend", finisher
             "UnixFutex.finishFutexWait", finisher
             "UnixSignal.onReturnToUser", "the return to user mode, which ends a call rather than making one"
@@ -307,6 +309,7 @@ module TestSyscall =
             "SetRecordLock"
             "FAllocate"
             "Preallocate"
+            "SendFile"
             "Spawn"
             "ExitThread"
             "ExitGroup"
@@ -382,7 +385,7 @@ module TestSyscall =
         let cases = caseOfFunction |> List.map snd
 
         cases |> List.distinct |> shouldEqual cases
-        List.length cases |> shouldEqual 121
+        List.length cases |> shouldEqual 122
         List.length reserved |> shouldEqual 8
 
         Set.intersect (Set.ofList cases) (Set.ofList reserved) |> shouldEqual Set.empty
@@ -390,7 +393,7 @@ module TestSyscall =
         Set.union (Set.ofList cases) (Set.ofList reserved)
         |> shouldEqual (Set.ofList syscallCaseNames)
 
-        List.length syscallCaseNames |> shouldEqual 129
+        List.length syscallCaseNames |> shouldEqual 130
 
     [<Test>]
     let ``SteppedCall's cases are Syscall's, in the same order`` () : unit =

@@ -167,6 +167,8 @@ type FinishedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Han
                 ConnectionWriteCopy<'Thread, 'Handler, 'Address>,
                 ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
              >
+    /// A `sendfile(2)`, as `UnixReadWrite.finishSendFile` answers it.
+    | SendFile of fate : ProcessFate<SendFileOutcome<'Thread>, 'Thread, 'Handler, 'Address>
     /// A `sigsuspend(2)`, `rt_sigsuspend(2)` or `pause(2)`, as
     /// `UnixSignal.finishSigsuspend` answers it.
     | SigSuspend of outcome : SigsuspendOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
@@ -214,6 +216,7 @@ type internal ViewFinishedCall<'View, 'Thread, 'Handler, 'Address
     | ConnectionWrite of
         progress :
             CallProgress<ConnectionWriteCopy<'Thread, 'Handler, 'Address>, ViewFate<WriteOutcome<'Thread>, 'View>>
+    | SendFile of fate : ViewFate<SendFileOutcome<'Thread>, 'View>
     | SigSuspend of outcome : SigsuspendOutcome * view : 'View
     | InotifyRead of outcome : ReadOutcome * view : 'View
     | DatagramRead of outcome : ReadOutcome * view : 'View
@@ -236,6 +239,7 @@ type internal FinishRefusal<'Address> =
     /// The refusal of `UnixReadWrite.finishSendMsg`, or of the
     /// `UnixReadWrite.sendmsgWithBytes` after it.
     | SendMsg of SendRefusal
+    | SendFile of SendFileRefusal
     | Sigsuspend of SigsuspendRefusal
     | Futex of FutexRefusal<'Address>
     /// The thread is parked in `parked`, a reserved park: nothing parks a
@@ -257,6 +261,7 @@ module internal FinishRefusal =
         | FinishRefusal.Receive refusal -> ReceiveRefusal.describe refusal
         | FinishRefusal.Write refusal -> WriteRefusal.describe refusal
         | FinishRefusal.SendMsg refusal -> SendRefusal.describe refusal
+        | FinishRefusal.SendFile refusal -> SendFileRefusal.describe refusal
         | FinishRefusal.Sigsuspend refusal -> SigsuspendRefusal.describe refusal
         | FinishRefusal.Futex refusal -> FutexRefusal.describe refusal
         | FinishRefusal.Reserved parked ->
@@ -274,6 +279,7 @@ module internal FinishRefusal =
         | FinishRefusal.Receive refusal -> ReceiveRefusal.kind refusal
         | FinishRefusal.Write refusal -> WriteRefusal.kind refusal
         | FinishRefusal.SendMsg refusal -> SendRefusal.kind refusal
+        | FinishRefusal.SendFile refusal -> SendFileRefusal.kind refusal
         | FinishRefusal.Sigsuspend refusal -> SigsuspendRefusal.kind refusal
         | FinishRefusal.Futex refusal -> FutexRefusal.kind refusal
         | FinishRefusal.Reserved _ -> RefusalKind.Unmodelled
@@ -720,6 +726,7 @@ module UnixWait =
             shapes.Map Shape.withSystem (outcome, view) |> FinishedCall.ConnectionRead
         | ViewFinishedCall.ConnectionWrite progress ->
             shapes.Map (Shape.progress Shape.fate) progress |> FinishedCall.ConnectionWrite
+        | ViewFinishedCall.SendFile fate -> shapes.Map Shape.fate fate |> FinishedCall.SendFile
         | ViewFinishedCall.SigSuspend (outcome, view) ->
             shapes.Map Shape.withSystem (outcome, view) |> FinishedCall.SigSuspend
         | ViewFinishedCall.InotifyRead (outcome, view) ->
@@ -810,6 +817,10 @@ module UnixWait =
             UnixReadWrite.tryFinishWriteIn thread system
             |> Result.map (pausedAs ConnectionWriteCopy.Write >> ViewFinishedCall.ConnectionWrite)
             |> Result.mapError FinishRefusal.Write
+        | ParkedSyscall.SendFile _ ->
+            UnixReadWrite.tryFinishSendFileIn thread system
+            |> Result.map ViewFinishedCall.SendFile
+            |> Result.mapError FinishRefusal.SendFile
         | ParkedSyscall.SigSuspend ->
             UnixSignal.tryFinishSigsuspendIn thread system
             |> Result.map ViewFinishedCall.SigSuspend

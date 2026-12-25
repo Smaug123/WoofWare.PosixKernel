@@ -1369,7 +1369,7 @@ WoofWare.PosixKernel.FileSystemTypeFields.IsLinux [property]: [read-only] bool
 WoofWare.PosixKernel.FileSystemTypeFields.NewDarwin [static method]: (System.UInt32, WoofWare.PosixKernel.UnixByteString) -> WoofWare.PosixKernel.FileSystemTypeFields
 WoofWare.PosixKernel.FileSystemTypeFields.NewLinux [static method]: System.Int64 -> WoofWare.PosixKernel.FileSystemTypeFields
 WoofWare.PosixKernel.FileSystemTypeFields.Tag [property]: [read-only] int
-WoofWare.PosixKernel.FinishedCall`3 inherit obj - union type with 20 cases
+WoofWare.PosixKernel.FinishedCall`3 inherit obj - union type with 21 cases
 WoofWare.PosixKernel.FinishedCall`3+Accept inherit WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3+Accept.get_outcome [method]: unit -> WoofWare.PosixKernel.AcceptOutcome
 WoofWare.PosixKernel.FinishedCall`3+Accept.get_system [method]: unit -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
@@ -1441,6 +1441,9 @@ WoofWare.PosixKernel.FinishedCall`3+Poll.system [property]: [read-only] WoofWare
 WoofWare.PosixKernel.FinishedCall`3+Select inherit WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3+Select.finished [property]: [read-only] WoofWare.PosixKernel.FinishedSelect<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3+Select.get_finished [method]: unit -> WoofWare.PosixKernel.FinishedSelect<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.FinishedCall`3+SendFile inherit WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.FinishedCall`3+SendFile.fate [property]: [read-only] WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.SendFileOutcome, 'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.FinishedCall`3+SendFile.get_fate [method]: unit -> WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.SendFileOutcome, 'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3+SignalWait inherit WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3+SignalWait.finished [property]: [read-only] WoofWare.PosixKernel.FinishedSignalWait<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3+SignalWait.get_finished [method]: unit -> WoofWare.PosixKernel.FinishedSignalWait<'Thread, 'Handler, 'Address>
@@ -1454,25 +1457,26 @@ WoofWare.PosixKernel.FinishedCall`3+Sleep.finished [property]: [read-only] WoofW
 WoofWare.PosixKernel.FinishedCall`3+Sleep.get_finished [method]: unit -> WoofWare.PosixKernel.FinishedSleep<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3+Tags inherit obj
 WoofWare.PosixKernel.FinishedCall`3+Tags.Accept [static field]: int = 5
-WoofWare.PosixKernel.FinishedCall`3+Tags.Connect [static field]: int = 18
+WoofWare.PosixKernel.FinishedCall`3+Tags.Connect [static field]: int = 19
 WoofWare.PosixKernel.FinishedCall`3+Tags.ConnectionRead [static field]: int = 8
 WoofWare.PosixKernel.FinishedCall`3+Tags.ConnectionWrite [static field]: int = 9
-WoofWare.PosixKernel.FinishedCall`3+Tags.DatagramReceive [static field]: int = 16
-WoofWare.PosixKernel.FinishedCall`3+Tags.DatagramSend [static field]: int = 17
+WoofWare.PosixKernel.FinishedCall`3+Tags.DatagramReceive [static field]: int = 17
+WoofWare.PosixKernel.FinishedCall`3+Tags.DatagramSend [static field]: int = 18
 WoofWare.PosixKernel.FinishedCall`3+Tags.EpollWait [static field]: int = 0
-WoofWare.PosixKernel.FinishedCall`3+Tags.FifoOpen [static field]: int = 12
+WoofWare.PosixKernel.FinishedCall`3+Tags.FifoOpen [static field]: int = 13
 WoofWare.PosixKernel.FinishedCall`3+Tags.Flock [static field]: int = 2
-WoofWare.PosixKernel.FinishedCall`3+Tags.Futex [static field]: int = 19
-WoofWare.PosixKernel.FinishedCall`3+Tags.InotifyRead [static field]: int = 13
+WoofWare.PosixKernel.FinishedCall`3+Tags.Futex [static field]: int = 20
+WoofWare.PosixKernel.FinishedCall`3+Tags.InotifyRead [static field]: int = 14
 WoofWare.PosixKernel.FinishedCall`3+Tags.Kevent [static field]: int = 1
 WoofWare.PosixKernel.FinishedCall`3+Tags.KqueuePoll [static field]: int = 4
 WoofWare.PosixKernel.FinishedCall`3+Tags.PipeRead [static field]: int = 6
 WoofWare.PosixKernel.FinishedCall`3+Tags.PipeWrite [static field]: int = 7
 WoofWare.PosixKernel.FinishedCall`3+Tags.Poll [static field]: int = 3
-WoofWare.PosixKernel.FinishedCall`3+Tags.Select [static field]: int = 14
-WoofWare.PosixKernel.FinishedCall`3+Tags.SignalWait [static field]: int = 15
-WoofWare.PosixKernel.FinishedCall`3+Tags.SigSuspend [static field]: int = 10
-WoofWare.PosixKernel.FinishedCall`3+Tags.Sleep [static field]: int = 11
+WoofWare.PosixKernel.FinishedCall`3+Tags.Select [static field]: int = 15
+WoofWare.PosixKernel.FinishedCall`3+Tags.SendFile [static field]: int = 10
+WoofWare.PosixKernel.FinishedCall`3+Tags.SignalWait [static field]: int = 16
+WoofWare.PosixKernel.FinishedCall`3+Tags.SigSuspend [static field]: int = 11
+WoofWare.PosixKernel.FinishedCall`3+Tags.Sleep [static field]: int = 12
 WoofWare.PosixKernel.FinishedCall`3.get_IsAccept [method]: unit -> bool
 WoofWare.PosixKernel.FinishedCall`3.get_IsConnect [method]: unit -> bool
 WoofWare.PosixKernel.FinishedCall`3.get_IsConnectionRead [method]: unit -> bool
@@ -1490,6 +1494,7 @@ WoofWare.PosixKernel.FinishedCall`3.get_IsPipeRead [method]: unit -> bool
 WoofWare.PosixKernel.FinishedCall`3.get_IsPipeWrite [method]: unit -> bool
 WoofWare.PosixKernel.FinishedCall`3.get_IsPoll [method]: unit -> bool
 WoofWare.PosixKernel.FinishedCall`3.get_IsSelect [method]: unit -> bool
+WoofWare.PosixKernel.FinishedCall`3.get_IsSendFile [method]: unit -> bool
 WoofWare.PosixKernel.FinishedCall`3.get_IsSignalWait [method]: unit -> bool
 WoofWare.PosixKernel.FinishedCall`3.get_IsSigSuspend [method]: unit -> bool
 WoofWare.PosixKernel.FinishedCall`3.get_IsSleep [method]: unit -> bool
@@ -1511,6 +1516,7 @@ WoofWare.PosixKernel.FinishedCall`3.IsPipeRead [property]: [read-only] bool
 WoofWare.PosixKernel.FinishedCall`3.IsPipeWrite [property]: [read-only] bool
 WoofWare.PosixKernel.FinishedCall`3.IsPoll [property]: [read-only] bool
 WoofWare.PosixKernel.FinishedCall`3.IsSelect [property]: [read-only] bool
+WoofWare.PosixKernel.FinishedCall`3.IsSendFile [property]: [read-only] bool
 WoofWare.PosixKernel.FinishedCall`3.IsSignalWait [property]: [read-only] bool
 WoofWare.PosixKernel.FinishedCall`3.IsSigSuspend [property]: [read-only] bool
 WoofWare.PosixKernel.FinishedCall`3.IsSleep [property]: [read-only] bool
@@ -1531,6 +1537,7 @@ WoofWare.PosixKernel.FinishedCall`3.NewPipeRead [static method]: (WoofWare.Posix
 WoofWare.PosixKernel.FinishedCall`3.NewPipeWrite [static method]: WoofWare.PosixKernel.CallProgress<WoofWare.PosixKernel.PausedWrite<'Thread, 'Handler, 'Address>, WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address>> -> WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3.NewPoll [static method]: (WoofWare.PosixKernel.PollOutcome, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3.NewSelect [static method]: WoofWare.PosixKernel.FinishedSelect<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.FinishedCall`3.NewSendFile [static method]: WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.SendFileOutcome, 'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3.NewSignalWait [static method]: WoofWare.PosixKernel.FinishedSignalWait<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3.NewSigSuspend [static method]: (WoofWare.PosixKernel.SigsuspendOutcome, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3.NewSleep [static method]: WoofWare.PosixKernel.FinishedSleep<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.FinishedCall<'Thread, 'Handler, 'Address>
@@ -3463,6 +3470,23 @@ WoofWare.PosixKernel.ParkedPollEntry.NewWatched [static method]: (int, WoofWare.
 WoofWare.PosixKernel.ParkedPollEntry.Tag [property]: [read-only] int
 WoofWare.PosixKernel.ParkedSelect inherit obj, implements WoofWare.PosixKernel.ParkedSelect System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.ParkedSelect System.IComparable, System.IComparable, System.Collections.IStructuralComparable
 WoofWare.PosixKernel.ParkedSelect.Equals [method]: (WoofWare.PosixKernel.ParkedSelect, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.ParkedSendFile inherit obj, implements WoofWare.PosixKernel.ParkedSendFile System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.ParkedSendFile System.IComparable, System.IComparable, System.Collections.IStructuralComparable
+WoofWare.PosixKernel.ParkedSendFile..ctor [constructor]: (WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget, WoofWare.PosixKernel.OpenFileDescriptionId, int, System.Int64, System.Int64, int, int)
+WoofWare.PosixKernel.ParkedSendFile.Asked [property]: [read-only] System.Int64
+WoofWare.PosixKernel.ParkedSendFile.Count [property]: [read-only] int
+WoofWare.PosixKernel.ParkedSendFile.Equals [method]: (WoofWare.PosixKernel.ParkedSendFile, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.ParkedSendFile.get_Asked [method]: unit -> System.Int64
+WoofWare.PosixKernel.ParkedSendFile.get_Count [method]: unit -> int
+WoofWare.PosixKernel.ParkedSendFile.get_Offset [method]: unit -> System.Int64
+WoofWare.PosixKernel.ParkedSendFile.get_Sent [method]: unit -> int
+WoofWare.PosixKernel.ParkedSendFile.get_Socket [method]: unit -> WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget
+WoofWare.PosixKernel.ParkedSendFile.get_Source [method]: unit -> WoofWare.PosixKernel.OpenFileDescriptionId
+WoofWare.PosixKernel.ParkedSendFile.get_SourceDescriptor [method]: unit -> int
+WoofWare.PosixKernel.ParkedSendFile.Offset [property]: [read-only] System.Int64
+WoofWare.PosixKernel.ParkedSendFile.Sent [property]: [read-only] int
+WoofWare.PosixKernel.ParkedSendFile.Socket [property]: [read-only] WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget
+WoofWare.PosixKernel.ParkedSendFile.Source [property]: [read-only] WoofWare.PosixKernel.OpenFileDescriptionId
+WoofWare.PosixKernel.ParkedSendFile.SourceDescriptor [property]: [read-only] int
 WoofWare.PosixKernel.ParkedSignalWait`1 inherit obj, implements 'Address WoofWare.PosixKernel.ParkedSignalWait System.IEquatable, System.Collections.IStructuralEquatable, 'Address WoofWare.PosixKernel.ParkedSignalWait System.IComparable, System.IComparable, System.Collections.IStructuralComparable
 WoofWare.PosixKernel.ParkedSignalWait`1..ctor [constructor]: (WoofWare.PosixKernel.SignalMask, System.Int64 option, 'Address WoofWare.PosixKernel.UserBuffer option)
 WoofWare.PosixKernel.ParkedSignalWait`1.Awaited [property]: [read-only] WoofWare.PosixKernel.SignalMask
@@ -3481,7 +3505,7 @@ WoofWare.PosixKernel.ParkedSleep`1.get_Remainder [method]: unit -> 'Address Woof
 WoofWare.PosixKernel.ParkedSleep`1.Remainder [property]: [read-only] 'Address WoofWare.PosixKernel.SleepRemainder
 WoofWare.PosixKernel.ParkedSyscall inherit obj
 WoofWare.PosixKernel.ParkedSyscall.descriptions [static method]: 'Address WoofWare.PosixKernel.ParkedSyscall -> WoofWare.PosixKernel.OpenFileDescriptionId list
-WoofWare.PosixKernel.ParkedSyscall`1 inherit obj, implements 'Address WoofWare.PosixKernel.ParkedSyscall System.IEquatable, System.Collections.IStructuralEquatable, 'Address WoofWare.PosixKernel.ParkedSyscall System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 20 cases
+WoofWare.PosixKernel.ParkedSyscall`1 inherit obj, implements 'Address WoofWare.PosixKernel.ParkedSyscall System.IEquatable, System.Collections.IStructuralEquatable, 'Address WoofWare.PosixKernel.ParkedSyscall System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 21 cases
 WoofWare.PosixKernel.ParkedSyscall`1+Accept inherit 'Address WoofWare.PosixKernel.ParkedSyscall
 WoofWare.PosixKernel.ParkedSyscall`1+Accept.get_Item [method]: unit -> 'Address WoofWare.PosixKernel.ParkedAccept
 WoofWare.PosixKernel.ParkedSyscall`1+Accept.Item [property]: [read-only] 'Address WoofWare.PosixKernel.ParkedAccept
@@ -3533,6 +3557,9 @@ WoofWare.PosixKernel.ParkedSyscall`1+Poll.Item [property]: [read-only] WoofWare.
 WoofWare.PosixKernel.ParkedSyscall`1+Select inherit 'Address WoofWare.PosixKernel.ParkedSyscall
 WoofWare.PosixKernel.ParkedSyscall`1+Select.get_Item [method]: unit -> WoofWare.PosixKernel.ParkedSelect
 WoofWare.PosixKernel.ParkedSyscall`1+Select.Item [property]: [read-only] WoofWare.PosixKernel.ParkedSelect
+WoofWare.PosixKernel.ParkedSyscall`1+SendFile inherit 'Address WoofWare.PosixKernel.ParkedSyscall
+WoofWare.PosixKernel.ParkedSyscall`1+SendFile.get_Item [method]: unit -> WoofWare.PosixKernel.ParkedSendFile
+WoofWare.PosixKernel.ParkedSyscall`1+SendFile.Item [property]: [read-only] WoofWare.PosixKernel.ParkedSendFile
 WoofWare.PosixKernel.ParkedSyscall`1+SignalWait inherit 'Address WoofWare.PosixKernel.ParkedSyscall
 WoofWare.PosixKernel.ParkedSyscall`1+SignalWait.get_Item [method]: unit -> 'Address WoofWare.PosixKernel.ParkedSignalWait
 WoofWare.PosixKernel.ParkedSyscall`1+SignalWait.Item [property]: [read-only] 'Address WoofWare.PosixKernel.ParkedSignalWait
@@ -3541,25 +3568,26 @@ WoofWare.PosixKernel.ParkedSyscall`1+Sleep.get_Item [method]: unit -> 'Address W
 WoofWare.PosixKernel.ParkedSyscall`1+Sleep.Item [property]: [read-only] 'Address WoofWare.PosixKernel.ParkedSleep
 WoofWare.PosixKernel.ParkedSyscall`1+Tags inherit obj
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.Accept [static field]: int = 5
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.Connect [static field]: int = 18
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.Connect [static field]: int = 19
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.ConnectionRead [static field]: int = 8
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.ConnectionWrite [static field]: int = 9
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.DatagramReceive [static field]: int = 16
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.DatagramSend [static field]: int = 17
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.DatagramReceive [static field]: int = 17
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.DatagramSend [static field]: int = 18
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.EpollWait [static field]: int = 0
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.FifoOpen [static field]: int = 12
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.FifoOpen [static field]: int = 13
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.Flock [static field]: int = 2
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.Futex [static field]: int = 19
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.InotifyRead [static field]: int = 13
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.Futex [static field]: int = 20
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.InotifyRead [static field]: int = 14
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.Kevent [static field]: int = 1
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.KqueuePoll [static field]: int = 4
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.PipeRead [static field]: int = 6
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.PipeWrite [static field]: int = 7
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.Poll [static field]: int = 3
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.Select [static field]: int = 14
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.SignalWait [static field]: int = 15
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.SigSuspend [static field]: int = 10
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.Sleep [static field]: int = 11
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.Select [static field]: int = 15
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.SendFile [static field]: int = 10
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.SignalWait [static field]: int = 16
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.SigSuspend [static field]: int = 11
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.Sleep [static field]: int = 12
 WoofWare.PosixKernel.ParkedSyscall`1.Equals [method]: ('Address WoofWare.PosixKernel.ParkedSyscall, System.Collections.IEqualityComparer) -> bool
 WoofWare.PosixKernel.ParkedSyscall`1.get_IsAccept [method]: unit -> bool
 WoofWare.PosixKernel.ParkedSyscall`1.get_IsConnect [method]: unit -> bool
@@ -3578,6 +3606,7 @@ WoofWare.PosixKernel.ParkedSyscall`1.get_IsPipeRead [method]: unit -> bool
 WoofWare.PosixKernel.ParkedSyscall`1.get_IsPipeWrite [method]: unit -> bool
 WoofWare.PosixKernel.ParkedSyscall`1.get_IsPoll [method]: unit -> bool
 WoofWare.PosixKernel.ParkedSyscall`1.get_IsSelect [method]: unit -> bool
+WoofWare.PosixKernel.ParkedSyscall`1.get_IsSendFile [method]: unit -> bool
 WoofWare.PosixKernel.ParkedSyscall`1.get_IsSignalWait [method]: unit -> bool
 WoofWare.PosixKernel.ParkedSyscall`1.get_IsSigSuspend [method]: unit -> bool
 WoofWare.PosixKernel.ParkedSyscall`1.get_IsSleep [method]: unit -> bool
@@ -3600,6 +3629,7 @@ WoofWare.PosixKernel.ParkedSyscall`1.IsPipeRead [property]: [read-only] bool
 WoofWare.PosixKernel.ParkedSyscall`1.IsPipeWrite [property]: [read-only] bool
 WoofWare.PosixKernel.ParkedSyscall`1.IsPoll [property]: [read-only] bool
 WoofWare.PosixKernel.ParkedSyscall`1.IsSelect [property]: [read-only] bool
+WoofWare.PosixKernel.ParkedSyscall`1.IsSendFile [property]: [read-only] bool
 WoofWare.PosixKernel.ParkedSyscall`1.IsSignalWait [property]: [read-only] bool
 WoofWare.PosixKernel.ParkedSyscall`1.IsSigSuspend [property]: [read-only] bool
 WoofWare.PosixKernel.ParkedSyscall`1.IsSleep [property]: [read-only] bool
@@ -3620,6 +3650,7 @@ WoofWare.PosixKernel.ParkedSyscall`1.NewPipeRead [static method]: 'Address WoofW
 WoofWare.PosixKernel.ParkedSyscall`1.NewPipeWrite [static method]: 'Address WoofWare.PosixKernel.ParkedPipeWrite -> 'Address WoofWare.PosixKernel.ParkedSyscall
 WoofWare.PosixKernel.ParkedSyscall`1.NewPoll [static method]: WoofWare.PosixKernel.ParkedPoll -> 'Address WoofWare.PosixKernel.ParkedSyscall
 WoofWare.PosixKernel.ParkedSyscall`1.NewSelect [static method]: WoofWare.PosixKernel.ParkedSelect -> 'Address WoofWare.PosixKernel.ParkedSyscall
+WoofWare.PosixKernel.ParkedSyscall`1.NewSendFile [static method]: WoofWare.PosixKernel.ParkedSendFile -> 'Address WoofWare.PosixKernel.ParkedSyscall
 WoofWare.PosixKernel.ParkedSyscall`1.NewSignalWait [static method]: 'Address WoofWare.PosixKernel.ParkedSignalWait -> 'Address WoofWare.PosixKernel.ParkedSyscall
 WoofWare.PosixKernel.ParkedSyscall`1.NewSleep [static method]: 'Address WoofWare.PosixKernel.ParkedSleep -> 'Address WoofWare.PosixKernel.ParkedSyscall
 WoofWare.PosixKernel.ParkedSyscall`1.SigSuspend [static property]: [read-only] 'Address WoofWare.PosixKernel.ParkedSyscall
@@ -4545,6 +4576,62 @@ WoofWare.PosixKernel.SeedEntryModule.get_symlinkCreatorsUmask [static method]: u
 WoofWare.PosixKernel.SeedEntryModule.symlinkCreatorsUmask [static property]: [read-only] WoofWare.PosixKernel.PermissionBits
 WoofWare.PosixKernel.SelectArguments inherit obj, implements WoofWare.PosixKernel.SelectArguments System.IEquatable, System.Collections.IStructuralEquatable
 WoofWare.PosixKernel.SelectArguments.Equals [method]: (WoofWare.PosixKernel.SelectArguments, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.SendFileAnswer inherit obj, implements WoofWare.PosixKernel.SendFileAnswer System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.SendFileAnswer System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 2 cases
+WoofWare.PosixKernel.SendFileAnswer+Completed inherit WoofWare.PosixKernel.SendFileAnswer
+WoofWare.PosixKernel.SendFileAnswer+Completed.get_sent [method]: unit -> System.Int64
+WoofWare.PosixKernel.SendFileAnswer+Completed.sent [property]: [read-only] System.Int64
+WoofWare.PosixKernel.SendFileAnswer+Failed inherit WoofWare.PosixKernel.SendFileAnswer
+WoofWare.PosixKernel.SendFileAnswer+Failed.error [property]: [read-only] WoofWare.PosixKernel.UnixError
+WoofWare.PosixKernel.SendFileAnswer+Failed.get_error [method]: unit -> WoofWare.PosixKernel.UnixError
+WoofWare.PosixKernel.SendFileAnswer+Failed.get_sent [method]: unit -> System.Int64
+WoofWare.PosixKernel.SendFileAnswer+Failed.sent [property]: [read-only] System.Int64
+WoofWare.PosixKernel.SendFileAnswer+Tags inherit obj
+WoofWare.PosixKernel.SendFileAnswer+Tags.Completed [static field]: int = 0
+WoofWare.PosixKernel.SendFileAnswer+Tags.Failed [static field]: int = 1
+WoofWare.PosixKernel.SendFileAnswer.Equals [method]: (WoofWare.PosixKernel.SendFileAnswer, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.SendFileAnswer.get_IsCompleted [method]: unit -> bool
+WoofWare.PosixKernel.SendFileAnswer.get_IsFailed [method]: unit -> bool
+WoofWare.PosixKernel.SendFileAnswer.get_Tag [method]: unit -> int
+WoofWare.PosixKernel.SendFileAnswer.IsCompleted [property]: [read-only] bool
+WoofWare.PosixKernel.SendFileAnswer.IsFailed [property]: [read-only] bool
+WoofWare.PosixKernel.SendFileAnswer.NewCompleted [static method]: System.Int64 -> WoofWare.PosixKernel.SendFileAnswer
+WoofWare.PosixKernel.SendFileAnswer.NewFailed [static method]: (WoofWare.PosixKernel.UnixError, System.Int64) -> WoofWare.PosixKernel.SendFileAnswer
+WoofWare.PosixKernel.SendFileAnswer.Tag [property]: [read-only] int
+WoofWare.PosixKernel.SendFileOutcome`1 inherit obj, implements 'Thread WoofWare.PosixKernel.SendFileOutcome System.IEquatable, System.Collections.IStructuralEquatable, 'Thread WoofWare.PosixKernel.SendFileOutcome System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 4 cases
+WoofWare.PosixKernel.SendFileOutcome`1+Interrupted inherit 'Thread WoofWare.PosixKernel.SendFileOutcome
+WoofWare.PosixKernel.SendFileOutcome`1+Interrupted.get_sent [method]: unit -> System.Int64
+WoofWare.PosixKernel.SendFileOutcome`1+Interrupted.sent [property]: [read-only] System.Int64
+WoofWare.PosixKernel.SendFileOutcome`1+Returns inherit 'Thread WoofWare.PosixKernel.SendFileOutcome
+WoofWare.PosixKernel.SendFileOutcome`1+Returns.answer [property]: [read-only] WoofWare.PosixKernel.SendFileAnswer
+WoofWare.PosixKernel.SendFileOutcome`1+Returns.get_answer [method]: unit -> WoofWare.PosixKernel.SendFileAnswer
+WoofWare.PosixKernel.SendFileOutcome`1+ReturnsRaising inherit 'Thread WoofWare.PosixKernel.SendFileOutcome
+WoofWare.PosixKernel.SendFileOutcome`1+ReturnsRaising.answer [property]: [read-only] WoofWare.PosixKernel.SendFileAnswer
+WoofWare.PosixKernel.SendFileOutcome`1+ReturnsRaising.get_answer [method]: unit -> WoofWare.PosixKernel.SendFileAnswer
+WoofWare.PosixKernel.SendFileOutcome`1+ReturnsRaising.get_signal [method]: unit -> 'Thread WoofWare.PosixKernel.PendingSignal
+WoofWare.PosixKernel.SendFileOutcome`1+ReturnsRaising.signal [property]: [read-only] 'Thread WoofWare.PosixKernel.PendingSignal
+WoofWare.PosixKernel.SendFileOutcome`1+Tags inherit obj
+WoofWare.PosixKernel.SendFileOutcome`1+Tags.Interrupted [static field]: int = 3
+WoofWare.PosixKernel.SendFileOutcome`1+Tags.Returns [static field]: int = 0
+WoofWare.PosixKernel.SendFileOutcome`1+Tags.ReturnsRaising [static field]: int = 1
+WoofWare.PosixKernel.SendFileOutcome`1+Tags.WouldBlock [static field]: int = 2
+WoofWare.PosixKernel.SendFileOutcome`1+WouldBlock inherit 'Thread WoofWare.PosixKernel.SendFileOutcome
+WoofWare.PosixKernel.SendFileOutcome`1+WouldBlock.condition [property]: [read-only] WoofWare.PosixKernel.WakeCondition
+WoofWare.PosixKernel.SendFileOutcome`1+WouldBlock.get_condition [method]: unit -> WoofWare.PosixKernel.WakeCondition
+WoofWare.PosixKernel.SendFileOutcome`1.Equals [method]: ('Thread WoofWare.PosixKernel.SendFileOutcome, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.SendFileOutcome`1.get_IsInterrupted [method]: unit -> bool
+WoofWare.PosixKernel.SendFileOutcome`1.get_IsReturns [method]: unit -> bool
+WoofWare.PosixKernel.SendFileOutcome`1.get_IsReturnsRaising [method]: unit -> bool
+WoofWare.PosixKernel.SendFileOutcome`1.get_IsWouldBlock [method]: unit -> bool
+WoofWare.PosixKernel.SendFileOutcome`1.get_Tag [method]: unit -> int
+WoofWare.PosixKernel.SendFileOutcome`1.IsInterrupted [property]: [read-only] bool
+WoofWare.PosixKernel.SendFileOutcome`1.IsReturns [property]: [read-only] bool
+WoofWare.PosixKernel.SendFileOutcome`1.IsReturnsRaising [property]: [read-only] bool
+WoofWare.PosixKernel.SendFileOutcome`1.IsWouldBlock [property]: [read-only] bool
+WoofWare.PosixKernel.SendFileOutcome`1.NewInterrupted [static method]: System.Int64 -> 'Thread WoofWare.PosixKernel.SendFileOutcome
+WoofWare.PosixKernel.SendFileOutcome`1.NewReturns [static method]: WoofWare.PosixKernel.SendFileAnswer -> 'Thread WoofWare.PosixKernel.SendFileOutcome
+WoofWare.PosixKernel.SendFileOutcome`1.NewReturnsRaising [static method]: (WoofWare.PosixKernel.SendFileAnswer, 'Thread WoofWare.PosixKernel.PendingSignal) -> 'Thread WoofWare.PosixKernel.SendFileOutcome
+WoofWare.PosixKernel.SendFileOutcome`1.NewWouldBlock [static method]: WoofWare.PosixKernel.WakeCondition -> 'Thread WoofWare.PosixKernel.SendFileOutcome
+WoofWare.PosixKernel.SendFileOutcome`1.Tag [property]: [read-only] int
 WoofWare.PosixKernel.SendMsgCopy`3 inherit obj - union type with 3 cases
 WoofWare.PosixKernel.SendMsgCopy`3+Bytes inherit WoofWare.PosixKernel.SendMsgCopy<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SendMsgCopy`3+Bytes.get_paused [method]: unit -> WoofWare.PosixKernel.PausedSendMsgBytes<'Thread, 'Handler, 'Address>
@@ -5599,7 +5686,7 @@ WoofWare.PosixKernel.StartingPointRules.get_NonDirectory [method]: unit -> WoofW
 WoofWare.PosixKernel.StartingPointRules.NonDirectory [property]: [read-only] WoofWare.PosixKernel.NonDirectoryDescriptorRule
 WoofWare.PosixKernel.SteppedCall inherit obj
 WoofWare.PosixKernel.SteppedCall.system [static method]: WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.SteppedCall`3 inherit obj - union type with 129 cases
+WoofWare.PosixKernel.SteppedCall`3 inherit obj - union type with 130 cases
 WoofWare.PosixKernel.SteppedCall`3+Accept inherit WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3+Accept.get_outcome [method]: unit -> WoofWare.PosixKernel.AcceptOutcome
 WoofWare.PosixKernel.SteppedCall`3+Accept.get_system [method]: unit -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
@@ -6033,6 +6120,9 @@ WoofWare.PosixKernel.SteppedCall`3+Select.stepped [property]: [read-only] WoofWa
 WoofWare.PosixKernel.SteppedCall`3+Send inherit WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3+Send.fate [property]: [read-only] WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3+Send.get_fate [method]: unit -> WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.SteppedCall`3+SendFile inherit WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.SteppedCall`3+SendFile.fate [property]: [read-only] WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.SendFileOutcome, 'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.SteppedCall`3+SendFile.get_fate [method]: unit -> WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.SendFileOutcome, 'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3+SendMsg inherit WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3+SendMsg.fate [property]: [read-only] WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3+SendMsg.get_fate [method]: unit -> WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address>
@@ -6235,6 +6325,7 @@ WoofWare.PosixKernel.SteppedCall`3+Tags.RtSigProcMask [static field]: int = 90
 WoofWare.PosixKernel.SteppedCall`3+Tags.RtSigSuspend [static field]: int = 93
 WoofWare.PosixKernel.SteppedCall`3+Tags.Select [static field]: int = 74
 WoofWare.PosixKernel.SteppedCall`3+Tags.Send [static field]: int = 57
+WoofWare.PosixKernel.SteppedCall`3+Tags.SendFile [static field]: int = 129
 WoofWare.PosixKernel.SteppedCall`3+Tags.SendMsg [static field]: int = 59
 WoofWare.PosixKernel.SteppedCall`3+Tags.SendTo [static field]: int = 58
 WoofWare.PosixKernel.SteppedCall`3+Tags.SetEUid [static field]: int = 124
@@ -6392,6 +6483,7 @@ WoofWare.PosixKernel.SteppedCall`3.get_IsRtSigProcMask [method]: unit -> bool
 WoofWare.PosixKernel.SteppedCall`3.get_IsRtSigSuspend [method]: unit -> bool
 WoofWare.PosixKernel.SteppedCall`3.get_IsSelect [method]: unit -> bool
 WoofWare.PosixKernel.SteppedCall`3.get_IsSend [method]: unit -> bool
+WoofWare.PosixKernel.SteppedCall`3.get_IsSendFile [method]: unit -> bool
 WoofWare.PosixKernel.SteppedCall`3.get_IsSendMsg [method]: unit -> bool
 WoofWare.PosixKernel.SteppedCall`3.get_IsSendTo [method]: unit -> bool
 WoofWare.PosixKernel.SteppedCall`3.get_IsSetEUid [method]: unit -> bool
@@ -6522,6 +6614,7 @@ WoofWare.PosixKernel.SteppedCall`3.IsRtSigProcMask [property]: [read-only] bool
 WoofWare.PosixKernel.SteppedCall`3.IsRtSigSuspend [property]: [read-only] bool
 WoofWare.PosixKernel.SteppedCall`3.IsSelect [property]: [read-only] bool
 WoofWare.PosixKernel.SteppedCall`3.IsSend [property]: [read-only] bool
+WoofWare.PosixKernel.SteppedCall`3.IsSendFile [property]: [read-only] bool
 WoofWare.PosixKernel.SteppedCall`3.IsSendMsg [property]: [read-only] bool
 WoofWare.PosixKernel.SteppedCall`3.IsSendTo [property]: [read-only] bool
 WoofWare.PosixKernel.SteppedCall`3.IsSetEUid [property]: [read-only] bool
@@ -6651,6 +6744,7 @@ WoofWare.PosixKernel.SteppedCall`3.NewRtSigProcMask [static method]: (WoofWare.P
 WoofWare.PosixKernel.SteppedCall`3.NewRtSigSuspend [static method]: (WoofWare.PosixKernel.SigsuspendOutcome, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3.NewSelect [static method]: WoofWare.PosixKernel.SteppedSelect<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3.NewSend [static method]: WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.SteppedCall`3.NewSendFile [static method]: WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.SendFileOutcome, 'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3.NewSendMsg [static method]: WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3.NewSendTo [static method]: WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3.NewSetEUid [static method]: (WoofWare.PosixKernel.SyscallAnswer, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
@@ -6769,7 +6863,7 @@ WoofWare.PosixKernel.SymlinkTargetModule.toByteString [static method]: WoofWare.
 WoofWare.PosixKernel.SymlinkTargetModule.toEscaped [static method]: WoofWare.PosixKernel.SymlinkTarget -> string
 WoofWare.PosixKernel.SymlinkTargetModule.toUnixPath [static method]: WoofWare.PosixKernel.SymlinkTarget -> WoofWare.PosixKernel.UnixPath
 WoofWare.PosixKernel.SymlinkTargetModule.tryToString [static method]: WoofWare.PosixKernel.SymlinkTarget -> string option
-WoofWare.PosixKernel.Syscall`3 inherit obj, implements WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address> System.IEquatable, System.Collections.IStructuralEquatable - union type with 129 cases
+WoofWare.PosixKernel.Syscall`3 inherit obj, implements WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address> System.IEquatable, System.Collections.IStructuralEquatable - union type with 130 cases
 WoofWare.PosixKernel.Syscall`3+Accept inherit WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3+Accept.declaredLength [property]: [read-only] System.UInt32 option
 WoofWare.PosixKernel.Syscall`3+Accept.destination [property]: [read-only] 'Address WoofWare.PosixKernel.UserBuffer
@@ -7358,6 +7452,15 @@ WoofWare.PosixKernel.Syscall`3+Send.get_buffer [method]: unit -> WoofWare.PosixK
 WoofWare.PosixKernel.Syscall`3+Send.get_count [method]: unit -> System.UInt64
 WoofWare.PosixKernel.Syscall`3+Send.get_fd [method]: unit -> int
 WoofWare.PosixKernel.Syscall`3+Send.get_flags [method]: unit -> int
+WoofWare.PosixKernel.Syscall`3+SendFile inherit WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.Syscall`3+SendFile.count [property]: [read-only] System.Int64
+WoofWare.PosixKernel.Syscall`3+SendFile.get_count [method]: unit -> System.Int64
+WoofWare.PosixKernel.Syscall`3+SendFile.get_inFd [method]: unit -> int
+WoofWare.PosixKernel.Syscall`3+SendFile.get_offset [method]: unit -> System.Int64
+WoofWare.PosixKernel.Syscall`3+SendFile.get_outFd [method]: unit -> int
+WoofWare.PosixKernel.Syscall`3+SendFile.inFd [property]: [read-only] int
+WoofWare.PosixKernel.Syscall`3+SendFile.offset [property]: [read-only] System.Int64
+WoofWare.PosixKernel.Syscall`3+SendFile.outFd [property]: [read-only] int
 WoofWare.PosixKernel.Syscall`3+SendMsg inherit WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3+SendMsg.fd [property]: [read-only] int
 WoofWare.PosixKernel.Syscall`3+SendMsg.flags [property]: [read-only] int
@@ -7587,6 +7690,7 @@ WoofWare.PosixKernel.Syscall`3+Tags.RtSigProcMask [static field]: int = 90
 WoofWare.PosixKernel.Syscall`3+Tags.RtSigSuspend [static field]: int = 93
 WoofWare.PosixKernel.Syscall`3+Tags.Select [static field]: int = 74
 WoofWare.PosixKernel.Syscall`3+Tags.Send [static field]: int = 57
+WoofWare.PosixKernel.Syscall`3+Tags.SendFile [static field]: int = 129
 WoofWare.PosixKernel.Syscall`3+Tags.SendMsg [static field]: int = 59
 WoofWare.PosixKernel.Syscall`3+Tags.SendTo [static field]: int = 58
 WoofWare.PosixKernel.Syscall`3+Tags.SetEUid [static field]: int = 124
@@ -7754,6 +7858,7 @@ WoofWare.PosixKernel.Syscall`3.get_IsRtSigProcMask [method]: unit -> bool
 WoofWare.PosixKernel.Syscall`3.get_IsRtSigSuspend [method]: unit -> bool
 WoofWare.PosixKernel.Syscall`3.get_IsSelect [method]: unit -> bool
 WoofWare.PosixKernel.Syscall`3.get_IsSend [method]: unit -> bool
+WoofWare.PosixKernel.Syscall`3.get_IsSendFile [method]: unit -> bool
 WoofWare.PosixKernel.Syscall`3.get_IsSendMsg [method]: unit -> bool
 WoofWare.PosixKernel.Syscall`3.get_IsSendTo [method]: unit -> bool
 WoofWare.PosixKernel.Syscall`3.get_IsSetEUid [method]: unit -> bool
@@ -7892,6 +7997,7 @@ WoofWare.PosixKernel.Syscall`3.IsRtSigProcMask [property]: [read-only] bool
 WoofWare.PosixKernel.Syscall`3.IsRtSigSuspend [property]: [read-only] bool
 WoofWare.PosixKernel.Syscall`3.IsSelect [property]: [read-only] bool
 WoofWare.PosixKernel.Syscall`3.IsSend [property]: [read-only] bool
+WoofWare.PosixKernel.Syscall`3.IsSendFile [property]: [read-only] bool
 WoofWare.PosixKernel.Syscall`3.IsSendMsg [property]: [read-only] bool
 WoofWare.PosixKernel.Syscall`3.IsSendTo [property]: [read-only] bool
 WoofWare.PosixKernel.Syscall`3.IsSetEUid [property]: [read-only] bool
@@ -8015,6 +8121,7 @@ WoofWare.PosixKernel.Syscall`3.NewRtSigProcMask [static method]: (int, WoofWare.
 WoofWare.PosixKernel.Syscall`3.NewRtSigSuspend [static method]: (WoofWare.PosixKernel.SignalMask, System.UInt64) -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3.NewSelect [static method]: WoofWare.PosixKernel.SelectArguments -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3.NewSend [static method]: (int, WoofWare.PosixKernel.CopiedArgument<'Address, System.Byte System.Collections.Immutable.ImmutableArray>, System.UInt64, int) -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.Syscall`3.NewSendFile [static method]: (int, int, System.Int64, System.Int64) -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3.NewSendMsg [static method]: (int, WoofWare.PosixKernel.CopiedArgument<'Address, 'Address WoofWare.PosixKernel.SentMessage>, int) -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3.NewSendTo [static method]: (int, WoofWare.PosixKernel.CopiedArgument<'Address, System.Byte System.Collections.Immutable.ImmutableArray>, System.UInt64, int, WoofWare.PosixKernel.CopiedArgument<'Address, System.Byte System.Collections.Immutable.ImmutableArray>, System.UInt32) -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3.NewSetEUid [static method]: System.UInt32 -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
@@ -9331,6 +9438,7 @@ WoofWare.PosixKernel.UnixReadWrite inherit obj
 WoofWare.PosixKernel.UnixReadWrite.copyFileRange [static method]: 'Thread WoofWare.PosixKernel.Caller -> int -> int -> System.UInt64 -> int -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> (WoofWare.PosixKernel.SyscallAnswer * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)
 WoofWare.PosixKernel.UnixReadWrite.finishRead [static method]: 'Thread WoofWare.PosixKernel.Caller -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> (WoofWare.PosixKernel.ReadOutcome * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)
 WoofWare.PosixKernel.UnixReadWrite.finishRecvFrom [static method]: 'Thread WoofWare.PosixKernel.Caller -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.CallProgress<WoofWare.PosixKernel.PausedRecvFrom<'Thread, 'Handler, 'Address>, (WoofWare.PosixKernel.RecvFromOutcome * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)>
+WoofWare.PosixKernel.UnixReadWrite.finishSendFile [static method]: 'Thread WoofWare.PosixKernel.Caller -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.SendFileOutcome, 'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.UnixReadWrite.finishSendMsg [static method]: 'Thread WoofWare.PosixKernel.Caller -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.CallProgress<WoofWare.PosixKernel.PausedSendMsgBytes<'Thread, 'Handler, 'Address>, WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address>>
 WoofWare.PosixKernel.UnixReadWrite.finishWrite [static method]: 'Thread WoofWare.PosixKernel.Caller -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.CallProgress<WoofWare.PosixKernel.PausedWrite<'Thread, 'Handler, 'Address>, WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address>>
 WoofWare.PosixKernel.UnixReadWrite.pread [static method]: 'Thread WoofWare.PosixKernel.Caller -> int -> 'Address WoofWare.PosixKernel.UserBuffer -> System.UInt64 -> System.Int64 -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> (WoofWare.PosixKernel.ReadAnswer * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)
@@ -9346,6 +9454,7 @@ WoofWare.PosixKernel.UnixReadWrite.recv [static method]: 'Thread WoofWare.PosixK
 WoofWare.PosixKernel.UnixReadWrite.recvfrom [static method]: 'Thread WoofWare.PosixKernel.Caller -> int -> 'Address WoofWare.PosixKernel.UserBuffer -> System.UInt64 -> int -> 'Address WoofWare.PosixKernel.UserBuffer -> 'Address WoofWare.PosixKernel.UserBuffer -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.CallProgress<WoofWare.PosixKernel.PausedRecvFrom<'Thread, 'Handler, 'Address>, (WoofWare.PosixKernel.RecvFromOutcome * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)>
 WoofWare.PosixKernel.UnixReadWrite.recvfromWithLength [static method]: System.UInt32 -> WoofWare.PosixKernel.PausedRecvFrom<'Thread, 'Handler, 'Address> -> (WoofWare.PosixKernel.RecvFromOutcome * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)
 WoofWare.PosixKernel.UnixReadWrite.send [static method]: 'Thread WoofWare.PosixKernel.Caller -> int -> 'Address WoofWare.PosixKernel.UserBuffer -> System.UInt64 -> int -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.CallProgress<WoofWare.PosixKernel.PausedSend<'Thread, 'Handler, 'Address>, WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address>>
+WoofWare.PosixKernel.UnixReadWrite.sendfile [static method]: 'Thread WoofWare.PosixKernel.Caller -> int -> int -> System.Int64 -> System.Int64 -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.SendFileOutcome, 'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.UnixReadWrite.sendmsg [static method]: 'Thread WoofWare.PosixKernel.Caller -> int -> 'Address WoofWare.PosixKernel.UserBuffer -> int -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.CallProgress<WoofWare.PosixKernel.PausedSendMsgHeader<'Thread, 'Handler, 'Address>, WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address>>
 WoofWare.PosixKernel.UnixReadWrite.sendmsgWithBytes [static method]: System.Byte System.Collections.Immutable.ImmutableArray System.Collections.Immutable.ImmutableArray -> WoofWare.PosixKernel.PausedSendMsgBytes<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.UnixReadWrite.sendmsgWithHeader [static method]: 'Address WoofWare.PosixKernel.MessageHeader -> WoofWare.PosixKernel.PausedSendMsgHeader<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.CallProgress<WoofWare.PosixKernel.SendMsgCopy<'Thread, 'Handler, 'Address>, WoofWare.PosixKernel.ProcessFate<'Thread WoofWare.PosixKernel.WriteOutcome, 'Thread, 'Handler, 'Address>>

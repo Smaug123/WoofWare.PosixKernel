@@ -958,6 +958,7 @@ module TestCloseDecisionTable =
         | CloseRefusal.PolledDescriptor (_, thread) -> Some (Refused.PolledDescriptor, thread)
         | CloseRefusal.LingeringCloseDeferredToCall (_, thread) -> Some (Refused.LingeringCloseDeferredToCall, thread)
         | CloseRefusal.DarwinEndedWriteSignal _
+        | CloseRefusal.DarwinSendFileSource _
         | CloseRefusal.Release _ -> None
 
     let private run (r : Row) : unit =

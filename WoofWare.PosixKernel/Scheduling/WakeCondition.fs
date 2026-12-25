@@ -118,6 +118,9 @@ module WakeCondition =
         | Some (ParkedSyscall.ConnectionWrite {
                                                   Socket = SleepTarget.EndedByClose _
                                               })
+        | Some (ParkedSyscall.SendFile {
+                                           Socket = SleepTarget.EndedByClose _
+                                       })
         | Some (ParkedSyscall.DatagramReceive {
                                                   Socket = SleepTarget.EndedByClose _
                                               }) -> true
@@ -126,6 +129,7 @@ module WakeCondition =
         | Some (ParkedSyscall.PipeWrite _)
         | Some (ParkedSyscall.ConnectionRead _)
         | Some (ParkedSyscall.ConnectionWrite _)
+        | Some (ParkedSyscall.SendFile _)
         | Some (ParkedSyscall.EpollWait _)
         | Some (ParkedSyscall.Kevent _)
         | Some (ParkedSyscall.Flock _)
@@ -517,6 +521,15 @@ module WakeCondition =
                     // `SO_SNDTIMEO`.
                     [
                         WakeCondition.Primitive (WakePrimitive.ConnectionWritable (writer, write.Count - write.Written))
+                        ended
+                    ]
+            | ParkedSyscall.SendFile send ->
+                match send.Socket with
+                | SleepTarget.EndedByClose _ -> [ ended ]
+                | SleepTarget.Waiting (writer, _) ->
+                    // No deadline, as for a write.
+                    [
+                        WakeCondition.Primitive (WakePrimitive.ConnectionWritable (writer, send.Count - send.Sent))
                         ended
                     ]
             // A signal alone ends it.

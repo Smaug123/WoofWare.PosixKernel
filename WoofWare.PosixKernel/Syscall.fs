@@ -781,6 +781,10 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
     /// Darwin's `fcntl(2)` with `F_PREALLOCATE`, as
     /// `UnixDescriptor.preallocate` makes it.
     | Preallocate of fd : int * length : int64
+    /// `sendfile(2)`, as `UnixReadWrite.sendfile` makes it, in the order of
+    /// Linux's prototype. `count` is Linux's `size_t`, as a signed number, or
+    /// what a Darwin caller's count cell held.
+    | SendFile of outFd : int * inFd : int * offset : int64 * count : int64
 
 /// What `UnixSystem.step` answers for a `Syscall.Nanosleep`: what
 /// `SteppedCall.Nanosleep` holds.
@@ -1185,6 +1189,8 @@ type SteppedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Hand
     | FAllocate of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// Darwin's `fcntl(2)` with `F_PREALLOCATE`.
     | Preallocate of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
+    /// What `UnixReadWrite.sendfile` answers.
+    | SendFile of fate : ProcessFate<SendFileOutcome<'Thread>, 'Thread, 'Handler, 'Address>
 
 [<RequireQualifiedAccess>]
 module SteppedCall =
@@ -1307,6 +1313,7 @@ module SteppedCall =
         | SteppedCall.Send fate
         | SteppedCall.SendTo fate
         | SteppedCall.SendMsg fate -> ofFate fate
+        | SteppedCall.SendFile fate -> ofFate fate
         | SteppedCall.ExitThread fate -> ofFate fate
         | SteppedCall.Kill fate
         | SteppedCall.PthreadKill fate -> ofFate fate

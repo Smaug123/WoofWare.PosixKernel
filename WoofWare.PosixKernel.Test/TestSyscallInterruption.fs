@@ -844,6 +844,16 @@ module TestSyscallInterruption =
                     Written = 0
                     Call = TcpSendCall.Write
                 }
+            ParkedSyscall.SendFile
+                {
+                    Socket = waiting
+                    Source = description
+                    SourceDescriptor = 3
+                    Offset = 0L
+                    Asked = 1L
+                    Count = 1
+                    Sent = 0
+                }
             ParkedSyscall.SigSuspend
             ParkedSyscall.Sleep
                 {
@@ -898,7 +908,8 @@ module TestSyscallInterruption =
 
     /// The measured rule, per flavour, stated here rather than read from
     /// `ruleOf`: `flock` and `accept` as this module's docstring says, and so
-    /// pipe and connection transfers (`pipe-blocking.c` and `tcp-blocking.c`);
+    /// pipe and connection transfers (`pipe-blocking.c` and `tcp-blocking.c`)
+    /// and a `sendfile` (`docs/probes/sendfile`);
     /// `poll`, `epoll_wait` and `kevent` as it says, and so `sigsuspend`
     /// (`sigsuspend-mask.c`), `nanosleep` and `select` (`select-park.c`); each
     /// the same on both flavours.
@@ -920,6 +931,7 @@ module TestSyscallInterruption =
         | ParkedSyscall.PipeWrite _
         | ParkedSyscall.ConnectionRead _
         | ParkedSyscall.ConnectionWrite _
+        | ParkedSyscall.SendFile _
         | ParkedSyscall.InotifyRead _
         | ParkedSyscall.DatagramReceive _
         | ParkedSyscall.DatagramSend _

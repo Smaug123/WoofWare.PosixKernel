@@ -1367,6 +1367,118 @@ module internal CopyFileRangeRefusal =
         | CopyFileRangeRefusal.UnmeasuredFileSystem _ -> RefusalKind.Unmodelled
         | CopyFileRangeRefusal.ExceedsRepresentableLength _ -> RefusalKind.Unmodelled
 
+/// What a `sendfile(2)` returns. Darwin's call stores a count in the caller's
+/// cell whatever it returns, and that is `sent`; Linux's returns its count, and
+/// has none beside an error, so `sent` is 0 there.
+[<RequireQualifiedAccess>]
+type SendFileAnswer =
+    /// The call succeeds, having sent `sent` bytes.
+    | Completed of sent : int64
+    /// The call returns -1, and the client sets the calling thread's errno to
+    /// `error`. Under Darwin it had sent `sent` bytes first, which a
+    /// non-blocking call that sent part answers with `EAGAIN`.
+    | Failed of error : UnixError * sent : int64
+
+/// What a `sendfile(2)` did, in a process that carries on.
+[<RequireQualifiedAccess>]
+type SendFileOutcome<'Thread> =
+    /// The call answers `answer`, having raised no signal.
+    | Returns of answer : SendFileAnswer
+    /// The call answers `answer`, having generated `signal`, a `SIGPIPE`, which
+    /// is pending in the system that comes with this, or was discarded as it
+    /// was generated. Only a Linux call does: one that fails with `EPIPE`, or
+    /// one that had sent some of its bytes before the connection could take no
+    /// more, which answers their count.
+    | ReturnsRaising of answer : SendFileAnswer * signal : PendingSignal<'Thread>
+    /// The call did not return: it is blocking, and the socket has no room for
+    /// the rest of its bytes. The calling thread is asleep in the call in the
+    /// system that comes with this. The client calls `UnixWait.wake`, and once
+    /// that has woken the thread, finishes the call with
+    /// `UnixReadWrite.finishSendFile` or `UnixWait.finish`.
+    | WouldBlock of condition : WakeCondition
+    /// The call was asleep, and a signal interrupted it. The thread is no
+    /// longer parked, and owes a return to user mode
+    /// (`UnixSignal.onReturnToUser`), which says whether the call fails with
+    /// `EINTR` or restarts.
+    ///
+    /// Under Darwin the client first stores `sent`, the bytes the call had
+    /// sent, in the caller's count cell, whichever it does. A call that
+    /// restarts reads its count from that cell again, and its offset is the one
+    /// it was first given: so it sends the first `sent` bytes a second time, or,
+    /// if `sent` is 0, every byte to the file's end. Under Linux `sent` is 0.
+    ///
+    /// Only `UnixReadWrite.finishSendFile` answers this.
+    | Interrupted of sent : int64
+
+/// Why this kernel will not answer a `sendfile(2)`.
+[<RequireQualifiedAccess>]
+type internal SendFileRefusal =
+    /// A Linux call to something other than a TCP socket or an epoll instance
+    /// that is open for writing.
+    | UnmodelledOutput of fd : int
+    /// A call to a socket in a phase, or of a kind, whose answer is unmeasured.
+    | UnmodelledSocket of socket : SocketId * domain : SocketDomain * kind : SocketKind * phase : SocketPhase
+    /// A Darwin call for more bytes, `count`, than this kernel moves in one
+    /// call.
+    | TooLong of count : int64
+    /// The file changed length while the call slept, so that it would now send
+    /// `now` bytes in all rather than `was`.
+    | SourceResized of inode : InodeNumber * was : int64 * now : int64
+    /// What a write to the socket is refused for.
+    | Socket of WriteRefusal
+
+[<RequireQualifiedAccess>]
+module internal SendFileRefusal =
+    /// What this kernel knows about why it cannot answer. The client supplies
+    /// its own half: which entry point, and which descriptors.
+    let describe (refusal : SendFileRefusal) : string =
+        match refusal with
+        | SendFileRefusal.UnmodelledOutput fd ->
+            $"the output, fd %d{fd}, is neither a TCP socket nor an epoll instance, and this kernel sends a file only to a connected TCP socket. A real Linux sends one to a file, a device, a pipe or a socket of another kind too."
+        | SendFileRefusal.UnmodelledSocket (socket, domain, kind, phase) ->
+            $"the output is socket %O{socket}, a %O{domain} socket of kind %O{kind} in %A{phase}, and what a sendfile to one answers has not been measured."
+        | SendFileRefusal.TooLong count ->
+            $"the call would send %d{count} bytes, more than this kernel moves in one call."
+        | SendFileRefusal.SourceResized (inode, was, now) ->
+            $"inode %O{inode}, the file the call sends, changed length while the call slept, so that it would now send %d{now} bytes rather than %d{was}. A real kernel has read some way ahead of what the socket has taken, how far depending on its buffers, and so may send bytes the file no longer holds."
+        | SendFileRefusal.Socket refusal -> WriteRefusal.describe refusal
+
+    /// Which exception a public entry point raises this refusal as.
+    let kind (refusal : SendFileRefusal) : RefusalKind =
+        match refusal with
+        | SendFileRefusal.UnmodelledOutput _
+        | SendFileRefusal.UnmodelledSocket _
+        | SendFileRefusal.TooLong _
+        | SendFileRefusal.SourceResized _ -> RefusalKind.Unmodelled
+        | SendFileRefusal.Socket refusal -> WriteRefusal.kind refusal
+
+/// Where a `sendfile(2)` sends, once every check of its descriptors has passed.
+[<RequireQualifiedAccess>]
+type private SendFileOutput =
+    /// A connected stream socket, the end of `connection` it is, the open file
+    /// description it was reached through, and whether that carries
+    /// `O_NONBLOCK`.
+    | Connection of
+        socket : SocketId *
+        connection : ConnectionId *
+        connectionEnd : ConnectionEnd *
+        description : OpenFileDescriptionId *
+        nonBlocking : bool
+    /// A Linux TCP socket with no peer.
+    | Unconnected of socket : SocketId
+    /// A Linux epoll instance, which takes no bytes.
+    | Epoll
+
+/// A `sendfile(2)`'s two ends, once every check of its descriptors has passed.
+type private SendFileEnds =
+    {
+        /// The description the call reads, and the inode it names, which is a
+        /// regular file, but under Linux may be a directory or a device.
+        Source : OpenFileDescriptionId
+        Inode : InodeNumber
+        Output : SendFileOutput
+    }
+
 /// What a `read` will operate on, once the descriptor's access mode has been
 /// checked and before its buffer is screened.
 ///
@@ -4312,6 +4424,37 @@ module UnixReadWrite =
         =
         TcpTransfer.hasBeenReset connectionEnd (UnixMachineState.connection connectionId system.Machine).Transfer
 
+    /// `thread` asleep in `parked`, a call that sends to `connectionEnd` of
+    /// `connectionId` and has more to send than it had room for.
+    let private parkSending<'Answer, 'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (parked : ParkedSyscall<'Address>)
+        (connectionId : ConnectionId)
+        (connectionEnd : ConnectionEnd)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : WriteStep<'Answer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>
+        =
+        let asleep =
+            if not (resetByOwnBytes connectionId connectionEnd system) then
+                Parking.parkWaiting thread parked system
+            else
+
+            match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
+            | SimulatedUnixFlavour.Linux ->
+                failwith
+                    $"UnixReadWrite: thread %O{thread}'s write to %A{connectionEnd} of connection %O{connectionId} parks, but its own bytes have reset the connection, and a Linux write answers that rather than sleeping (this is a bug in this library)."
+            // Measured on Darwin 27.0.0 (`connection-write-reset.c`, sections
+            // A and B): a write whose own bytes reset the connection sleeps
+            // until the reset arrives, on another thread, and then answers
+            // EPIPE; a signal before it ends the write with its count. This
+            // kernel delivers the reset with the bytes, so the call's wake
+            // condition already holds as it parks: the reset has arrived, and
+            // the client wakes it at once into the reset's answer.
+            | SimulatedUnixFlavour.Darwin -> Parking.park thread parked system
+
+        WriteStep.WouldBlock (WakeCondition.ofPark parked, asleep)
+
     /// `thread` asleep in `call`, writing `count` bytes to `connectionEnd` of
     /// `connectionId` through `writer`, made through the descriptor `fd`, the
     /// first `written` of them taken already.
@@ -4339,25 +4482,7 @@ module UnixReadWrite =
                     Call = call
                 }
 
-        let asleep =
-            if not (resetByOwnBytes connectionId connectionEnd system) then
-                Parking.parkWaiting thread parked system
-            else
-
-            match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
-            | SimulatedUnixFlavour.Linux ->
-                failwith
-                    $"UnixReadWrite: thread %O{thread}'s write to %A{connectionEnd} of connection %O{connectionId} parks, but its own bytes have reset the connection, and a Linux write answers that rather than sleeping (this is a bug in this library)."
-            // Measured on Darwin 27.0.0 (`connection-write-reset.c`, sections
-            // A and B): a write whose own bytes reset the connection sleeps
-            // until the reset arrives, on another thread, and then answers
-            // EPIPE; a signal before it ends the write with its count. This
-            // kernel delivers the reset with the bytes, so the call's wake
-            // condition already holds as it parks: the reset has arrived, and
-            // the client wakes it at once into the reset's answer.
-            | SimulatedUnixFlavour.Darwin -> Parking.park thread parked system
-
-        WriteStep.WouldBlock (WakeCondition.ofPark parked, asleep)
+        parkSending thread parked connectionId connectionEnd system
 
     /// Whether a blocking write that has just put bytes into `connectionEnd`
     /// of `connectionId`, with more of its own still to take, returns the
@@ -4916,6 +5041,7 @@ module UnixReadWrite =
                                               }) -> Some (description, written)
         | Some (ParkedSyscall.PipeWrite _)
         | Some (ParkedSyscall.ConnectionWrite _)
+        | Some (ParkedSyscall.SendFile _)
         | Some (ParkedSyscall.ConnectionRead _)
         | Some (ParkedSyscall.PipeRead _)
         | Some (ParkedSyscall.Accept _)
@@ -9548,3 +9674,640 @@ module UnixReadWrite =
         =
         tryCopyFileRange caller inFd outFd length flags system
         |> Refusal.orRaise "UnixReadWrite.copyFileRange" CopyFileRangeRefusal.kind CopyFileRangeRefusal.describe
+
+    /// The two ends of a Linux `sendfile` of `count` bytes from `offset`, or
+    /// the error the descriptors, the offset or the count give it.
+    let private linuxSendFileEnds<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (outFd : int)
+        (inFd : int)
+        (offset : int64)
+        (count : int64)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<Result<SendFileEnds, UnixError>, SendFileRefusal>
+        =
+        // Measured on Linux 6.18.5 (`docs/probes/sendfile`, the G rows), over
+        // every pair of descriptors there: the input is looked up, and its
+        // access mode and then its seekability checked, then the offset and the
+        // count, and only then the output.
+        let registry = UnixSystemState.fileDescriptors system
+
+        match FileDescriptorRegistry.tryFindWithId inFd registry with
+        | None -> Ok (Error UnixError.EBADF)
+        | Some (_, source) when not (FileAccessMode.permitsRead source.AccessMode) -> Ok (Error UnixError.EBADF)
+        | Some (sourceId, source) ->
+
+        match source.Target with
+        | OpenFileTarget.Fifo (inode, _) -> ReservedFifo.fail "UnixReadWrite.sendfile" inode
+        | OpenFileTarget.Pipe _
+        | OpenFileTarget.Socket _
+        | OpenFileTarget.Epoll _
+        | OpenFileTarget.Kqueue _
+        | OpenFileTarget.Inotify _ -> Ok (Error UnixError.ESPIPE)
+        | OpenFileTarget.File (inode, _)
+        | OpenFileTarget.Directory (inode, _)
+        | OpenFileTarget.CharacterDevice (inode, _, _) ->
+
+        if
+            offset < 0L
+            || count < 0L
+            || positionCheck system.Machine.UnixPlatform offset (uint64 count) = PositionCheck.Overflows
+        then
+            Ok (Error UnixError.EINVAL)
+        else
+
+        match FileDescriptorRegistry.tryFindWithId outFd registry with
+        | None -> Ok (Error UnixError.EBADF)
+        | Some (_, output) when not (FileAccessMode.permitsWrite output.AccessMode) -> Ok (Error UnixError.EBADF)
+        | Some (outputId, output) ->
+
+        let reached (output : SendFileOutput) : Result<Result<SendFileEnds, UnixError>, SendFileRefusal> =
+            Ok (
+                Ok
+                    {
+                        Source = sourceId
+                        Inode = inode
+                        Output = output
+                    }
+            )
+
+        match output.Target with
+        | OpenFileTarget.Epoll _ -> reached SendFileOutput.Epoll
+        | OpenFileTarget.Socket socketId ->
+            let socket = UnixMachineState.socket socketId system.Machine
+
+            match socket.Kind, socket.Domain, socket.Phase with
+            | SocketKind.Stream, (SocketDomain.Inet | SocketDomain.Inet6), (SocketPhase.Idle | SocketPhase.Listening _) ->
+                reached (SendFileOutput.Unconnected socketId)
+            | SocketKind.Stream, (SocketDomain.Inet | SocketDomain.Inet6), phase ->
+                match SocketPhase.connectionEnd phase with
+                | Some (connectionId, connectionEnd) ->
+                    reached (
+                        SendFileOutput.Connection (socketId, connectionId, connectionEnd, outputId, output.NonBlocking)
+                    )
+                | None -> Error (SendFileRefusal.UnmodelledSocket (socketId, socket.Domain, socket.Kind, socket.Phase))
+            | _ -> Error (SendFileRefusal.UnmodelledSocket (socketId, socket.Domain, socket.Kind, socket.Phase))
+        | OpenFileTarget.Pipe _
+        | OpenFileTarget.Fifo _
+        | OpenFileTarget.File _
+        | OpenFileTarget.Directory _
+        | OpenFileTarget.CharacterDevice _
+        | OpenFileTarget.Kqueue _
+        | OpenFileTarget.Inotify _ -> Error (SendFileRefusal.UnmodelledOutput outFd)
+
+    /// The two ends of a Darwin `sendfile` from `offset`, or the error the
+    /// descriptors, the socket's state or the offset give it.
+    let private darwinSendFileEnds<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (outFd : int)
+        (inFd : int)
+        (offset : int64)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<Result<SendFileEnds, UnixError>, SendFileRefusal>
+        =
+        // Measured on Darwin 27.3.0 (`docs/probes/sendfile`, the G rows), over
+        // every pair of descriptors there: the input is looked up, then what
+        // names no vnode is ENOTSUP, then the access mode is checked, then what
+        // is no regular file is ENOTSUP; then the output is looked up, and its
+        // kind and its connection checked; and only then the offset.
+        let registry = UnixSystemState.fileDescriptors system
+
+        match FileDescriptorRegistry.tryFindWithId inFd registry with
+        | None -> Ok (Error UnixError.EBADF)
+        | Some (sourceId, source) ->
+
+        let readable = FileAccessMode.permitsRead source.AccessMode
+
+        match source.Target with
+        | OpenFileTarget.Fifo (inode, _) -> ReservedFifo.fail "UnixReadWrite.sendfile" inode
+        | OpenFileTarget.Pipe _
+        | OpenFileTarget.Socket _
+        | OpenFileTarget.Epoll _
+        | OpenFileTarget.Kqueue _
+        | OpenFileTarget.Inotify _ -> Ok (Error UnixError.ENOTSUP)
+        | OpenFileTarget.Directory _
+        | OpenFileTarget.CharacterDevice _ -> Ok (Error (if readable then UnixError.ENOTSUP else UnixError.EBADF))
+        | OpenFileTarget.File _ when not readable -> Ok (Error UnixError.EBADF)
+        | OpenFileTarget.File (inode, _) ->
+
+        match FileDescriptorRegistry.tryFindWithId outFd registry with
+        | None -> Ok (Error UnixError.EBADF)
+        | Some (outputId, output) ->
+
+        match output.Target with
+        | OpenFileTarget.Pipe _
+        | OpenFileTarget.Fifo _
+        | OpenFileTarget.File _
+        | OpenFileTarget.Directory _
+        | OpenFileTarget.CharacterDevice _
+        | OpenFileTarget.Epoll _
+        | OpenFileTarget.Kqueue _
+        | OpenFileTarget.Inotify _ -> Ok (Error UnixError.ENOTSOCK)
+        | OpenFileTarget.Socket socketId ->
+
+        let socket = UnixMachineState.socket socketId system.Machine
+
+        let unmodelled =
+            Error (SendFileRefusal.UnmodelledSocket (socketId, socket.Domain, socket.Kind, socket.Phase))
+
+        match socket.Kind, socket.Domain with
+        | SocketKind.Datagram, (SocketDomain.Inet | SocketDomain.Inet6) -> Ok (Error UnixError.EINVAL)
+        | SocketKind.Datagram, SocketDomain.Unix
+        | SocketKind.SeqPacket, _
+        | SocketKind.Stream, SocketDomain.Unix -> unmodelled
+        | SocketKind.Stream, (SocketDomain.Inet | SocketDomain.Inet6) ->
+
+        match socket.Phase with
+        | SocketPhase.Idle
+        | SocketPhase.Listening _ -> Ok (Error UnixError.ENOTCONN)
+        | phase ->
+
+        match SocketPhase.connectionEnd phase with
+        | None -> unmodelled
+        | Some (connectionId, connectionEnd) ->
+
+        let transfer = (UnixMachineState.connection connectionId system.Machine).Transfer
+
+        // Measured (the C rows): ENOTCONN once a reset has arrived, or both
+        // ends' FINs have, and the error a reset left stays pending.
+        if
+            TcpTransfer.hasBeenReset connectionEnd transfer
+            || TcpTransfer.exchangeComplete transfer
+        then
+            Ok (Error UnixError.ENOTCONN)
+        elif offset < 0L then
+            Ok (Error UnixError.EINVAL)
+        else
+            Ok (
+                Ok
+                    {
+                        Source = sourceId
+                        Inode = inode
+                        Output =
+                            SendFileOutput.Connection (
+                                socketId,
+                                connectionId,
+                                connectionEnd,
+                                outputId,
+                                output.NonBlocking
+                            )
+                    }
+            )
+
+    /// How many bytes a `sendfile` given the count `asked` sends of a file
+    /// `length` bytes long, from `offset`. A Darwin count of 0 asks for every
+    /// byte to the file's end, and a negative one for none; a Linux count is
+    /// never negative here.
+    let private sendFileCount (platform : SimulatedUnixPlatform) (asked : int64) (offset : int64) (length : int64) =
+        let remaining = max 0L (length - offset)
+
+        match SimulatedUnixPlatform.flavour platform with
+        | SimulatedUnixFlavour.Linux -> min remaining (int64 (oneCallsWorth platform (uint64 asked)))
+        | SimulatedUnixFlavour.Darwin ->
+            if asked = 0L then
+                remaining
+            else
+                max 0L (min remaining asked)
+
+    /// The file a `sendfile` reads, which its descriptor named as a regular
+    /// file.
+    let private sendFileContents<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (inode : InodeNumber)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : FileContents
+        =
+        match (VirtualFileSystem.get "UnixReadWrite.sendfile" inode system.Machine.FileSystem).Content with
+        | InodeContent.RegularFile (contents, _) -> contents
+        | other ->
+            failwith
+                $"UnixReadWrite.sendfile: a description of a regular file names inode %O{inode}, which holds %A{other} (this is a bug in this library)."
+
+    /// `system` after a `sendfile` has read `inode`.
+    let private sendFileRead<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (inode : InodeNumber)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : ProcessView<'Thread, 'Handler, 'Address>
+        =
+        { system with
+            Machine =
+                UnixMachineState.afterRead
+                    inode
+                    (UnixMachineState.realtime system.Scheduling system.Machine)
+                    system.Machine
+        }
+
+    /// A `sendfile` by `thread` to `connectionEnd` of `connectionId`, which
+    /// `socketId` is, through the description `writer`: `send` holds what it
+    /// has still to send. The connection takes what a `write(2)` of those bytes
+    /// would have it take, and the call returns, or sleeps for the rest.
+    ///
+    /// `nonBlocking` is the description's as the call was made, and
+    /// `returning` is applied to the system the call returns in, but not to one
+    /// it sleeps in.
+    let rec private sendFileOn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (socketId : SocketId)
+        (connectionId : ConnectionId)
+        (connectionEnd : ConnectionEnd)
+        (writer : OpenFileDescriptionId)
+        (inode : InodeNumber)
+        (nonBlocking : bool)
+        (returning : ProcessView<'Thread, 'Handler, 'Address> -> ProcessView<'Thread, 'Handler, 'Address>)
+        (send : ParkedSendFile)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<SendFileAnswer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, SendFileRefusal>
+        =
+        let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
+
+        let withTransfer (transfer : TcpTransfer) : ProcessView<'Thread, 'Handler, 'Address> =
+            { system with
+                Machine =
+                    UnixMachineState.withTransfer
+                        system.Scheduling.NanosecondsSinceBoot
+                        connectionId
+                        transfer
+                        system.Machine
+            }
+
+        // Measured (`docs/probes/sendfile`): a call that can go no further
+        // having sent some answers their count under Linux, and the error with
+        // their count beside it under Darwin.
+        let endedBy (error : UnixError) (sent : int) : SendFileAnswer =
+            match flavour with
+            | SimulatedUnixFlavour.Linux when sent > 0 -> SendFileAnswer.Completed (int64 sent)
+            | SimulatedUnixFlavour.Linux
+            | SimulatedUnixFlavour.Darwin -> SendFileAnswer.Failed (error, int64 sent)
+
+        let returns (answer : SendFileAnswer) (system : ProcessView<'Thread, 'Handler, 'Address>) =
+            Ok (WriteStep.Returns (answer, returning system))
+
+        let sleeps (send : ParkedSendFile) (system : ProcessView<'Thread, 'Handler, 'Address>) =
+            if socketDrainedThrough writer system then
+                // As a write that would sleep on a drained socket answers.
+                returns (endedBy UnixError.EBADF send.Sent) system
+            elif nonBlockingNow writer system then
+                Error (SendFileRefusal.Socket (WriteRefusal.ConnectionBecameNonBlocking socketId))
+            else
+                Ok (parkSending thread (ParkedSyscall.SendFile send) connectionId connectionEnd system)
+
+        let transfer = (UnixMachineState.connection connectionId system.Machine).Transfer
+
+        match connectionWriteStep connectionEnd nonBlocking (send.Count - send.Sent) transfer with
+        | ConnectionWriteStep.Takes (taken, after)
+        | ConnectionWriteStep.TakesThenSleeps (taken, after) ->
+            let contents = sendFileContents inode system
+            let now = FileContents.length contents
+
+            let countNow = sendFileCount system.Machine.UnixPlatform send.Asked send.Offset now
+
+            if countNow <> int64 send.Count then
+                Error (SendFileRefusal.SourceResized (inode, int64 send.Count, countNow))
+            else
+
+            let bytes = FileContents.read (send.Offset + int64 send.Sent) taken contents
+
+            let system =
+                withTransfer after
+                |> intoConnection connectionId connectionEnd bytes after
+                |> sendFileRead inode
+
+            let send =
+                { send with
+                    Sent = send.Sent + taken
+                }
+
+            if send.Sent = send.Count then
+                returns (SendFileAnswer.Completed (int64 send.Count)) system
+            elif returnsOnOwnReset connectionId connectionEnd system then
+                // Linux's call sends its bytes in pieces, and the piece after
+                // the one that reset the connection finds what that left. As
+                // the A rows measured of a reset or a shutdown that comes while
+                // it sleeps, it answers its count, having taken the error or
+                // raised SIGPIPE.
+                sendFileOn thread socketId connectionId connectionEnd writer inode nonBlocking returning send system
+            elif nonBlocking then
+                returns (endedBy UnixError.EAGAIN send.Sent) system
+            else
+                sleeps send system
+        | ConnectionWriteStep.Answered (WriteAnswer.Failed error, after) ->
+            returns (endedBy error send.Sent) (withTransfer after)
+        | ConnectionWriteStep.Answered (WriteAnswer.Completed _ as answer, _) ->
+            failwith
+                $"UnixReadWrite.sendfile: a write of %d{send.Count - send.Sent} bytes to socket %O{socketId} answers %A{answer} without taking them (this is a bug in this library)."
+        | ConnectionWriteStep.Broken after ->
+            let answer = endedBy UnixError.EPIPE send.Sent
+
+            match flavour with
+            // Measured (the C and A rows): no signal, and the error a reset
+            // left stays pending.
+            | SimulatedUnixFlavour.Darwin -> returns answer (sendFileRead inode (withTransfer after))
+            | SimulatedUnixFlavour.Linux ->
+                broken answer thread (BrokenWriteTarget.Connection socketId) (returning (withTransfer after))
+                |> Result.mapError SendFileRefusal.Socket
+        | ConnectionWriteStep.Sleeps after -> sleeps send (withTransfer after)
+
+    /// A `sendfile`'s last step, as the call answers it, of a call that had
+    /// sent `sent` bytes when it was last asleep.
+    let private sendFileFate<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (sent : int)
+        (step : WriteStep<SendFileAnswer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>)
+        : ViewFate<SendFileOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
+        =
+        match step with
+        | WriteStep.Returns (answer, system) -> ViewFate.Continues (SendFileOutcome.Returns answer, system)
+        | WriteStep.ReturnsRaising (answer, signal, system) ->
+            ViewFate.Continues (SendFileOutcome.ReturnsRaising (answer, signal), system)
+        | WriteStep.ProcessEnded (ended, dead) -> ViewFate.ProcessEnded (ended, dead)
+        | WriteStep.WouldBlock (condition, system) -> ViewFate.Continues (SendFileOutcome.WouldBlock condition, system)
+        | WriteStep.Interrupted system -> ViewFate.Continues (SendFileOutcome.Interrupted (int64 sent), system)
+
+    /// `trySendFile` once `Entry` has admitted its caller.
+    let private trySendFileIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (outFd : int)
+        (inFd : int)
+        (offset : int64)
+        (count : int64)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ViewFate<SendFileOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>, SendFileRefusal>
+        =
+        let platform = system.Machine.UnixPlatform
+        let flavour = SimulatedUnixPlatform.flavour platform
+
+        let ends =
+            match flavour with
+            | SimulatedUnixFlavour.Linux -> linuxSendFileEnds outFd inFd offset count system
+            | SimulatedUnixFlavour.Darwin -> darwinSendFileEnds outFd inFd offset system
+
+        match ends with
+        | Error refusal -> Error refusal
+        | Ok (Error error) ->
+            Ok (ViewFate.Continues (SendFileOutcome.Returns (SendFileAnswer.Failed (error, 0L)), system))
+        | Ok (Ok ends) ->
+
+        // Measured (the T rows): past its checks, a Linux call moves its
+        // input's access time whatever it answers.
+        let system =
+            match flavour with
+            | SimulatedUnixFlavour.Linux -> sendFileRead ends.Inode system
+            | SimulatedUnixFlavour.Darwin -> system
+
+        let returns (answer : SendFileAnswer) =
+            Ok (ViewFate.Continues (SendFileOutcome.Returns answer, system))
+
+        // `None` for what is no regular file, which only Linux gets here.
+        let toSend =
+            match (VirtualFileSystem.get "UnixReadWrite.sendfile" ends.Inode system.Machine.FileSystem).Content with
+            | InodeContent.RegularFile (contents, _) ->
+                Some (sendFileCount platform count offset (FileContents.length contents))
+            | InodeContent.Directory _
+            | InodeContent.CharacterDevice _
+            | InodeContent.Symlink _
+            | InodeContent.Socket _
+            | InodeContent.Fifo _ -> None
+
+        match toSend with
+        | None when count = 0L -> returns (SendFileAnswer.Completed 0L)
+        | None -> returns (SendFileAnswer.Failed (UnixError.EINVAL, 0L))
+        | Some 0L -> returns (SendFileAnswer.Completed 0L)
+        | Some toSend when toSend > int64 System.Int32.MaxValue -> Error (SendFileRefusal.TooLong toSend)
+        | Some toSend ->
+
+        match ends.Output with
+        | SendFileOutput.Epoll -> returns (SendFileAnswer.Failed (UnixError.EINVAL, 0L))
+        | SendFileOutput.Unconnected socketId ->
+            broken (SendFileAnswer.Failed (UnixError.EPIPE, 0L)) thread (BrokenWriteTarget.Socket socketId) system
+            |> Result.mapError SendFileRefusal.Socket
+            |> Result.map (sendFileFate 0)
+        | SendFileOutput.Connection (socketId, connectionId, connectionEnd, writer, nonBlocking) ->
+            // Measured (the T, F and A rows): a Darwin call with a byte to send
+            // moves the time even where it goes to sleep having sent none, but
+            // not where it answers EAGAIN having sent none.
+            let system =
+                if nonBlocking then
+                    system
+                else
+                    sendFileRead ends.Inode system
+
+            sendFileOn
+                thread
+                socketId
+                connectionId
+                connectionEnd
+                writer
+                ends.Inode
+                nonBlocking
+                id
+                {
+                    Socket = SleepTarget.Waiting (writer, outFd)
+                    Source = ends.Source
+                    SourceDescriptor = inFd
+                    Offset = offset
+                    Asked = count
+                    Count = int toSend
+                    Sent = 0
+                }
+                system
+            |> Result.map (sendFileFate 0)
+
+    /// `sendfile`, with a refusal answered as the `Error` rather than raised.
+    let internal trySendFile<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (outFd : int)
+        (inFd : int)
+        (offset : int64)
+        (count : int64)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<ProcessFate<SendFileOutcome<'Thread>, 'Thread, 'Handler, 'Address>, SendFileRefusal>
+        =
+        Entry.call
+            "UnixReadWrite.sendfile"
+            CallerRequirement.Running
+            caller
+            (Shape.result Shape.fate)
+            (trySendFileIn (Caller.thread caller) outFd inFd offset count)
+            system
+
+    /// `sendfile(2)`: send up to `count` bytes of the file `inFd` names, from
+    /// `offset`, to the TCP socket `outFd` names, without passing them through
+    /// the caller's memory. The file's own offset is neither read nor moved.
+    ///
+    /// Under Linux this is `sendfile(outFd, inFd, &offset, count)`, whose
+    /// pointer is not null: `count` is the `size_t` given, as a signed number,
+    /// and a call that succeeds adds the count it answers to the caller's
+    /// `offset`, which the client stores. Under Darwin it is
+    /// `sendfile(inFd, outFd, offset, &count, NULL, 0)`: `count` is what the
+    /// caller's cell held, 0 asking for every byte to the file's end, and
+    /// whatever the call returns, or before it restarts, the client stores the
+    /// `sent` of its answer there.
+    ///
+    /// The call sends no more than the file holds past `offset`, and none at or
+    /// past its end. How many bytes a nearly full socket takes varies on a real
+    /// kernel of either flavour: here it is as many as a `write(2)` of the same
+    /// bytes takes. A non-blocking call with room for only some answers their
+    /// count under Linux, and `EAGAIN` with their count under Darwin; a blocking
+    /// one takes what fits and sleeps for the rest, holding both files open.
+    ///
+    /// The connection takes each byte as the file holds it at that instant, so a
+    /// later write to the file changes nothing already sent. (A real Linux's
+    /// socket keeps the file's own pages, so its peer can see such a write: a
+    /// caller must leave the bytes alone until the peer has read them.)
+    ///
+    /// A connection that can take no more answers `EPIPE`, raising `SIGPIPE`
+    /// under Linux only, or a reset's `ECONNRESET` under Linux; and a Linux call
+    /// that had sent some answers their count instead, though it takes the error
+    /// or raises the signal all the same.
+    ///
+    /// Fails with `UnmodelledException` for an output that is no TCP socket, but
+    /// for those either flavour's descriptor checks turn away.
+    let sendfile<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (outFd : int)
+        (inFd : int)
+        (offset : int64)
+        (count : int64)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ProcessFate<SendFileOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+        =
+        trySendFile caller outFd inFd offset count system
+        |> Refusal.orRaise "UnixReadWrite.sendfile" SendFileRefusal.kind SendFileRefusal.describe
+
+    /// `tryFinishSendFileIn` without letting go of what the park holds.
+    let private finishSendFileHolding<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (send : ParkedSendFile)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<SendFileAnswer, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, SendFileRefusal>
+        =
+        let interruption (refusal : SyscallInterruptionRefusal) : SendFileRefusal =
+            SendFileRefusal.Socket (WriteRefusal.Interruption refusal)
+
+        match send.Socket with
+        | SleepTarget.EndedByClose _ ->
+            Ok (
+                WriteStep.Returns (
+                    SendFileAnswer.Failed (UnixError.EBADF, int64 send.Sent),
+                    UnixParkState.unpark thread system
+                )
+            )
+        | SleepTarget.Waiting (writer, _) ->
+
+        let socketId, connectionId, connectionEnd =
+            parkedConnection "finishSendFile" thread writer system
+
+        let inode =
+            match (OpenFileTable.get "UnixReadWrite.finishSendFile" send.Source system.Machine.OpenFiles).Target with
+            | OpenFileTarget.File (inode, _) -> inode
+            | target ->
+                failwith
+                    $"UnixReadWrite.finishSendFile: thread %O{thread} sends from open file description %O{send.Source}, which names %A{target} rather than a file (this is a bug in the caller that recorded the park)."
+
+        let returning = UnixParkState.unpark thread
+
+        let resumed () =
+            sendFileOn thread socketId connectionId connectionEnd writer inode false returning send system
+
+        let interrupted (interruption : Interruption) =
+            Ok (WriteStep.Interrupted (OwedReturns.interrupt thread interruption (returning system)))
+
+        let transfer = (UnixMachineState.connection connectionId system.Machine).Transfer
+
+        if
+            TcpTransfer.hasBeenReset connectionEnd transfer
+            || TcpTransfer.sendShut connectionEnd transfer
+        then
+            // As a woken write finds a reset or a shut send side before a
+            // signal under Linux, and after one under Darwin
+            // (`admitFinishConnectionWrite`).
+            match SyscallInterruption.beforeCompleting thread system with
+            | Error refusal -> Error (interruption refusal)
+            | Ok (SyscallInterruption.Completion.Interrupted found) -> interrupted found
+            | Ok SyscallInterruption.Completion.Completes -> resumed ()
+        else
+
+        // As a woken write does, a signalled call takes none of any room there
+        // is.
+        match SyscallInterruption.interrupts thread system with
+        | Error refusal -> Error (interruption refusal)
+        | Ok false -> resumed ()
+        | Ok true ->
+
+        match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
+        | SimulatedUnixFlavour.Linux when send.Sent > 0 ->
+            Ok (WriteStep.Returns (SendFileAnswer.Completed (int64 send.Sent), returning system))
+        | SimulatedUnixFlavour.Linux
+        | SimulatedUnixFlavour.Darwin ->
+
+        match SyscallInterruption.ofPark thread system with
+        | Error refusal -> Error (interruption refusal)
+        | Ok (Some found) -> interrupted found
+        | Ok None ->
+            failwith
+                $"UnixReadWrite.finishSendFile: a signal interrupts thread %O{thread}'s sendfile, and SyscallInterruption.ofPark says none does (this is a bug in this library)."
+
+    /// `tryFinishSendFile` once `Entry` has admitted its caller.
+    let internal tryFinishSendFileIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ViewFate<SendFileOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>, SendFileRefusal>
+        =
+        let send =
+            match UnixThreadTable.parkedFor thread system.Threads with
+            | Some (ParkedSyscall.SendFile send) -> send
+            | parked ->
+                invalidOp
+                    $"UnixReadWrite.finishSendFile: the thread is asleep in %A{parked}, not in a sendfile (this is a bug in the caller)."
+
+        ObjectLifetime.finishReleasingParkWith
+            "UnixReadWrite.finishSendFile"
+            thread
+            returnedInWrite
+            (finishSendFileHolding thread send)
+            system
+        |> Result.map (sendFileFate send.Sent)
+
+    /// `finishSendFile`, with a refusal answered as the `Error` rather than
+    /// raised.
+    let internal tryFinishSendFile<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<ProcessFate<SendFileOutcome<'Thread>, 'Thread, 'Handler, 'Address>, SendFileRefusal>
+        =
+        Entry.call
+            "UnixReadWrite.finishSendFile"
+            CallerRequirement.Woken
+            caller
+            (Shape.result Shape.fate)
+            (tryFinishSendFileIn (Caller.thread caller))
+            system
+
+    /// The `sendfile` `caller` is asleep in, woken: it sends what the socket now
+    /// has room for, and returns, or sleeps again for the rest.
+    ///
+    /// A reset, or the shutdown of the socket's send side, ends it as `sendfile`
+    /// describes. A signal ends a Linux call that has sent some with their
+    /// count, and any other with `SendFileOutcome.Interrupted`. A Darwin close of
+    /// the descriptor it was made through ends it with `EBADF`.
+    ///
+    /// Fails with `UnmodelledException` if the file's length has changed how
+    /// many bytes the call sends since it was made.
+    ///
+    /// `caller` must be parked in a `sendfile`, and woken (`UnixWait.wake`);
+    /// this fails with `InvalidOperationException` for any other call.
+    let finishSendFile<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : ProcessFate<SendFileOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+        =
+        tryFinishSendFile caller system
+        |> Refusal.orRaise "UnixReadWrite.finishSendFile" SendFileRefusal.kind SendFileRefusal.describe

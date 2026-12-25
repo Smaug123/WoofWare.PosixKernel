@@ -2178,6 +2178,8 @@ module TestMultiProcessFuzz =
             | Ok (SigsuspendOutcome.WouldBlock _, after) -> Made.Sleeps after
             | Ok (_, after) -> Made.Answered after
             | Error _ -> Made.Refused
+        | Some (ParkedSyscall.SendFile _ as parked) ->
+            failwith $"thread %d{thread} is woken in %A{parked}, but this test makes no sendfile"
         | Some (ParkedSyscall.Sleep _ as parked) ->
             failwith
                 $"thread %d{thread} is woken in %A{parked}, but nothing parks a thread in a sleep yet, so there is no finishSleep to finish it with"

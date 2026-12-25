@@ -345,6 +345,7 @@
     <Compile Include="TestPipeSize.fs" />
     <Compile Include="TestRecordLock.fs" />
     <Compile Include="TestFAllocate.fs" />
+    <Compile Include="TestSendFile.fs" />
     <Compile Include="TestDispositionBeforeReturn.fs" />
     <Compile Include="TestFirstWake.fs" />
     <Compile Include="TestKeventMeasured.fs" />
@@ -775,6 +776,8 @@
     <EmbeddedResource Include="..\docs\probes\record-lock\measured-linux-6.18.5-aarch64-uid1000.txt" LogicalName="WoofWare.PosixKernel.Test.record-lock.linux.txt" />
     <EmbeddedResource Include="..\docs\probes\fallocate\measured-darwin-27.3-uid501.txt" LogicalName="WoofWare.PosixKernel.Test.fallocate.darwin.txt" />
     <EmbeddedResource Include="..\docs\probes\fallocate\measured-linux-6.18.5-aarch64-uid1000.txt" LogicalName="WoofWare.PosixKernel.Test.fallocate.linux.txt" />
+    <EmbeddedResource Include="..\docs\probes\sendfile\measured-darwin-27.3-uid501.txt" LogicalName="WoofWare.PosixKernel.Test.sendfile.darwin.txt" />
+    <EmbeddedResource Include="..\docs\probes\sendfile\measured-linux-6.18.5-aarch64-uid1000.txt" LogicalName="WoofWare.PosixKernel.Test.sendfile.linux.txt" />
     <EmbeddedResource Include="..\docs\probes\getcwd\measured-darwin-27.3-uid501.txt" LogicalName="WoofWare.PosixKernel.Test.getcwd.darwin.txt" />
     <EmbeddedResource Include="..\docs\probes\getcwd\measured-linux-6.18.5-aarch64-uid1000.txt" LogicalName="WoofWare.PosixKernel.Test.getcwd.linux.txt" />
     <EmbeddedResource Include="..\docs\plans\2026-08-23-posix-kernel-extraction\readlinkat-empty-path.linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.readlinkatEmptyPath.linux.txt" />
