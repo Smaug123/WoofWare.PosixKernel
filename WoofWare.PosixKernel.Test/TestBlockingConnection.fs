@@ -3433,6 +3433,8 @@ module TestBlockingConnection =
 
         for call, buffer, mistaken in
             [
+                writing TcpSendCall.Write, one, false
+                writing TcpSendCall.Write, iovecs, true
                 writing (TcpSendCall.Send false), one, false
                 writing (TcpSendCall.Send false), iovecs, true
                 writing (TcpSendCall.SendMsg false), one, true

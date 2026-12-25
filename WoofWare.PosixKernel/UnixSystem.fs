@@ -1011,8 +1011,8 @@ type UnixSystemDefect<'Thread, 'Address> =
     /// Linux machine has.
     | MacOsProductVersionOnLinux of version : MacOsProductVersion
     /// A thread is asleep in a call holding `buffer`, which a call of its kind
-    /// does not take: iovecs for a `send`, `recv` or `recvfrom`, or one buffer
-    /// for a `sendmsg`.
+    /// does not take: iovecs for a `write`, `send`, `recv` or `recvfrom`, or one
+    /// buffer for a `sendmsg`.
     | ParkedBufferKind of thread : Caller<'Thread> * buffer : TransferBuffer<'Address>
 
 [<RequireQualifiedAccess>]
@@ -4323,7 +4323,9 @@ module UnixSystem =
                                     UnixSystemDefect.ParkedPipeTransferOnWrongTarget (caller thread, writer, target)
                                 ]
 
-                    progress @ heldBuffer thread write.Count None write.Buffer @ target
+                    progress
+                    @ heldBuffer thread write.Count (Some HeldBuffer.One) write.Buffer
+                    @ target
                 | Some (ParkedSyscall.DatagramReceive receive) ->
                     let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
 
@@ -4460,7 +4462,7 @@ module UnixSystem =
 
                     let buffer =
                         match write.Call with
-                        | TcpSendCall.Write -> None
+                        | TcpSendCall.Write
                         | TcpSendCall.Send _ -> Some HeldBuffer.One
                         | TcpSendCall.SendMsg _ -> Some HeldBuffer.Iovecs
                         |> fun takes -> heldBuffer thread write.Count takes write.Buffer
