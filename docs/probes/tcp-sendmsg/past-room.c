@@ -110,15 +110,24 @@ static void row(int vectored, int blocking) {
     if (!atomic_load(&call.done)) die("the call never returned");
     pthread_join(thread, NULL);
 
-    printf("call=%s blocking=%s: slept=%s before=%s answer=", vectored ? "writev" : "sendmsg", blocking ? "yes" : "no",
-           slept ? "yes" : "no", amount((size_t)held));
+    const char *prefix = "bad";
+    if (total <= MAPPED && memcmp(got, sent, total) == 0) prefix = "ok";
+    const char *agrees = "no";
+    if (call.rc < 0)
+        agrees = "-";
+    else if ((size_t)call.rc == total)
+        agrees = "yes";
+    const char *before = amount((size_t)held);
+    const char *answer = "EFAULT";
     if (call.rc >= 0)
-        printf("%s", amount((size_t)call.rc));
-    else
-        printf("%s", call.error == EFAULT ? "EFAULT" : strerror(call.error));
-    printf(" received=%s prefix=%s agrees=%s\n", amount(total),
-           total <= MAPPED && memcmp(got, sent, total) == 0 ? "ok" : "bad",
-           call.rc < 0 ? "-" : (size_t)call.rc == total ? "yes" : "no");
+        answer = amount((size_t)call.rc);
+    else if (call.error != EFAULT)
+        answer = strerror(call.error);
+    const char *read = amount(total);
+
+    printf("call=%s blocking=%s: ", vectored ? "writev" : "sendmsg", blocking ? "yes" : "no");
+    printf("slept=%s before=%s answer=%s ", slept ? "yes" : "no", before, answer);
+    printf("received=%s prefix=%s agrees=%s\n", read, prefix, agrees);
     close(sender);
     close(peer);
     close(listener);
