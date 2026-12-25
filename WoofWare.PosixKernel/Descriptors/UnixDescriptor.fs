@@ -2818,7 +2818,20 @@ module UnixDescriptor =
                     | ParkedSyscall.SendFile send when drainedHere send.Output ->
                         // Measured (`docs/probes/sendfile`, the "closes"
                         // rows): the drain ends the call with EBADF, as above.
-                        if Set.isEmpty (WakeCondition.satisfied thread (WakeCondition.ofPark parked) reading) then
+                        // A signal that woke it and has gone since races the
+                        // close too, though the park's condition no longer says.
+                        let wokenBySignal =
+                            match UnixThreadTable.parkOf thread system.Threads with
+                            | Some {
+                                       State = ParkState.Woken fired
+                                   } -> Set.contains WakePrimitive.SignalDeliverable fired
+                            | Some _
+                            | None -> false
+
+                        if
+                            not wokenBySignal
+                            && Set.isEmpty (WakeCondition.satisfied thread (WakeCondition.ofPark parked) reading)
+                        then
                             None
                         else
                             Some (CloseRefusal.DarwinWokenTransfer (closingId, thread))

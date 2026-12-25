@@ -50,6 +50,8 @@
 //      and after a write(2) of 1, in hexadecimal.
 //   M  four bytes sent and not read yet, and the file then overwritten with
 //      "wxyz": the bytes the peer reads.
+//   Z  Linux: how many of every call above left the caller's offset cell at
+//      anything but the offset given plus the count answered.
 //
 //   cc -Wall -O0 -pthread -o sendfile sendfile.c
 //   ./sendfile "$(mktemp -d /private/tmp/sendfile.XXXXXX)"
@@ -126,6 +128,13 @@ struct answer {
     int raised;
 };
 
+#ifndef __APPLE__
+// How many calls transfer() has made, and how many left the offset cell at
+// anything but the offset given plus the count answered.
+static atomic_int calls;
+static atomic_int astray;
+#endif
+
 static struct answer transfer(int out, int in, long long offset, long long count) {
     struct answer a;
     raised = 0;
@@ -142,6 +151,8 @@ static struct answer transfer(int out, int in, long long offset, long long count
     a.error = rc >= 0 ? 0 : errno;
     a.sent = rc >= 0 ? rc : 0;
     a.stored = 0;
+    atomic_fetch_add(&calls, 1);
+    if (at != offset + a.sent) atomic_fetch_add(&astray, 1);
 #endif
     a.raised = raised;
     return a;
@@ -698,5 +709,8 @@ int main(int argc, char **argv) {
     int flags_written = fcntl(unread[0], F_GETFL);
     printf("L %x %x %x\n", flags_before, flags_after, flags_written);
     printf("M %.4s\n", came);
+#ifndef __APPLE__
+    printf("Z %d of %d\n", atomic_load(&astray), atomic_load(&calls));
+#endif
     return 0;
 }

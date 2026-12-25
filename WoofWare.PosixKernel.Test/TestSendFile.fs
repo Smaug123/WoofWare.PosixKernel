@@ -1012,6 +1012,20 @@ module TestSendFile =
                 ()
             | other -> failwith $"%A{other}"
 
+            // Nor does a Darwin close of its output end it, which would answer.
+            if platform = "darwin" then
+                match UnixDescriptor.tryClose (Callers.leader ignored) out ignored with
+                | Error (CloseRefusal.DarwinWokenTransfer (_, 1)) -> ()
+                | other -> failwith $"%A{other}"
+
+    /// The Z row: what `sendfile` tells a client to do with a Linux caller's
+    /// offset cell is what every call the probe made did.
+    [<Test>]
+    let ``a Linux call moves the caller's offset by the count it answers`` () : unit =
+        match rows "Z" "linux" with
+        | [ [ "0" ; "of" ; calls ] ] -> int calls |> shouldBeGreaterThan 2000
+        | other -> failwith $"%A{other}"
+
     /// A Darwin close of the output has ended the call, which then holds the file
     /// no more, so its close waits for nothing.
     [<Test>]
