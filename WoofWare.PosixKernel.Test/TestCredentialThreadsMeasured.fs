@@ -491,7 +491,7 @@ module TestCredentialThreadsMeasured =
             ParkedSyscall.PipeRead
                 {
                     Reader = SleepTarget.Waiting (description, 3)
-                    Buffer = UserBuffer.Mapped ()
+                    Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                     Count = 1
                 }
         | "accept" ->

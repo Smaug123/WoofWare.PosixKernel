@@ -176,7 +176,7 @@ module TestCallHolds =
                 ParkedSyscall.PipeRead
                     {
                         Reader = SleepTarget.Waiting (id, fd)
-                        Buffer = UserBuffer.Mapped ()
+                        Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                         Count = 4
                     },
                 [ id ]
@@ -190,7 +190,7 @@ module TestCallHolds =
                 ParkedSyscall.PipeWrite
                     {
                         Writer = SleepTarget.Waiting (id, fd)
-                        Buffer = UserBuffer.Mapped ()
+                        Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                         Count = 10
                         Written = 0
                         ReadsSeen = 0L

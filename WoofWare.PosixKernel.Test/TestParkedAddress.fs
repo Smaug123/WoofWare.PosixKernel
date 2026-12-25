@@ -76,7 +76,8 @@ module TestParkedAddress =
             match UnixReadWrite.tryRead (Callers.leader system) client (UserBuffer.Mapped token) 100UL system with
             | Ok (ReadOutcome.WouldBlock _, system) ->
                 match Lone.parkedIn 0 system with
-                | Some (ParkedSyscall.ConnectionRead read) -> read.Buffer = UserBuffer.Mapped token
+                | Some (ParkedSyscall.ConnectionRead read) ->
+                    read.Buffer = TransferBuffer.Single (UserBuffer.Mapped token)
                 | other -> failwith $"the read is parked as %A{other}"
             | other -> failwith $"the read did not sleep: %A{other}"
 
@@ -98,7 +99,8 @@ module TestParkedAddress =
             match UnixSystem.tryStep (Callers.leader system) call system with
             | Ok (SteppedCall.Write (ProcessFate.Continues (WriteOutcome.WouldBlock _, system), _)) ->
                 match Lone.parkedIn 0 system with
-                | Some (ParkedSyscall.ConnectionWrite write) -> write.Buffer = UserBuffer.Mapped token
+                | Some (ParkedSyscall.ConnectionWrite write) ->
+                    write.Buffer = TransferBuffer.Single (UserBuffer.Mapped token)
                 | other -> failwith $"the write is parked as %A{other}"
             | other -> failwith $"the write did not sleep: %A{other}"
 
@@ -229,7 +231,7 @@ module TestParkedAddress =
 
     /// A Linux `sendmsg` sends one call's worth of its iovecs' bytes at most,
     /// so an iovec wholly past that is never read: its storage, opaque here,
-    /// neither stops the copy nor is the buffer the call sleeps holding.
+    /// does not stop the copy, and the call sleeps holding none of its bytes.
     [<Test>]
     let ``a sendmsg past one call's worth reads nothing of the iovecs beyond it`` () : unit =
         let client, _, system = connected ()
@@ -281,11 +283,93 @@ module TestParkedAddress =
         match UnixReadWrite.sendmsgWithBytes bytes paused with
         | ProcessFate.Continues (WriteOutcome.WouldBlock _, system) ->
             match Lone.parkedIn 0 system with
-            | Some (ParkedSyscall.ConnectionWrite write) -> write.Buffer |> shouldEqual (UserBuffer.Mapped "big")
+            | Some (ParkedSyscall.ConnectionWrite write) ->
+                write.Buffer
+                |> shouldEqual (
+                    TransferBuffer.Vectors
+                        [
+                            {
+                                VectorBase = UserBuffer.Mapped "big"
+                                VectorLength = uint64 write.Count
+                            }
+                            {
+                                VectorBase = UserBuffer.Opaque
+                                VectorLength = 0UL
+                            }
+                        ]
+                )
             | other -> failwith $"the sendmsg is parked as %A{other}"
 
             UnixSystem.checkInvariants system |> shouldEqual []
         | other -> failwith $"the sendmsg did not sleep: %A{other}"
+
+    /// A `sendmsg` reads an iovec only once it has room for its bytes, so one
+    /// that is not mapped, past those there is room for now, does not stop the
+    /// call: it sends the bytes before it, and sleeps holding it.
+    [<Test>]
+    let ``a sendmsg with no room for an unmapped iovec sends those before it and sleeps`` () : unit =
+        let client, accepted, system = connected ()
+        let chunk = ImmutableArray.Create<byte> (Array.zeroCreate<byte> (16 * 1024 * 1024))
+
+        let message : SentMessage<string> =
+            {
+                SentName = CopiedArgument.Unmapped 0UL
+                SentNameLength = 0u
+                SentVectors =
+                    CopiedArgument.Readable (
+                        "iovecs",
+                        ImmutableArray.Create (
+                            {
+                                SentBase = CopiedArgument.Readable ("mapped", chunk)
+                                SentLength = uint64 chunk.Length
+                            },
+                            {
+                                SentBase = CopiedArgument.Unmapped 0x1000UL
+                                SentLength = 1UL
+                            }
+                        )
+                    )
+                SentVectorCount = 2UL
+                SentControl = CopiedArgument.Unmapped 0UL
+                SentControlLength = 0UL
+            }
+
+        let asleep =
+            match
+                UnixSystem.tryStep
+                    (Callers.leader system)
+                    (Syscall.SendMsg (client, CopiedArgument.Readable ("header", message), 0))
+                    system
+            with
+            | Ok (SteppedCall.SendMsg (ProcessFate.Continues (WriteOutcome.WouldBlock _, system))) -> system
+            | other -> failwith $"the sendmsg did not sleep: %A{other}"
+
+        UnixSystem.checkInvariants asleep |> shouldEqual []
+
+        // Woken with room again and again, it sends the mapped iovec's bytes,
+        // and is refused only once the next byte is the unmapped one's.
+        let rec finish (system : UnixSystem<int, string, string>) : int =
+            let written =
+                match Lone.parkedIn 0 system with
+                | Some (ParkedSyscall.ConnectionWrite write) -> write.Written
+                | other -> failwith $"the sendmsg is parked as %A{other}"
+
+            let system = drainedAndWoken accepted system
+
+            match UnixReadWrite.tryFinishSendMsg (Callers.leader system) system with
+            | Ok (CallProgress.NeedsCopyIn paused) ->
+                let bytes =
+                    PausedSendMsgBytes.copyRanges paused
+                    |> Seq.map (fun (_, range) -> ImmutableArray.Create (chunk, range.FirstByte, range.ByteCount))
+                    |> ImmutableArray.CreateRange
+
+                match UnixReadWrite.sendmsgWithBytes bytes paused with
+                | ProcessFate.Continues (WriteOutcome.WouldBlock _, system) -> finish system
+                | other -> failwith $"resuming the sendmsg: %A{other}"
+            | Error (SendRefusal.Resumed (WriteRefusal.ConnectionFault _)) -> written
+            | other -> failwith $"finishing the sendmsg: %A{other}"
+
+        finish asleep |> shouldBeGreaterThan 0
 
     /// A token unequal to itself, a NaN, is still the one a sleeping
     /// `sendmsg` holds: the park is no defect.

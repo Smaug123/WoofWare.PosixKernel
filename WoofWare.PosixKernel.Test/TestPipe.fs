@@ -576,7 +576,7 @@ module TestPipe =
                         let parked =
                             {
                                 Writer = SleepTarget.Waiting (writer, fd)
-                                Buffer = userBuffer
+                                Buffer = TransferBuffer.Single userBuffer
                                 Count = count
                                 Written = takes
                                 ReadsSeen = reads
@@ -682,7 +682,7 @@ module TestPipe =
                                         FileDescriptorRegistry.tryFindId fd (Lone.fileDescriptors system) |> Option.get,
                                         fd
                                     )
-                                Buffer = buffer
+                                Buffer = TransferBuffer.Single buffer
                                 Count = count
                             }
 

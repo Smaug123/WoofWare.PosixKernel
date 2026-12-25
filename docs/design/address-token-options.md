@@ -84,6 +84,8 @@ These are the places a pointer must flow, whichever option is chosen:
    - The woken-`write` and woken-`send` paths ask the same way, so that `finish` never needs the call's arguments again for any connection write.
 3. **Release**, then PawPrint's `SystemNative_SendMessage`.
 
+*Since 2026-12-25 every park of a call that moves bytes holds a `TransferBuffer`: one buffer, or the iovecs. `sendmsg`'s iovecs are in its park's `Buffer`, and `TcpSendCall.SendMsg` no longer carries them.*
+
 `readv`, `writev` and `recvmsg` follow stage 2's pattern when they are modelled. A one-buffer park (a read, `accept`'s address, `nanosleep`'s `rem`) already holds its `UserBuffer`, so it holds the token from stage 1 on. Whether its finishing call should stop asking for the arguments again is a question for each park, after stage 2.
 
 ## 4. Decided

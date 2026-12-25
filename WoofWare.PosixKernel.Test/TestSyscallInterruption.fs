@@ -818,13 +818,13 @@ module TestSyscallInterruption =
             ParkedSyscall.PipeRead
                 {
                     Reader = waiting
-                    Buffer = UserBuffer.Mapped ()
+                    Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                     Count = 1
                 }
             ParkedSyscall.PipeWrite
                 {
                     Writer = waiting
-                    Buffer = UserBuffer.Mapped ()
+                    Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                     Count = 1
                     Written = 0
                     ReadsSeen = 0L
@@ -832,14 +832,14 @@ module TestSyscallInterruption =
             ParkedSyscall.ConnectionRead
                 {
                     Socket = waiting
-                    Buffer = UserBuffer.Mapped ()
+                    Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                     Count = 1
                     Call = TcpReceiveCall.Read
                 }
             ParkedSyscall.ConnectionWrite
                 {
                     Socket = waiting
-                    Buffer = UserBuffer.Mapped ()
+                    Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                     Count = 1
                     Written = 0
                     Call = TcpSendCall.Write
@@ -885,7 +885,7 @@ module TestSyscallInterruption =
             ParkedSyscall.DatagramReceive
                 {
                     ParkedDatagramReceive.Socket = SleepTarget.Waiting (description, 0)
-                    Buffer = UserBuffer.Mapped ()
+                    Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                     Count = 16
                     Call = ParkedDatagramReceiveCall.Receive false
                 }
