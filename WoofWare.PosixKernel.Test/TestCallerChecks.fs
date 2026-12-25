@@ -348,6 +348,9 @@ module TestCallerChecks =
             running
                 "UnixReadWrite.copyFileRange"
                 (fun caller system -> UnixReadWrite.copyFileRange caller 0 1 0UL 0 system |> ignore)
+            running
+                "UnixReadWrite.sendfile"
+                (fun caller system -> UnixReadWrite.sendfile caller 1 0 0L 0L system |> ignore)
             finishing
                 "UnixReadWrite.finishRead"
                 pipeReader

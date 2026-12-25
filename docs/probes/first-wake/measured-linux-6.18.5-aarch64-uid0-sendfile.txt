@@ -1,0 +1,133 @@
+# Linux 6.18.5 aarch64, uid 0
+linux call=sendfile sleepers=1 order=own,signal trial=0 first-at=9ms woken-by=39ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=own,signal trial=1 first-at=9ms woken-by=39ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=own,signal trial=2 first-at=6ms woken-by=37ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=own,signal trial=3 first-at=8ms woken-by=38ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=own,signal trial=4 first-at=9ms woken-by=39ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=own,signal trial=5 first-at=9ms woken-by=39ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=own,signal trial=6 first-at=7ms woken-by=37ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=own,signal trial=7 first-at=9ms woken-by=39ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=own,signal trial=8 first-at=7ms woken-by=37ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=own,signal trial=9 first-at=9ms woken-by=39ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=own,signal summary held=10/10 [front=EINTR,none,0]x10 unheld:
+linux call=sendfile sleepers=1 order=signal,own trial=0 first-at=7ms woken-by=7ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,own trial=1 first-at=7ms woken-by=7ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,own trial=2 first-at=8ms woken-by=8ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,own trial=3 first-at=9ms woken-by=9ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,own trial=4 first-at=9ms woken-by=9ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,own trial=5 first-at=7ms woken-by=7ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,own trial=6 first-at=8ms woken-by=8ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,own trial=7 first-at=6ms woken-by=6ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,own trial=8 first-at=8ms woken-by=8ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,own trial=9 first-at=7ms woken-by=7ms woken=1 held=1 front=EINTR,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,own summary held=10/10 [front=EINTR,none,0]x10 unheld:
+linux call=sendfile sleepers=1 order=close,signal trial=0 first-at=7ms woken-by=8ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=close,signal trial=1 first-at=7ms woken-by=8ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=close,signal trial=2 first-at=9ms woken-by=9ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=close,signal trial=3 first-at=5ms woken-by=5ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=close,signal trial=4 first-at=7ms woken-by=7ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=close,signal trial=5 first-at=9ms woken-by=9ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=close,signal trial=6 first-at=8ms woken-by=8ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=close,signal trial=7 first-at=6ms woken-by=6ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=close,signal trial=8 first-at=5ms woken-by=5ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=close,signal trial=9 first-at=6ms woken-by=6ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=close,signal summary held=10/10 [front=ECONNRESET,none,0]x10 unheld:
+linux call=sendfile sleepers=1 order=signal,close trial=0 first-at=9ms woken-by=9ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,close trial=1 first-at=7ms woken-by=7ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,close trial=2 first-at=9ms woken-by=9ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,close trial=3 first-at=7ms woken-by=7ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,close trial=4 first-at=6ms woken-by=6ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,close trial=5 first-at=9ms woken-by=9ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,close trial=6 first-at=7ms woken-by=7ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,close trial=7 first-at=9ms woken-by=9ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,close trial=8 first-at=7ms woken-by=7ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,close trial=9 first-at=7ms woken-by=7ms woken=1 held=1 front=ECONNRESET,none,0 h1=1
+linux call=sendfile sleepers=1 order=signal,close summary held=10/10 [front=ECONNRESET,none,0]x10 unheld:
+linux call=sendfile sleepers=1 order=shut,signal trial=0 first-at=7ms woken-by=7ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=shut,signal trial=1 first-at=6ms woken-by=6ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=shut,signal trial=2 first-at=7ms woken-by=7ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=shut,signal trial=3 first-at=5ms woken-by=5ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=shut,signal trial=4 first-at=7ms woken-by=7ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=shut,signal trial=5 first-at=6ms woken-by=6ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=shut,signal trial=6 first-at=7ms woken-by=7ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=shut,signal trial=7 first-at=7ms woken-by=7ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=shut,signal trial=8 first-at=9ms woken-by=9ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=shut,signal trial=9 first-at=6ms woken-by=6ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=shut,signal summary held=10/10 [front=EPIPE,none!,0]x10 unheld:
+linux call=sendfile sleepers=1 order=signal,shut trial=0 first-at=7ms woken-by=7ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=signal,shut trial=1 first-at=7ms woken-by=7ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=signal,shut trial=2 first-at=9ms woken-by=9ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=signal,shut trial=3 first-at=7ms woken-by=7ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=signal,shut trial=4 first-at=7ms woken-by=7ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=signal,shut trial=5 first-at=7ms woken-by=7ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=signal,shut trial=6 first-at=6ms woken-by=6ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=signal,shut trial=7 first-at=7ms woken-by=7ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=signal,shut trial=8 first-at=6ms woken-by=6ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=signal,shut trial=9 first-at=5ms woken-by=5ms woken=1 held=1 front=EPIPE,none!,0 h1=1
+linux call=sendfile sleepers=1 order=signal,shut summary held=10/10 [front=EPIPE,none!,0]x10 unheld:
+linux call=sendfile-part sleepers=1 order=own,signal trial=0 first-at=147ms woken-by=177ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=own,signal trial=1 first-at=154ms woken-by=185ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=own,signal trial=2 first-at=159ms woken-by=189ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=own,signal trial=3 first-at=156ms woken-by=187ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=own,signal trial=4 first-at=157ms woken-by=187ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=own,signal trial=5 first-at=152ms woken-by=182ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=own,signal trial=6 first-at=154ms woken-by=184ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=own,signal trial=7 first-at=153ms woken-by=184ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=own,signal trial=8 first-at=155ms woken-by=186ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=own,signal trial=9 first-at=145ms woken-by=176ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=own,signal summary held=10/10 [front=0,same,0]x10 unheld:
+linux call=sendfile-part sleepers=1 order=signal,own trial=0 first-at=160ms woken-by=160ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,own trial=1 first-at=146ms woken-by=146ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,own trial=2 first-at=149ms woken-by=149ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,own trial=3 first-at=153ms woken-by=153ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,own trial=4 first-at=158ms woken-by=158ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,own trial=5 first-at=152ms woken-by=152ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,own trial=6 first-at=153ms woken-by=153ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,own trial=7 first-at=152ms woken-by=152ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,own trial=8 first-at=145ms woken-by=145ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,own trial=9 first-at=159ms woken-by=159ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,own summary held=10/10 [front=0,same,0]x10 unheld:
+linux call=sendfile-part sleepers=1 order=close,signal trial=0 first-at=160ms woken-by=160ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=close,signal trial=1 first-at=151ms woken-by=151ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=close,signal trial=2 first-at=155ms woken-by=155ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=close,signal trial=3 first-at=150ms woken-by=150ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=close,signal trial=4 first-at=148ms woken-by=148ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=close,signal trial=5 first-at=149ms woken-by=149ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=close,signal trial=6 first-at=161ms woken-by=161ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=close,signal trial=7 first-at=149ms woken-by=149ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=close,signal trial=8 first-at=152ms woken-by=152ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=close,signal trial=9 first-at=161ms woken-by=161ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=close,signal summary held=10/10 [front=0,same,ECONNRESET]x10 unheld:
+linux call=sendfile-part sleepers=1 order=signal,close trial=0 first-at=141ms woken-by=141ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=signal,close trial=1 first-at=147ms woken-by=147ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=signal,close trial=2 first-at=162ms woken-by=162ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=signal,close trial=3 first-at=148ms woken-by=148ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=signal,close trial=4 first-at=151ms woken-by=151ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=signal,close trial=5 first-at=153ms woken-by=153ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=signal,close trial=6 first-at=153ms woken-by=153ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=signal,close trial=7 first-at=154ms woken-by=154ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=signal,close trial=8 first-at=144ms woken-by=144ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=signal,close trial=9 first-at=146ms woken-by=146ms woken=1 held=1 front=0,same,ECONNRESET h1=1
+linux call=sendfile-part sleepers=1 order=signal,close summary held=10/10 [front=0,same,ECONNRESET]x10 unheld:
+linux call=sendfile-part sleepers=1 order=shut,signal trial=0 first-at=159ms woken-by=159ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=shut,signal trial=1 first-at=154ms woken-by=154ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=shut,signal trial=2 first-at=148ms woken-by=148ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=shut,signal trial=3 first-at=157ms woken-by=157ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=shut,signal trial=4 first-at=155ms woken-by=155ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=shut,signal trial=5 first-at=149ms woken-by=149ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=shut,signal trial=6 first-at=148ms woken-by=148ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=shut,signal trial=7 first-at=167ms woken-by=167ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=shut,signal trial=8 first-at=155ms woken-by=155ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=shut,signal trial=9 first-at=151ms woken-by=151ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=shut,signal summary held=10/10 [front=0,same,0]x10 unheld:
+linux call=sendfile-part sleepers=1 order=signal,shut trial=0 first-at=144ms woken-by=144ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,shut trial=1 first-at=158ms woken-by=158ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,shut trial=2 first-at=170ms woken-by=170ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,shut trial=3 first-at=152ms woken-by=152ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,shut trial=4 first-at=155ms woken-by=155ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,shut trial=5 first-at=164ms woken-by=164ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,shut trial=6 first-at=163ms woken-by=163ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,shut trial=7 first-at=149ms woken-by=149ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,shut trial=8 first-at=143ms woken-by=143ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,shut trial=9 first-at=158ms woken-by=158ms woken=1 held=1 front=0,same,0 h1=1
+linux call=sendfile-part sleepers=1 order=signal,shut summary held=10/10 [front=0,same,0]x10 unheld:

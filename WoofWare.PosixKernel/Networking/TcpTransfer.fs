@@ -713,16 +713,11 @@ module internal TcpTransfer =
             elif space >= int64 darwinSendLowWater then Some (int space)
             else None
 
-    /// The room a write by `writer`, whose end may still send, has: the free
-    /// space in its send buffer, and in the peer's receive buffer while the
-    /// peer is there to drain it.
-    let private writeSpace (context : string) (writer : ConnectionEnd) (transfer : TcpTransfer) : int64 =
+    /// The free space in `writer`'s send buffer, and in the peer's receive
+    /// buffer while the peer is there to drain it.
+    let private roomTowardsPeer (context : string) (writer : ConnectionEnd) (transfer : TcpTransfer) : int64 =
         let peer = otherEnd writer
         let outbound = towards peer transfer
-
-        if sendShut writer transfer then
-            failwith
-                $"TcpTransfer.%s{context}: the %A{writer} end has shut its send side, but it is still writing (this is a bug in this library)."
 
         match outbound.Receiver with
         // A peer that answers an arrival with a reset acknowledges nothing,
@@ -736,6 +731,19 @@ module internal TcpTransfer =
         | TcpEndState.Reset _ ->
             failwith
                 $"TcpTransfer.%s{context}: the %A{writer} end's peer was reset while the %A{writer} end was not, which TcpTransfer.violations forbids (this is a bug in this library)."
+
+    /// The room a write by `writer`, whose end may still send, has.
+    let private writeSpace (context : string) (writer : ConnectionEnd) (transfer : TcpTransfer) : int64 =
+        if sendShut writer transfer then
+            failwith
+                $"TcpTransfer.%s{context}: the %A{writer} end has shut its send side, but it is still writing (this is a bug in this library)."
+
+        roomTowardsPeer context writer transfer
+
+    /// Whether `writer`'s buffers have no room for a single byte, whether or
+    /// not its end may still send. No reset may have reached `writer`.
+    let sendFull (writer : ConnectionEnd) (transfer : TcpTransfer) : bool =
+        roomTowardsPeer "sendFull" writer transfer <= 0L
 
     /// Whether a read by `receiver`, asleep because nothing was there to
     /// answer it, has an answer now: bytes have arrived, or its receive side

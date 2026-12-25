@@ -523,6 +523,7 @@ module TestUnixWait =
         | ParkedSyscall.KqueuePoll _
         | ParkedSyscall.ConnectionRead _
         | ParkedSyscall.ConnectionWrite _
+        | ParkedSyscall.SendFile _
         | ParkedSyscall.SigSuspend
         | ParkedSyscall.Sleep _
         | ParkedSyscall.SignalWait _
@@ -674,6 +675,17 @@ module TestUnixWait =
                         Count = 2
                         Written = 1
                         Call = TcpSendCall.Write
+                    }
+
+                ParkedSyscall.SendFile
+                    {
+                        Output = target (SocketId 0L)
+                        Source = description
+                        SourceDescriptor = 3
+                        SourceOffset = 0L
+                        Asked = 2L
+                        ToSend = 2
+                        Sent = 1
                     }
 
             ParkedSyscall.SigSuspend

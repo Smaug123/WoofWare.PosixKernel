@@ -122,6 +122,8 @@ module internal FinishOracle =
             | Ok (_, Ok (ProcessFate.ProcessEnded _))
             | Ok (_, Error _)
             | Error _ -> None
+        | FinishedCall.SendFile (ProcessFate.Continues (_, system)) -> Some system
+        | FinishedCall.SendFile (ProcessFate.ProcessEnded _)
         | FinishedCall.Sleep _
         | FinishedCall.FifoOpen _
         | FinishedCall.Select _
@@ -509,6 +511,33 @@ module internal FinishOracle =
                     (family |> Result.map writeSeen)
                     sameWrite
                     writeLabel
+            | ParkedSyscall.SendFile _ ->
+                held
+                    caller
+                    kind
+                    finished
+                    (fun finished ->
+                        match finished with
+                        | FinishedCall.SendFile fate -> Some fate
+                        | _ -> None
+                    )
+                    (fun refusal ->
+                        match refusal with
+                        | FinishRefusal.SendFile refusal -> Some refusal
+                        | _ -> None
+                    )
+                    (UnixReadWrite.tryFinishSendFile caller system)
+                    (fun fate familyFate ->
+                        if fate = familyFate then
+                            None
+                        else
+                            Some $"came to %A{fate}, where the family's function came to %A{familyFate}"
+                    )
+                    (fun fate ->
+                        match fate with
+                        | ProcessFate.ProcessEnded _ -> "ProcessEnded"
+                        | ProcessFate.Continues (outcome, _) -> UnionCaseName.ofValue outcome
+                    )
             | ParkedSyscall.SigSuspend ->
                 held
                     caller

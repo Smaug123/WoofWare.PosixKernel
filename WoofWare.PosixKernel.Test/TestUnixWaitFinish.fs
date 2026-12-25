@@ -40,6 +40,7 @@ module TestUnixWaitFinish =
         | Accept
         | ConnectionRead
         | ConnectionWrite
+        | SendFile
         | InotifyRead
         | SigSuspend
         | Pause
@@ -57,6 +58,7 @@ module TestUnixWaitFinish =
                 Sleep.Accept
                 Sleep.ConnectionRead
                 Sleep.ConnectionWrite
+                Sleep.SendFile
                 Sleep.SigSuspend
                 Sleep.Pause
                 Sleep.DatagramReceive
@@ -505,6 +507,24 @@ module TestUnixWaitFinish =
             with
             | Ok (WriteStep.WouldBlock (_, system)) -> world (Some client) (Some server) system
             | other -> failwith $"expected the TCP write to sleep, got %A{other}"
+        | Sleep.SendFile ->
+            let client, server, system = tcpPair system
+            let system = fill client system
+
+            let flags =
+                OpenFlagWords.bitOf (UnixSystem.platform system) OpenFlagBit.Create ||| 2
+
+            let file, system =
+                match OpenOutcomes.openPath (PathArg.ofText "/sent") flags 0o644 system with
+                | Ok (DescriptorAnswer.Returned fd, system) -> fd, returned system
+                | other -> failwith $"open: %A{other}"
+
+            let system = leaderWrite file 5000 system
+
+            match UnixReadWrite.trySendFile (s system) client file 0L 5000L system with
+            | Ok (ProcessFate.Continues (SendFileOutcome.WouldBlock _, system)) ->
+                world (Some client) (Some server) system
+            | other -> failwith $"expected the sendfile to sleep, got %A{other}"
         | Sleep.InotifyRead ->
             let fd, system =
                 match UnixInotify.inotifyInit1 (Callers.leader system) 0 system with
@@ -655,6 +675,9 @@ module TestUnixWaitFinish =
         | Ok (FinishedCall.InotifyRead (outcome, after)) ->
             answered (UnionCaseName.ofValue outcome = "WouldBlock") after
         | Ok (FinishedCall.SigSuspend (outcome, after)) -> answered (UnionCaseName.ofValue outcome = "WouldBlock") after
+        | Ok (FinishedCall.SendFile (ProcessFate.ProcessEnded _)) -> None
+        | Ok (FinishedCall.SendFile (ProcessFate.Continues (outcome, after))) ->
+            answered (UnionCaseName.ofValue outcome = "WouldBlock") after
         | Ok (FinishedCall.Futex (outcome, after)) -> answered (UnionCaseName.ofValue outcome = "WouldBlock") after
         | Ok (FinishedCall.DatagramReceive (FinishedDatagramReceive.Read (outcome, after))) ->
             answered (UnionCaseName.ofValue outcome = "WouldBlock") after
@@ -696,7 +719,8 @@ module TestUnixWaitFinish =
                 | Sleep.PipeRead, Some w
                 | Sleep.Poll, Some w -> withSystem (leaderWrite w 1 system)
                 | Sleep.PipeWrite, Some r
-                | Sleep.ConnectionWrite, Some r -> withSystem (leaderRead r system)
+                | Sleep.ConnectionWrite, Some r
+                | Sleep.SendFile, Some r -> withSystem (leaderRead r system)
                 | Sleep.ConnectionRead, Some server -> withSystem (leaderWrite server 100 system)
                 | Sleep.Flock, Some holder ->
                     match UnixDescriptor.flock leader holder 8 system with
@@ -755,6 +779,7 @@ module TestUnixWaitFinish =
                 | Sleep.Poll, None
                 | Sleep.PipeWrite, None
                 | Sleep.ConnectionWrite, None
+                | Sleep.SendFile, None
                 | Sleep.ConnectionRead, None
                 | Sleep.Flock, None -> Some world
             | Event.Signal ->
@@ -858,7 +883,7 @@ module TestUnixWaitFinish =
     [<Test>]
     let ``finish answers what each woken call's own finishing function answers`` () : unit =
         let coverage =
-            CoverageSample.check (Config.QuickThrowOnFailure.WithMaxTest 600) (Arb.fromGen caseGen) property
+            CoverageSample.check (Config.QuickThrowOnFailure.WithMaxTest 650) (Arb.fromGen caseGen) property
 
         let interrupted (outcome : string) : bool = outcome = "Interrupted"
 
@@ -881,6 +906,7 @@ module TestUnixWaitFinish =
                 "KqueuePoll", 9, Some 14
                 "PipeRead", 13, Some 70
                 "PipeWrite", 15, Some 47
+                "SendFile", 10, Some 20
                 "Poll", 3, Some 16
                 // A `sigsuspend` or `pause` ends only as an interruption.
                 "SigSuspend", 78, None

@@ -146,6 +146,11 @@ module SyscallInterruption =
         | ParkedSyscall.PipeWrite _
         | ParkedSyscall.ConnectionRead _
         | ParkedSyscall.ConnectionWrite _ -> SignalRestartRule.RestartsUnderSaRestart
+        // Measured on Linux 6.18.5 and Darwin 27.3.0 (`docs/probes/sendfile`,
+        // the A rows), of a `sendfile` that had sent nothing; and on Darwin of
+        // one that had sent some, where Linux's returns their count, which its
+        // finishing call answers before it asks this.
+        | ParkedSyscall.SendFile _ -> SignalRestartRule.RestartsUnderSaRestart
         // Measured on Linux 6.18.5 (`inotify-probe.c` section B): a read of an
         // inotify instance with no record returned EINTR without SA_RESTART,
         // and went on sleeping with it to return the next record.
@@ -433,12 +438,14 @@ module SyscallInterruption =
             | FutexTimeout.Unbounded -> UnhandledInterruption.Ends InterruptedCall.Restarts
             | FutexTimeout.Until _ -> UnhandledInterruption.RestartsWithRemainingTime
         // A park the flavour never makes, the reserved parks, and a datagram
-        // receive, which `disposition-before-return` did not measure.
+        // receive and a sendfile, which `disposition-before-return` did not
+        // measure.
         | SimulatedUnixFlavour.Darwin, ParkedSyscall.InotifyRead _
         | SimulatedUnixFlavour.Darwin, ParkedSyscall.Poll _
         | SimulatedUnixFlavour.Darwin, ParkedSyscall.EpollWait _
         | SimulatedUnixFlavour.Linux, ParkedSyscall.KqueuePoll _
         | SimulatedUnixFlavour.Linux, ParkedSyscall.Kevent _
+        | _, ParkedSyscall.SendFile _
         | _, ParkedSyscall.Sleep _
         | _, ParkedSyscall.FifoOpen _
         | _, ParkedSyscall.Select _
@@ -456,10 +463,14 @@ module SyscallInterruption =
     /// A futex wait reads the word at its address again (measured on Linux
     /// 6.18.5, `docs/probes/futex`: a word changed while the wait slept made
     /// its restart answer `EAGAIN`, after a handler under `SA_RESTART` and
-    /// after a stop alike).
+    /// after a stop alike). A Darwin `sendfile` reads its count again, from the
+    /// cell its interruption stored in (measured on Darwin 27.3.0,
+    /// `docs/probes/sendfile`: one restarted having sent some sent as many
+    /// again, from its first offset).
     let private restartRereadsCallerMemory (parked : ParkedSyscall<'Address>) : bool =
         match parked with
-        | ParkedSyscall.Futex _ -> true
+        | ParkedSyscall.Futex _
+        | ParkedSyscall.SendFile _ -> true
         | ParkedSyscall.EpollWait _
         | ParkedSyscall.Kevent _
         | ParkedSyscall.Flock _

@@ -342,6 +342,12 @@ type internal CloseRefusal<'Thread> =
     /// Any descriptor onto an open file description that `thread` is parked on
     /// an `flock` of, under the Darwin flavour.
     | DarwinFlockedDescriptorWithWaiter of description : OpenFileDescriptionId * thread : 'Thread
+    /// Under Darwin, the descriptor `thread` was asleep in a `sendfile(2)`
+    /// from, which names `description`.
+    ///
+    /// Refused because Darwin's close of it does not return until the
+    /// `sendfile` has, and this kernel has no close that sleeps.
+    | DarwinSendFileSource of description : OpenFileDescriptionId * thread : 'Thread
     /// The descriptor `fd`, which `thread` is parked in a Linux-flavoured
     /// `poll(2)` watching.
     ///
@@ -396,6 +402,8 @@ module internal CloseRefusal =
         match refusal with
         | CloseRefusal.DarwinFlockedDescriptorWithWaiter (description, thread) ->
             $"the descriptor names open file description %O{description}, and thread %O{thread} is parked on an `flock` of it. Measured on Darwin (open-file-references.c section D), closing the descriptor the flock was entered through does not return until the flock has, whether or not a dup keeps the description: the close blocks until the lock is granted or a signal ends the flock. This kernel models no close that sleeps, nor which descriptor a call was entered through."
+        | CloseRefusal.DarwinSendFileSource (description, thread) ->
+            $"thread %O{thread} is asleep in a sendfile(2) from this descriptor, which names open file description %O{description}. Measured on Darwin (docs/probes/sendfile, the closes-input rows), closing it does not return until the sendfile has, and this kernel models no close that sleeps."
         | CloseRefusal.PolledDescriptor (fd, thread) ->
             $"thread %O{thread} is parked in a poll(2) watching fd %d{fd}. Measured on Linux (poll-timeout.c), the sleeping poll keeps the file it found: the close does not wake it, the closed file can still wake it (a datagram sent to a closed UDP socket's address did), and when it wakes it looks the number up again, answering POLLNVAL if the number is free and the new file's readiness if another open took the number. This kernel keeps the file alive, but a poll woken by that file and finding nothing under the number sleeps again until the file's next wake-up, an edge, where this kernel's wake conditions are levels: the poll would be woken again at once, for ever."
         | CloseRefusal.DarwinWokenTransfer (description, thread) ->
@@ -411,6 +419,7 @@ module internal CloseRefusal =
         match refusal with
         | CloseRefusal.Release inner -> DescriptionReleaseRefusal.kind inner
         | CloseRefusal.DarwinFlockedDescriptorWithWaiter _ -> RefusalKind.Unmodelled
+        | CloseRefusal.DarwinSendFileSource _ -> RefusalKind.Unmodelled
         | CloseRefusal.PolledDescriptor _ -> RefusalKind.Unmodelled
         | CloseRefusal.DarwinWokenTransfer _ -> RefusalKind.Unmodelled
         | CloseRefusal.DarwinEndedWriteSignal (_, inner) -> EndedWriteSignalRefusal.kind inner
@@ -2702,6 +2711,7 @@ module UnixDescriptor =
                    | ParkedSyscall.Accept accept -> enteredHere accept.Listener
                    | ParkedSyscall.ConnectionRead read -> enteredHere read.Socket
                    | ParkedSyscall.ConnectionWrite write -> enteredHere write.Socket
+                   | ParkedSyscall.SendFile send -> enteredHere send.Output
                    | ParkedSyscall.DatagramReceive receive -> enteredHere receive.Socket
                    // Reserved: nothing parks a thread in it yet. A Darwin select
                    // through the descriptor closed drains a socket too
@@ -2799,6 +2809,32 @@ module UnixDescriptor =
                             None
                         else
                             Some (CloseRefusal.DarwinWokenTransfer (closingId, thread))
+                    | ParkedSyscall.SendFile {
+                                                 Output = SleepTarget.Waiting _
+                                                 Source = source
+                                                 SourceDescriptor = sourceFd
+                                             } when source = closingId && sourceFd = fd ->
+                        Some (CloseRefusal.DarwinSendFileSource (closingId, thread))
+                    | ParkedSyscall.SendFile send when drainedHere send.Output ->
+                        // Measured (`docs/probes/sendfile`, the "closes"
+                        // rows): the drain ends the call with EBADF, as above.
+                        // A signal that woke it and has gone since races the
+                        // close too, though the park's condition no longer says.
+                        let wokenBySignal =
+                            match UnixThreadTable.parkOf thread system.Threads with
+                            | Some {
+                                       State = ParkState.Woken fired
+                                   } -> Set.contains WakePrimitive.SignalDeliverable fired
+                            | Some _
+                            | None -> false
+
+                        if
+                            not wokenBySignal
+                            && Set.isEmpty (WakeCondition.satisfied thread (WakeCondition.ofPark parked) reading)
+                        then
+                            None
+                        else
+                            Some (CloseRefusal.DarwinWokenTransfer (closingId, thread))
                     | ParkedSyscall.DatagramReceive receive when drainedHere receive.Socket ->
                         // Measured (`udp-sleepers.c` V11, V12): the drain ends
                         // the receive with EBADF, as above.
@@ -2813,6 +2849,7 @@ module UnixDescriptor =
                     | ParkedSyscall.PipeWrite _
                     | ParkedSyscall.ConnectionRead _
                     | ParkedSyscall.ConnectionWrite _
+                    | ParkedSyscall.SendFile _
                     | ParkedSyscall.Flock _
                     | ParkedSyscall.Poll _
                     | ParkedSyscall.SigSuspend
@@ -2873,7 +2910,8 @@ module UnixDescriptor =
                 | ParkedSyscall.FifoOpen _
                 | ParkedSyscall.InotifyRead _
                 | ParkedSyscall.ConnectionRead _
-                | ParkedSyscall.ConnectionWrite _ -> None
+                | ParkedSyscall.ConnectionWrite _
+                | ParkedSyscall.SendFile _ -> None
             )
 
         match pollRefusal with
@@ -2941,6 +2979,13 @@ module UnixDescriptor =
                             Socket = SleepTarget.EndedByClose (socketOfClosing ())
                         }
                 )
+            | ParkedSyscall.SendFile send when drainedHere send.Output ->
+                Some (
+                    ParkedSyscall.SendFile
+                        { send with
+                            Output = SleepTarget.EndedByClose (socketOfClosing ())
+                        }
+                )
             | ParkedSyscall.DatagramReceive receive when drainedHere receive.Socket ->
                 Some (
                     ParkedSyscall.DatagramReceive
@@ -2953,6 +2998,7 @@ module UnixDescriptor =
             | ParkedSyscall.PipeWrite _
             | ParkedSyscall.ConnectionRead _
             | ParkedSyscall.ConnectionWrite _
+            | ParkedSyscall.SendFile _
             | ParkedSyscall.EpollWait _
             | ParkedSyscall.Kevent _
             | ParkedSyscall.Flock _
@@ -3111,6 +3157,9 @@ module UnixDescriptor =
                             | TcpSendCall.Send _
                             | TcpSendCall.SendMsg _ -> false
                         )
+                    // Measured (`docs/probes/sendfile`, the L row): one marks
+                    // nothing.
+                    | ParkedSyscall.SendFile _
                     | ParkedSyscall.ConnectionRead _
                     | ParkedSyscall.PipeRead _
                     | ParkedSyscall.Accept _
@@ -3232,7 +3281,8 @@ module UnixDescriptor =
                         | ParkedSyscall.FifoOpen _
                         | ParkedSyscall.InotifyRead _
                         | ParkedSyscall.ConnectionRead _
-                        | ParkedSyscall.ConnectionWrite _ -> false
+                        | ParkedSyscall.ConnectionWrite _
+                        | ParkedSyscall.SendFile _ -> false
                     )
 
                 if enteredHere then

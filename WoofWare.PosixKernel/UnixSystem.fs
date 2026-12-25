@@ -112,6 +112,7 @@ type internal SyscallRefusal<'Thread, 'Address> =
     | SetRecordLock of RecordLockRefusal
     | FAllocate of AllocationRefusal
     | Preallocate of AllocationRefusal
+    | SendFile of SendFileRefusal
     | Spawn of SpawnRefusal<'Thread>
     | ExitThread of ThreadExitRefusal<'Thread>
     | ExitGroup of ProcessEndRefusal
@@ -234,6 +235,7 @@ module internal SyscallRefusal =
         | SyscallRefusal.SetRecordLock refusal -> $"fcntl(F_SETLK): %s{RecordLockRefusal.describe refusal}"
         | SyscallRefusal.FAllocate refusal -> $"fallocate: %s{AllocationRefusal.describe refusal}"
         | SyscallRefusal.Preallocate refusal -> $"fcntl(F_PREALLOCATE): %s{AllocationRefusal.describe refusal}"
+        | SyscallRefusal.SendFile refusal -> $"sendfile: %s{SendFileRefusal.describe refusal}"
         | SyscallRefusal.Spawn refusal -> $"clone(CLONE_THREAD): %s{SpawnRefusal.describe refusal}"
         | SyscallRefusal.ExitThread refusal -> $"exit: %s{ThreadExitRefusal.describe refusal}"
         | SyscallRefusal.ExitGroup refusal -> $"exit_group: %s{ProcessEndRefusal.describe refusal}"
@@ -350,6 +352,7 @@ module internal SyscallRefusal =
         | SyscallRefusal.SetRecordLock inner -> RecordLockRefusal.kind inner
         | SyscallRefusal.FAllocate inner -> AllocationRefusal.kind inner
         | SyscallRefusal.Preallocate inner -> AllocationRefusal.kind inner
+        | SyscallRefusal.SendFile inner -> SendFileRefusal.kind inner
         | SyscallRefusal.Spawn inner -> SpawnRefusal.kind inner
         | SyscallRefusal.ExitThread inner -> ThreadExitRefusal.kind inner
         | SyscallRefusal.ExitGroup inner -> ProcessEndRefusal.kind inner
@@ -688,6 +691,9 @@ type UnixSystemDefect<'Thread, 'Address> =
     /// (the first with bytes to send that is not real storage, or else the
     /// first with bytes to send).
     | ParkedSendMsgVectors of thread : Caller<'Thread> * count : int * vectors : IoVector<'Address> list
+    /// A thread is asleep in a `sendfile` whose `source` names no open regular
+    /// file, which its finishing call reads.
+    | ParkedSendFileSource of thread : Caller<'Thread> * source : OpenFileDescriptionId
     /// A thread's park records an ordinal at or above the next one to mint, so
     /// some future park would repeat it, and the two waiters' order would be
     /// unspecified.
@@ -2408,6 +2414,10 @@ module UnixSystem =
             UnixDescriptor.tryPreallocate caller fd length system
             |> Result.map SteppedCall.Preallocate
             |> Result.mapError SyscallRefusal.Preallocate
+        | Syscall.SendFile (outFd, inFd, offset, count) ->
+            UnixReadWrite.trySendFile caller outFd inFd offset count system
+            |> Result.map SteppedCall.SendFile
+            |> Result.mapError SyscallRefusal.SendFile
         | Syscall.Spawn (child, cpu) ->
             UnixThreadLifecycle.trySpawn caller child cpu system
             |> Result.map SteppedCall.Spawn
@@ -3888,7 +3898,8 @@ module UnixSystem =
                 | SimulatedUnixFlavour.Darwin -> true
 
             // Under Darwin a close of the descriptor a sleeping accept, or pipe
-            // or connection transfer, was made through ends the call, so while it sleeps the
+            // or connection transfer, was made through ends the call, and one of
+            // a sleeping sendfile's file is refused, so while it sleeps the
             // descriptor still names what it sleeps on. Under Linux the close
             // leaves it asleep, and the number is not consulted.
             let enteredThrough (thread : 'Thread) (fd : int) (description : OpenFileDescriptionId) =
@@ -4359,6 +4370,29 @@ module UnixSystem =
                             ]
 
                     progress @ connectionTarget thread read.Socket
+                | Some (ParkedSyscall.SendFile send) ->
+                    let progress =
+                        if send.Sent >= 0 && send.Sent < send.ToSend then
+                            []
+                        else
+                            [
+                                UnixSystemDefect.ParkedConnectionTransferProgress (
+                                    caller thread,
+                                    send.ToSend,
+                                    send.Sent
+                                )
+                            ]
+
+                    // One a close has ended holds neither file.
+                    let source =
+                        match send.Output, described send.Source |> Option.map (fun found -> found.Target) with
+                        | SleepTarget.EndedByClose _, _ -> []
+                        | SleepTarget.Waiting _, Some (OpenFileTarget.File _) ->
+                            enteredThrough thread send.SourceDescriptor send.Source
+                        | SleepTarget.Waiting _, _ ->
+                            [ UnixSystemDefect.ParkedSendFileSource (caller thread, send.Source) ]
+
+                    progress @ source @ connectionTarget thread send.Output
                 | Some (ParkedSyscall.ConnectionWrite write) ->
                     let progress =
                         if write.Written >= 0 && write.Written < write.Count then
