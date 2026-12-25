@@ -527,10 +527,11 @@ type internal ParkedDatagramReceiveCall<'Address> =
         lengthRead : uint32 option
 
 /// One thread's in-flight blocking receive on a UDP socket that had nothing
-/// to answer: a `read(2)`, `recv(2)` or `recvfrom(2)`.
+/// to answer: a `read(2)`, `readv(2)`, `recv(2)` or `recvfrom(2)`.
 ///
 /// Its representation is internal, so a later version may change what it
-/// holds without breaking a client; a client builds none.
+/// holds without breaking a client; a client builds none, and reads where the
+/// bytes go with `ParkedDatagramReceive.buffer`.
 type ParkedDatagramReceive<'Address> =
     internal
         {
@@ -549,6 +550,12 @@ type ParkedDatagramReceive<'Address> =
             Count : int
             Call : ParkedDatagramReceiveCall<'Address>
         }
+
+[<RequireQualifiedAccess>]
+module ParkedDatagramReceive =
+    /// Where the datagram's bytes go once the call finishes, exactly as the call
+    /// was given it: the iovecs of a `readv`, and the one buffer of any other.
+    let buffer<'Address> (parked : ParkedDatagramReceive<'Address>) : TransferBuffer<'Address> = parked.Buffer
 
 /// One thread's in-flight blocking send of a datagram on a Unix-domain socket
 /// whose receiver, or whose own send buffer, had no room for it: a Linux

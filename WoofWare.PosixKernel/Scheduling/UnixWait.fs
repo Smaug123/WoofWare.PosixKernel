@@ -905,7 +905,8 @@ module UnixWait =
     /// when it was made, whatever the iovec array holds now. The answer of a
     /// woken `read`, `readv` or `recv` carries the bytes read, and the client
     /// stores them where the park it finishes held
-    /// (`ParkedPipeRead.Buffer` and its kin). A Linux `recvfrom` reads its length cell once its datagram
+    /// (`ParkedPipeRead.Buffer`,
+    /// `ParkedConnectionRead.Buffer`, `ParkedDatagramReceive.buffer`). A Linux `recvfrom` reads its length cell once its datagram
     /// has arrived, and stops for it at `PausedRecvFrom`, for
     /// `UnixReadWrite.recvfromWithLength`, once the client has stored the
     /// bytes it names.

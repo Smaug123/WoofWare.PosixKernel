@@ -636,7 +636,7 @@ module TestReadVWriteV =
                     match Lone.parkedIn sleeper system with
                     | Some (ParkedSyscall.PipeRead read) -> read.Buffer
                     | Some (ParkedSyscall.ConnectionRead read) -> read.Buffer
-                    | Some (ParkedSyscall.DatagramReceive receive) -> receive.Buffer
+                    | Some (ParkedSyscall.DatagramReceive receive) -> ParkedDatagramReceive.buffer receive
                     | other -> failwith $"%s{context}: the readv is parked as %A{other}"
 
                 held |> shouldEqual (TransferBuffer.Vectors vectors)
@@ -1130,10 +1130,13 @@ module TestReadVWriteV =
                     // bytes to a socket that can send no more is EPIPE.
                     | Op.Transfer (_, _, pieces) when platformName = "linux" && List.sum pieces = 0 -> ()
                     | Op.Transfer (thread, writes, pieces) ->
-                        let count = List.sum pieces
-
                         let payload =
-                            ImmutableArray.Create<byte> (Array.init count (fun i -> next + byte (i % 251)))
+                            if writes then
+                                ImmutableArray.Create<byte> (
+                                    Array.init (List.sum pieces) (fun i -> next + byte (i % 251))
+                                )
+                            else
+                                ImmutableArray.Empty
 
                         next <- next + 7uy
 

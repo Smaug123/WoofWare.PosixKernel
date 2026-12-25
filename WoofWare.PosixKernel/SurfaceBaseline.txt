@@ -3350,6 +3350,8 @@ WoofWare.PosixKernel.ParkedConnectionWrite`1.get_Socket [method]: unit -> WoofWa
 WoofWare.PosixKernel.ParkedConnectionWrite`1.get_Written [method]: unit -> int
 WoofWare.PosixKernel.ParkedConnectionWrite`1.Socket [property]: [read-only] WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget
 WoofWare.PosixKernel.ParkedConnectionWrite`1.Written [property]: [read-only] int
+WoofWare.PosixKernel.ParkedDatagramReceive inherit obj
+WoofWare.PosixKernel.ParkedDatagramReceive.buffer [static method]: 'Address WoofWare.PosixKernel.ParkedDatagramReceive -> 'Address WoofWare.PosixKernel.TransferBuffer
 WoofWare.PosixKernel.ParkedDatagramReceive`1 inherit obj, implements 'Address WoofWare.PosixKernel.ParkedDatagramReceive System.IEquatable, System.Collections.IStructuralEquatable, 'Address WoofWare.PosixKernel.ParkedDatagramReceive System.IComparable, System.IComparable, System.Collections.IStructuralComparable
 WoofWare.PosixKernel.ParkedDatagramReceive`1.Equals [method]: ('Address WoofWare.PosixKernel.ParkedDatagramReceive, System.Collections.IEqualityComparer) -> bool
 WoofWare.PosixKernel.ParkedDatagramSend inherit obj, implements WoofWare.PosixKernel.ParkedDatagramSend System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.ParkedDatagramSend System.IComparable, System.IComparable, System.Collections.IStructuralComparable
