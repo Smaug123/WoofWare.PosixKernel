@@ -499,6 +499,10 @@ static void asleep(int full, const char *name, enum event event) {
     pthread_join(thread, NULL);
     if (event == CLOSES_INPUT) pthread_join(closing_thread, NULL);
     struct answer a = sleeper.answer;
+    // Darwin raises SIGPIPE for the process, and may run its handler on this
+    // thread, after the call has returned.
+    usleep(20000);
+    a.raised = raised;
     printf(" %s %s %d %d", a.error == 0 ? "0" : named(a.error), a.sent == 0 ? "none" : a.sent == ASLEEP ? "all" : a.sent > ASLEEP ? "OVER" : "part", a.raised, path_time);
     if (event != CLOSES) {
         int error = 0;

@@ -1120,8 +1120,19 @@ module TestSendFile =
                 match outcome with
                 | SendFileOutcome.WouldBlock _ -> Seen.Asleep
                 | SendFileOutcome.Interrupted moved -> Seen.Signalled moved
-                | SendFileOutcome.Returns (SendFileAnswer.Completed moved) -> Seen.Returned (moved, moved < current)
+                | SendFileOutcome.Returns (SendFileAnswer.Completed moved) ->
+                    // Measured (the F rows): a call cut short answers its count on
+                    // Linux, and EAGAIN beside it on Darwin.
+                    if moved < current then
+                        linux |> shouldEqual true
+                        cover $"%s{platform}: a short count"
+
+                    Seen.Returned (moved, moved < current)
                 | SendFileOutcome.Returns (SendFileAnswer.Failed (UnixError.EAGAIN, moved)) ->
+                    if moved > 0L then
+                        linux |> shouldEqual false
+                        cover $"%s{platform}: EAGAIN with a count"
+
                     Seen.Returned (moved, true)
                 | other -> failwith $"%A{other}"
 
@@ -1296,8 +1307,14 @@ module TestSendFile =
                 if coverage.Count $"%s{platform} %s{label}" = 0 then
                     failwith $"never reached: %s{platform} %s{label}"
 
-        if coverage.Count "darwin finish, some sent: Signalled" = 0 then
-            failwith "never reached: darwin finish, some sent: Signalled"
+        for label in
+            [
+                "darwin finish, some sent: Signalled"
+                "linux: a short count"
+                "darwin: EAGAIN with a count"
+            ] do
+            if coverage.Count label = 0 then
+                failwith $"never reached: %s{label}"
 
     /// `checkInvariants` reports a park no call could have made.
     [<Test>]

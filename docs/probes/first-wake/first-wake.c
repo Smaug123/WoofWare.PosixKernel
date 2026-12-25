@@ -366,10 +366,10 @@ static void set_up(const struct row *row)
         if (row->call == C_TCP_WRITE || row->call == C_SENDFILE) fill(tcp_mine);
         if (is_sendfile(row)) {
             char path[64];
-            snprintf(path, sizeof path, "/tmp/first-wake-file-%d", (int)getpid());
-            source = open(path, O_RDWR | O_CREAT, 0600);
-            unlink(path);
-            if (source < 0) die("open file");
+            snprintf(path, sizeof path, "/tmp/first-wake-file.XXXXXX");
+            source = mkstemp(path);
+            if (source < 0) die("mkstemp");
+            if (unlink(path) != 0) die("unlink");
             if (ftruncate(source, SOURCE_BYTES) != 0) die("ftruncate");
         }
         if (row->call == C_EVENTS) {
