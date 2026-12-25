@@ -35,9 +35,10 @@
 //      and bytes come: the object, the answer, and all four buffers' bytes. A
 //      writev of two iovecs, more than the object holds, sleeps; then the two
 //      buffers are overwritten and the array made to name a third; the reader
-//      empties it: the object, the answer, how many bytes came, and how many of
-//      them were the third buffer's, were the first contents after some of the
-//      second had come, or were out of the iovecs' order.
+//      empties it: the object, the answer, how many bytes came, how many of them
+//      were the third buffer's, were the first contents after some of the second
+//      had come, or were out of the iovecs' order, and whether the first and the
+//      second contents came: "both", "first" or "second".
 //   E  a null iovec past the bytes there are, or past those there is room for:
 //      the call, the object, whether the call slept first ("asleep") or did not
 //      ("at-once"), what it was given or had room for, and the answer. A writev
@@ -74,6 +75,7 @@
 #include <poll.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -436,6 +438,8 @@ static struct {
     struct iovec vectors[4];
     ssize_t rc;
     int error;
+    // Set once `rc` and `error` are.
+    atomic_int done;
 } slept;
 
 static void *sleeper(void *unused) {
@@ -443,6 +447,7 @@ static void *sleeper(void *unused) {
     errno = 0;
     slept.rc = slept.writes ? writev(slept.fd, slept.vectors, slept.count) : readv(slept.fd, slept.vectors, slept.count);
     slept.error = errno;
+    atomic_store(&slept.done, 1);
     return NULL;
 }
 
@@ -576,10 +581,10 @@ static void start(pthread_t *thread, int writes, int fd, int count) {
     slept.writes = writes;
     slept.fd = fd;
     slept.count = count;
-    slept.rc = -2;
+    atomic_store(&slept.done, 0);
     if (pthread_create(thread, NULL, sleeper, NULL) != 0) die("pthread_create");
     usleep(100000);
-    if (slept.rc != -2) {
+    if (atomic_load(&slept.done)) {
         fprintf(stderr, "a call that was to sleep answered %zd\n", slept.rc);
         exit(2);
     }
@@ -623,14 +628,17 @@ static void woken(void) {
         slept.vectors[1].iov_base = pieces_of[2];
         static char came[65536];
         size_t total = 0, redirected = 0, stale = 0, disordered = 0;
-        int fresh = 0;
+        int fresh = 0, first = 0;
         while (total < 2 * (size_t)PIECE) {
             ssize_t n = read(pair[0], came, sizeof came);
             if (n <= 0) die("read");
             for (ssize_t i = 0; i < n; i++, total++) {
                 char lower = total < PIECE ? 'a' : 'b';
                 if (came[i] == 'x') redirected++;
-                else if (came[i] == lower) stale += (size_t)fresh;
+                else if (came[i] == lower) {
+                    first = 1;
+                    stale += (size_t)fresh;
+                }
                 else if (came[i] == lower - 'a' + 'A') fresh = 1;
                 else disordered++;
             }
@@ -638,7 +646,9 @@ static void woken(void) {
         pthread_join(thread, NULL);
         printf("K\twritev\t%s\t", objects[object]);
         answer(slept.rc, slept.error);
-        printf("\t%zu\t%zu\t%zu\t%zu\n", total, redirected, stale, disordered);
+        const char *contents = first ? "first" : "second";
+        if (first && fresh) contents = "both";
+        printf("\t%zu\t%zu\t%zu\t%zu\t%s\n", total, redirected, stale, disordered, contents);
         close(pair[0]);
         close(pair[1]);
     }
@@ -692,10 +702,18 @@ static void past_the_end(void) {
     slept.vectors[0] = (struct iovec){pieces_of[0], 65536};
     slept.vectors[1] = (struct iovec){NULL, 1};
     start(&thread, 1, pair[1], 2);
+    // Until every mapped byte has gone, or the call has returned without them.
     static char came[65536];
-    ssize_t n = read(pair[0], came, sizeof came);
+    size_t total = 0;
+    while (total < 65536) {
+        if (atomic_load(&slept.done) && !comes(pair[0], 0)) break;
+        if (!comes(pair[0], 100)) continue;
+        ssize_t n = read(pair[0], came, sizeof came);
+        if (n <= 0) die("read");
+        total += (size_t)n;
+    }
     pthread_join(thread, NULL);
-    printf("E\twritev\tpipe\tasleep\t%zd\t", n);
+    printf("E\twritev\tpipe\tasleep\t%zu\t", total);
     answer(slept.rc, slept.error);
     printf("\n");
     close(pair[0]);

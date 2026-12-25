@@ -10117,7 +10117,23 @@ module UnixReadWrite =
             paused
 
         requireRanges "UnixReadWrite.writevWithBytes" "PausedWriteVBytes.copyRanges" paused.Ranges bytes
-        tryWriteWithBytesIn (ImmutableArray.CreateRange (Seq.concat bytes)) paused.Gathered
+
+        let gathered = paused.Gathered
+
+        match gathered.Call with
+        // Without gathering them: the iovecs may name one buffer many times, and
+        // a device keeps none of the bytes.
+        | PausedWriteCall.Write (fd, WriteInto.Device (inode, through)) ->
+            let answer = WriteAnswer.Completed (int64 gathered.Range.ByteCount)
+
+            let step =
+                WriteStep.Returns (answer, deviceWritten inode through answer gathered.System)
+                |> markedThrough fd gathered.System
+
+            Ok (fateOf step, None)
+        | PausedWriteCall.Write _
+        | PausedWriteCall.WriteThenSleep _
+        | PausedWriteCall.Finish _ -> tryWriteWithBytesIn (ImmutableArray.CreateRange (Seq.concat bytes)) gathered
 
     /// `writevWithBytes`, with a refusal answered as the `Error` rather than
     /// raised.

@@ -650,7 +650,7 @@ module TestReadVWriteV =
                     (row, TestVectoredFiles.stored "ok:2,ok:4" (CopyOutBytes.bytes bytes |> List.ofSeq))
                     |> shouldEqual (row, buffers)
                 | other -> failwith $"%s{context}: finishRead: %A{other}"
-            | [ "writev" ; object ; answer ; came ; "0" ; "0" ; "0" ] ->
+            | [ "writev" ; object ; answer ; came ; "0" ; "0" ; "0" ; "both" ] ->
                 let reader, writer, system = blockingPair platform object
                 let piece = int came / 2
                 answer |> shouldEqual came
@@ -1091,10 +1091,7 @@ module TestReadVWriteV =
                         ops
             }
 
-        let covered = System.Collections.Concurrent.ConcurrentDictionary<string, unit> ()
-        let cover (label : string) : unit = covered.[label] <- ()
-
-        let property (ops : Op list) : unit =
+        let property (cover : string -> unit) (ops : Op list) : unit =
             let mutable plain =
                 {
                     Vectored = false
@@ -1200,11 +1197,11 @@ module TestReadVWriteV =
                 Kernel.machine vectored.System |> shouldEqual (Kernel.machine plain.System)
                 UnixSystem.checkInvariants vectored.System |> shouldEqual []
 
-        Check.One (
-            Config.QuickThrowOnFailure.WithMaxTest (if object = "pipe" then 50 else 16),
-            Prop.forAll (Arb.fromGen casesGen) property
-        )
-
+        let coverage =
+            CoverageSample.check
+                (Config.QuickThrowOnFailure.WithMaxTest (if object = "pipe" then 50 else 16))
+                (Arb.fromGen casesGen)
+                property
 
         let expected =
             [
@@ -1217,8 +1214,9 @@ module TestReadVWriteV =
                 "finish: WouldBlock"
             ]
 
-        Set.difference (Set.ofList expected) (Set.ofSeq covered.Keys)
-        |> shouldEqual Set.empty
+        expected
+        |> List.filter (fun label -> coverage.Count label = 0)
+        |> shouldEqual []
 
     /// Sections R and C: random calls on two pipes, and on two connections, one of each pair through
     /// `read` and `write`, never told apart.
@@ -1230,6 +1228,28 @@ module TestReadVWriteV =
 
         for row in differed do
             List.last row |> shouldEqual "0"
+
+    [<Test>]
+    let ``a writev to a device tells its watchers what a write does`` () : unit =
+        let device, system =
+            TestVectoredFiles.boot SimulatedUnixPlatform.linuxArm64
+            |> TestVectoredFiles.opened "/dev/urandom" 2
+
+        let instance, system = InotifyReplay.init1 InotifyReplay.nonblock system
+
+        let _, system =
+            InotifyReplay.watch instance "/dev/urandom" InotifyReplay.modify system
+
+        let vectored =
+            match call true device (TestVectoredFiles.shape "ok:3,ok:4") system with
+            | Replayed.Answered ("7", _, system) -> system
+            | other -> failwith $"%s{context}: writev: %A{other}"
+
+        let plain = wrote device "0123456" system
+        Kernel.machine vectored |> shouldEqual (Kernel.machine plain)
+        let records, _ = InotifyReplay.drain instance vectored
+        records |> shouldEqual (fst (InotifyReplay.drain instance plain))
+        records |> shouldNotEqual (fst (InotifyReplay.drain instance system))
 
     /// Linux reads one once for each iovec.
     [<Test>]

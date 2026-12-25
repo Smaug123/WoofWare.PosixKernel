@@ -1461,8 +1461,8 @@ S	writev	160000	160000	0
 K	readv	pipe	5	01aaa,234bb,ccccc,ddddd
 K	readv	tcp	5	01aaa,234bb,ccccc,ddddd
 K	readv	udp	5	01aaa,234bb,ccccc,ddddd
-K	writev	pipe	12582912	12582912	0	0	0
-K	writev	tcp	12582912	12582912	0	0	0
+K	writev	pipe	12582912	12582912	0	0	0	both
+K	writev	tcp	12582912	12582912	0	0	0	both
 E	readv	pipe	at-once	2	2
 E	readv	pipe	at-once	3	EFAULT
 E	readv	pipe	asleep	2	2
