@@ -359,21 +359,21 @@ type ParkedSendFile =
         /// The open file description of the socket the call sends to, and the
         /// descriptor it was made through; or the socket, once a close has
         /// ended the call.
-        Socket : SleepTarget<SocketId>
+        Output : SleepTarget<SocketId>
         /// The open file description of the file the call sends, which it holds
         /// until it returns.
         Source : OpenFileDescriptionId
         /// The descriptor the call was given for `Source`.
         SourceDescriptor : int
         /// Where in the file the first of the call's bytes is.
-        Offset : int64
+        SourceOffset : int64
         /// The count the call was given, as it was given it.
         Asked : int64
         /// How many bytes the call sends in all, as it found the file when it
         /// was made: up to the file's end, or fewer.
-        Count : int
+        ToSend : int
         /// How many of them, from the start, the connection has taken already:
-        /// less than `Count`.
+        /// less than `ToSend`.
         Sent : int
     }
 
@@ -684,10 +684,6 @@ type ParkedSyscall<'Address> =
     | ConnectionRead of ParkedConnectionRead<'Address>
     /// A blocking `write(2)` or `send(2)` to a connected stream socket.
     | ConnectionWrite of ParkedConnectionWrite<'Address>
-    /// A blocking `sendfile(2)` to a connected stream socket. Holds the
-    /// socket's open file description, until a close ends the call, and the
-    /// file's.
-    | SendFile of ParkedSendFile
     /// `sigsuspend(2)`, or `pause(2)`, which is `sigsuspend` with the mask the
     /// thread already has (`UnixSignal.pause`). Carries nothing: the temporary
     /// mask is the thread's mask while it sleeps, and the mask the call replaced
@@ -761,6 +757,10 @@ type ParkedSyscall<'Address> =
     /// it, for its deadline if it has one, or for a signal with a handler.
     /// Holds no open file description.
     | Futex of ParkedFutex
+    /// A blocking `sendfile(2)` to a connected stream socket. Holds the
+    /// socket's open file description and the file's, until a close ends the
+    /// call.
+    | SendFile of ParkedSendFile
 
 [<RequireQualifiedAccess>]
 module ParkedSyscall =
@@ -801,7 +801,7 @@ module ParkedSyscall =
         | ParkedSyscall.ConnectionRead read -> SleepTarget.description read.Socket |> Option.toList
         | ParkedSyscall.ConnectionWrite write -> SleepTarget.description write.Socket |> Option.toList
         | ParkedSyscall.SendFile send ->
-            match send.Socket with
+            match send.Output with
             | SleepTarget.Waiting (socket, _) -> [ socket ; send.Source ]
             | SleepTarget.EndedByClose _ -> []
         | ParkedSyscall.SigSuspend

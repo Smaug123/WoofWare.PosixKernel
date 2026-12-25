@@ -167,8 +167,6 @@ type FinishedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Han
                 ConnectionWriteCopy<'Thread, 'Handler, 'Address>,
                 ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
              >
-    /// A `sendfile(2)`, as `UnixReadWrite.finishSendFile` answers it.
-    | SendFile of fate : ProcessFate<SendFileOutcome<'Thread>, 'Thread, 'Handler, 'Address>
     /// A `sigsuspend(2)`, `rt_sigsuspend(2)` or `pause(2)`, as
     /// `UnixSignal.finishSigsuspend` answers it.
     | SigSuspend of outcome : SigsuspendOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
@@ -195,6 +193,8 @@ type FinishedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Han
     | Connect of finished : FinishedConnect<'Thread, 'Handler, 'Address>
     /// A Linux `futex(2)` wait, as `UnixFutex.finishFutexWait` answers it.
     | Futex of outcome : SyscallOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
+    /// A `sendfile(2)`, as `UnixReadWrite.finishSendFile` answers it.
+    | SendFile of fate : ProcessFate<SendFileOutcome<'Thread>, 'Thread, 'Handler, 'Address>
 
 /// What a woken call's finishing body answered, before `Entry` makes a kernel
 /// of its views: a `FinishedCall` of a modelled park whose systems are

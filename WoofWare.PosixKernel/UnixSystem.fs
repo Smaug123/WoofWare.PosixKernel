@@ -4371,26 +4371,26 @@ module UnixSystem =
                     progress @ connectionTarget thread read.Socket
                 | Some (ParkedSyscall.SendFile send) ->
                     let progress =
-                        if send.Sent >= 0 && send.Sent < send.Count then
+                        if send.Sent >= 0 && send.Sent < send.ToSend then
                             []
                         else
                             [
                                 UnixSystemDefect.ParkedConnectionTransferProgress (
                                     caller thread,
-                                    send.Count,
+                                    send.ToSend,
                                     send.Sent
                                 )
                             ]
 
                     // One a close has ended holds neither file.
                     let source =
-                        match send.Socket, described send.Source |> Option.map (fun found -> found.Target) with
+                        match send.Output, described send.Source |> Option.map (fun found -> found.Target) with
                         | SleepTarget.EndedByClose _, _
                         | SleepTarget.Waiting _, Some (OpenFileTarget.File _) -> []
                         | SleepTarget.Waiting _, _ ->
                             [ UnixSystemDefect.ParkedSendFileSource (caller thread, send.Source) ]
 
-                    progress @ source @ connectionTarget thread send.Socket
+                    progress @ source @ connectionTarget thread send.Output
                 | Some (ParkedSyscall.ConnectionWrite write) ->
                     let progress =
                         if write.Written >= 0 && write.Written < write.Count then

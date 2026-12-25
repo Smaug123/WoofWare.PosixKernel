@@ -2711,7 +2711,7 @@ module UnixDescriptor =
                    | ParkedSyscall.Accept accept -> enteredHere accept.Listener
                    | ParkedSyscall.ConnectionRead read -> enteredHere read.Socket
                    | ParkedSyscall.ConnectionWrite write -> enteredHere write.Socket
-                   | ParkedSyscall.SendFile send -> enteredHere send.Socket
+                   | ParkedSyscall.SendFile send -> enteredHere send.Output
                    | ParkedSyscall.DatagramReceive receive -> enteredHere receive.Socket
                    // Reserved: nothing parks a thread in it yet. A Darwin select
                    // through the descriptor closed drains a socket too
@@ -2809,9 +2809,13 @@ module UnixDescriptor =
                             None
                         else
                             Some (CloseRefusal.DarwinWokenTransfer (closingId, thread))
-                    | ParkedSyscall.SendFile send when send.Source = closingId && send.SourceDescriptor = fd ->
+                    | ParkedSyscall.SendFile {
+                                                 Output = SleepTarget.Waiting _
+                                                 Source = source
+                                                 SourceDescriptor = sourceFd
+                                             } when source = closingId && sourceFd = fd ->
                         Some (CloseRefusal.DarwinSendFileSource (closingId, thread))
-                    | ParkedSyscall.SendFile send when drainedHere send.Socket ->
+                    | ParkedSyscall.SendFile send when drainedHere send.Output ->
                         // Measured (`docs/probes/sendfile`, the "closes"
                         // rows): the drain ends the call with EBADF, as above.
                         if Set.isEmpty (WakeCondition.satisfied thread (WakeCondition.ofPark parked) reading) then
@@ -2962,11 +2966,11 @@ module UnixDescriptor =
                             Socket = SleepTarget.EndedByClose (socketOfClosing ())
                         }
                 )
-            | ParkedSyscall.SendFile send when drainedHere send.Socket ->
+            | ParkedSyscall.SendFile send when drainedHere send.Output ->
                 Some (
                     ParkedSyscall.SendFile
                         { send with
-                            Socket = SleepTarget.EndedByClose (socketOfClosing ())
+                            Output = SleepTarget.EndedByClose (socketOfClosing ())
                         }
                 )
             | ParkedSyscall.DatagramReceive receive when drainedHere receive.Socket ->

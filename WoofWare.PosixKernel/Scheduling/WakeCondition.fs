@@ -119,7 +119,7 @@ module WakeCondition =
                                                   Socket = SleepTarget.EndedByClose _
                                               })
         | Some (ParkedSyscall.SendFile {
-                                           Socket = SleepTarget.EndedByClose _
+                                           Output = SleepTarget.EndedByClose _
                                        })
         | Some (ParkedSyscall.DatagramReceive {
                                                   Socket = SleepTarget.EndedByClose _
@@ -524,12 +524,12 @@ module WakeCondition =
                         ended
                     ]
             | ParkedSyscall.SendFile send ->
-                match send.Socket with
+                match send.Output with
                 | SleepTarget.EndedByClose _ -> [ ended ]
                 | SleepTarget.Waiting (writer, _) ->
                     // No deadline, as for a write.
                     [
-                        WakeCondition.Primitive (WakePrimitive.ConnectionWritable (writer, send.Count - send.Sent))
+                        WakeCondition.Primitive (WakePrimitive.ConnectionWritable (writer, send.ToSend - send.Sent))
                         ended
                     ]
             // A signal alone ends it.

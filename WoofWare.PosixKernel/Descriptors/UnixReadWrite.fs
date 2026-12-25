@@ -9955,19 +9955,20 @@ module UnixReadWrite =
 
         let transfer = (UnixMachineState.connection connectionId system.Machine).Transfer
 
-        match connectionWriteStep connectionEnd nonBlocking (send.Count - send.Sent) transfer with
+        match connectionWriteStep connectionEnd nonBlocking (send.ToSend - send.Sent) transfer with
         | ConnectionWriteStep.Takes (taken, after)
         | ConnectionWriteStep.TakesThenSleeps (taken, after) ->
             let contents = sendFileContents inode system
             let now = FileContents.length contents
 
-            let countNow = sendFileCount system.Machine.UnixPlatform send.Asked send.Offset now
+            let countNow =
+                sendFileCount system.Machine.UnixPlatform send.Asked send.SourceOffset now
 
-            if countNow <> int64 send.Count then
-                Error (SendFileRefusal.SourceResized (inode, int64 send.Count, countNow))
+            if countNow <> int64 send.ToSend then
+                Error (SendFileRefusal.SourceResized (inode, int64 send.ToSend, countNow))
             else
 
-            let bytes = FileContents.read (send.Offset + int64 send.Sent) taken contents
+            let bytes = FileContents.read (send.SourceOffset + int64 send.Sent) taken contents
 
             let system =
                 withTransfer after
@@ -9979,14 +9980,13 @@ module UnixReadWrite =
                     Sent = send.Sent + taken
                 }
 
-            if send.Sent = send.Count then
-                returns (SendFileAnswer.Completed (int64 send.Count)) system
+            if send.Sent = send.ToSend then
+                returns (SendFileAnswer.Completed (int64 send.ToSend)) system
             elif returnsOnOwnReset connectionId connectionEnd system then
                 // Linux's call sends its bytes in pieces, and the piece after
-                // the one that reset the connection finds what that left. As
-                // the A rows measured of a reset or a shutdown that comes while
-                // it sleeps, it answers its count, having taken the error or
-                // raised SIGPIPE.
+                // the one that reset the connection finds what that left: it
+                // answers its count, having raised SIGPIPE and left no error
+                // pending (measured, the R rows).
                 sendFileOn thread socketId connectionId connectionEnd writer inode nonBlocking returning send system
             elif nonBlocking then
                 returns (endedBy UnixError.EAGAIN send.Sent) system
@@ -9996,7 +9996,7 @@ module UnixReadWrite =
             returns (endedBy error send.Sent) (withTransfer after)
         | ConnectionWriteStep.Answered (WriteAnswer.Completed _ as answer, _) ->
             failwith
-                $"UnixReadWrite.sendfile: a write of %d{send.Count - send.Sent} bytes to socket %O{socketId} answers %A{answer} without taking them (this is a bug in this library)."
+                $"UnixReadWrite.sendfile: a write of %d{send.ToSend - send.Sent} bytes to socket %O{socketId} answers %A{answer} without taking them (this is a bug in this library)."
         | ConnectionWriteStep.Broken after ->
             let answer = endedBy UnixError.EPIPE send.Sent
 
@@ -10060,6 +10060,26 @@ module UnixReadWrite =
         let returns (answer : SendFileAnswer) =
             Ok (ViewFate.Continues (SendFileOutcome.Returns answer, system))
 
+        // Measured (the F rows): a non-blocking Darwin call to a socket with no
+        // room at all answers so before it looks at the file, even where it has
+        // no byte to send.
+        let answeredBySocket =
+            match flavour, ends.Output with
+            | SimulatedUnixFlavour.Darwin, SendFileOutput.Connection (_, connectionId, connectionEnd, _, true) ->
+                let transfer = (UnixMachineState.connection connectionId system.Machine).Transfer
+
+                if not (TcpTransfer.sendFull connectionEnd transfer) then
+                    None
+                elif TcpTransfer.sendShut connectionEnd transfer then
+                    Some UnixError.EPIPE
+                else
+                    Some UnixError.EAGAIN
+            | _ -> None
+
+        match answeredBySocket with
+        | Some error -> returns (SendFileAnswer.Failed (error, 0L))
+        | None ->
+
         // `None` for what is no regular file, which only Linux gets here.
         let toSend =
             match (VirtualFileSystem.get "UnixReadWrite.sendfile" ends.Inode system.Machine.FileSystem).Content with
@@ -10104,12 +10124,12 @@ module UnixReadWrite =
                 nonBlocking
                 id
                 {
-                    Socket = SleepTarget.Waiting (writer, outFd)
+                    Output = SleepTarget.Waiting (writer, outFd)
                     Source = ends.Source
                     SourceDescriptor = inFd
-                    Offset = offset
+                    SourceOffset = offset
                     Asked = count
-                    Count = int toSend
+                    ToSend = int toSend
                     Sent = 0
                 }
                 system
@@ -10152,7 +10172,9 @@ module UnixReadWrite =
     /// kernel of either flavour: here it is as many as a `write(2)` of the same
     /// bytes takes. A non-blocking call with room for only some answers their
     /// count under Linux, and `EAGAIN` with their count under Darwin; a blocking
-    /// one takes what fits and sleeps for the rest, holding both files open.
+    /// one takes what fits and sleeps for the rest, holding both files open. A
+    /// non-blocking Darwin call to a socket with no room at all answers `EAGAIN`,
+    /// or `EPIPE` if its send side is shut, even with no byte to send.
     ///
     /// The connection takes each byte as the file holds it at that instant, so a
     /// later write to the file changes nothing already sent. (A real Linux's
@@ -10189,7 +10211,7 @@ module UnixReadWrite =
         let interruption (refusal : SyscallInterruptionRefusal) : SendFileRefusal =
             SendFileRefusal.Socket (WriteRefusal.Interruption refusal)
 
-        match send.Socket with
+        match send.Output with
         | SleepTarget.EndedByClose _ ->
             Ok (
                 WriteStep.Returns (
@@ -10236,7 +10258,15 @@ module UnixReadWrite =
         // is.
         match SyscallInterruption.interrupts thread system with
         | Error refusal -> Error (interruption refusal)
-        | Ok false -> resumed ()
+        | Ok false ->
+            // A signal that woke the call and has gone since is refused, as what
+            // a real call then does is unmeasured.
+            match SyscallInterruption.ofPark thread system with
+            | Error refusal -> Error (interruption refusal)
+            | Ok None -> resumed ()
+            | Ok (Some _ as found) ->
+                failwith
+                    $"UnixReadWrite.finishSendFile: no signal interrupts thread %O{thread}'s sendfile, and SyscallInterruption.ofPark answers %A{found} (this is a bug in this library)."
         | Ok true ->
 
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with

@@ -810,24 +810,146 @@ module TestSendFile =
                     (was, now) |> shouldEqual (min count (int64 largeLength), expected)
                 | other, _ -> failwith $"%s{platform}, %d{count} of %d{length}: %A{other}"
 
-    /// A peer that has closed its receive half with bytes unread answers the
-    /// call's own bytes with a reset. A `write` then answers their count with
-    /// the error pending; a Linux `sendfile` goes on to its next piece, which
-    /// finds the error, and so raises `SIGPIPE` and leaves none.
-    [<TestCase true>]
-    [<TestCase false>]
-    let ``a Linux call whose own bytes reset the connection finds the error`` (blocking : bool) : unit =
-        let out, peer, system = pair (systemOn "linux" false)
+    /// The F rows after the sockets are full: what a non-blocking call answers
+    /// then, whatever it asks for, and once the send side is shut too.
+    [<TestCase "linux">]
+    [<TestCase "darwin">]
+    let ``a full non-blocking socket answers as measured`` (platform : string) : unit =
+        let out, _, system = pair (systemOn platform false)
         let input, system = opened "large" 0 system
-        let system = system |> KeventWorld.close peer |> nonBlocking out (not blocking)
+        let system = nonBlocking out true (snd (filled out system))
 
-        match send 0 out input 0L asleepCount system with
-        | SendFileOutcome.ReturnsRaising (SendFileAnswer.Completed sent, signal), system ->
-            sent |> shouldBeGreaterThan 0L
-            sent |> shouldBeSmallerThan asleepCount
-            signal.Signal |> shouldEqual Signal.SIGPIPE
-            pendingError out system |> shouldEqual "0"
+        let measured (name : string) : string list =
+            let row = rows "F" platform |> List.find (fun row -> row.Head = name)
+            // The four calls' answers and times end the line.
+            row |> List.skip (row.Length - 8) |> withModelledTimes platform
+
+        timed out input "large" (int64 largeLength + 90L) system
+        |> shouldEqual (measured "sendfile")
+
+        timed out input "large" (int64 largeLength + 90L) (shutWrite out system)
+        |> shouldEqual (measured "shut")
+
+    /// The R rows: a call to a peer that has closed, whose own bytes reset the
+    /// connection. A Linux `write` leaves the error pending; a `sendfile` goes on
+    /// to its next piece, which finds it, and so raises `SIGPIPE`.
+    [<TestCase "linux">]
+    [<TestCase "darwin">]
+    let ``a call whose own bytes reset the connection ends as measured`` (platform : string) : unit =
+        let measured = rows "R" platform |> List.filter (fun row -> row.Head = "sendfile")
+
+        measured.Length |> shouldEqual 2
+
+        for row in measured do
+            let blocking = row.[1] = "blocking"
+            let out, peer, system = pair (systemOn platform false)
+            let input, system = opened "large" 0 system
+            let system = system |> KeventWorld.close peer |> nonBlocking out (not blocking)
+
+            let ended, system =
+                match send 1 out input 0L asleepCount system with
+                | SendFileOutcome.WouldBlock _, system -> toTheEnd out input None [] false system
+                | outcome, system ->
+                    let answer, raised =
+                        match outcome with
+                        | SendFileOutcome.Returns answer -> answer, false
+                        | SendFileOutcome.ReturnsRaising (answer, signal) ->
+                            signal.Signal |> shouldEqual Signal.SIGPIPE
+                            answer, true
+                        | other -> failwith $"%A{other}"
+
+                    let errno, sent =
+                        match answer with
+                        | SendFileAnswer.Completed sent -> "0", sent
+                        | SendFileAnswer.Failed (error, sent) -> $"%O{error}", sent
+
+                    {
+                        Errno = errno
+                        Sent = sent
+                        Raised = raised
+                        Came = []
+                        SleptOn = false
+                    },
+                    system
+
+            let count =
+                if ended.Sent = 0L then "none"
+                elif ended.Sent = asleepCount then "all"
+                else "part"
+
+            // The probe names the second call's errno without its count.
+            let again =
+                match printed (isLinux system) 4L (fst (send 0 out input 0L 4L system)) with
+                | again when again.EndsWith "+0" -> again.Substring (0, again.Length - 2)
+                | again -> again
+
+            let raised = if ended.Raised then "1" else "0"
+
+            [
+                row.[0]
+                row.[1]
+                $"%s{ended.Errno},%s{count},%s{raised},%s{pendingError out system},%s{again}"
+            ]
+            |> shouldEqual row
+
+    /// A signal that wakes the call, and is gone before the call is finished,
+    /// leaves what a real one does unmeasured, and is refused.
+    [<Test>]
+    let ``a call whose waking signal has gone is refused`` () : unit =
+        for platform in [ "linux" ; "darwin" ] do
+            let out, _, system = pair (systemOn platform false)
+            let input, system = opened "large" 0 system
+
+            let system =
+                match send 1 out input 0L asleepCount system with
+                | SendFileOutcome.WouldBlock _, system -> system |> signalled 1 |> Lone.waking [ 1 ]
+                | other, _ -> failwith $"%A{other}"
+
+            let ignored =
+                system
+                |> Lone.mapProc (fun proc ->
+                    { proc with
+                        Signals =
+                            SignalState.setDisposition
+                                (Kernel.signalNumbering system)
+                                Signal.SIGUSR1
+                                SignalDisposition.Ignore
+                                proc.Signals
+                    }
+                )
+
+            match UnixReadWrite.tryFinishSendFile (Callers.thread 1 ignored) ignored with
+            | Error (SendFileRefusal.Socket (WriteRefusal.Interruption SyscallInterruptionRefusal.WakingSignalGone)) ->
+                ()
+            | other -> failwith $"%A{other}"
+
+    /// A Darwin close of the output has ended the call, which then holds the file
+    /// no more, so its close waits for nothing.
+    [<Test>]
+    let ``an ended Darwin call lets its file be closed`` () : unit =
+        let out, _, system = pair (systemOn "darwin" false)
+        let input, system = opened "large" 0 system
+
+        let system =
+            match send 1 out input 0L asleepCount system with
+            | SendFileOutcome.WouldBlock _, system -> KeventWorld.close out system
+            | other, _ -> failwith $"%A{other}"
+
+        let view = Lone.view system
+
+        let every =
+            UnixDescriptor.tryCloseExamining UnixDescriptor.ParksExamined.Every input view
+
+        UnixDescriptor.tryCloseExamining UnixDescriptor.ParksExamined.Holding input view
+        |> Expect.equal (fun () -> "examining only its holders") every
+
+        match every with
+        | Ok (SyscallAnswer.Completed 0L, _) -> ()
         | other -> failwith $"%A{other}"
+
+        let ended, _ = toTheEnd out input None [] false (KeventWorld.close input system)
+
+        ended.Errno |> shouldEqual "EBADF"
 
     // ------------------------------------------------------------ against write(2)
 
@@ -1092,7 +1214,7 @@ module TestSendFile =
                 | other -> failwith $"%A{other}"
 
             let socket =
-                SleepTarget.description park.Socket
+                SleepTarget.description park.Output
                 |> Option.defaultWith (fun () -> failwith "no socket")
 
             let defects (park : ParkedSendFile) =
@@ -1108,11 +1230,11 @@ module TestSendFile =
 
             defects
                 { park with
-                    Sent = park.Count
+                    Sent = park.ToSend
                 }
             |> shouldEqual
                 [
-                    UnixSystemDefect.ParkedConnectionTransferProgress (Callers.ofDefault 1, park.Count, park.Count)
+                    UnixSystemDefect.ParkedConnectionTransferProgress (Callers.ofDefault 1, park.ToSend, park.ToSend)
                 ]
 
             defects

@@ -846,12 +846,12 @@ module TestSyscallInterruption =
                 }
             ParkedSyscall.SendFile
                 {
-                    Socket = waiting
+                    Output = waiting
                     Source = description
                     SourceDescriptor = 3
-                    Offset = 0L
+                    SourceOffset = 0L
                     Asked = 1L
-                    Count = 1
+                    ToSend = 1
                     Sent = 0
                 }
             ParkedSyscall.SigSuspend

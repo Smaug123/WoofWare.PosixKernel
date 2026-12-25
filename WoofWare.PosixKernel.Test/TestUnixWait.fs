@@ -679,12 +679,12 @@ module TestUnixWait =
 
                 ParkedSyscall.SendFile
                     {
-                        Socket = target (SocketId 0L)
+                        Output = target (SocketId 0L)
                         Source = description
                         SourceDescriptor = 3
-                        Offset = 0L
+                        SourceOffset = 0L
                         Asked = 2L
-                        Count = 2
+                        ToSend = 2
                         Sent = 1
                     }
 

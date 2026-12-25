@@ -22,12 +22,19 @@
 //   F  a file of 8 MiB to a non-blocking socket whose peer reads nothing: how
 //      many bytes a write(2) of it all takes on one connection and sendfile on
 //      another, in turn until each answers EAGAIN: the answers. Then, with
-//      the buffers full, what T gives.
+//      the buffers full, what T gives; and, once the output's send side is shut
+//      (F shut), what T gives.
 //   W  whole transfers of one size to a non-blocking socket whose peer reads
 //      nothing, until one does not fit: the size, whether sendfile made as many
 //      as write(2), and how many each made.
 //   B  a file of 8 MiB to a blocking socket whose peer reads it all: the answer,
 //      how many bytes came, and how many were wrong.
+//   R  a file of 8 MiB to a socket, blocking or not, whose peer has closed, so
+//      that the call's own bytes reset the connection, ten times over: each
+//      different outcome, which is the errno (0 if none), whether the count was
+//      none, part or all, whether SIGPIPE was raised, SO_ERROR afterwards, and
+//      what a second call for 4 bytes answered. "write" is a write(2) of the
+//      same bytes.
 //   A  a call for the first 7 MiB of a file of 8 MiB, asleep on a blocking socket
 //      whose peer reads nothing, having sent some of the bytes, or none because
 //      the buffers were full: which, what then happened, "close-waits" if a close
@@ -288,6 +295,52 @@ static void *reader(void *given) {
     result[0] = total;
     result[1] = wrong;
     return result;
+}
+
+// What a call to a peer that has closed comes to, as one word.
+static void own_reset(int by_write, int blocking, int large, char *outcome, size_t size) {
+    int pair[2];
+    connected(pair);
+    close(pair[1]);
+    usleep(20000);
+    if (!blocking) nonblocking(pair[0]);
+    struct answer a;
+    if (by_write) {
+        raised = 0;
+        ssize_t n = write(pair[0], big, BIG);
+        a.error = n < 0 ? errno : 0;
+        a.sent = n < 0 ? 0 : n;
+        a.raised = raised;
+    } else {
+        a = transfer(pair[0], large, 0, BIG);
+    }
+    usleep(20000);
+    int error = 0;
+    socklen_t length = sizeof error;
+    if (getsockopt(pair[0], SOL_SOCKET, SO_ERROR, &error, &length) != 0) die("SO_ERROR");
+    struct answer again = transfer(pair[0], large, 0, 4);
+    snprintf(outcome, size, "%s,%s,%d,", a.error == 0 ? "0" : named(a.error),
+             a.sent == 0 ? "none" : a.sent == BIG ? "all" : "part", a.raised);
+    size_t used = strlen(outcome);
+    snprintf(outcome + used, size - used, "%s,", error == 0 ? "0" : named(error));
+    used = strlen(outcome);
+    snprintf(outcome + used, size - used, "%s%s", again.error == 0 ? "sent" : named(again.error), again.raised ? "!" : "");
+    close(pair[0]);
+}
+
+static void own_resets(int by_write, int blocking, int large) {
+    static char seen[10][128];
+    int kinds = 0;
+    for (int i = 0; i < 10; i++) {
+        char outcome[128];
+        own_reset(by_write, blocking, large, outcome, sizeof outcome);
+        int known = 0;
+        for (int k = 0; k < kinds; k++) known |= strcmp(seen[k], outcome) == 0;
+        if (!known) strcpy(seen[kinds++], outcome);
+    }
+    printf("R %s %s", by_write ? "write" : "sendfile", blocking ? "blocking" : "non-blocking");
+    for (int k = 0; k < kinds; k++) printf(" %s", seen[k]);
+    printf("\n");
 }
 
 static void on_usr1(int signo) { (void)signo; }
@@ -584,6 +637,9 @@ int main(int argc, char **argv) {
         usleep(20000);
     }
     timed(filed[0], large, "large", BIG);
+    if (shutdown(filed[0], SHUT_WR) != 0) die("shutdown");
+    printf("F shut");
+    timed(filed[0], large, "large", BIG);
 
     // Whole pieces of a size a buffer has room for many of.
     for (int size = 1000; size <= 100000; size *= 10) {
@@ -617,6 +673,9 @@ int main(int argc, char **argv) {
     printf("B");
     show(whole);
     printf(" %lld %lld\n", ((long long *)result)[0], ((long long *)result)[1]);
+
+    for (int by_write = 0; by_write < 2; by_write++)
+        for (int blocks = 0; blocks < 2; blocks++) own_resets(by_write, blocks, large);
 
     static const struct { const char *name; enum event event; } events[] = {
         {"signal", SIGNAL},           {"signal-restart", SIGNAL_RESTART}, {"peer-resets", PEER_RESETS},

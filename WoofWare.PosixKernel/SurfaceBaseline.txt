@@ -1457,26 +1457,26 @@ WoofWare.PosixKernel.FinishedCall`3+Sleep.finished [property]: [read-only] WoofW
 WoofWare.PosixKernel.FinishedCall`3+Sleep.get_finished [method]: unit -> WoofWare.PosixKernel.FinishedSleep<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedCall`3+Tags inherit obj
 WoofWare.PosixKernel.FinishedCall`3+Tags.Accept [static field]: int = 5
-WoofWare.PosixKernel.FinishedCall`3+Tags.Connect [static field]: int = 19
+WoofWare.PosixKernel.FinishedCall`3+Tags.Connect [static field]: int = 18
 WoofWare.PosixKernel.FinishedCall`3+Tags.ConnectionRead [static field]: int = 8
 WoofWare.PosixKernel.FinishedCall`3+Tags.ConnectionWrite [static field]: int = 9
-WoofWare.PosixKernel.FinishedCall`3+Tags.DatagramReceive [static field]: int = 17
-WoofWare.PosixKernel.FinishedCall`3+Tags.DatagramSend [static field]: int = 18
+WoofWare.PosixKernel.FinishedCall`3+Tags.DatagramReceive [static field]: int = 16
+WoofWare.PosixKernel.FinishedCall`3+Tags.DatagramSend [static field]: int = 17
 WoofWare.PosixKernel.FinishedCall`3+Tags.EpollWait [static field]: int = 0
-WoofWare.PosixKernel.FinishedCall`3+Tags.FifoOpen [static field]: int = 13
+WoofWare.PosixKernel.FinishedCall`3+Tags.FifoOpen [static field]: int = 12
 WoofWare.PosixKernel.FinishedCall`3+Tags.Flock [static field]: int = 2
-WoofWare.PosixKernel.FinishedCall`3+Tags.Futex [static field]: int = 20
-WoofWare.PosixKernel.FinishedCall`3+Tags.InotifyRead [static field]: int = 14
+WoofWare.PosixKernel.FinishedCall`3+Tags.Futex [static field]: int = 19
+WoofWare.PosixKernel.FinishedCall`3+Tags.InotifyRead [static field]: int = 13
 WoofWare.PosixKernel.FinishedCall`3+Tags.Kevent [static field]: int = 1
 WoofWare.PosixKernel.FinishedCall`3+Tags.KqueuePoll [static field]: int = 4
 WoofWare.PosixKernel.FinishedCall`3+Tags.PipeRead [static field]: int = 6
 WoofWare.PosixKernel.FinishedCall`3+Tags.PipeWrite [static field]: int = 7
 WoofWare.PosixKernel.FinishedCall`3+Tags.Poll [static field]: int = 3
-WoofWare.PosixKernel.FinishedCall`3+Tags.Select [static field]: int = 15
-WoofWare.PosixKernel.FinishedCall`3+Tags.SendFile [static field]: int = 10
-WoofWare.PosixKernel.FinishedCall`3+Tags.SignalWait [static field]: int = 16
-WoofWare.PosixKernel.FinishedCall`3+Tags.SigSuspend [static field]: int = 11
-WoofWare.PosixKernel.FinishedCall`3+Tags.Sleep [static field]: int = 12
+WoofWare.PosixKernel.FinishedCall`3+Tags.Select [static field]: int = 14
+WoofWare.PosixKernel.FinishedCall`3+Tags.SendFile [static field]: int = 20
+WoofWare.PosixKernel.FinishedCall`3+Tags.SignalWait [static field]: int = 15
+WoofWare.PosixKernel.FinishedCall`3+Tags.SigSuspend [static field]: int = 10
+WoofWare.PosixKernel.FinishedCall`3+Tags.Sleep [static field]: int = 11
 WoofWare.PosixKernel.FinishedCall`3.get_IsAccept [method]: unit -> bool
 WoofWare.PosixKernel.FinishedCall`3.get_IsConnect [method]: unit -> bool
 WoofWare.PosixKernel.FinishedCall`3.get_IsConnectionRead [method]: unit -> bool
@@ -3473,20 +3473,20 @@ WoofWare.PosixKernel.ParkedSelect.Equals [method]: (WoofWare.PosixKernel.ParkedS
 WoofWare.PosixKernel.ParkedSendFile inherit obj, implements WoofWare.PosixKernel.ParkedSendFile System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.ParkedSendFile System.IComparable, System.IComparable, System.Collections.IStructuralComparable
 WoofWare.PosixKernel.ParkedSendFile..ctor [constructor]: (WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget, WoofWare.PosixKernel.OpenFileDescriptionId, int, System.Int64, System.Int64, int, int)
 WoofWare.PosixKernel.ParkedSendFile.Asked [property]: [read-only] System.Int64
-WoofWare.PosixKernel.ParkedSendFile.Count [property]: [read-only] int
 WoofWare.PosixKernel.ParkedSendFile.Equals [method]: (WoofWare.PosixKernel.ParkedSendFile, System.Collections.IEqualityComparer) -> bool
 WoofWare.PosixKernel.ParkedSendFile.get_Asked [method]: unit -> System.Int64
-WoofWare.PosixKernel.ParkedSendFile.get_Count [method]: unit -> int
-WoofWare.PosixKernel.ParkedSendFile.get_Offset [method]: unit -> System.Int64
+WoofWare.PosixKernel.ParkedSendFile.get_Output [method]: unit -> WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget
 WoofWare.PosixKernel.ParkedSendFile.get_Sent [method]: unit -> int
-WoofWare.PosixKernel.ParkedSendFile.get_Socket [method]: unit -> WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget
 WoofWare.PosixKernel.ParkedSendFile.get_Source [method]: unit -> WoofWare.PosixKernel.OpenFileDescriptionId
 WoofWare.PosixKernel.ParkedSendFile.get_SourceDescriptor [method]: unit -> int
-WoofWare.PosixKernel.ParkedSendFile.Offset [property]: [read-only] System.Int64
+WoofWare.PosixKernel.ParkedSendFile.get_SourceOffset [method]: unit -> System.Int64
+WoofWare.PosixKernel.ParkedSendFile.get_ToSend [method]: unit -> int
+WoofWare.PosixKernel.ParkedSendFile.Output [property]: [read-only] WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget
 WoofWare.PosixKernel.ParkedSendFile.Sent [property]: [read-only] int
-WoofWare.PosixKernel.ParkedSendFile.Socket [property]: [read-only] WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget
 WoofWare.PosixKernel.ParkedSendFile.Source [property]: [read-only] WoofWare.PosixKernel.OpenFileDescriptionId
 WoofWare.PosixKernel.ParkedSendFile.SourceDescriptor [property]: [read-only] int
+WoofWare.PosixKernel.ParkedSendFile.SourceOffset [property]: [read-only] System.Int64
+WoofWare.PosixKernel.ParkedSendFile.ToSend [property]: [read-only] int
 WoofWare.PosixKernel.ParkedSignalWait`1 inherit obj, implements 'Address WoofWare.PosixKernel.ParkedSignalWait System.IEquatable, System.Collections.IStructuralEquatable, 'Address WoofWare.PosixKernel.ParkedSignalWait System.IComparable, System.IComparable, System.Collections.IStructuralComparable
 WoofWare.PosixKernel.ParkedSignalWait`1..ctor [constructor]: (WoofWare.PosixKernel.SignalMask, System.Int64 option, 'Address WoofWare.PosixKernel.UserBuffer option)
 WoofWare.PosixKernel.ParkedSignalWait`1.Awaited [property]: [read-only] WoofWare.PosixKernel.SignalMask
@@ -3568,26 +3568,26 @@ WoofWare.PosixKernel.ParkedSyscall`1+Sleep.get_Item [method]: unit -> 'Address W
 WoofWare.PosixKernel.ParkedSyscall`1+Sleep.Item [property]: [read-only] 'Address WoofWare.PosixKernel.ParkedSleep
 WoofWare.PosixKernel.ParkedSyscall`1+Tags inherit obj
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.Accept [static field]: int = 5
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.Connect [static field]: int = 19
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.Connect [static field]: int = 18
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.ConnectionRead [static field]: int = 8
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.ConnectionWrite [static field]: int = 9
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.DatagramReceive [static field]: int = 17
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.DatagramSend [static field]: int = 18
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.DatagramReceive [static field]: int = 16
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.DatagramSend [static field]: int = 17
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.EpollWait [static field]: int = 0
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.FifoOpen [static field]: int = 13
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.FifoOpen [static field]: int = 12
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.Flock [static field]: int = 2
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.Futex [static field]: int = 20
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.InotifyRead [static field]: int = 14
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.Futex [static field]: int = 19
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.InotifyRead [static field]: int = 13
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.Kevent [static field]: int = 1
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.KqueuePoll [static field]: int = 4
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.PipeRead [static field]: int = 6
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.PipeWrite [static field]: int = 7
 WoofWare.PosixKernel.ParkedSyscall`1+Tags.Poll [static field]: int = 3
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.Select [static field]: int = 15
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.SendFile [static field]: int = 10
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.SignalWait [static field]: int = 16
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.SigSuspend [static field]: int = 11
-WoofWare.PosixKernel.ParkedSyscall`1+Tags.Sleep [static field]: int = 12
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.Select [static field]: int = 14
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.SendFile [static field]: int = 20
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.SignalWait [static field]: int = 15
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.SigSuspend [static field]: int = 10
+WoofWare.PosixKernel.ParkedSyscall`1+Tags.Sleep [static field]: int = 11
 WoofWare.PosixKernel.ParkedSyscall`1.Equals [method]: ('Address WoofWare.PosixKernel.ParkedSyscall, System.Collections.IEqualityComparer) -> bool
 WoofWare.PosixKernel.ParkedSyscall`1.get_IsAccept [method]: unit -> bool
 WoofWare.PosixKernel.ParkedSyscall`1.get_IsConnect [method]: unit -> bool

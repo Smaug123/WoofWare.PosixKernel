@@ -265,10 +265,15 @@ C shut-write EPIPE! 1 EPIPE! 1 0 1 0 1 EINVAL 0
 C shut-write-reset ECONNRESET 1 EPIPE! 1 0 1 0 1 EINVAL 0
 F write 3910251 EAGAIN
 F sendfile 3912064 EAGAIN EAGAIN 1 0 1 0 1 EINVAL 0
+F shut EPIPE! 1 0 1 0 1 EINVAL 0
 W 1000 FEWER 3924 3793
 W 10000 enough 391 394
 W 100000 enough 39 39
 B 8388608 8388608 0
+R sendfile non-blocking 0,part,1,0,EPIPE!
+R sendfile blocking 0,part,1,0,EPIPE!
+R write non-blocking 0,part,0,EPIPE,EPIPE!
+R write blocking 0,part,0,EPIPE,EPIPE!
 A some signal 0 part 0 1 0 as-many right
 A some signal-restart 0 part 0 1 0 as-many right
 A some peer-resets 0 part 0 1 0 EPIPE!
