@@ -128,7 +128,7 @@ module TestFinishFromPark =
         =
         match UnixWait.finish (Callers.thread sleeper system) system with
         | FinishedCall.PipeWrite (CallProgress.Answered fate) -> fate
-        | FinishedCall.PipeWrite (CallProgress.NeedsCopyIn paused) ->
+        | FinishedCall.PipeWrite (CallProgress.NeedsCopyIn (PipeWriteCopy.Write paused)) ->
             let bytes = readMemory (PausedWrite.buffer paused) (PausedWrite.copyRange paused)
 
             match UnixReadWrite.writeWithBytes bytes paused with

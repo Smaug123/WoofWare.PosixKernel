@@ -19,7 +19,7 @@ module internal FinishOracle =
 
     /// What a woken write stopped to copy: the buffer and range of a write or
     /// send, to a pipe or a connection, or each iovec's base and range of a
-    /// `sendmsg`.
+    /// `sendmsg` or a `writev`.
     type private WriteCopied =
         | Buffer of buffer : UserBuffer<unit> * range : CopyRange
         | Vectors of ranges : (UserBuffer<unit> * CopyRange) list
@@ -27,7 +27,7 @@ module internal FinishOracle =
     /// A woken write's progress as a value to compare: what it stopped to
     /// copy, if it did, and what it came to once resumed with the bytes
     /// `ParkedCall.resume` gives, or that resumption's refusal. A write to a
-    /// pipe stops as a write to a connection does (`ConnectionWriteCopy.Write`).
+    /// pipe stops as a write to a connection does (`ParkedCall.ofPipe`).
     let private writeSeen<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
         (progress :
             CallProgress<
@@ -43,6 +43,8 @@ module internal FinishOracle =
                 match copy with
                 | ConnectionWriteCopy.Write paused ->
                     WriteCopied.Buffer (PausedWrite.buffer paused, PausedWrite.copyRange paused)
+                | ConnectionWriteCopy.WriteV paused ->
+                    WriteCopied.Vectors (List.ofSeq (PausedWriteVBytes.copyRanges paused))
                 | ConnectionWriteCopy.SendMsg paused ->
                     WriteCopied.Vectors (List.ofSeq (PausedSendMsgBytes.copyRanges paused))
 
@@ -59,7 +61,7 @@ module internal FinishOracle =
         =
         match finished with
         | Ok (FinishedCall.ConnectionWrite progress) -> Ok (writeSeen progress)
-        | Ok (FinishedCall.PipeWrite progress) -> Ok (writeSeen (pausedAs ConnectionWriteCopy.Write progress))
+        | Ok (FinishedCall.PipeWrite progress) -> Ok (writeSeen (pausedAs ParkedCall.ofPipe progress))
         | Ok other -> failwith $"finishing a write answered FinishedCall.%s{UnionCaseName.ofValue other}"
         | Error refusal -> Error refusal
 
@@ -463,15 +465,23 @@ module internal FinishOracle =
                     (UnixFutex.tryFinishFutexWait caller system)
                     sameOutcome
                     (fst >> UnionCaseName.ofValue)
-            | ParkedSyscall.PipeWrite _ ->
+            | ParkedSyscall.PipeWrite write ->
+                let family =
+                    match write.Buffer with
+                    | TransferBuffer.Vectors _ ->
+                        UnixReadWrite.tryFinishWriteV caller system
+                        |> Result.map (pausedAs ConnectionWriteCopy.WriteV)
+                    | TransferBuffer.Single _ ->
+                        UnixReadWrite.tryFinishWrite caller system
+                        |> Result.map (pausedAs ConnectionWriteCopy.Write)
+
                 held
                     caller
                     kind
                     finished
                     (fun finished ->
                         match finished with
-                        | FinishedCall.PipeWrite progress ->
-                            Some (writeSeen (pausedAs ConnectionWriteCopy.Write progress))
+                        | FinishedCall.PipeWrite progress -> Some (writeSeen (pausedAs ParkedCall.ofPipe progress))
                         | _ -> None
                     )
                     (fun refusal ->
@@ -479,21 +489,25 @@ module internal FinishOracle =
                         | FinishRefusal.Write refusal -> Some refusal
                         | _ -> None
                     )
-                    (UnixReadWrite.tryFinishWrite caller system
-                     |> Result.map (pausedAs ConnectionWriteCopy.Write >> writeSeen))
+                    (family |> Result.map writeSeen)
                     sameWrite
                     writeLabel
             | ParkedSyscall.ConnectionWrite write ->
                 // The family's own finishing function: `finishSendMsg` for a
-                // `sendmsg`, and `finishWrite` for a write or send.
+                // `sendmsg`, `finishWriteV` for a `writev`, and `finishWrite`
+                // for a write or send.
                 let family =
-                    match write.Call with
-                    | TcpSendCall.SendMsg _ ->
+                    match write.Call, write.Buffer with
+                    | TcpSendCall.SendMsg _, _ ->
                         UnixReadWrite.tryFinishSendMsg caller system
                         |> Result.map (pausedAs ConnectionWriteCopy.SendMsg)
                         |> Result.mapError FinishRefusal.SendMsg
-                    | TcpSendCall.Write
-                    | TcpSendCall.Send _ ->
+                    | TcpSendCall.Write, TransferBuffer.Vectors _ ->
+                        UnixReadWrite.tryFinishWriteV caller system
+                        |> Result.map (pausedAs ConnectionWriteCopy.WriteV)
+                        |> Result.mapError FinishRefusal.Write
+                    | TcpSendCall.Write, TransferBuffer.Single _
+                    | TcpSendCall.Send _, _ ->
                         UnixReadWrite.tryFinishWrite caller system
                         |> Result.map (pausedAs ConnectionWriteCopy.Write)
                         |> Result.mapError FinishRefusal.Write
@@ -628,10 +642,10 @@ module internal FinishOracle =
         | Some owed -> $"%s{kind} %s{outcome}, owing %s{UnionCaseName.ofValue owed}"
 
     /// What the finishing functions of a write do with the woken thread
-    /// `caller`, parked in a write, send or `sendmsg`, to a pipe or a
-    /// connection, failing the test unless the one that finishes the other
-    /// family refuses it: `finishWrite`, which finishes a write or a send,
-    /// refuses a `sendmsg`; and `finishSendMsg` refuses a write or a send.
+    /// `caller`, parked in a write, `writev`, send or `sendmsg`, to a pipe or a
+    /// connection, failing the test unless each that finishes another family
+    /// refuses it, naming the one to call: `finishWrite`, which finishes a write
+    /// or a send, `finishWriteV` a `writev` and `finishSendMsg` a `sendmsg`.
     /// Answers a label of the refusal it reached, and none for a thread parked
     /// in any other call.
     let refusesOtherFamily<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
@@ -650,38 +664,44 @@ module internal FinishOracle =
         let fail (what : string) : 'a =
             failwith $"finishing %O{caller}, parked in %s{UnionCaseName.ofValue parked}: %s{what}"
 
+        let refuses (name : string) (instead : string) (what : string) (finish : unit -> unit) : string =
+            try
+                finish ()
+                fail $"%s{name} of a %s{what} did not throw"
+            with :? System.InvalidOperationException as e when e.Message.Contains instead ->
+                $"misuse: %s{name} of a %s{what}"
+
+        let finishWrite () =
+            UnixReadWrite.finishWrite caller system |> ignore
+
+        let finishWriteV () =
+            UnixReadWrite.finishWriteV caller system |> ignore
+
+        let finishSendMsg () =
+            UnixReadWrite.finishSendMsg caller system |> ignore
+
         match parked with
         | ParkedSyscall.ConnectionWrite {
                                             Call = TcpSendCall.SendMsg _
                                         } ->
-            try
-                UnixReadWrite.finishWrite caller system
-                |> ignore<
-                    CallProgress<
-                        PausedWrite<'Thread, 'Handler, unit>,
-                        ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>
-                     >
-                    >
-
-                fail "finishWrite of a sendmsg did not throw"
-            with :? System.InvalidOperationException as e when e.Message.Contains "finishSendMsg" ->
-                ()
-
-            [ "misuse: finishWrite of a sendmsg" ]
+            [
+                refuses "finishWrite" "finishSendMsg" "sendmsg" finishWrite
+                refuses "finishWriteV" "finishSendMsg" "sendmsg" finishWriteV
+            ]
+        | ParkedSyscall.ConnectionWrite {
+                                            Buffer = TransferBuffer.Vectors _
+                                        }
+        | ParkedSyscall.PipeWrite {
+                                      Buffer = TransferBuffer.Vectors _
+                                  } ->
+            [
+                refuses "finishWrite" "finishWriteV" "writev" finishWrite
+                refuses "finishSendMsg" "finishWriteV" "writev" finishSendMsg
+            ]
         | ParkedSyscall.ConnectionWrite _
         | ParkedSyscall.PipeWrite _ ->
-            try
-                UnixReadWrite.finishSendMsg caller system
-                |> ignore<
-                    CallProgress<
-                        PausedSendMsgBytes<'Thread, 'Handler, unit>,
-                        ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>
-                     >
-                    >
-
-                fail "finishSendMsg of a write did not throw"
-            with :? System.InvalidOperationException as e when e.Message.Contains "finishWrite" ->
-                ()
-
-            [ "misuse: finishSendMsg of a write" ]
+            [
+                refuses "finishSendMsg" "finishWrite" "write" finishSendMsg
+                refuses "finishWriteV" "finishWrite" "write" finishWriteV
+            ]
         | _ -> []

@@ -195,9 +195,9 @@ type RecvMsgArguments =
     // (`docs/design/datagram-park-options.md`).
     internal | RecvMsgArguments
 
-/// A `struct iovec` a `sendmsg(2)` or `pwritev(2)` takes bytes from, with the
-/// bytes its storage held: what `SentMessage.SentVectors` and `Syscall.PWriteV`
-/// hold.
+/// A `struct iovec` a `sendmsg(2)`, `writev(2)` or `pwritev(2)` takes bytes
+/// from, with the bytes its storage held: what `SentMessage.SentVectors`,
+/// `Syscall.WriteV` and `Syscall.PWriteV` hold.
 [<NoComparison>]
 type SentVector<'Address> =
     {
@@ -299,9 +299,8 @@ module internal SentMessage =
             count
 
     /// The bytes each of `ranges` names of the iovec of `vectors` in the same
-    /// place, as `UnixReadWrite.sendmsgWithBytes` and `pwritevWithBytes` take
-    /// them; or the storage
-    /// of the first iovec that has bytes to copy but is not given as readable.
+    /// place, as `UnixReadWrite.sendmsgWithBytes`, `writevWithBytes` and
+    /// `pwritevWithBytes` take them; or the storage of the first iovec that has bytes to copy but is not given as readable.
     /// Fails with `InvalidOperationException` if `vectors` is the default
     /// `ImmutableArray` or holds fewer iovecs than `ranges` names, or an iovec's contents end before its range does:
     /// `operation` names the function the client called.
@@ -785,6 +784,16 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
     /// Linux's prototype. `count` is Linux's `size_t`, as a signed number, or
     /// what a Darwin caller's count cell held.
     | SendFile of outFd : int * inFd : int * offset : int64 * count : int64
+    /// `readv(2)`, as `UnixReadWrite.readv` makes it, then
+    /// `UnixReadWrite.readvWithVectors` of the iovecs it copies: of real
+    /// storage, at least as many as the call copies, which is `count` where it
+    /// copies any.
+    | ReadV of fd : int * vectors : CopiedArgument<'Address, ImmutableArray<IoVector<'Address>>> * count : int
+    /// `writev(2)`, as `UnixReadWrite.writev` makes it, then
+    /// `UnixReadWrite.writevWithVectors` of the iovecs it copies, and
+    /// `UnixReadWrite.writevWithBytes` of their bytes: of real storage, at least
+    /// as many iovecs as the call copies, which is `count` where it copies any.
+    | WriteV of fd : int * vectors : CopiedArgument<'Address, ImmutableArray<SentVector<'Address>>> * count : int
 
 /// What `UnixSystem.step` answers for a `Syscall.Nanosleep`: what
 /// `SteppedCall.Nanosleep` holds.
@@ -1191,6 +1200,11 @@ type SteppedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Hand
     | Preallocate of answer : SyscallAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// What `UnixReadWrite.sendfile` answers.
     | SendFile of fate : ProcessFate<SendFileOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+    /// `readv(2)`.
+    | ReadV of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
+    /// `writev(2)`, and beside its fate the `Delivery` it made, as
+    /// `SteppedCall.Write` holds one.
+    | WriteV of fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address> * delivered : Delivery option
 
 [<RequireQualifiedAccess>]
 module SteppedCall =
@@ -1305,11 +1319,13 @@ module SteppedCall =
         | SteppedCall.SetRecordLock (_, system)
         | SteppedCall.FAllocate (_, system)
         | SteppedCall.Preallocate (_, system)
+        | SteppedCall.ReadV (_, system)
         | SteppedCall.Spawn (_, system)
         | SteppedCall.ExitGroup (_, system)
         | SteppedCall.Futex (_, system) -> system
         | SteppedCall.SigReturn system -> system
         | SteppedCall.Write (fate, _)
+        | SteppedCall.WriteV (fate, _)
         | SteppedCall.Send fate
         | SteppedCall.SendTo fate
         | SteppedCall.SendMsg fate -> ofFate fate

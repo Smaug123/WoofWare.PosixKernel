@@ -657,7 +657,7 @@ module TestUnixWaitFinish =
         | Ok (FinishedCall.PipeWrite (CallProgress.Answered fate))
         | Ok (FinishedCall.ConnectionWrite (CallProgress.Answered fate)) -> write fate
         | Ok (FinishedCall.PipeWrite (CallProgress.NeedsCopyIn paused)) ->
-            match ParkedCall.resumeWrite paused with
+            match ParkedCall.resume (ParkedCall.ofPipe paused) with
             | Ok fate -> write fate
             | Error _ -> Some system
         | Ok (FinishedCall.ConnectionWrite (CallProgress.NeedsCopyIn copy)) ->

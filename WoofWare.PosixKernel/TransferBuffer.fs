@@ -11,7 +11,7 @@ type TransferBuffer<'Address> =
     /// The one buffer of a call such as `read(2)`, `write(2)`, `recv(2)` or
     /// `send(2)`.
     | Single of buffer : UserBuffer<'Address>
-    /// The iovecs of a call such as `sendmsg(2)`, in order, as the call copied
+    /// The iovecs of a call such as `readv(2)`, `writev(2)` or `sendmsg(2)`, in order, as the call copied
     /// them in: each base exactly as it was given, and each length cut so that
     /// the lengths total the call's count. A length can be 0.
     | Vectors of vectors : IoVector<'Address> list
@@ -91,6 +91,30 @@ module internal TransferBuffer =
             | UserBuffer.Unmapped _ -> TransferCopy.FaultsPartWay
             | UserBuffer.Opaque -> TransferCopy.Refused BufferRefusal.OpaqueAtTransfer
             | UserBuffer.Addressless -> TransferCopy.Refused BufferRefusal.AddresslessAtTransfer
+
+    /// `buffer` as the one buffer of a call that copies all of its bytes or
+    /// none, such as a datagram's: the storage of the first iovec holding bytes
+    /// that is not real storage, or, if every one is, of the first holding
+    /// bytes. With no iovec holding bytes it is NULL.
+    let asOne (buffer : TransferBuffer<'Address>) : UserBuffer<'Address> =
+        match buffer with
+        | TransferBuffer.Single buffer -> buffer
+        | TransferBuffer.Vectors vectors ->
+            let holding =
+                vectors
+                |> List.filter (fun vector -> vector.VectorLength > 0UL)
+                |> List.map (fun vector -> vector.VectorBase)
+
+            holding
+            |> List.tryFind (fun buffer ->
+                match buffer with
+                | UserBuffer.Mapped _ -> false
+                | UserBuffer.Unmapped _
+                | UserBuffer.Opaque
+                | UserBuffer.Addressless -> true
+            )
+            |> Option.orElse (List.tryHead holding)
+            |> Option.defaultValue (UserBuffer.Unmapped 0UL)
 
     /// The one buffer of a call that takes no iovecs. Fails loudly, naming
     /// `caller`, for iovecs.

@@ -58,7 +58,8 @@ type FinishedSignalWait<'Thread, 'Handler, 'Address
 [<NoEquality ; NoComparison>]
 type FinishedDatagramReceive<'Thread, 'Handler, 'Address
     when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
-    /// A `read(2)` or `recv(2)`, as `UnixReadWrite.finishRead` answers it.
+    /// A `read(2)`, `readv(2)` or `recv(2)`, as `UnixReadWrite.finishRead` answers
+    /// it.
     | Read of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// A `recvfrom(2)`, as `UnixReadWrite.finishRecvFrom` answers it: the
     /// call's outcome, or (Linux) the call stopped for its length cell, which
@@ -96,7 +97,7 @@ type FinishedConnect<'Thread, 'Handler, 'Address
     // (`docs/design/connect-park-options.md`).
     internal | FinishedConnect
 
-/// Where a woken `write(2)`, `send(2)` or `sendmsg(2)` to a connected socket
+/// Where a woken `write(2)`, `writev(2)`, `send(2)` or `sendmsg(2)` to a connected socket
 /// stops to copy its next bytes from the caller's memory, as
 /// `UnixWait.finish` answers it: each names the storage it copies from as the
 /// call was given it.
@@ -110,12 +111,26 @@ type ConnectionWriteCopy<'Thread, 'Handler, 'Address
     /// A `sendmsg`: `PausedSendMsgBytes.copyRanges` says which bytes of each
     /// iovec to copy, and `UnixReadWrite.sendmsgWithBytes` takes them.
     | SendMsg of paused : PausedSendMsgBytes<'Thread, 'Handler, 'Address>
+    /// A `writev`: `PausedWriteVBytes.copyRanges` says which bytes of each iovec
+    /// to copy, and `UnixReadWrite.writevWithBytes` takes them.
+    | WriteV of paused : PausedWriteVBytes<'Thread, 'Handler, 'Address>
+
+/// Where a woken `write(2)` or `writev(2)` to a pipe stops to copy its next
+/// bytes from the caller's memory, as `UnixWait.finish` answers it.
+[<RequireQualifiedAccess>]
+[<NoEquality ; NoComparison>]
+type PipeWriteCopy<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    =
+    /// A `write`, as `ConnectionWriteCopy.Write`.
+    | Write of paused : PausedWrite<'Thread, 'Handler, 'Address>
+    /// A `writev`, as `ConnectionWriteCopy.WriteV`.
+    | WriteV of paused : PausedWriteVBytes<'Thread, 'Handler, 'Address>
 
 /// What a woken thread's call answered once `UnixWait.finish` finished it: one
 /// case for each kind of call a thread parks in, named as that kind's
 /// `ParkedSyscall` case is, holding exactly what that kind's own finishing
 /// function answers. A write may stop partway, to copy from the process's
-/// memory (`PausedWrite`, or for a connection `ConnectionWriteCopy`), and a
+/// memory (`PipeWriteCopy`, or for a connection `ConnectionWriteCopy`), and a
 /// Linux `recvfrom` to read its length cell (`PausedRecvFrom`), each naming
 /// the storage by the address the call slept holding.
 ///
@@ -143,22 +158,24 @@ type FinishedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Han
     | KqueuePoll of outcome : PollOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// An `accept(2)`, as `UnixConnection.finishAccept` answers it.
     | Accept of outcome : AcceptOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
-    /// A `read(2)` of a pipe, as `UnixReadWrite.finishRead` answers it.
+    /// A `read(2)` or `readv(2)` of a pipe, as `UnixReadWrite.finishRead` answers
+    /// it.
     | PipeRead of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
-    /// A `write(2)` to a pipe, as `UnixReadWrite.finishWrite` answers it: the
-    /// call's fate, or the call stopped where it copies its next bytes, which
-    /// `UnixReadWrite.writeWithBytes` takes.
+    /// A `write(2)` to a pipe, as `UnixReadWrite.finishWrite` answers it, or a
+    /// `writev(2)` to one, as `UnixReadWrite.finishWriteV` answers it: the
+    /// call's fate, or the call stopped where it copies its next bytes.
     | PipeWrite of
         progress :
             CallProgress<
-                PausedWrite<'Thread, 'Handler, 'Address>,
+                PipeWriteCopy<'Thread, 'Handler, 'Address>,
                 ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
              >
-    /// A `read(2)` or `recv(2)` of a connected socket, as
+    /// A `read(2)`, `readv(2)` or `recv(2)` of a connected socket, as
     /// `UnixReadWrite.finishRead` answers it.
     | ConnectionRead of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
     /// A `write(2)` or `send(2)` to a connected socket, as
-    /// `UnixReadWrite.finishWrite` answers it, or a `sendmsg(2)` to one, as
+    /// `UnixReadWrite.finishWrite` answers it, a `writev(2)`, as
+    /// `UnixReadWrite.finishWriteV` answers it, or a `sendmsg(2)`, as
     /// `UnixReadWrite.finishSendMsg` answers it: the call's fate, or the call
     /// stopped where it copies its next bytes.
     | ConnectionWrite of
@@ -211,7 +228,7 @@ type internal ViewFinishedCall<'View, 'Thread, 'Handler, 'Address
     | Accept of outcome : AcceptOutcome * view : 'View
     | PipeRead of outcome : ReadOutcome * view : 'View
     | PipeWrite of
-        progress : CallProgress<PausedWrite<'Thread, 'Handler, 'Address>, ViewFate<WriteOutcome<'Thread>, 'View>>
+        progress : CallProgress<PipeWriteCopy<'Thread, 'Handler, 'Address>, ViewFate<WriteOutcome<'Thread>, 'View>>
     | ConnectionRead of outcome : ReadOutcome * view : 'View
     | ConnectionWrite of
         progress :
@@ -799,9 +816,15 @@ module UnixWait =
             UnixReadWrite.tryFinishReadIn thread system
             |> Result.map ViewFinishedCall.PipeRead
             |> Result.mapError FinishRefusal.Read
+        | ParkedSyscall.PipeWrite {
+                                      Buffer = TransferBuffer.Vectors _
+                                  } ->
+            UnixReadWrite.tryFinishWriteVIn thread system
+            |> Result.map (pausedAs PipeWriteCopy.WriteV >> ViewFinishedCall.PipeWrite)
+            |> Result.mapError FinishRefusal.Write
         | ParkedSyscall.PipeWrite _ ->
             UnixReadWrite.tryFinishWriteIn thread system
-            |> Result.map ViewFinishedCall.PipeWrite
+            |> Result.map (pausedAs PipeWriteCopy.Write >> ViewFinishedCall.PipeWrite)
             |> Result.mapError FinishRefusal.Write
         | ParkedSyscall.ConnectionRead _ ->
             UnixReadWrite.tryFinishReadIn thread system
@@ -813,6 +836,12 @@ module UnixWait =
             UnixReadWrite.tryFinishSendMsgIn thread system
             |> Result.map (pausedAs ConnectionWriteCopy.SendMsg >> ViewFinishedCall.ConnectionWrite)
             |> Result.mapError FinishRefusal.SendMsg
+        | ParkedSyscall.ConnectionWrite {
+                                            Buffer = TransferBuffer.Vectors _
+                                        } ->
+            UnixReadWrite.tryFinishWriteVIn thread system
+            |> Result.map (pausedAs ConnectionWriteCopy.WriteV >> ViewFinishedCall.ConnectionWrite)
+            |> Result.mapError FinishRefusal.Write
         | ParkedSyscall.ConnectionWrite _ ->
             UnixReadWrite.tryFinishWriteIn thread system
             |> Result.map (pausedAs ConnectionWriteCopy.Write >> ViewFinishedCall.ConnectionWrite)
@@ -871,9 +900,13 @@ module UnixWait =
     /// the client to copy from that storage as it holds now. A write to a pipe,
     /// and a write or send to a connected socket, stop at `PausedWrite`, for
     /// `UnixReadWrite.writeWithBytes`; a `sendmsg` to a connected socket at
-    /// `PausedSendMsgBytes` (`ConnectionWriteCopy`), copying from each iovec's
-    /// base as the call found it when it was made, whatever the iovec array
-    /// holds now. A Linux `recvfrom` reads its length cell once its datagram
+    /// `PausedSendMsgBytes` (`ConnectionWriteCopy`), and a `writev` to either at
+    /// `PausedWriteVBytes`, copying from each iovec's base as the call found it
+    /// when it was made, whatever the iovec array holds now. The answer of a
+    /// woken `read`, `readv` or `recv` carries the bytes read, and the client
+    /// stores them where the park it finishes held
+    /// (`ParkedPipeRead.Buffer`,
+    /// `ParkedConnectionRead.Buffer`, `ParkedDatagramReceive.buffer`). A Linux `recvfrom` reads its length cell once its datagram
     /// has arrived, and stops for it at `PausedRecvFrom`, for
     /// `UnixReadWrite.recvfromWithLength`, once the client has stored the
     /// bytes it names.

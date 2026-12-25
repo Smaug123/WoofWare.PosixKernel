@@ -19,8 +19,7 @@ open WoofWare.PosixKernel.Test.InotifyReplay
 /// the recorded ones.
 ///
 /// Rows are skipped, each named, where the model cannot make the call: those
-/// of `/dev/zero`, which it has no driver for; and a `writev`, which it does
-/// not model. Section N is not replayed, since the model refuses `mknod` of a
+/// of `/dev/zero`, which it has no driver for. Section N is not replayed, since the model refuses `mknod` of a
 /// character device, nor most of section E, since it refuses to make or remove
 /// a name on the device filesystem; its test replays the records of a write
 /// through an unlinked name as the notice such a write would commit.
@@ -107,7 +106,34 @@ module TestInotifyDeviceWriteMeasured =
             $"rdev=%d{major},%d{minor} nlink=%d{status.LinkCount}"
         | other -> failwith $"stat(%s{path}): %A{other}"
 
-    /// The probe's `deviceRows` for `/dev/<name>`, but its `writev`.
+    /// What a `writev` of `pieces` through `fd` returned.
+    let private writevText
+        (fd : int)
+        (pieces : string list)
+        (system : UnixSystem<int, string, unit>)
+        : string * UnixSystem<int, string, unit>
+        =
+        let vectors =
+            pieces
+            |> List.map (fun text ->
+                {
+                    SentBase = CopiedArgument.Readable ((), ImmutableArray.CreateRange (Encoding.ASCII.GetBytes text))
+                    SentLength = uint64 text.Length
+                }
+            )
+            |> ImmutableArray.CreateRange
+
+        match
+            UnixSystem.tryStep
+                (Callers.leader system)
+                (Syscall.WriteV (fd, CopiedArgument.Readable ((), vectors), pieces.Length))
+                system
+        with
+        | Ok (SteppedCall.WriteV (ProcessFate.Continues (WriteOutcome.Returns (WriteAnswer.Completed count), system), _)) ->
+            $"%d{count}", system
+        | other -> failwith $"writev(%d{fd}): %A{other}"
+
+    /// The probe's `deviceRows` for `/dev/<name>`.
     let private deviceRows
         (name : string)
         (produced : ResizeArray<string * string>)
@@ -142,6 +168,8 @@ module TestInotifyDeviceWriteMeasured =
         let system = row "unmapped" $"write=%s{r}: " system
         let r, system = pwriteText n "x" 5L system
         let system = row "pwrite" $"pwrite=%s{r}: " system
+        let r, system = writevText n [ "ab" ; "c" ] system
+        let system = row "writev" $"writev=%s{r}: " system
         let system = close n system
         let system = row "close" "" system
         close fd system
@@ -150,21 +178,16 @@ module TestInotifyDeviceWriteMeasured =
     let ``section D: a write to /dev/null and /dev/urandom is heard at the device's own watch`` () : unit =
         let skipped =
             [
-                yield!
-                    [
-                        "write"
-                        "empty"
-                        "twice"
-                        "fault"
-                        "unmapped"
-                        "pwrite"
-                        "writev"
-                        "close"
-                    ]
-                    |> List.map (fun case -> $"zero-%s{case}")
-                "null-writev"
-                "urandom-writev"
+                "write"
+                "empty"
+                "twice"
+                "fault"
+                "unmapped"
+                "pwrite"
+                "writev"
+                "close"
             ]
+            |> List.map (fun case -> $"zero-%s{case}")
 
         let produced = ResizeArray<string * string> ()
 

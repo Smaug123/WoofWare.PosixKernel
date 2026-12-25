@@ -113,6 +113,8 @@ type internal SyscallRefusal<'Thread, 'Address> =
     | FAllocate of AllocationRefusal
     | Preallocate of AllocationRefusal
     | SendFile of SendFileRefusal
+    | ReadV of ReadVRefusal
+    | WriteV of WriteVRefusal
     | Spawn of SpawnRefusal<'Thread>
     | ExitThread of ThreadExitRefusal<'Thread>
     | ExitGroup of ProcessEndRefusal
@@ -236,6 +238,8 @@ module internal SyscallRefusal =
         | SyscallRefusal.FAllocate refusal -> $"fallocate: %s{AllocationRefusal.describe refusal}"
         | SyscallRefusal.Preallocate refusal -> $"fcntl(F_PREALLOCATE): %s{AllocationRefusal.describe refusal}"
         | SyscallRefusal.SendFile refusal -> $"sendfile: %s{SendFileRefusal.describe refusal}"
+        | SyscallRefusal.ReadV refusal -> $"readv: %s{ReadVRefusal.describe refusal}"
+        | SyscallRefusal.WriteV refusal -> $"writev: %s{WriteVRefusal.describe refusal}"
         | SyscallRefusal.Spawn refusal -> $"clone(CLONE_THREAD): %s{SpawnRefusal.describe refusal}"
         | SyscallRefusal.ExitThread refusal -> $"exit: %s{ThreadExitRefusal.describe refusal}"
         | SyscallRefusal.ExitGroup refusal -> $"exit_group: %s{ProcessEndRefusal.describe refusal}"
@@ -353,6 +357,8 @@ module internal SyscallRefusal =
         | SyscallRefusal.FAllocate inner -> AllocationRefusal.kind inner
         | SyscallRefusal.Preallocate inner -> AllocationRefusal.kind inner
         | SyscallRefusal.SendFile inner -> SendFileRefusal.kind inner
+        | SyscallRefusal.ReadV inner -> ReadVRefusal.kind inner
+        | SyscallRefusal.WriteV inner -> WriteVRefusal.kind inner
         | SyscallRefusal.Spawn inner -> SpawnRefusal.kind inner
         | SyscallRefusal.ExitThread inner -> ThreadExitRefusal.kind inner
         | SyscallRefusal.ExitGroup inner -> ProcessEndRefusal.kind inner
@@ -1011,8 +1017,8 @@ type UnixSystemDefect<'Thread, 'Address> =
     /// Linux machine has.
     | MacOsProductVersionOnLinux of version : MacOsProductVersion
     /// A thread is asleep in a call holding `buffer`, which a call of its kind
-    /// does not take: iovecs for a `write`, `send`, `recv` or `recvfrom`, or one
-    /// buffer for a `sendmsg`.
+    /// does not take: iovecs for a `send`, `recv` or `recvfrom`, or one buffer
+    /// for a `sendmsg`.
     | ParkedBufferKind of thread : Caller<'Thread> * buffer : TransferBuffer<'Address>
 
 [<RequireQualifiedAccess>]
@@ -2425,6 +2431,51 @@ module UnixSystem =
             UnixReadWrite.trySendFile caller outFd inFd offset count system
             |> Result.map SteppedCall.SendFile
             |> Result.mapError SyscallRefusal.SendFile
+        | Syscall.ReadV (fd, vectors, count) ->
+            let operation = "UnixSystem.step of Syscall.ReadV"
+
+            CopiedArgument.copyValue
+                operation
+                (fun (contents : ImmutableArray<IoVector<'Address>>) paused ->
+                    UnixReadWrite.tryReadvWithVectors
+                        (SentMessage.filledVectors operation (PausedReadV.count paused) contents)
+                        paused
+                )
+                vectors
+                (fun vectors -> UnixReadWrite.tryReadv caller fd vectors count system)
+            |> Result.map SteppedCall.ReadV
+            |> Result.mapError SyscallRefusal.ReadV
+        | Syscall.WriteV (fd, vectors, count) ->
+            let operation = "UnixSystem.step of Syscall.WriteV"
+
+            CopiedArgument.copyValue
+                operation
+                (fun (contents : ImmutableArray<SentVector<'Address>>) paused ->
+                    let vectors = SentMessage.vectors operation (PausedWriteV.count paused) contents
+
+                    UnixReadWrite.tryWritevWithVectors vectors paused
+                    // A write answered before its copy delivers nothing.
+                    |> Result.map (CallProgress.mapAnswered (fun fate -> fate, None))
+                    |> CallProgress.resumeWith (fun paused ->
+                        let ranges =
+                            PausedWriteVBytes.copyRanges paused |> Seq.map snd |> ImmutableArray.CreateRange
+
+                        match SentMessage.bytesOf operation ranges contents with
+                        | Ok bytes ->
+                            UnixReadWrite.tryWritevWithBytes bytes paused
+                            |> Result.mapError WriteVRefusal.Write
+                        | Error unreadable ->
+                            failwith
+                                $"%s{operation}: the call stopped to copy an iovec's bytes, which it was given as %A{CopiedArgument.userBuffer unreadable} rather than as readable storage (this is a bug in this library)."
+                    )
+                )
+                vectors
+                (fun vectors ->
+                    UnixReadWrite.tryWritev caller fd vectors count system
+                    |> Result.map (CallProgress.mapAnswered (fun fate -> fate, None))
+                )
+            |> Result.map SteppedCall.WriteV
+            |> Result.mapError SyscallRefusal.WriteV
         | Syscall.Spawn (child, cpu) ->
             UnixThreadLifecycle.trySpawn caller child cpu system
             |> Result.map SteppedCall.Spawn
@@ -4323,9 +4374,7 @@ module UnixSystem =
                                     UnixSystemDefect.ParkedPipeTransferOnWrongTarget (caller thread, writer, target)
                                 ]
 
-                    progress
-                    @ heldBuffer thread write.Count (Some HeldBuffer.One) write.Buffer
-                    @ target
+                    progress @ heldBuffer thread write.Count None write.Buffer @ target
                 | Some (ParkedSyscall.DatagramReceive receive) ->
                     let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
 
@@ -4462,7 +4511,7 @@ module UnixSystem =
 
                     let buffer =
                         match write.Call with
-                        | TcpSendCall.Write
+                        | TcpSendCall.Write -> None
                         | TcpSendCall.Send _ -> Some HeldBuffer.One
                         | TcpSendCall.SendMsg _ -> Some HeldBuffer.Iovecs
                         |> fun takes -> heldBuffer thread write.Count takes write.Buffer

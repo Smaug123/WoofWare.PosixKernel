@@ -1,0 +1,1506 @@
+# Linux 6.18.5 aarch64 uid 1000
+# page 4096, IOV_MAX 1024
+P	rdonly	none	0
+P	rdonly	none-null-array	0
+P	rdonly	count-minus-one	EINVAL
+P	rdonly	count-1024	6
+P	rdonly	count-1025	EINVAL
+P	rdonly	null-array	EFAULT
+P	rdonly	prot-array	EFAULT
+P	rdonly	high-array	EFAULT
+P	rdonly	ok:4	4
+P	rdonly	ok:3,ok:4	6
+P	rdonly	null:0,ok:3,ok:0,ok:4	6
+P	rdonly	null:0	0
+P	rdonly	ok:0,ok:0	0
+P	rdonly	high:0	EFAULT
+P	rdonly	ok:0,high:0	EFAULT
+P	rdonly	null:4	EFAULT
+P	rdonly	ok:3,null:4	3
+P	rdonly	null:3,ok:4	EFAULT
+P	rdonly	prot:4	EFAULT
+P	rdonly	ok:3,prot:4	3
+P	rdonly	high:4	EFAULT
+P	rdonly	ok:3,high:4	EFAULT
+P	rdonly	high:3,ok:4	EFAULT
+P	rdonly	ok:3,high:0	EFAULT
+P	rdonly	ok:2^63	EINVAL
+P	rdonly	ok:3,ok:2^63	EINVAL
+P	rdonly	high:4,ok:2^63	EINVAL
+P	rdonly	ok:2^63-1,ok:2^63-1	EFAULT
+P	wronly	none	EBADF
+P	wronly	none-null-array	EBADF
+P	wronly	count-minus-one	EBADF
+P	wronly	count-1024	EBADF
+P	wronly	count-1025	EBADF
+P	wronly	null-array	EBADF
+P	wronly	prot-array	EBADF
+P	wronly	high-array	EBADF
+P	wronly	ok:4	EBADF
+P	wronly	ok:3,ok:4	EBADF
+P	wronly	null:0,ok:3,ok:0,ok:4	EBADF
+P	wronly	null:0	EBADF
+P	wronly	ok:0,ok:0	EBADF
+P	wronly	high:0	EBADF
+P	wronly	ok:0,high:0	EBADF
+P	wronly	null:4	EBADF
+P	wronly	ok:3,null:4	EBADF
+P	wronly	null:3,ok:4	EBADF
+P	wronly	prot:4	EBADF
+P	wronly	ok:3,prot:4	EBADF
+P	wronly	high:4	EBADF
+P	wronly	ok:3,high:4	EBADF
+P	wronly	high:3,ok:4	EBADF
+P	wronly	ok:3,high:0	EBADF
+P	wronly	ok:2^63	EBADF
+P	wronly	ok:3,ok:2^63	EBADF
+P	wronly	high:4,ok:2^63	EBADF
+P	wronly	ok:2^63-1,ok:2^63-1	EBADF
+P	rdwr	none	0
+P	rdwr	none-null-array	0
+P	rdwr	count-minus-one	EINVAL
+P	rdwr	count-1024	6
+P	rdwr	count-1025	EINVAL
+P	rdwr	null-array	EFAULT
+P	rdwr	prot-array	EFAULT
+P	rdwr	high-array	EFAULT
+P	rdwr	ok:4	4
+P	rdwr	ok:3,ok:4	6
+P	rdwr	null:0,ok:3,ok:0,ok:4	6
+P	rdwr	null:0	0
+P	rdwr	ok:0,ok:0	0
+P	rdwr	high:0	EFAULT
+P	rdwr	ok:0,high:0	EFAULT
+P	rdwr	null:4	EFAULT
+P	rdwr	ok:3,null:4	3
+P	rdwr	null:3,ok:4	EFAULT
+P	rdwr	prot:4	EFAULT
+P	rdwr	ok:3,prot:4	3
+P	rdwr	high:4	EFAULT
+P	rdwr	ok:3,high:4	EFAULT
+P	rdwr	high:3,ok:4	EFAULT
+P	rdwr	ok:3,high:0	EFAULT
+P	rdwr	ok:2^63	EINVAL
+P	rdwr	ok:3,ok:2^63	EINVAL
+P	rdwr	high:4,ok:2^63	EINVAL
+P	rdwr	ok:2^63-1,ok:2^63-1	EFAULT
+P	dir	none	0
+P	dir	none-null-array	0
+P	dir	count-minus-one	EINVAL
+P	dir	count-1024	EISDIR
+P	dir	count-1025	EINVAL
+P	dir	null-array	EFAULT
+P	dir	prot-array	EFAULT
+P	dir	high-array	EFAULT
+P	dir	ok:4	EISDIR
+P	dir	ok:3,ok:4	EISDIR
+P	dir	null:0,ok:3,ok:0,ok:4	EISDIR
+P	dir	null:0	0
+P	dir	ok:0,ok:0	0
+P	dir	high:0	EFAULT
+P	dir	ok:0,high:0	EFAULT
+P	dir	null:4	EISDIR
+P	dir	ok:3,null:4	EISDIR
+P	dir	null:3,ok:4	EISDIR
+P	dir	prot:4	EISDIR
+P	dir	ok:3,prot:4	EISDIR
+P	dir	high:4	EFAULT
+P	dir	ok:3,high:4	EFAULT
+P	dir	high:3,ok:4	EFAULT
+P	dir	ok:3,high:0	EFAULT
+P	dir	ok:2^63	EINVAL
+P	dir	ok:3,ok:2^63	EINVAL
+P	dir	high:4,ok:2^63	EINVAL
+P	dir	ok:2^63-1,ok:2^63-1	EFAULT
+P	not-held	none	EBADF
+P	not-held	none-null-array	EBADF
+P	not-held	count-minus-one	EBADF
+P	not-held	count-1024	EBADF
+P	not-held	count-1025	EBADF
+P	not-held	null-array	EBADF
+P	not-held	prot-array	EBADF
+P	not-held	high-array	EBADF
+P	not-held	ok:4	EBADF
+P	not-held	ok:3,ok:4	EBADF
+P	not-held	null:0,ok:3,ok:0,ok:4	EBADF
+P	not-held	null:0	EBADF
+P	not-held	ok:0,ok:0	EBADF
+P	not-held	high:0	EBADF
+P	not-held	ok:0,high:0	EBADF
+P	not-held	null:4	EBADF
+P	not-held	ok:3,null:4	EBADF
+P	not-held	null:3,ok:4	EBADF
+P	not-held	prot:4	EBADF
+P	not-held	ok:3,prot:4	EBADF
+P	not-held	high:4	EBADF
+P	not-held	ok:3,high:4	EBADF
+P	not-held	high:3,ok:4	EBADF
+P	not-held	ok:3,high:0	EBADF
+P	not-held	ok:2^63	EBADF
+P	not-held	ok:3,ok:2^63	EBADF
+P	not-held	high:4,ok:2^63	EBADF
+P	not-held	ok:2^63-1,ok:2^63-1	EBADF
+P	minus-one	none	EBADF
+P	minus-one	none-null-array	EBADF
+P	minus-one	count-minus-one	EBADF
+P	minus-one	count-1024	EBADF
+P	minus-one	count-1025	EBADF
+P	minus-one	null-array	EBADF
+P	minus-one	prot-array	EBADF
+P	minus-one	high-array	EBADF
+P	minus-one	ok:4	EBADF
+P	minus-one	ok:3,ok:4	EBADF
+P	minus-one	null:0,ok:3,ok:0,ok:4	EBADF
+P	minus-one	null:0	EBADF
+P	minus-one	ok:0,ok:0	EBADF
+P	minus-one	high:0	EBADF
+P	minus-one	ok:0,high:0	EBADF
+P	minus-one	null:4	EBADF
+P	minus-one	ok:3,null:4	EBADF
+P	minus-one	null:3,ok:4	EBADF
+P	minus-one	prot:4	EBADF
+P	minus-one	ok:3,prot:4	EBADF
+P	minus-one	high:4	EBADF
+P	minus-one	ok:3,high:4	EBADF
+P	minus-one	high:3,ok:4	EBADF
+P	minus-one	ok:3,high:0	EBADF
+P	minus-one	ok:2^63	EBADF
+P	minus-one	ok:3,ok:2^63	EBADF
+P	minus-one	high:4,ok:2^63	EBADF
+P	minus-one	ok:2^63-1,ok:2^63-1	EBADF
+P	pipe-empty-read	none	0
+P	pipe-empty-read	none-null-array	0
+P	pipe-empty-read	count-minus-one	EINVAL
+P	pipe-empty-read	count-1024	EAGAIN
+P	pipe-empty-read	count-1025	EINVAL
+P	pipe-empty-read	null-array	EFAULT
+P	pipe-empty-read	prot-array	EFAULT
+P	pipe-empty-read	high-array	EFAULT
+P	pipe-empty-read	ok:4	EAGAIN
+P	pipe-empty-read	ok:3,ok:4	EAGAIN
+P	pipe-empty-read	null:0,ok:3,ok:0,ok:4	EAGAIN
+P	pipe-empty-read	null:0	0
+P	pipe-empty-read	ok:0,ok:0	0
+P	pipe-empty-read	high:0	EFAULT
+P	pipe-empty-read	ok:0,high:0	EFAULT
+P	pipe-empty-read	null:4	EAGAIN
+P	pipe-empty-read	ok:3,null:4	EAGAIN
+P	pipe-empty-read	null:3,ok:4	EAGAIN
+P	pipe-empty-read	prot:4	EAGAIN
+P	pipe-empty-read	ok:3,prot:4	EAGAIN
+P	pipe-empty-read	high:4	EFAULT
+P	pipe-empty-read	ok:3,high:4	EFAULT
+P	pipe-empty-read	high:3,ok:4	EFAULT
+P	pipe-empty-read	ok:3,high:0	EFAULT
+P	pipe-empty-read	ok:2^63	EINVAL
+P	pipe-empty-read	ok:3,ok:2^63	EINVAL
+P	pipe-empty-read	high:4,ok:2^63	EINVAL
+P	pipe-empty-read	ok:2^63-1,ok:2^63-1	EFAULT
+P	pipe-holding-read	none	0
+P	pipe-holding-read	none-null-array	0
+P	pipe-holding-read	count-minus-one	EINVAL
+P	pipe-holding-read	count-1024	10
+P	pipe-holding-read	count-1025	EINVAL
+P	pipe-holding-read	null-array	EFAULT
+P	pipe-holding-read	prot-array	EFAULT
+P	pipe-holding-read	high-array	EFAULT
+P	pipe-holding-read	ok:4	4
+P	pipe-holding-read	ok:3,ok:4	7
+P	pipe-holding-read	null:0,ok:3,ok:0,ok:4	7
+P	pipe-holding-read	null:0	0
+P	pipe-holding-read	ok:0,ok:0	0
+P	pipe-holding-read	high:0	EFAULT
+P	pipe-holding-read	ok:0,high:0	EFAULT
+P	pipe-holding-read	null:4	EFAULT
+P	pipe-holding-read	ok:3,null:4	EFAULT
+P	pipe-holding-read	null:3,ok:4	EFAULT
+P	pipe-holding-read	prot:4	EFAULT
+P	pipe-holding-read	ok:3,prot:4	EFAULT
+P	pipe-holding-read	high:4	EFAULT
+P	pipe-holding-read	ok:3,high:4	EFAULT
+P	pipe-holding-read	high:3,ok:4	EFAULT
+P	pipe-holding-read	ok:3,high:0	EFAULT
+P	pipe-holding-read	ok:2^63	EINVAL
+P	pipe-holding-read	ok:3,ok:2^63	EINVAL
+P	pipe-holding-read	high:4,ok:2^63	EINVAL
+P	pipe-holding-read	ok:2^63-1,ok:2^63-1	EFAULT
+P	pipe-ended-read	none	0
+P	pipe-ended-read	none-null-array	0
+P	pipe-ended-read	count-minus-one	EINVAL
+P	pipe-ended-read	count-1024	0
+P	pipe-ended-read	count-1025	EINVAL
+P	pipe-ended-read	null-array	EFAULT
+P	pipe-ended-read	prot-array	EFAULT
+P	pipe-ended-read	high-array	EFAULT
+P	pipe-ended-read	ok:4	0
+P	pipe-ended-read	ok:3,ok:4	0
+P	pipe-ended-read	null:0,ok:3,ok:0,ok:4	0
+P	pipe-ended-read	null:0	0
+P	pipe-ended-read	ok:0,ok:0	0
+P	pipe-ended-read	high:0	EFAULT
+P	pipe-ended-read	ok:0,high:0	EFAULT
+P	pipe-ended-read	null:4	0
+P	pipe-ended-read	ok:3,null:4	0
+P	pipe-ended-read	null:3,ok:4	0
+P	pipe-ended-read	prot:4	0
+P	pipe-ended-read	ok:3,prot:4	0
+P	pipe-ended-read	high:4	EFAULT
+P	pipe-ended-read	ok:3,high:4	EFAULT
+P	pipe-ended-read	high:3,ok:4	EFAULT
+P	pipe-ended-read	ok:3,high:0	EFAULT
+P	pipe-ended-read	ok:2^63	EINVAL
+P	pipe-ended-read	ok:3,ok:2^63	EINVAL
+P	pipe-ended-read	high:4,ok:2^63	EINVAL
+P	pipe-ended-read	ok:2^63-1,ok:2^63-1	EFAULT
+P	pipe-write	none	EBADF
+P	pipe-write	none-null-array	EBADF
+P	pipe-write	count-minus-one	EBADF
+P	pipe-write	count-1024	EBADF
+P	pipe-write	count-1025	EBADF
+P	pipe-write	null-array	EBADF
+P	pipe-write	prot-array	EBADF
+P	pipe-write	high-array	EBADF
+P	pipe-write	ok:4	EBADF
+P	pipe-write	ok:3,ok:4	EBADF
+P	pipe-write	null:0,ok:3,ok:0,ok:4	EBADF
+P	pipe-write	null:0	EBADF
+P	pipe-write	ok:0,ok:0	EBADF
+P	pipe-write	high:0	EBADF
+P	pipe-write	ok:0,high:0	EBADF
+P	pipe-write	null:4	EBADF
+P	pipe-write	ok:3,null:4	EBADF
+P	pipe-write	null:3,ok:4	EBADF
+P	pipe-write	prot:4	EBADF
+P	pipe-write	ok:3,prot:4	EBADF
+P	pipe-write	high:4	EBADF
+P	pipe-write	ok:3,high:4	EBADF
+P	pipe-write	high:3,ok:4	EBADF
+P	pipe-write	ok:3,high:0	EBADF
+P	pipe-write	ok:2^63	EBADF
+P	pipe-write	ok:3,ok:2^63	EBADF
+P	pipe-write	high:4,ok:2^63	EBADF
+P	pipe-write	ok:2^63-1,ok:2^63-1	EBADF
+P	pipe-unread-write	none	EBADF
+P	pipe-unread-write	none-null-array	EBADF
+P	pipe-unread-write	count-minus-one	EBADF
+P	pipe-unread-write	count-1024	EBADF
+P	pipe-unread-write	count-1025	EBADF
+P	pipe-unread-write	null-array	EBADF
+P	pipe-unread-write	prot-array	EBADF
+P	pipe-unread-write	high-array	EBADF
+P	pipe-unread-write	ok:4	EBADF
+P	pipe-unread-write	ok:3,ok:4	EBADF
+P	pipe-unread-write	null:0,ok:3,ok:0,ok:4	EBADF
+P	pipe-unread-write	null:0	EBADF
+P	pipe-unread-write	ok:0,ok:0	EBADF
+P	pipe-unread-write	high:0	EBADF
+P	pipe-unread-write	ok:0,high:0	EBADF
+P	pipe-unread-write	null:4	EBADF
+P	pipe-unread-write	ok:3,null:4	EBADF
+P	pipe-unread-write	null:3,ok:4	EBADF
+P	pipe-unread-write	prot:4	EBADF
+P	pipe-unread-write	ok:3,prot:4	EBADF
+P	pipe-unread-write	high:4	EBADF
+P	pipe-unread-write	ok:3,high:4	EBADF
+P	pipe-unread-write	high:3,ok:4	EBADF
+P	pipe-unread-write	ok:3,high:0	EBADF
+P	pipe-unread-write	ok:2^63	EBADF
+P	pipe-unread-write	ok:3,ok:2^63	EBADF
+P	pipe-unread-write	high:4,ok:2^63	EBADF
+P	pipe-unread-write	ok:2^63-1,ok:2^63-1	EBADF
+P	tcp-holding	none	0
+P	tcp-holding	none-null-array	0
+P	tcp-holding	count-minus-one	EINVAL
+P	tcp-holding	count-1024	10
+P	tcp-holding	count-1025	EINVAL
+P	tcp-holding	null-array	EFAULT
+P	tcp-holding	prot-array	EFAULT
+P	tcp-holding	high-array	EFAULT
+P	tcp-holding	ok:4	4
+P	tcp-holding	ok:3,ok:4	7
+P	tcp-holding	null:0,ok:3,ok:0,ok:4	7
+P	tcp-holding	null:0	0
+P	tcp-holding	ok:0,ok:0	0
+P	tcp-holding	high:0	EFAULT
+P	tcp-holding	ok:0,high:0	EFAULT
+P	tcp-holding	null:4	EFAULT
+P	tcp-holding	ok:3,null:4	EFAULT
+P	tcp-holding	null:3,ok:4	EFAULT
+P	tcp-holding	prot:4	EFAULT
+P	tcp-holding	ok:3,prot:4	EFAULT
+P	tcp-holding	high:4	EFAULT
+P	tcp-holding	ok:3,high:4	EFAULT
+P	tcp-holding	high:3,ok:4	EFAULT
+P	tcp-holding	ok:3,high:0	EFAULT
+P	tcp-holding	ok:2^63	EINVAL
+P	tcp-holding	ok:3,ok:2^63	EINVAL
+P	tcp-holding	high:4,ok:2^63	EINVAL
+P	tcp-holding	ok:2^63-1,ok:2^63-1	EFAULT
+P	tcp-idle	none	0
+P	tcp-idle	none-null-array	0
+P	tcp-idle	count-minus-one	EINVAL
+P	tcp-idle	count-1024	ENOTCONN
+P	tcp-idle	count-1025	EINVAL
+P	tcp-idle	null-array	EFAULT
+P	tcp-idle	prot-array	EFAULT
+P	tcp-idle	high-array	EFAULT
+P	tcp-idle	ok:4	ENOTCONN
+P	tcp-idle	ok:3,ok:4	ENOTCONN
+P	tcp-idle	null:0,ok:3,ok:0,ok:4	ENOTCONN
+P	tcp-idle	null:0	0
+P	tcp-idle	ok:0,ok:0	0
+P	tcp-idle	high:0	EFAULT
+P	tcp-idle	ok:0,high:0	EFAULT
+P	tcp-idle	null:4	ENOTCONN
+P	tcp-idle	ok:3,null:4	ENOTCONN
+P	tcp-idle	null:3,ok:4	ENOTCONN
+P	tcp-idle	prot:4	ENOTCONN
+P	tcp-idle	ok:3,prot:4	ENOTCONN
+P	tcp-idle	high:4	EFAULT
+P	tcp-idle	ok:3,high:4	EFAULT
+P	tcp-idle	high:3,ok:4	EFAULT
+P	tcp-idle	ok:3,high:0	EFAULT
+P	tcp-idle	ok:2^63	EINVAL
+P	tcp-idle	ok:3,ok:2^63	EINVAL
+P	tcp-idle	high:4,ok:2^63	EINVAL
+P	tcp-idle	ok:2^63-1,ok:2^63-1	EFAULT
+P	queue	none	EINVAL
+P	queue	none-null-array	EINVAL
+P	queue	count-minus-one	EINVAL
+P	queue	count-1024	EINVAL
+P	queue	count-1025	EINVAL
+P	queue	null-array	EINVAL
+P	queue	prot-array	EINVAL
+P	queue	high-array	EINVAL
+P	queue	ok:4	EINVAL
+P	queue	ok:3,ok:4	EINVAL
+P	queue	null:0,ok:3,ok:0,ok:4	EINVAL
+P	queue	null:0	EINVAL
+P	queue	ok:0,ok:0	EINVAL
+P	queue	high:0	EINVAL
+P	queue	ok:0,high:0	EINVAL
+P	queue	null:4	EINVAL
+P	queue	ok:3,null:4	EINVAL
+P	queue	null:3,ok:4	EINVAL
+P	queue	prot:4	EINVAL
+P	queue	ok:3,prot:4	EINVAL
+P	queue	high:4	EINVAL
+P	queue	ok:3,high:4	EINVAL
+P	queue	high:3,ok:4	EINVAL
+P	queue	ok:3,high:0	EINVAL
+P	queue	ok:2^63	EINVAL
+P	queue	ok:3,ok:2^63	EINVAL
+P	queue	high:4,ok:2^63	EINVAL
+P	queue	ok:2^63-1,ok:2^63-1	EINVAL
+P	null	none	0
+P	null	none-null-array	0
+P	null	count-minus-one	EINVAL
+P	null	count-1024	0
+P	null	count-1025	EINVAL
+P	null	null-array	EFAULT
+P	null	prot-array	EFAULT
+P	null	high-array	EFAULT
+P	null	ok:4	0
+P	null	ok:3,ok:4	0
+P	null	null:0,ok:3,ok:0,ok:4	0
+P	null	null:0	0
+P	null	ok:0,ok:0	0
+P	null	high:0	EFAULT
+P	null	ok:0,high:0	EFAULT
+P	null	null:4	0
+P	null	ok:3,null:4	0
+P	null	null:3,ok:4	0
+P	null	prot:4	0
+P	null	ok:3,prot:4	0
+P	null	high:4	EFAULT
+P	null	ok:3,high:4	EFAULT
+P	null	high:3,ok:4	EFAULT
+P	null	ok:3,high:0	EFAULT
+P	null	ok:2^63	EINVAL
+P	null	ok:3,ok:2^63	EINVAL
+P	null	high:4,ok:2^63	EINVAL
+P	null	ok:2^63-1,ok:2^63-1	EFAULT
+P	null-rdonly	none	0
+P	null-rdonly	none-null-array	0
+P	null-rdonly	count-minus-one	EINVAL
+P	null-rdonly	count-1024	0
+P	null-rdonly	count-1025	EINVAL
+P	null-rdonly	null-array	EFAULT
+P	null-rdonly	prot-array	EFAULT
+P	null-rdonly	high-array	EFAULT
+P	null-rdonly	ok:4	0
+P	null-rdonly	ok:3,ok:4	0
+P	null-rdonly	null:0,ok:3,ok:0,ok:4	0
+P	null-rdonly	null:0	0
+P	null-rdonly	ok:0,ok:0	0
+P	null-rdonly	high:0	EFAULT
+P	null-rdonly	ok:0,high:0	EFAULT
+P	null-rdonly	null:4	0
+P	null-rdonly	ok:3,null:4	0
+P	null-rdonly	null:3,ok:4	0
+P	null-rdonly	prot:4	0
+P	null-rdonly	ok:3,prot:4	0
+P	null-rdonly	high:4	EFAULT
+P	null-rdonly	ok:3,high:4	EFAULT
+P	null-rdonly	high:3,ok:4	EFAULT
+P	null-rdonly	ok:3,high:0	EFAULT
+P	null-rdonly	ok:2^63	EINVAL
+P	null-rdonly	ok:3,ok:2^63	EINVAL
+P	null-rdonly	high:4,ok:2^63	EINVAL
+P	null-rdonly	ok:2^63-1,ok:2^63-1	EFAULT
+P	null-wronly	none	EBADF
+P	null-wronly	none-null-array	EBADF
+P	null-wronly	count-minus-one	EBADF
+P	null-wronly	count-1024	EBADF
+P	null-wronly	count-1025	EBADF
+P	null-wronly	null-array	EBADF
+P	null-wronly	prot-array	EBADF
+P	null-wronly	high-array	EBADF
+P	null-wronly	ok:4	EBADF
+P	null-wronly	ok:3,ok:4	EBADF
+P	null-wronly	null:0,ok:3,ok:0,ok:4	EBADF
+P	null-wronly	null:0	EBADF
+P	null-wronly	ok:0,ok:0	EBADF
+P	null-wronly	high:0	EBADF
+P	null-wronly	ok:0,high:0	EBADF
+P	null-wronly	null:4	EBADF
+P	null-wronly	ok:3,null:4	EBADF
+P	null-wronly	null:3,ok:4	EBADF
+P	null-wronly	prot:4	EBADF
+P	null-wronly	ok:3,prot:4	EBADF
+P	null-wronly	high:4	EBADF
+P	null-wronly	ok:3,high:4	EBADF
+P	null-wronly	high:3,ok:4	EBADF
+P	null-wronly	ok:3,high:0	EBADF
+P	null-wronly	ok:2^63	EBADF
+P	null-wronly	ok:3,ok:2^63	EBADF
+P	null-wronly	high:4,ok:2^63	EBADF
+P	null-wronly	ok:2^63-1,ok:2^63-1	EBADF
+P	zero	none	0
+P	zero	none-null-array	0
+P	zero	count-minus-one	EINVAL
+P	zero	count-1024	1024
+P	zero	count-1025	EINVAL
+P	zero	null-array	EFAULT
+P	zero	prot-array	EFAULT
+P	zero	high-array	EFAULT
+P	zero	ok:4	4
+P	zero	ok:3,ok:4	7
+P	zero	null:0,ok:3,ok:0,ok:4	7
+P	zero	null:0	0
+P	zero	ok:0,ok:0	0
+P	zero	high:0	EFAULT
+P	zero	ok:0,high:0	EFAULT
+P	zero	null:4	EFAULT
+P	zero	ok:3,null:4	3
+P	zero	null:3,ok:4	EFAULT
+P	zero	prot:4	EFAULT
+P	zero	ok:3,prot:4	3
+P	zero	high:4	EFAULT
+P	zero	ok:3,high:4	EFAULT
+P	zero	high:3,ok:4	EFAULT
+P	zero	ok:3,high:0	EFAULT
+P	zero	ok:2^63	EINVAL
+P	zero	ok:3,ok:2^63	EINVAL
+P	zero	high:4,ok:2^63	EINVAL
+P	zero	ok:2^63-1,ok:2^63-1	EFAULT
+P	urandom	none	0
+P	urandom	none-null-array	0
+P	urandom	count-minus-one	EINVAL
+P	urandom	count-1024	1024
+P	urandom	count-1025	EINVAL
+P	urandom	null-array	EFAULT
+P	urandom	prot-array	EFAULT
+P	urandom	high-array	EFAULT
+P	urandom	ok:4	4
+P	urandom	ok:3,ok:4	7
+P	urandom	null:0,ok:3,ok:0,ok:4	7
+P	urandom	null:0	0
+P	urandom	ok:0,ok:0	0
+P	urandom	high:0	EFAULT
+P	urandom	ok:0,high:0	EFAULT
+P	urandom	null:4	EFAULT
+P	urandom	ok:3,null:4	3
+P	urandom	null:3,ok:4	EFAULT
+P	urandom	prot:4	EFAULT
+P	urandom	ok:3,prot:4	3
+P	urandom	high:4	EFAULT
+P	urandom	ok:3,high:4	EFAULT
+P	urandom	high:3,ok:4	EFAULT
+P	urandom	ok:3,high:0	EFAULT
+P	urandom	ok:2^63	EINVAL
+P	urandom	ok:3,ok:2^63	EINVAL
+P	urandom	high:4,ok:2^63	EINVAL
+P	urandom	ok:2^63-1,ok:2^63-1	EFAULT
+W	rdonly	none	EBADF
+W	rdonly	none-null-array	EBADF
+W	rdonly	count-minus-one	EBADF
+W	rdonly	count-1024	EBADF
+W	rdonly	count-1025	EBADF
+W	rdonly	null-array	EBADF
+W	rdonly	prot-array	EBADF
+W	rdonly	high-array	EBADF
+W	rdonly	ok:4	EBADF
+W	rdonly	ok:3,ok:4	EBADF
+W	rdonly	null:0,ok:3,ok:0,ok:4	EBADF
+W	rdonly	null:0	EBADF
+W	rdonly	ok:0,ok:0	EBADF
+W	rdonly	high:0	EBADF
+W	rdonly	ok:0,high:0	EBADF
+W	rdonly	null:4	EBADF
+W	rdonly	ok:3,null:4	EBADF
+W	rdonly	null:3,ok:4	EBADF
+W	rdonly	prot:4	EBADF
+W	rdonly	ok:3,prot:4	EBADF
+W	rdonly	high:4	EBADF
+W	rdonly	ok:3,high:4	EBADF
+W	rdonly	high:3,ok:4	EBADF
+W	rdonly	ok:3,high:0	EBADF
+W	rdonly	ok:2^63	EBADF
+W	rdonly	ok:3,ok:2^63	EBADF
+W	rdonly	high:4,ok:2^63	EBADF
+W	rdonly	ok:2^63-1,ok:2^63-1	EBADF
+W	wronly	none	0
+W	wronly	none-null-array	0
+W	wronly	count-minus-one	EINVAL
+W	wronly	count-1024	1024/1028
+W	wronly	count-1025	EINVAL
+W	wronly	null-array	EFAULT
+W	wronly	prot-array	EFAULT
+W	wronly	high-array	EFAULT
+W	wronly	ok:4	4
+W	wronly	ok:3,ok:4	7/11
+W	wronly	null:0,ok:3,ok:0,ok:4	7/11
+W	wronly	null:0	0
+W	wronly	ok:0,ok:0	0
+W	wronly	high:0	EFAULT
+W	wronly	ok:0,high:0	EFAULT
+W	wronly	null:4	EFAULT
+W	wronly	ok:3,null:4	3
+W	wronly	null:3,ok:4	EFAULT
+W	wronly	prot:4	EFAULT
+W	wronly	ok:3,prot:4	3
+W	wronly	high:4	EFAULT
+W	wronly	ok:3,high:4	EFAULT
+W	wronly	high:3,ok:4	EFAULT
+W	wronly	ok:3,high:0	EFAULT
+W	wronly	ok:2^63	EINVAL
+W	wronly	ok:3,ok:2^63	EINVAL
+W	wronly	high:4,ok:2^63	EINVAL
+W	wronly	ok:2^63-1,ok:2^63-1	EFAULT
+W	rdwr	none	0
+W	rdwr	none-null-array	0
+W	rdwr	count-minus-one	EINVAL
+W	rdwr	count-1024	1024/1028
+W	rdwr	count-1025	EINVAL
+W	rdwr	null-array	EFAULT
+W	rdwr	prot-array	EFAULT
+W	rdwr	high-array	EFAULT
+W	rdwr	ok:4	4
+W	rdwr	ok:3,ok:4	7/11
+W	rdwr	null:0,ok:3,ok:0,ok:4	7/11
+W	rdwr	null:0	0
+W	rdwr	ok:0,ok:0	0
+W	rdwr	high:0	EFAULT
+W	rdwr	ok:0,high:0	EFAULT
+W	rdwr	null:4	EFAULT
+W	rdwr	ok:3,null:4	3
+W	rdwr	null:3,ok:4	EFAULT
+W	rdwr	prot:4	EFAULT
+W	rdwr	ok:3,prot:4	3
+W	rdwr	high:4	EFAULT
+W	rdwr	ok:3,high:4	EFAULT
+W	rdwr	high:3,ok:4	EFAULT
+W	rdwr	ok:3,high:0	EFAULT
+W	rdwr	ok:2^63	EINVAL
+W	rdwr	ok:3,ok:2^63	EINVAL
+W	rdwr	high:4,ok:2^63	EINVAL
+W	rdwr	ok:2^63-1,ok:2^63-1	EFAULT
+W	dir	none	EBADF
+W	dir	none-null-array	EBADF
+W	dir	count-minus-one	EBADF
+W	dir	count-1024	EBADF
+W	dir	count-1025	EBADF
+W	dir	null-array	EBADF
+W	dir	prot-array	EBADF
+W	dir	high-array	EBADF
+W	dir	ok:4	EBADF
+W	dir	ok:3,ok:4	EBADF
+W	dir	null:0,ok:3,ok:0,ok:4	EBADF
+W	dir	null:0	EBADF
+W	dir	ok:0,ok:0	EBADF
+W	dir	high:0	EBADF
+W	dir	ok:0,high:0	EBADF
+W	dir	null:4	EBADF
+W	dir	ok:3,null:4	EBADF
+W	dir	null:3,ok:4	EBADF
+W	dir	prot:4	EBADF
+W	dir	ok:3,prot:4	EBADF
+W	dir	high:4	EBADF
+W	dir	ok:3,high:4	EBADF
+W	dir	high:3,ok:4	EBADF
+W	dir	ok:3,high:0	EBADF
+W	dir	ok:2^63	EBADF
+W	dir	ok:3,ok:2^63	EBADF
+W	dir	high:4,ok:2^63	EBADF
+W	dir	ok:2^63-1,ok:2^63-1	EBADF
+W	not-held	none	EBADF
+W	not-held	none-null-array	EBADF
+W	not-held	count-minus-one	EBADF
+W	not-held	count-1024	EBADF
+W	not-held	count-1025	EBADF
+W	not-held	null-array	EBADF
+W	not-held	prot-array	EBADF
+W	not-held	high-array	EBADF
+W	not-held	ok:4	EBADF
+W	not-held	ok:3,ok:4	EBADF
+W	not-held	null:0,ok:3,ok:0,ok:4	EBADF
+W	not-held	null:0	EBADF
+W	not-held	ok:0,ok:0	EBADF
+W	not-held	high:0	EBADF
+W	not-held	ok:0,high:0	EBADF
+W	not-held	null:4	EBADF
+W	not-held	ok:3,null:4	EBADF
+W	not-held	null:3,ok:4	EBADF
+W	not-held	prot:4	EBADF
+W	not-held	ok:3,prot:4	EBADF
+W	not-held	high:4	EBADF
+W	not-held	ok:3,high:4	EBADF
+W	not-held	high:3,ok:4	EBADF
+W	not-held	ok:3,high:0	EBADF
+W	not-held	ok:2^63	EBADF
+W	not-held	ok:3,ok:2^63	EBADF
+W	not-held	high:4,ok:2^63	EBADF
+W	not-held	ok:2^63-1,ok:2^63-1	EBADF
+W	minus-one	none	EBADF
+W	minus-one	none-null-array	EBADF
+W	minus-one	count-minus-one	EBADF
+W	minus-one	count-1024	EBADF
+W	minus-one	count-1025	EBADF
+W	minus-one	null-array	EBADF
+W	minus-one	prot-array	EBADF
+W	minus-one	high-array	EBADF
+W	minus-one	ok:4	EBADF
+W	minus-one	ok:3,ok:4	EBADF
+W	minus-one	null:0,ok:3,ok:0,ok:4	EBADF
+W	minus-one	null:0	EBADF
+W	minus-one	ok:0,ok:0	EBADF
+W	minus-one	high:0	EBADF
+W	minus-one	ok:0,high:0	EBADF
+W	minus-one	null:4	EBADF
+W	minus-one	ok:3,null:4	EBADF
+W	minus-one	null:3,ok:4	EBADF
+W	minus-one	prot:4	EBADF
+W	minus-one	ok:3,prot:4	EBADF
+W	minus-one	high:4	EBADF
+W	minus-one	ok:3,high:4	EBADF
+W	minus-one	high:3,ok:4	EBADF
+W	minus-one	ok:3,high:0	EBADF
+W	minus-one	ok:2^63	EBADF
+W	minus-one	ok:3,ok:2^63	EBADF
+W	minus-one	high:4,ok:2^63	EBADF
+W	minus-one	ok:2^63-1,ok:2^63-1	EBADF
+W	pipe-empty-read	none	EBADF
+W	pipe-empty-read	none-null-array	EBADF
+W	pipe-empty-read	count-minus-one	EBADF
+W	pipe-empty-read	count-1024	EBADF
+W	pipe-empty-read	count-1025	EBADF
+W	pipe-empty-read	null-array	EBADF
+W	pipe-empty-read	prot-array	EBADF
+W	pipe-empty-read	high-array	EBADF
+W	pipe-empty-read	ok:4	EBADF
+W	pipe-empty-read	ok:3,ok:4	EBADF
+W	pipe-empty-read	null:0,ok:3,ok:0,ok:4	EBADF
+W	pipe-empty-read	null:0	EBADF
+W	pipe-empty-read	ok:0,ok:0	EBADF
+W	pipe-empty-read	high:0	EBADF
+W	pipe-empty-read	ok:0,high:0	EBADF
+W	pipe-empty-read	null:4	EBADF
+W	pipe-empty-read	ok:3,null:4	EBADF
+W	pipe-empty-read	null:3,ok:4	EBADF
+W	pipe-empty-read	prot:4	EBADF
+W	pipe-empty-read	ok:3,prot:4	EBADF
+W	pipe-empty-read	high:4	EBADF
+W	pipe-empty-read	ok:3,high:4	EBADF
+W	pipe-empty-read	high:3,ok:4	EBADF
+W	pipe-empty-read	ok:3,high:0	EBADF
+W	pipe-empty-read	ok:2^63	EBADF
+W	pipe-empty-read	ok:3,ok:2^63	EBADF
+W	pipe-empty-read	high:4,ok:2^63	EBADF
+W	pipe-empty-read	ok:2^63-1,ok:2^63-1	EBADF
+W	pipe-holding-read	none	EBADF
+W	pipe-holding-read	none-null-array	EBADF
+W	pipe-holding-read	count-minus-one	EBADF
+W	pipe-holding-read	count-1024	EBADF
+W	pipe-holding-read	count-1025	EBADF
+W	pipe-holding-read	null-array	EBADF
+W	pipe-holding-read	prot-array	EBADF
+W	pipe-holding-read	high-array	EBADF
+W	pipe-holding-read	ok:4	EBADF
+W	pipe-holding-read	ok:3,ok:4	EBADF
+W	pipe-holding-read	null:0,ok:3,ok:0,ok:4	EBADF
+W	pipe-holding-read	null:0	EBADF
+W	pipe-holding-read	ok:0,ok:0	EBADF
+W	pipe-holding-read	high:0	EBADF
+W	pipe-holding-read	ok:0,high:0	EBADF
+W	pipe-holding-read	null:4	EBADF
+W	pipe-holding-read	ok:3,null:4	EBADF
+W	pipe-holding-read	null:3,ok:4	EBADF
+W	pipe-holding-read	prot:4	EBADF
+W	pipe-holding-read	ok:3,prot:4	EBADF
+W	pipe-holding-read	high:4	EBADF
+W	pipe-holding-read	ok:3,high:4	EBADF
+W	pipe-holding-read	high:3,ok:4	EBADF
+W	pipe-holding-read	ok:3,high:0	EBADF
+W	pipe-holding-read	ok:2^63	EBADF
+W	pipe-holding-read	ok:3,ok:2^63	EBADF
+W	pipe-holding-read	high:4,ok:2^63	EBADF
+W	pipe-holding-read	ok:2^63-1,ok:2^63-1	EBADF
+W	pipe-ended-read	none	EBADF
+W	pipe-ended-read	none-null-array	EBADF
+W	pipe-ended-read	count-minus-one	EBADF
+W	pipe-ended-read	count-1024	EBADF
+W	pipe-ended-read	count-1025	EBADF
+W	pipe-ended-read	null-array	EBADF
+W	pipe-ended-read	prot-array	EBADF
+W	pipe-ended-read	high-array	EBADF
+W	pipe-ended-read	ok:4	EBADF
+W	pipe-ended-read	ok:3,ok:4	EBADF
+W	pipe-ended-read	null:0,ok:3,ok:0,ok:4	EBADF
+W	pipe-ended-read	null:0	EBADF
+W	pipe-ended-read	ok:0,ok:0	EBADF
+W	pipe-ended-read	high:0	EBADF
+W	pipe-ended-read	ok:0,high:0	EBADF
+W	pipe-ended-read	null:4	EBADF
+W	pipe-ended-read	ok:3,null:4	EBADF
+W	pipe-ended-read	null:3,ok:4	EBADF
+W	pipe-ended-read	prot:4	EBADF
+W	pipe-ended-read	ok:3,prot:4	EBADF
+W	pipe-ended-read	high:4	EBADF
+W	pipe-ended-read	ok:3,high:4	EBADF
+W	pipe-ended-read	high:3,ok:4	EBADF
+W	pipe-ended-read	ok:3,high:0	EBADF
+W	pipe-ended-read	ok:2^63	EBADF
+W	pipe-ended-read	ok:3,ok:2^63	EBADF
+W	pipe-ended-read	high:4,ok:2^63	EBADF
+W	pipe-ended-read	ok:2^63-1,ok:2^63-1	EBADF
+W	pipe-write	none	0
+W	pipe-write	none-null-array	0
+W	pipe-write	count-minus-one	EINVAL
+W	pipe-write	count-1024	1024
+W	pipe-write	count-1025	EINVAL
+W	pipe-write	null-array	EFAULT
+W	pipe-write	prot-array	EFAULT
+W	pipe-write	high-array	EFAULT
+W	pipe-write	ok:4	4
+W	pipe-write	ok:3,ok:4	7
+W	pipe-write	null:0,ok:3,ok:0,ok:4	7
+W	pipe-write	null:0	0
+W	pipe-write	ok:0,ok:0	0
+W	pipe-write	high:0	EFAULT
+W	pipe-write	ok:0,high:0	EFAULT
+W	pipe-write	null:4	EFAULT
+W	pipe-write	ok:3,null:4	EFAULT
+W	pipe-write	null:3,ok:4	EFAULT
+W	pipe-write	prot:4	EFAULT
+W	pipe-write	ok:3,prot:4	EFAULT
+W	pipe-write	high:4	EFAULT
+W	pipe-write	ok:3,high:4	EFAULT
+W	pipe-write	high:3,ok:4	EFAULT
+W	pipe-write	ok:3,high:0	EFAULT
+W	pipe-write	ok:2^63	EINVAL
+W	pipe-write	ok:3,ok:2^63	EINVAL
+W	pipe-write	high:4,ok:2^63	EINVAL
+W	pipe-write	ok:2^63-1,ok:2^63-1	EFAULT
+W	pipe-unread-write	none	0
+W	pipe-unread-write	none-null-array	0
+W	pipe-unread-write	count-minus-one	EINVAL
+W	pipe-unread-write	count-1024	EPIPE!
+W	pipe-unread-write	count-1025	EINVAL
+W	pipe-unread-write	null-array	EFAULT
+W	pipe-unread-write	prot-array	EFAULT
+W	pipe-unread-write	high-array	EFAULT
+W	pipe-unread-write	ok:4	EPIPE!
+W	pipe-unread-write	ok:3,ok:4	EPIPE!
+W	pipe-unread-write	null:0,ok:3,ok:0,ok:4	EPIPE!
+W	pipe-unread-write	null:0	0
+W	pipe-unread-write	ok:0,ok:0	0
+W	pipe-unread-write	high:0	EFAULT
+W	pipe-unread-write	ok:0,high:0	EFAULT
+W	pipe-unread-write	null:4	EPIPE!
+W	pipe-unread-write	ok:3,null:4	EPIPE!
+W	pipe-unread-write	null:3,ok:4	EPIPE!
+W	pipe-unread-write	prot:4	EPIPE!
+W	pipe-unread-write	ok:3,prot:4	EPIPE!
+W	pipe-unread-write	high:4	EFAULT
+W	pipe-unread-write	ok:3,high:4	EFAULT
+W	pipe-unread-write	high:3,ok:4	EFAULT
+W	pipe-unread-write	ok:3,high:0	EFAULT
+W	pipe-unread-write	ok:2^63	EINVAL
+W	pipe-unread-write	ok:3,ok:2^63	EINVAL
+W	pipe-unread-write	high:4,ok:2^63	EINVAL
+W	pipe-unread-write	ok:2^63-1,ok:2^63-1	EFAULT
+W	tcp-holding	none	0
+W	tcp-holding	none-null-array	0
+W	tcp-holding	count-minus-one	EINVAL
+W	tcp-holding	count-1024	1024
+W	tcp-holding	count-1025	EINVAL
+W	tcp-holding	null-array	EFAULT
+W	tcp-holding	prot-array	EFAULT
+W	tcp-holding	high-array	EFAULT
+W	tcp-holding	ok:4	4
+W	tcp-holding	ok:3,ok:4	7
+W	tcp-holding	null:0,ok:3,ok:0,ok:4	7
+W	tcp-holding	null:0	0
+W	tcp-holding	ok:0,ok:0	0
+W	tcp-holding	high:0	EFAULT
+W	tcp-holding	ok:0,high:0	EFAULT
+W	tcp-holding	null:4	EFAULT
+W	tcp-holding	ok:3,null:4	EFAULT
+W	tcp-holding	null:3,ok:4	EFAULT
+W	tcp-holding	prot:4	EFAULT
+W	tcp-holding	ok:3,prot:4	EFAULT
+W	tcp-holding	high:4	EFAULT
+W	tcp-holding	ok:3,high:4	EFAULT
+W	tcp-holding	high:3,ok:4	EFAULT
+W	tcp-holding	ok:3,high:0	EFAULT
+W	tcp-holding	ok:2^63	EINVAL
+W	tcp-holding	ok:3,ok:2^63	EINVAL
+W	tcp-holding	high:4,ok:2^63	EINVAL
+W	tcp-holding	ok:2^63-1,ok:2^63-1	EFAULT
+W	tcp-idle	none	0
+W	tcp-idle	none-null-array	0
+W	tcp-idle	count-minus-one	EINVAL
+W	tcp-idle	count-1024	EPIPE!
+W	tcp-idle	count-1025	EINVAL
+W	tcp-idle	null-array	EFAULT
+W	tcp-idle	prot-array	EFAULT
+W	tcp-idle	high-array	EFAULT
+W	tcp-idle	ok:4	EPIPE!
+W	tcp-idle	ok:3,ok:4	EPIPE!
+W	tcp-idle	null:0,ok:3,ok:0,ok:4	EPIPE!
+W	tcp-idle	null:0	0
+W	tcp-idle	ok:0,ok:0	0
+W	tcp-idle	high:0	EFAULT
+W	tcp-idle	ok:0,high:0	EFAULT
+W	tcp-idle	null:4	EPIPE!
+W	tcp-idle	ok:3,null:4	EPIPE!
+W	tcp-idle	null:3,ok:4	EPIPE!
+W	tcp-idle	prot:4	EPIPE!
+W	tcp-idle	ok:3,prot:4	EPIPE!
+W	tcp-idle	high:4	EFAULT
+W	tcp-idle	ok:3,high:4	EFAULT
+W	tcp-idle	high:3,ok:4	EFAULT
+W	tcp-idle	ok:3,high:0	EFAULT
+W	tcp-idle	ok:2^63	EINVAL
+W	tcp-idle	ok:3,ok:2^63	EINVAL
+W	tcp-idle	high:4,ok:2^63	EINVAL
+W	tcp-idle	ok:2^63-1,ok:2^63-1	EFAULT
+W	queue	none	EINVAL
+W	queue	none-null-array	EINVAL
+W	queue	count-minus-one	EINVAL
+W	queue	count-1024	EINVAL
+W	queue	count-1025	EINVAL
+W	queue	null-array	EINVAL
+W	queue	prot-array	EINVAL
+W	queue	high-array	EINVAL
+W	queue	ok:4	EINVAL
+W	queue	ok:3,ok:4	EINVAL
+W	queue	null:0,ok:3,ok:0,ok:4	EINVAL
+W	queue	null:0	EINVAL
+W	queue	ok:0,ok:0	EINVAL
+W	queue	high:0	EINVAL
+W	queue	ok:0,high:0	EINVAL
+W	queue	null:4	EINVAL
+W	queue	ok:3,null:4	EINVAL
+W	queue	null:3,ok:4	EINVAL
+W	queue	prot:4	EINVAL
+W	queue	ok:3,prot:4	EINVAL
+W	queue	high:4	EINVAL
+W	queue	ok:3,high:4	EINVAL
+W	queue	high:3,ok:4	EINVAL
+W	queue	ok:3,high:0	EINVAL
+W	queue	ok:2^63	EINVAL
+W	queue	ok:3,ok:2^63	EINVAL
+W	queue	high:4,ok:2^63	EINVAL
+W	queue	ok:2^63-1,ok:2^63-1	EINVAL
+W	inotify	none	EBADF
+W	inotify	none-null-array	EBADF
+W	inotify	count-minus-one	EBADF
+W	inotify	count-1024	EBADF
+W	inotify	count-1025	EBADF
+W	inotify	null-array	EBADF
+W	inotify	prot-array	EBADF
+W	inotify	high-array	EBADF
+W	inotify	ok:4	EBADF
+W	inotify	ok:3,ok:4	EBADF
+W	inotify	null:0,ok:3,ok:0,ok:4	EBADF
+W	inotify	null:0	EBADF
+W	inotify	ok:0,ok:0	EBADF
+W	inotify	high:0	EBADF
+W	inotify	ok:0,high:0	EBADF
+W	inotify	null:4	EBADF
+W	inotify	ok:3,null:4	EBADF
+W	inotify	null:3,ok:4	EBADF
+W	inotify	prot:4	EBADF
+W	inotify	ok:3,prot:4	EBADF
+W	inotify	high:4	EBADF
+W	inotify	ok:3,high:4	EBADF
+W	inotify	high:3,ok:4	EBADF
+W	inotify	ok:3,high:0	EBADF
+W	inotify	ok:2^63	EBADF
+W	inotify	ok:3,ok:2^63	EBADF
+W	inotify	high:4,ok:2^63	EBADF
+W	inotify	ok:2^63-1,ok:2^63-1	EBADF
+W	null	none	0
+W	null	none-null-array	0
+W	null	count-minus-one	EINVAL
+W	null	count-1024	1024
+W	null	count-1025	EINVAL
+W	null	null-array	EFAULT
+W	null	prot-array	EFAULT
+W	null	high-array	EFAULT
+W	null	ok:4	4
+W	null	ok:3,ok:4	7
+W	null	null:0,ok:3,ok:0,ok:4	7
+W	null	null:0	0
+W	null	ok:0,ok:0	0
+W	null	high:0	EFAULT
+W	null	ok:0,high:0	EFAULT
+W	null	null:4	4
+W	null	ok:3,null:4	7
+W	null	null:3,ok:4	7
+W	null	prot:4	4
+W	null	ok:3,prot:4	7
+W	null	high:4	EFAULT
+W	null	ok:3,high:4	EFAULT
+W	null	high:3,ok:4	EFAULT
+W	null	ok:3,high:0	EFAULT
+W	null	ok:2^63	EINVAL
+W	null	ok:3,ok:2^63	EINVAL
+W	null	high:4,ok:2^63	EINVAL
+W	null	ok:2^63-1,ok:2^63-1	EFAULT
+W	null-rdonly	none	EBADF
+W	null-rdonly	none-null-array	EBADF
+W	null-rdonly	count-minus-one	EBADF
+W	null-rdonly	count-1024	EBADF
+W	null-rdonly	count-1025	EBADF
+W	null-rdonly	null-array	EBADF
+W	null-rdonly	prot-array	EBADF
+W	null-rdonly	high-array	EBADF
+W	null-rdonly	ok:4	EBADF
+W	null-rdonly	ok:3,ok:4	EBADF
+W	null-rdonly	null:0,ok:3,ok:0,ok:4	EBADF
+W	null-rdonly	null:0	EBADF
+W	null-rdonly	ok:0,ok:0	EBADF
+W	null-rdonly	high:0	EBADF
+W	null-rdonly	ok:0,high:0	EBADF
+W	null-rdonly	null:4	EBADF
+W	null-rdonly	ok:3,null:4	EBADF
+W	null-rdonly	null:3,ok:4	EBADF
+W	null-rdonly	prot:4	EBADF
+W	null-rdonly	ok:3,prot:4	EBADF
+W	null-rdonly	high:4	EBADF
+W	null-rdonly	ok:3,high:4	EBADF
+W	null-rdonly	high:3,ok:4	EBADF
+W	null-rdonly	ok:3,high:0	EBADF
+W	null-rdonly	ok:2^63	EBADF
+W	null-rdonly	ok:3,ok:2^63	EBADF
+W	null-rdonly	high:4,ok:2^63	EBADF
+W	null-rdonly	ok:2^63-1,ok:2^63-1	EBADF
+W	null-wronly	none	0
+W	null-wronly	none-null-array	0
+W	null-wronly	count-minus-one	EINVAL
+W	null-wronly	count-1024	1024
+W	null-wronly	count-1025	EINVAL
+W	null-wronly	null-array	EFAULT
+W	null-wronly	prot-array	EFAULT
+W	null-wronly	high-array	EFAULT
+W	null-wronly	ok:4	4
+W	null-wronly	ok:3,ok:4	7
+W	null-wronly	null:0,ok:3,ok:0,ok:4	7
+W	null-wronly	null:0	0
+W	null-wronly	ok:0,ok:0	0
+W	null-wronly	high:0	EFAULT
+W	null-wronly	ok:0,high:0	EFAULT
+W	null-wronly	null:4	4
+W	null-wronly	ok:3,null:4	7
+W	null-wronly	null:3,ok:4	7
+W	null-wronly	prot:4	4
+W	null-wronly	ok:3,prot:4	7
+W	null-wronly	high:4	EFAULT
+W	null-wronly	ok:3,high:4	EFAULT
+W	null-wronly	high:3,ok:4	EFAULT
+W	null-wronly	ok:3,high:0	EFAULT
+W	null-wronly	ok:2^63	EINVAL
+W	null-wronly	ok:3,ok:2^63	EINVAL
+W	null-wronly	high:4,ok:2^63	EINVAL
+W	null-wronly	ok:2^63-1,ok:2^63-1	EFAULT
+W	zero	none	0
+W	zero	none-null-array	0
+W	zero	count-minus-one	EINVAL
+W	zero	count-1024	1024
+W	zero	count-1025	EINVAL
+W	zero	null-array	EFAULT
+W	zero	prot-array	EFAULT
+W	zero	high-array	EFAULT
+W	zero	ok:4	4
+W	zero	ok:3,ok:4	7
+W	zero	null:0,ok:3,ok:0,ok:4	7
+W	zero	null:0	0
+W	zero	ok:0,ok:0	0
+W	zero	high:0	EFAULT
+W	zero	ok:0,high:0	EFAULT
+W	zero	null:4	4
+W	zero	ok:3,null:4	7
+W	zero	null:3,ok:4	7
+W	zero	prot:4	4
+W	zero	ok:3,prot:4	7
+W	zero	high:4	EFAULT
+W	zero	ok:3,high:4	EFAULT
+W	zero	high:3,ok:4	EFAULT
+W	zero	ok:3,high:0	EFAULT
+W	zero	ok:2^63	EINVAL
+W	zero	ok:3,ok:2^63	EINVAL
+W	zero	high:4,ok:2^63	EINVAL
+W	zero	ok:2^63-1,ok:2^63-1	EFAULT
+W	urandom	none	0
+W	urandom	none-null-array	0
+W	urandom	count-minus-one	EINVAL
+W	urandom	count-1024	1024
+W	urandom	count-1025	EINVAL
+W	urandom	null-array	EFAULT
+W	urandom	prot-array	EFAULT
+W	urandom	high-array	EFAULT
+W	urandom	ok:4	4
+W	urandom	ok:3,ok:4	7
+W	urandom	null:0,ok:3,ok:0,ok:4	7
+W	urandom	null:0	0
+W	urandom	ok:0,ok:0	0
+W	urandom	high:0	EFAULT
+W	urandom	ok:0,high:0	EFAULT
+W	urandom	null:4	EFAULT
+W	urandom	ok:3,null:4	3
+W	urandom	null:3,ok:4	EFAULT
+W	urandom	prot:4	EFAULT
+W	urandom	ok:3,prot:4	3
+W	urandom	high:4	EFAULT
+W	urandom	ok:3,high:4	EFAULT
+W	urandom	high:3,ok:4	EFAULT
+W	urandom	ok:3,high:0	EFAULT
+W	urandom	ok:2^63	EINVAL
+W	urandom	ok:3,ok:2^63	EINVAL
+W	urandom	high:4,ok:2^63	EINVAL
+W	urandom	ok:2^63-1,ok:2^63-1	EFAULT
+T	readv	none	0	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	readv	none	4	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	readv	none	9	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	readv	none	10	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	readv	none	12	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+Q	none	0	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	none	0	aaaaa,bbbbb,ccccc,ddddd	kept
+T	readv	none-null-array	0	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	readv	none-null-array	4	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	readv	none-null-array	9	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	readv	none-null-array	10	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	readv	none-null-array	12	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+Q	none-null-array	0	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	none-null-array	0	aaaaa,bbbbb,ccccc,ddddd	kept
+T	readv	null-array	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	readv	null-array	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	readv	null-array	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	readv	null-array	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	readv	null-array	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+Q	null-array	EFAULT	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	null-array	EFAULT	aaaaa,bbbbb,ccccc,ddddd	kept
+T	readv	prot-array	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	readv	prot-array	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	readv	prot-array	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	readv	prot-array	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	readv	prot-array	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+Q	prot-array	EFAULT	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	prot-array	EFAULT	aaaaa,bbbbb,ccccc,ddddd	kept
+T	readv	high-array	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	readv	high-array	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	readv	high-array	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	readv	high-array	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	readv	high-array	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+Q	high-array	EFAULT	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	high-array	EFAULT	aaaaa,bbbbb,ccccc,ddddd	kept
+T	readv	ok:4	0	4	0123456789	0123a,bbbbb,ccccc,ddddd	a.	4
+T	readv	ok:4	4	4	0123456789	4567a,bbbbb,ccccc,ddddd	a.	8
+T	readv	ok:4	9	1	0123456789	9aaaa,bbbbb,ccccc,ddddd	a.	10
+T	readv	ok:4	10	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	10
+T	readv	ok:4	12	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	12
+Q	ok:4	4	0123a,bbbbb,ccccc,ddddd	6
+U	readv	ok:4	4	0123a,bbbbb,ccccc,ddddd	gone
+T	readv	ok:3,ok:4	0	7	0123456789	012aa,3456b,ccccc,ddddd	a.	7
+T	readv	ok:3,ok:4	4	6	0123456789	456aa,789bb,ccccc,ddddd	a.	10
+T	readv	ok:3,ok:4	9	1	0123456789	9aaaa,bbbbb,ccccc,ddddd	a.	10
+T	readv	ok:3,ok:4	10	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	10
+T	readv	ok:3,ok:4	12	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	12
+Q	ok:3,ok:4	7	012aa,3456b,ccccc,ddddd	3
+U	readv	ok:3,ok:4	7	012aa,3456b,ccccc,ddddd	gone
+T	readv	null:0,ok:3,ok:0,ok:4	0	7	0123456789	aaaaa,012bb,ccccc,3456d	a.	7
+T	readv	null:0,ok:3,ok:0,ok:4	4	6	0123456789	aaaaa,456bb,ccccc,789dd	a.	10
+T	readv	null:0,ok:3,ok:0,ok:4	9	1	0123456789	aaaaa,9bbbb,ccccc,ddddd	a.	10
+T	readv	null:0,ok:3,ok:0,ok:4	10	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	10
+T	readv	null:0,ok:3,ok:0,ok:4	12	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	12
+Q	null:0,ok:3,ok:0,ok:4	7	aaaaa,012bb,ccccc,3456d	3
+U	readv	null:0,ok:3,ok:0,ok:4	7	aaaaa,012bb,ccccc,3456d	gone
+T	readv	null:0	0	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	readv	null:0	4	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	readv	null:0	9	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	readv	null:0	10	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	readv	null:0	12	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+Q	null:0	0	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	null:0	0	aaaaa,bbbbb,ccccc,ddddd	kept
+T	readv	ok:0,ok:0	0	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	readv	ok:0,ok:0	4	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	readv	ok:0,ok:0	9	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	readv	ok:0,ok:0	10	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	readv	ok:0,ok:0	12	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+Q	ok:0,ok:0	0	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	ok:0,ok:0	0	aaaaa,bbbbb,ccccc,ddddd	kept
+T	readv	high:0	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	readv	high:0	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	readv	high:0	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	readv	high:0	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	readv	high:0	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+Q	high:0	EFAULT	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	high:0	EFAULT	aaaaa,bbbbb,ccccc,ddddd	kept
+T	readv	ok:0,high:0	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	readv	ok:0,high:0	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	readv	ok:0,high:0	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	readv	ok:0,high:0	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	readv	ok:0,high:0	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+Q	ok:0,high:0	EFAULT	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	ok:0,high:0	EFAULT	aaaaa,bbbbb,ccccc,ddddd	kept
+T	readv	null:4	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	0
+T	readv	null:4	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	4
+T	readv	null:4	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	9
+T	readv	null:4	10	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	10
+T	readv	null:4	12	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	12
+Q	null:4	EFAULT	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	null:4	EFAULT	aaaaa,bbbbb,ccccc,ddddd	gone
+T	readv	ok:3,null:4	0	3	0123456789	012aa,bbbbb,ccccc,ddddd	a.	3
+T	readv	ok:3,null:4	4	3	0123456789	456aa,bbbbb,ccccc,ddddd	a.	7
+T	readv	ok:3,null:4	9	1	0123456789	9aaaa,bbbbb,ccccc,ddddd	a.	10
+T	readv	ok:3,null:4	10	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	10
+T	readv	ok:3,null:4	12	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	12
+Q	ok:3,null:4	EFAULT	012aa,bbbbb,ccccc,ddddd	10
+U	readv	ok:3,null:4	EFAULT	012aa,bbbbb,ccccc,ddddd	gone
+T	readv	null:3,ok:4	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	0
+T	readv	null:3,ok:4	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	4
+T	readv	null:3,ok:4	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	9
+T	readv	null:3,ok:4	10	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	10
+T	readv	null:3,ok:4	12	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	12
+Q	null:3,ok:4	EFAULT	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	null:3,ok:4	EFAULT	aaaaa,bbbbb,ccccc,ddddd	gone
+T	readv	prot:4	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	0
+T	readv	prot:4	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	4
+T	readv	prot:4	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	9
+T	readv	prot:4	10	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	10
+T	readv	prot:4	12	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	12
+Q	prot:4	EFAULT	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	prot:4	EFAULT	aaaaa,bbbbb,ccccc,ddddd	gone
+T	readv	ok:3,prot:4	0	3	0123456789	012aa,bbbbb,ccccc,ddddd	a.	3
+T	readv	ok:3,prot:4	4	3	0123456789	456aa,bbbbb,ccccc,ddddd	a.	7
+T	readv	ok:3,prot:4	9	1	0123456789	9aaaa,bbbbb,ccccc,ddddd	a.	10
+T	readv	ok:3,prot:4	10	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	10
+T	readv	ok:3,prot:4	12	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	a.	12
+Q	ok:3,prot:4	EFAULT	012aa,bbbbb,ccccc,ddddd	10
+U	readv	ok:3,prot:4	EFAULT	012aa,bbbbb,ccccc,ddddd	gone
+T	readv	high:4	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	readv	high:4	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	readv	high:4	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	readv	high:4	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	readv	high:4	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+Q	high:4	EFAULT	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	high:4	EFAULT	aaaaa,bbbbb,ccccc,ddddd	kept
+T	readv	ok:3,high:4	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	readv	ok:3,high:4	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	readv	ok:3,high:4	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	readv	ok:3,high:4	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	readv	ok:3,high:4	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+Q	ok:3,high:4	EFAULT	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	ok:3,high:4	EFAULT	aaaaa,bbbbb,ccccc,ddddd	kept
+T	readv	high:3,ok:4	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	readv	high:3,ok:4	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	readv	high:3,ok:4	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	readv	high:3,ok:4	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	readv	high:3,ok:4	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+Q	high:3,ok:4	EFAULT	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	high:3,ok:4	EFAULT	aaaaa,bbbbb,ccccc,ddddd	kept
+T	readv	ok:3,high:0	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	readv	ok:3,high:0	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	readv	ok:3,high:0	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	readv	ok:3,high:0	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	readv	ok:3,high:0	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+Q	ok:3,high:0	EFAULT	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	ok:3,high:0	EFAULT	aaaaa,bbbbb,ccccc,ddddd	kept
+T	readv	ok:2^63	0	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	readv	ok:2^63	4	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	readv	ok:2^63	9	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	readv	ok:2^63	10	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	readv	ok:2^63	12	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+Q	ok:2^63	EINVAL	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	ok:2^63	EINVAL	aaaaa,bbbbb,ccccc,ddddd	kept
+T	readv	ok:3,ok:2^63	0	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	readv	ok:3,ok:2^63	4	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	readv	ok:3,ok:2^63	9	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	readv	ok:3,ok:2^63	10	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	readv	ok:3,ok:2^63	12	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+Q	ok:3,ok:2^63	EINVAL	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	ok:3,ok:2^63	EINVAL	aaaaa,bbbbb,ccccc,ddddd	kept
+T	readv	high:4,ok:2^63	0	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	readv	high:4,ok:2^63	4	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	readv	high:4,ok:2^63	9	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	readv	high:4,ok:2^63	10	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	readv	high:4,ok:2^63	12	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+Q	high:4,ok:2^63	EINVAL	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	high:4,ok:2^63	EINVAL	aaaaa,bbbbb,ccccc,ddddd	kept
+T	readv	ok:2^63-1,ok:2^63-1	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	readv	ok:2^63-1,ok:2^63-1	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	readv	ok:2^63-1,ok:2^63-1	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	readv	ok:2^63-1,ok:2^63-1	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	readv	ok:2^63-1,ok:2^63-1	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+Q	ok:2^63-1,ok:2^63-1	EFAULT	aaaaa,bbbbb,ccccc,ddddd	10
+U	readv	ok:2^63-1,ok:2^63-1	EFAULT	aaaaa,bbbbb,ccccc,ddddd	kept
+T	writev	none	0	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	writev	none	4	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	writev	none	9	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	writev	none	10	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	writev	none	12	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+V	none	0	
+U	writev	none	0	none
+T	writev	none-null-array	0	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	writev	none-null-array	4	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	writev	none-null-array	9	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	writev	none-null-array	10	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	writev	none-null-array	12	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+V	none-null-array	0	
+U	writev	none-null-array	0	none
+T	writev	null-array	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	writev	null-array	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	writev	null-array	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	writev	null-array	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	writev	null-array	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+V	null-array	EFAULT	
+U	writev	null-array	EFAULT	none
+T	writev	prot-array	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	writev	prot-array	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	writev	prot-array	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	writev	prot-array	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	writev	prot-array	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+V	prot-array	EFAULT	
+U	writev	prot-array	EFAULT	none
+T	writev	high-array	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	writev	high-array	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	writev	high-array	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	writev	high-array	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	writev	high-array	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+V	high-array	EFAULT	
+U	writev	high-array	EFAULT	none
+T	writev	ok:4	0	4	aaaa456789	aaaaa,bbbbb,ccccc,ddddd	mc.	4
+T	writev	ok:4	4	4	0123aaaa89	aaaaa,bbbbb,ccccc,ddddd	mc.	8
+T	writev	ok:4	9	4	012345678aaaa	aaaaa,bbbbb,ccccc,ddddd	mc.	13
+T	writev	ok:4	10	4	0123456789aaaa	aaaaa,bbbbb,ccccc,ddddd	mc.	14
+T	writev	ok:4	12	4	0123456789\0\0aaaa	aaaaa,bbbbb,ccccc,ddddd	mc.	16
+V	ok:4	4	aaaa
+U	writev	ok:4	4	4:aaaa
+T	writev	ok:3,ok:4	0	7	aaabbbb789	aaaaa,bbbbb,ccccc,ddddd	mc.	7
+T	writev	ok:3,ok:4	4	7	0123aaabbbb	aaaaa,bbbbb,ccccc,ddddd	mc.	11
+T	writev	ok:3,ok:4	9	7	012345678aaabbbb	aaaaa,bbbbb,ccccc,ddddd	mc.	16
+T	writev	ok:3,ok:4	10	7	0123456789aaabbbb	aaaaa,bbbbb,ccccc,ddddd	mc.	17
+T	writev	ok:3,ok:4	12	7	0123456789\0\0aaabbbb	aaaaa,bbbbb,ccccc,ddddd	mc.	19
+V	ok:3,ok:4	7	aaabbbb
+U	writev	ok:3,ok:4	7	7:aaabbbb
+T	writev	null:0,ok:3,ok:0,ok:4	0	7	bbbdddd789	aaaaa,bbbbb,ccccc,ddddd	mc.	7
+T	writev	null:0,ok:3,ok:0,ok:4	4	7	0123bbbdddd	aaaaa,bbbbb,ccccc,ddddd	mc.	11
+T	writev	null:0,ok:3,ok:0,ok:4	9	7	012345678bbbdddd	aaaaa,bbbbb,ccccc,ddddd	mc.	16
+T	writev	null:0,ok:3,ok:0,ok:4	10	7	0123456789bbbdddd	aaaaa,bbbbb,ccccc,ddddd	mc.	17
+T	writev	null:0,ok:3,ok:0,ok:4	12	7	0123456789\0\0bbbdddd	aaaaa,bbbbb,ccccc,ddddd	mc.	19
+V	null:0,ok:3,ok:0,ok:4	7	bbbdddd
+U	writev	null:0,ok:3,ok:0,ok:4	7	7:bbbdddd
+T	writev	null:0	0	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	writev	null:0	4	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	writev	null:0	9	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	writev	null:0	10	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	writev	null:0	12	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+V	null:0	0	
+U	writev	null:0	0	none
+T	writev	ok:0,ok:0	0	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	writev	ok:0,ok:0	4	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	writev	ok:0,ok:0	9	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	writev	ok:0,ok:0	10	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	writev	ok:0,ok:0	12	0	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+V	ok:0,ok:0	0	
+U	writev	ok:0,ok:0	0	none
+T	writev	high:0	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	writev	high:0	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	writev	high:0	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	writev	high:0	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	writev	high:0	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+V	high:0	EFAULT	
+U	writev	high:0	EFAULT	none
+T	writev	ok:0,high:0	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	writev	ok:0,high:0	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	writev	ok:0,high:0	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	writev	ok:0,high:0	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	writev	ok:0,high:0	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+V	ok:0,high:0	EFAULT	
+U	writev	ok:0,high:0	EFAULT	none
+T	writev	null:4	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	mc.	0
+T	writev	null:4	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	mc.	4
+T	writev	null:4	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	mc.	9
+T	writev	null:4	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	mc.	10
+T	writev	null:4	12	EFAULT	0123456789\0\0	aaaaa,bbbbb,ccccc,ddddd	mc.	12
+V	null:4	EFAULT	
+U	writev	null:4	EFAULT	none
+T	writev	ok:3,null:4	0	3	aaa3456789	aaaaa,bbbbb,ccccc,ddddd	mc.	3
+T	writev	ok:3,null:4	4	3	0123aaa789	aaaaa,bbbbb,ccccc,ddddd	mc.	7
+T	writev	ok:3,null:4	9	3	012345678aaa	aaaaa,bbbbb,ccccc,ddddd	mc.	12
+T	writev	ok:3,null:4	10	3	0123456789aaa	aaaaa,bbbbb,ccccc,ddddd	mc.	13
+T	writev	ok:3,null:4	12	3	0123456789\0\0aaa	aaaaa,bbbbb,ccccc,ddddd	mc.	15
+V	ok:3,null:4	EFAULT	
+U	writev	ok:3,null:4	EFAULT	none
+T	writev	null:3,ok:4	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	mc.	0
+T	writev	null:3,ok:4	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	mc.	4
+T	writev	null:3,ok:4	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	mc.	9
+T	writev	null:3,ok:4	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	mc.	10
+T	writev	null:3,ok:4	12	EFAULT	0123456789\0\0	aaaaa,bbbbb,ccccc,ddddd	mc.	12
+V	null:3,ok:4	EFAULT	
+U	writev	null:3,ok:4	EFAULT	none
+T	writev	prot:4	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	mc.	0
+T	writev	prot:4	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	mc.	4
+T	writev	prot:4	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	mc.	9
+T	writev	prot:4	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	mc.	10
+T	writev	prot:4	12	EFAULT	0123456789\0\0	aaaaa,bbbbb,ccccc,ddddd	mc.	12
+V	prot:4	EFAULT	
+U	writev	prot:4	EFAULT	none
+T	writev	ok:3,prot:4	0	3	aaa3456789	aaaaa,bbbbb,ccccc,ddddd	mc.	3
+T	writev	ok:3,prot:4	4	3	0123aaa789	aaaaa,bbbbb,ccccc,ddddd	mc.	7
+T	writev	ok:3,prot:4	9	3	012345678aaa	aaaaa,bbbbb,ccccc,ddddd	mc.	12
+T	writev	ok:3,prot:4	10	3	0123456789aaa	aaaaa,bbbbb,ccccc,ddddd	mc.	13
+T	writev	ok:3,prot:4	12	3	0123456789\0\0aaa	aaaaa,bbbbb,ccccc,ddddd	mc.	15
+V	ok:3,prot:4	EFAULT	
+U	writev	ok:3,prot:4	EFAULT	none
+T	writev	high:4	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	writev	high:4	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	writev	high:4	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	writev	high:4	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	writev	high:4	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+V	high:4	EFAULT	
+U	writev	high:4	EFAULT	none
+T	writev	ok:3,high:4	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	writev	ok:3,high:4	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	writev	ok:3,high:4	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	writev	ok:3,high:4	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	writev	ok:3,high:4	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+V	ok:3,high:4	EFAULT	
+U	writev	ok:3,high:4	EFAULT	none
+T	writev	high:3,ok:4	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	writev	high:3,ok:4	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	writev	high:3,ok:4	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	writev	high:3,ok:4	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	writev	high:3,ok:4	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+V	high:3,ok:4	EFAULT	
+U	writev	high:3,ok:4	EFAULT	none
+T	writev	ok:3,high:0	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	writev	ok:3,high:0	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	writev	ok:3,high:0	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	writev	ok:3,high:0	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	writev	ok:3,high:0	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+V	ok:3,high:0	EFAULT	
+U	writev	ok:3,high:0	EFAULT	none
+T	writev	ok:2^63	0	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	writev	ok:2^63	4	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	writev	ok:2^63	9	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	writev	ok:2^63	10	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	writev	ok:2^63	12	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+V	ok:2^63	EINVAL	
+U	writev	ok:2^63	EINVAL	none
+T	writev	ok:3,ok:2^63	0	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	writev	ok:3,ok:2^63	4	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	writev	ok:3,ok:2^63	9	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	writev	ok:3,ok:2^63	10	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	writev	ok:3,ok:2^63	12	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+V	ok:3,ok:2^63	EINVAL	
+U	writev	ok:3,ok:2^63	EINVAL	none
+T	writev	high:4,ok:2^63	0	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	writev	high:4,ok:2^63	4	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	writev	high:4,ok:2^63	9	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	writev	high:4,ok:2^63	10	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	writev	high:4,ok:2^63	12	EINVAL	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+V	high:4,ok:2^63	EINVAL	
+U	writev	high:4,ok:2^63	EINVAL	none
+T	writev	ok:2^63-1,ok:2^63-1	0	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	0
+T	writev	ok:2^63-1,ok:2^63-1	4	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	4
+T	writev	ok:2^63-1,ok:2^63-1	9	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	9
+T	writev	ok:2^63-1,ok:2^63-1	10	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	10
+T	writev	ok:2^63-1,ok:2^63-1	12	EFAULT	0123456789	aaaaa,bbbbb,ccccc,ddddd	.	12
+V	ok:2^63-1,ok:2^63-1	EFAULT	
+U	writev	ok:2^63-1,ok:2^63-1	EFAULT	none
+N	readv	1	2147483647	0
+N	readv	1	2147483648	0
+N	readv	1	2147479552	0
+N	readv	2	1073741823	0
+N	readv	2	1073741824	0
+N	readv	1024	2147483647	0
+N	readv	2	1099511627776	0
+N	writev	1	2147483647	2147479552
+N	writev	1	2147483648	2147479552
+N	writev	1	2147479552	2147479552
+N	writev	2	1073741823	2147479552
+N	writev	2	1073741824	2147479552
+N	writev	1024	2147483647	2147479552
+N	writev	2	1099511627776	2147479552
+S	readv	3	01aaa,2bbbb,ccccc,ddddd
+S	writev	160000	160000	0
+K	readv	pipe	5	01aaa,234bb,ccccc,ddddd
+K	readv	tcp	5	01aaa,234bb,ccccc,ddddd
+K	readv	udp	5	01aaa,234bb,ccccc,ddddd
+K	writev	pipe	12582912	12582912	0	0	0	both
+K	writev	tcp	12582912	12582912	0	0	0	both
+E	readv	pipe	at-once	2	2
+E	readv	pipe	at-once	3	EFAULT
+E	readv	pipe	asleep	2	2
+E	readv	pipe	asleep	3	EFAULT
+E	readv	tcp	at-once	2	2
+E	readv	tcp	at-once	3	EFAULT
+E	readv	tcp	asleep	2	2
+E	readv	tcp	asleep	3	EFAULT
+E	readv	udp	at-once	2	2
+E	readv	udp	at-once	3	EFAULT
+E	readv	udp	asleep	2	2
+E	readv	udp	asleep	3	EFAULT
+E	writev	pipe	at-once	4096	4096
+E	writev	pipe	at-once	65536	65536
+E	writev	pipe	asleep	65536	65536
+E	writev	tcp	at-once	6291456	part
+R	1	1000	0
+R	2	1000	0
+R	3	1000	0
+R	4	1000	0
+R	5	1000	0
+R	6	1000	0
+R	7	1000	0
+R	8	1000	0
+R	9	1000	0
+R	10	1000	0
+R	11	1000	0
+R	12	1000	0
+R	13	1000	0
+R	14	1000	0
+R	15	1000	0
+R	16	1000	0
+R	17	1000	0
+R	18	1000	0
+R	19	1000	0
+R	20	1000	0
+C	1	200	0
+C	2	200	0
+C	3	200	0
+C	4	200	0
+C	5	200	0

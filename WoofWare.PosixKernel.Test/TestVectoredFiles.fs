@@ -58,10 +58,10 @@ module TestVectoredFiles =
     let private user : Credentials =
         Credentials.ofIds (UserId.parseOrFail context 1000u) (GroupId.parseOrFail context 1000u) []
 
-    let private ten : string = "0123456789"
+    let internal ten : string = "0123456789"
 
     /// `/w`, the caller's, holding `f` of ten bytes, `empty` and a directory `d`.
-    let private boot (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
+    let internal boot (platform : SimulatedUnixPlatform) : UnixSystem<int, string, unit> =
         let file (contents : string) =
             SeedEntry.File (
                 ImmutableArray.CreateRange (Text.Encoding.ASCII.GetBytes contents : byte array),
@@ -93,7 +93,7 @@ module TestVectoredFiles =
             image
         |> UnixSystem.advanceClock 10_000_000_000_000L
 
-    let private opened
+    let internal opened
         (path : string)
         (word : int)
         (system : UnixSystem<int, string, unit>)
@@ -161,7 +161,7 @@ module TestVectoredFiles =
 
     /// The iovec array a row names, and the count passed with it. Each mapped
     /// buffer holds letters, a different one for each iovec.
-    let private shape (label : string) : CopiedArgument<unit, ImmutableArray<SentVector<unit>>> * int =
+    let internal shape (label : string) : CopiedArgument<unit, ImmutableArray<SentVector<unit>>> * int =
         let vector (index : int) (text : string) : SentVector<unit> =
             let letters =
                 ImmutableArray.CreateRange (Array.create 16 (byte 'a' + byte (index % 26)))
@@ -202,7 +202,7 @@ module TestVectoredFiles =
 
     /// A shape whose transfer, if it goes far enough, moves the bytes of a
     /// mapped iovec and then reaches one that is not.
-    let private faultsPartWay (flavour : SimulatedUnixFlavour) (label : string) : bool =
+    let internal faultsPartWay (flavour : SimulatedUnixFlavour) (label : string) : bool =
         match label, flavour with
         | ("ok:3,null:4" | "ok:3,prot:4"), _ -> true
         // Linux's screen answers it first.
@@ -263,14 +263,14 @@ module TestVectoredFiles =
             Replayed.TooLong
         | other -> failwith $"%s{context}: %A{call}: %A{other}"
 
-    let private contents (path : string) (system : UnixSystem<int, string, unit>) : byte list =
+    let internal contents (path : string) (system : UnixSystem<int, string, unit>) : byte list =
         let fd, system = opened path 0 system
 
         match UnixReadWrite.tryPread (Callers.leader system) fd (UserBuffer.Mapped ()) 65536UL 0L system with
         | Ok (ReadAnswer.Completed bytes, _) -> CopyOutBytes.bytes bytes |> List.ofSeq
         | other -> failwith $"%s{context}: reading %s{path}: %A{other}"
 
-    let private stat (path : string) (system : UnixSystem<int, string, unit>) : FileStatus =
+    let internal stat (path : string) (system : UnixSystem<int, string, unit>) : FileStatus =
         match
             UnixPathResolution.tryStat
                 (Callers.leader system)
@@ -351,7 +351,7 @@ module TestVectoredFiles =
 
     /// The bytes `shown` starts each of the probe's four buffers with, once the
     /// client has stored `read` in the iovecs of `label`.
-    let private stored (label : string) (read : byte list) : string =
+    let internal stored (label : string) (read : byte list) : string =
         let lengths =
             match shape label with
             | CopiedArgument.Readable ((), vectors), _ -> vectors |> Seq.map (fun v -> int v.SentLength) |> List.ofSeq

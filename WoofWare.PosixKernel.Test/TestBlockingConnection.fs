@@ -3408,7 +3408,9 @@ module TestBlockingConnection =
             UnixSystem.checkInvariants (ForgedPark.onAbsent 1 (sendmsg (vectors lengths)) system)
             |> shouldEqual [ UnixSystemDefect.ParkedVectors (Callers.ofDefault 1, 10, vectors lengths) ]
 
-        // Each call takes the buffer of its kind: one for all but `sendmsg`.
+        // Each call takes the buffers of its kind: iovecs for `sendmsg`, either for
+        // a write or a read, which can be a `writev` or a `readv`, and one for the
+        // rest.
         let one : TransferBuffer<unit> = TransferBuffer.Single (UserBuffer.Mapped ())
         let iovecs : TransferBuffer<unit> = TransferBuffer.Vectors (vectors [ 10UL ])
 
@@ -3434,7 +3436,7 @@ module TestBlockingConnection =
         for call, buffer, mistaken in
             [
                 writing TcpSendCall.Write, one, false
-                writing TcpSendCall.Write, iovecs, true
+                writing TcpSendCall.Write, iovecs, false
                 writing (TcpSendCall.Send false), one, false
                 writing (TcpSendCall.Send false), iovecs, true
                 writing (TcpSendCall.SendMsg false), one, true
