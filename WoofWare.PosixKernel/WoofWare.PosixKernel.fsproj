@@ -60,6 +60,7 @@
     <Compile Include="Networking\Ipv6Address.fs"/>
     <Compile Include="Networking\SocketAddress.fs"/>
     <Compile Include="Networking\MessageHeader.fs"/>
+    <Compile Include="TransferBuffer.fs"/>
     <Compile Include="Networking\Sockaddr.fs"/>
     <Compile Include="Networking\MessageFlag.fs"/>
     <Compile Include="Caller.fs"/>

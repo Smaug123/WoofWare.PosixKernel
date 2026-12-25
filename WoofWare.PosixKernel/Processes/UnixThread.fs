@@ -251,7 +251,7 @@ type ParkedPipeRead<'Address> =
         /// when the call was entered. Nothing is copied before the call sleeps,
         /// so a buffer naming no storage faults only once there is something to
         /// copy.
-        Buffer : UserBuffer<'Address>
+        Buffer : TransferBuffer<'Address>
         /// The most bytes the call takes: its count, after the platform's limit
         /// on one call's transfer. Never zero, since a read of nothing returns
         /// at once.
@@ -274,7 +274,7 @@ type ParkedPipeWrite<'Address> =
         Writer : SleepTarget<PipeId>
         /// Where the bytes come from, as the client classified it when the call
         /// was entered.
-        Buffer : UserBuffer<'Address>
+        Buffer : TransferBuffer<'Address>
         /// How many bytes the call writes in all: its count, after the
         /// platform's limit on one call's transfer.
         Count : int
@@ -288,7 +288,7 @@ type ParkedPipeWrite<'Address> =
 
 /// Which call writes to a TCP connection, as far as what it does differs.
 [<RequireQualifiedAccess>]
-type TcpSendCall<'Address> =
+type TcpSendCall =
     /// `write(2)`: an `EPIPE` raises `SIGPIPE`, and on Darwin a write that
     /// moves bytes marks its description written.
     | Write
@@ -296,11 +296,8 @@ type TcpSendCall<'Address> =
     /// (`MSG_NOSIGNAL`), an `EPIPE` raises no `SIGPIPE`.
     | Send of noSignal : bool
     /// `sendmsg(2)`, which is `send(2)` of its iovecs' bytes gathered in
-    /// order, with `noSignal` as `Send`'s. `vectors` holds each iovec as the
-    /// call copied it, in order, its base exactly as the call was given it
-    /// and its length cut so that the lengths total the call's count: a woken
-    /// call copies the rest of its bytes from the iovecs they fall in.
-    | SendMsg of noSignal : bool * vectors : IoVector<'Address> list
+    /// order, with `noSignal` as `Send`'s.
+    | SendMsg of noSignal : bool
 
 /// One thread's in-flight blocking `read(2)` or `recv(2)` of a connected stream
 /// socket that had nothing to answer: no bytes, no FIN and no reset.
@@ -312,7 +309,7 @@ type ParkedConnectionRead<'Address> =
         Socket : SleepTarget<SocketId>
         /// Where the bytes are to be copied out to, as the client classified it
         /// when the call was entered. Nothing is copied before the call sleeps.
-        Buffer : UserBuffer<'Address>
+        Buffer : TransferBuffer<'Address>
         /// The most bytes the call takes: its count, after the platform's limit
         /// on one call's transfer. Zero only for a Linux `recv(2)`, which
         /// sleeps until there is something to answer even when it asks for
@@ -335,18 +332,17 @@ type ParkedConnectionWrite<'Address> =
         /// has ended the call.
         Socket : SleepTarget<SocketId>
         /// Where the bytes come from, as the client classified it when the call
-        /// was entered: for a `sendmsg`, the first of its iovecs holding bytes
-        /// that is not real storage, or real storage if every one is.
-        Buffer : UserBuffer<'Address>
+        /// was entered: `TransferBuffer.Vectors` for a `sendmsg`, and
+        /// `TransferBuffer.Single` for a `write` or a `send`.
+        Buffer : TransferBuffer<'Address>
         /// How many bytes the call writes in all: its count, after the
         /// platform's limit on one call's transfer.
         Count : int
         /// How many of them, from the start, the connection has taken already:
-        /// less than `Count`. A `sendmsg`'s bytes are its iovecs' gathered
-        /// (`TcpSendCall.SendMsg`).
+        /// less than `Count`. A `sendmsg`'s bytes are its iovecs' gathered.
         Written : int
         /// Which call it is.
-        Call : TcpSendCall<'Address>
+        Call : TcpSendCall
     }
 
 /// One thread's in-flight blocking `sendfile(2)` to a connected stream socket
@@ -542,8 +538,9 @@ type ParkedDatagramReceive<'Address> =
             /// the call.
             Socket : SleepTarget<SocketId>
             /// Where the datagram's bytes are to be copied out to, as the
-            /// client classified it when the call was entered.
-            Buffer : UserBuffer<'Address>
+            /// client classified it when the call was entered:
+            /// `TransferBuffer.Single` for a `recv` or a `recvfrom`.
+            Buffer : TransferBuffer<'Address>
             /// The most bytes the call takes: its count, as at most one call's
             /// worth.
             Count : int

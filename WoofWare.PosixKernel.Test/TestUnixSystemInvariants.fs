@@ -547,7 +547,7 @@ module TestUnixSystemInvariants =
                 ParkedSyscall.PipeRead
                     {
                         Reader = SleepTarget.Waiting (stdin, 0)
-                        Buffer = UserBuffer.Mapped ()
+                        Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                         Count = 1
                     }
             )
@@ -613,13 +613,13 @@ module TestUnixSystemInvariants =
             ParkedSyscall.PipeRead
                 {
                     Reader = waiting
-                    Buffer = UserBuffer.Mapped ()
+                    Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                     Count = 1
                 }
             ParkedSyscall.PipeWrite
                 {
                     Writer = waiting
-                    Buffer = UserBuffer.Mapped ()
+                    Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                     Count = 2
                     Written = 1
                     ReadsSeen = 0L
@@ -627,21 +627,21 @@ module TestUnixSystemInvariants =
             ParkedSyscall.DatagramReceive
                 {
                     ParkedDatagramReceive.Socket = waiting
-                    Buffer = UserBuffer.Mapped ()
+                    Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                     Count = 16
                     Call = ParkedDatagramReceiveCall.Receive false
                 }
             ParkedSyscall.ConnectionRead
                 {
                     Socket = waiting
-                    Buffer = UserBuffer.Mapped ()
+                    Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                     Count = 1
                     Call = TcpReceiveCall.Read
                 }
             ParkedSyscall.ConnectionWrite
                 {
                     Socket = waiting
-                    Buffer = UserBuffer.Mapped ()
+                    Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                     Count = 2
                     Written = 1
                     Call = TcpSendCall.Write

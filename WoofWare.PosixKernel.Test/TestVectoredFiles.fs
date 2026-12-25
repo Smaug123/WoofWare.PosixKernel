@@ -257,8 +257,8 @@ module TestVectoredFiles =
         | Ok (SteppedCall.PWriteV (WriteAnswer.Completed written, system)) ->
             Replayed.Answered (string<int64> written, [], system)
         | Ok (SteppedCall.PWriteV (WriteAnswer.Failed error, system)) -> Replayed.Answered ($"%A{error}", [], system)
-        | Error (SyscallRefusal.PReadV PReadVRefusal.PartialFault)
-        | Error (SyscallRefusal.PWriteV PWriteVRefusal.PartialFault) -> Replayed.PartialFault
+        | Error (SyscallRefusal.PReadV (PReadVRefusal.PRead PReadRefusal.PartialFault))
+        | Error (SyscallRefusal.PWriteV (PWriteVRefusal.PWrite PWriteRefusal.PartialFault)) -> Replayed.PartialFault
         | Error (SyscallRefusal.PWriteV (PWriteVRefusal.PWrite (PWriteRefusal.ExceedsRepresentableLength _))) ->
             Replayed.TooLong
         | other -> failwith $"%s{context}: %A{call}: %A{other}"

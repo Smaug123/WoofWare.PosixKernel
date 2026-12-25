@@ -683,14 +683,11 @@ type UnixSystemDefect<'Thread, 'Address> =
     /// bytes with `written` of them taken, where a sleeping write has taken at
     /// least none and fewer than all.
     | ParkedConnectionTransferProgress of thread : Caller<'Thread> * count : int * written : int
-    /// A thread is asleep in a `sendmsg` on a connection whose iovecs
-    /// (`TcpSendCall.SendMsg`) no call could have recorded: their lengths
-    /// together are not the call's `count`, which the call cuts them to,
-    /// there are more than the 1024 iovecs either flavour takes, or the
-    /// park's `ParkedConnectionWrite.Buffer` is not the one they gather into
-    /// (the first with bytes to send that is not real storage, or else the
-    /// first with bytes to send).
-    | ParkedSendMsgVectors of thread : Caller<'Thread> * count : int * vectors : IoVector<'Address> list
+    /// A thread is asleep in a call holding iovecs (`TransferBuffer.Vectors`)
+    /// that no call could have recorded: their lengths together are not the
+    /// call's `count`, which the call cuts them to, or there are more than the
+    /// 1024 iovecs either flavour takes.
+    | ParkedVectors of thread : Caller<'Thread> * count : int * vectors : IoVector<'Address> list
     /// A thread is asleep in a `sendfile` whose `source` names no open regular
     /// file, which its finishing call reads.
     | ParkedSendFileSource of thread : Caller<'Thread> * source : OpenFileDescriptionId
@@ -1013,6 +1010,10 @@ type UnixSystemDefect<'Thread, 'Address> =
     /// The machine runs Linux and reports a macOS product version, which no
     /// Linux machine has.
     | MacOsProductVersionOnLinux of version : MacOsProductVersion
+    /// A thread is asleep in a call holding `buffer`, which a call of its kind
+    /// does not take: iovecs for a `write`, `send`, `recv` or `recvfrom`, or one
+    /// buffer for a `sendmsg`.
+    | ParkedBufferKind of thread : Caller<'Thread> * buffer : TransferBuffer<'Address>
 
 [<RequireQualifiedAccess>]
 module UnixSystemDefect =
@@ -1202,6 +1203,12 @@ module ProcessCreationRefusal =
         | ProcessCreationRefusal.NoFreeProcessId -> RefusalKind.Unmodelled
         | ProcessCreationRefusal.DarwinPidMaxReached _ -> RefusalKind.Unmodelled
         | ProcessCreationRefusal.DarwinThreadIdCounterExhausted -> RefusalKind.Unmodelled
+
+/// Which of `TransferBuffer`'s cases a kind of call takes.
+[<RequireQualifiedAccess>]
+type private HeldBuffer =
+    | One
+    | Iovecs
 
 [<RequireQualifiedAccess>]
 module UnixSystem =
@@ -3917,6 +3924,37 @@ module UnixSystem =
                 else
                     [ UnixSystemDefect.ParkedCallEndedByCloseUnderLinux (caller thread) ]
 
+            // What is wrong with the storage a sleeping call of `count` bytes
+            // holds, where a call of its kind takes only `takes`, or, for
+            // `None`, either.
+            let heldBuffer
+                (thread : 'Thread)
+                (count : int)
+                (takes : HeldBuffer option)
+                (buffer : TransferBuffer<'Address>)
+                =
+                let kind =
+                    match buffer, takes with
+                    | TransferBuffer.Single _, Some HeldBuffer.Iovecs
+                    | TransferBuffer.Vectors _, Some HeldBuffer.One ->
+                        [ UnixSystemDefect.ParkedBufferKind (caller thread, buffer) ]
+                    | TransferBuffer.Single _, _
+                    | TransferBuffer.Vectors _, _ -> []
+
+                // Summed unbounded, so that no lengths wrap round to the count.
+                let vectors =
+                    match buffer with
+                    | TransferBuffer.Vectors vectors when
+                        List.sumBy (fun (vector : IoVector<'Address>) -> bigint vector.VectorLength) vectors
+                        <> bigint count
+                        || List.length vectors > 1024
+                        ->
+                        [ UnixSystemDefect.ParkedVectors (caller thread, count, vectors) ]
+                    | TransferBuffer.Vectors _
+                    | TransferBuffer.Single _ -> []
+
+                kind @ vectors
+
             // What is wrong with what a connection transfer sleeps on.
             let connectionTarget (thread : 'Thread) (target : SleepTarget<SocketId>) =
                 match target with
@@ -4260,7 +4298,7 @@ module UnixSystem =
                                     UnixSystemDefect.ParkedPipeTransferOnWrongTarget (caller thread, reader, target)
                                 ]
 
-                    progress @ target
+                    progress @ heldBuffer thread read.Count None read.Buffer @ target
                 | Some (ParkedSyscall.PipeWrite write) ->
                     let progress =
                         if write.Written >= 0 && write.Written < write.Count then
@@ -4285,7 +4323,9 @@ module UnixSystem =
                                     UnixSystemDefect.ParkedPipeTransferOnWrongTarget (caller thread, writer, target)
                                 ]
 
-                    progress @ target
+                    progress
+                    @ heldBuffer thread write.Count (Some HeldBuffer.One) write.Buffer
+                    @ target
                 | Some (ParkedSyscall.DatagramReceive receive) ->
                     let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
 
@@ -4351,7 +4391,14 @@ module UnixSystem =
                                 [ UnixSystemDefect.ParkedOnDrainedSocket (caller thread, description) ]
                             | Some _ -> enteredThrough thread fd description
 
-                    count @ lengthRead @ target
+                    let buffer =
+                        match receive.Call with
+                        | ParkedDatagramReceiveCall.Read -> None
+                        | ParkedDatagramReceiveCall.Receive _
+                        | ParkedDatagramReceiveCall.ReceiveFrom _ -> Some HeldBuffer.One
+                        |> fun takes -> heldBuffer thread receive.Count takes receive.Buffer
+
+                    count @ lengthRead @ buffer @ target
                 | Some (ParkedSyscall.ConnectionRead read) ->
                     // Only a Linux `recv` sleeps asking for nothing.
                     let mayAskNothing =
@@ -4369,7 +4416,14 @@ module UnixSystem =
                                 UnixSystemDefect.ParkedConnectionTransferProgress (caller thread, read.Count, 0)
                             ]
 
-                    progress @ connectionTarget thread read.Socket
+                    let buffer =
+                        match read.Call with
+                        | TcpReceiveCall.Read -> None
+                        | TcpReceiveCall.Receive
+                        | TcpReceiveCall.Peek -> Some HeldBuffer.One
+                        |> fun takes -> heldBuffer thread read.Count takes read.Buffer
+
+                    progress @ buffer @ connectionTarget thread read.Socket
                 | Some (ParkedSyscall.SendFile send) ->
                     let progress =
                         if send.Sent >= 0 && send.Sent < send.ToSend then
@@ -4406,28 +4460,14 @@ module UnixSystem =
                                 )
                             ]
 
-                    // Summed unbounded, so that no lengths wrap round to the
-                    // count.
-                    let vectors =
+                    let buffer =
                         match write.Call with
-                        | TcpSendCall.SendMsg (_, vectors) when
-                            List.sumBy (fun (vector : IoVector<'Address>) -> bigint vector.VectorLength) vectors
-                            <> bigint write.Count
-                            || List.length vectors > 1024
-                            // Reflexive, so that a token unequal to itself,
-                            // such as a NaN, is still the one the park holds.
-                            || not (
-                                LanguagePrimitives.GenericEqualityER
-                                    write.Buffer
-                                    (UnixReadWrite.gathered (ImmutableArray.CreateRange vectors))
-                            )
-                            ->
-                            [ UnixSystemDefect.ParkedSendMsgVectors (caller thread, write.Count, vectors) ]
-                        | TcpSendCall.SendMsg _
                         | TcpSendCall.Write
-                        | TcpSendCall.Send _ -> []
+                        | TcpSendCall.Send _ -> Some HeldBuffer.One
+                        | TcpSendCall.SendMsg _ -> Some HeldBuffer.Iovecs
+                        |> fun takes -> heldBuffer thread write.Count takes write.Buffer
 
-                    progress @ vectors @ connectionTarget thread write.Socket
+                    progress @ buffer @ connectionTarget thread write.Socket
             )
 
 

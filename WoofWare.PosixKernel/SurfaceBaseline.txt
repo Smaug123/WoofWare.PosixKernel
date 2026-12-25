@@ -3320,24 +3320,24 @@ WoofWare.PosixKernel.ParkedAccept`1.NewSocketNonBlocking [property]: [read-only]
 WoofWare.PosixKernel.ParkedConnect inherit obj, implements WoofWare.PosixKernel.ParkedConnect System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.ParkedConnect System.IComparable, System.IComparable, System.Collections.IStructuralComparable
 WoofWare.PosixKernel.ParkedConnect.Equals [method]: (WoofWare.PosixKernel.ParkedConnect, System.Collections.IEqualityComparer) -> bool
 WoofWare.PosixKernel.ParkedConnectionRead`1 inherit obj, implements 'Address WoofWare.PosixKernel.ParkedConnectionRead System.IEquatable, System.Collections.IStructuralEquatable, 'Address WoofWare.PosixKernel.ParkedConnectionRead System.IComparable, System.IComparable, System.Collections.IStructuralComparable
-WoofWare.PosixKernel.ParkedConnectionRead`1..ctor [constructor]: (WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget, 'Address WoofWare.PosixKernel.UserBuffer, int, WoofWare.PosixKernel.TcpReceiveCall)
-WoofWare.PosixKernel.ParkedConnectionRead`1.Buffer [property]: [read-only] 'Address WoofWare.PosixKernel.UserBuffer
+WoofWare.PosixKernel.ParkedConnectionRead`1..ctor [constructor]: (WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget, 'Address WoofWare.PosixKernel.TransferBuffer, int, WoofWare.PosixKernel.TcpReceiveCall)
+WoofWare.PosixKernel.ParkedConnectionRead`1.Buffer [property]: [read-only] 'Address WoofWare.PosixKernel.TransferBuffer
 WoofWare.PosixKernel.ParkedConnectionRead`1.Call [property]: [read-only] WoofWare.PosixKernel.TcpReceiveCall
 WoofWare.PosixKernel.ParkedConnectionRead`1.Count [property]: [read-only] int
 WoofWare.PosixKernel.ParkedConnectionRead`1.Equals [method]: ('Address WoofWare.PosixKernel.ParkedConnectionRead, System.Collections.IEqualityComparer) -> bool
-WoofWare.PosixKernel.ParkedConnectionRead`1.get_Buffer [method]: unit -> 'Address WoofWare.PosixKernel.UserBuffer
+WoofWare.PosixKernel.ParkedConnectionRead`1.get_Buffer [method]: unit -> 'Address WoofWare.PosixKernel.TransferBuffer
 WoofWare.PosixKernel.ParkedConnectionRead`1.get_Call [method]: unit -> WoofWare.PosixKernel.TcpReceiveCall
 WoofWare.PosixKernel.ParkedConnectionRead`1.get_Count [method]: unit -> int
 WoofWare.PosixKernel.ParkedConnectionRead`1.get_Socket [method]: unit -> WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget
 WoofWare.PosixKernel.ParkedConnectionRead`1.Socket [property]: [read-only] WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget
 WoofWare.PosixKernel.ParkedConnectionWrite`1 inherit obj, implements 'Address WoofWare.PosixKernel.ParkedConnectionWrite System.IEquatable, System.Collections.IStructuralEquatable, 'Address WoofWare.PosixKernel.ParkedConnectionWrite System.IComparable, System.IComparable, System.Collections.IStructuralComparable
-WoofWare.PosixKernel.ParkedConnectionWrite`1..ctor [constructor]: (WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget, 'Address WoofWare.PosixKernel.UserBuffer, int, int, 'Address WoofWare.PosixKernel.TcpSendCall)
-WoofWare.PosixKernel.ParkedConnectionWrite`1.Buffer [property]: [read-only] 'Address WoofWare.PosixKernel.UserBuffer
-WoofWare.PosixKernel.ParkedConnectionWrite`1.Call [property]: [read-only] 'Address WoofWare.PosixKernel.TcpSendCall
+WoofWare.PosixKernel.ParkedConnectionWrite`1..ctor [constructor]: (WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget, 'Address WoofWare.PosixKernel.TransferBuffer, int, int, WoofWare.PosixKernel.TcpSendCall)
+WoofWare.PosixKernel.ParkedConnectionWrite`1.Buffer [property]: [read-only] 'Address WoofWare.PosixKernel.TransferBuffer
+WoofWare.PosixKernel.ParkedConnectionWrite`1.Call [property]: [read-only] WoofWare.PosixKernel.TcpSendCall
 WoofWare.PosixKernel.ParkedConnectionWrite`1.Count [property]: [read-only] int
 WoofWare.PosixKernel.ParkedConnectionWrite`1.Equals [method]: ('Address WoofWare.PosixKernel.ParkedConnectionWrite, System.Collections.IEqualityComparer) -> bool
-WoofWare.PosixKernel.ParkedConnectionWrite`1.get_Buffer [method]: unit -> 'Address WoofWare.PosixKernel.UserBuffer
-WoofWare.PosixKernel.ParkedConnectionWrite`1.get_Call [method]: unit -> 'Address WoofWare.PosixKernel.TcpSendCall
+WoofWare.PosixKernel.ParkedConnectionWrite`1.get_Buffer [method]: unit -> 'Address WoofWare.PosixKernel.TransferBuffer
+WoofWare.PosixKernel.ParkedConnectionWrite`1.get_Call [method]: unit -> WoofWare.PosixKernel.TcpSendCall
 WoofWare.PosixKernel.ParkedConnectionWrite`1.get_Count [method]: unit -> int
 WoofWare.PosixKernel.ParkedConnectionWrite`1.get_Socket [method]: unit -> WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget
 WoofWare.PosixKernel.ParkedConnectionWrite`1.get_Written [method]: unit -> int
@@ -3417,20 +3417,20 @@ WoofWare.PosixKernel.ParkedKqueuePoll.get_Entries [method]: unit -> WoofWare.Pos
 WoofWare.PosixKernel.ParkedKqueuePoll.get_Queue [method]: unit -> WoofWare.PosixKernel.PollQueueId
 WoofWare.PosixKernel.ParkedKqueuePoll.Queue [property]: [read-only] WoofWare.PosixKernel.PollQueueId
 WoofWare.PosixKernel.ParkedPipeRead`1 inherit obj, implements 'Address WoofWare.PosixKernel.ParkedPipeRead System.IEquatable, System.Collections.IStructuralEquatable, 'Address WoofWare.PosixKernel.ParkedPipeRead System.IComparable, System.IComparable, System.Collections.IStructuralComparable
-WoofWare.PosixKernel.ParkedPipeRead`1..ctor [constructor]: (WoofWare.PosixKernel.PipeId WoofWare.PosixKernel.SleepTarget, 'Address WoofWare.PosixKernel.UserBuffer, int)
-WoofWare.PosixKernel.ParkedPipeRead`1.Buffer [property]: [read-only] 'Address WoofWare.PosixKernel.UserBuffer
+WoofWare.PosixKernel.ParkedPipeRead`1..ctor [constructor]: (WoofWare.PosixKernel.PipeId WoofWare.PosixKernel.SleepTarget, 'Address WoofWare.PosixKernel.TransferBuffer, int)
+WoofWare.PosixKernel.ParkedPipeRead`1.Buffer [property]: [read-only] 'Address WoofWare.PosixKernel.TransferBuffer
 WoofWare.PosixKernel.ParkedPipeRead`1.Count [property]: [read-only] int
 WoofWare.PosixKernel.ParkedPipeRead`1.Equals [method]: ('Address WoofWare.PosixKernel.ParkedPipeRead, System.Collections.IEqualityComparer) -> bool
-WoofWare.PosixKernel.ParkedPipeRead`1.get_Buffer [method]: unit -> 'Address WoofWare.PosixKernel.UserBuffer
+WoofWare.PosixKernel.ParkedPipeRead`1.get_Buffer [method]: unit -> 'Address WoofWare.PosixKernel.TransferBuffer
 WoofWare.PosixKernel.ParkedPipeRead`1.get_Count [method]: unit -> int
 WoofWare.PosixKernel.ParkedPipeRead`1.get_Reader [method]: unit -> WoofWare.PosixKernel.PipeId WoofWare.PosixKernel.SleepTarget
 WoofWare.PosixKernel.ParkedPipeRead`1.Reader [property]: [read-only] WoofWare.PosixKernel.PipeId WoofWare.PosixKernel.SleepTarget
 WoofWare.PosixKernel.ParkedPipeWrite`1 inherit obj, implements 'Address WoofWare.PosixKernel.ParkedPipeWrite System.IEquatable, System.Collections.IStructuralEquatable, 'Address WoofWare.PosixKernel.ParkedPipeWrite System.IComparable, System.IComparable, System.Collections.IStructuralComparable
-WoofWare.PosixKernel.ParkedPipeWrite`1..ctor [constructor]: (WoofWare.PosixKernel.PipeId WoofWare.PosixKernel.SleepTarget, 'Address WoofWare.PosixKernel.UserBuffer, int, int, System.Int64)
-WoofWare.PosixKernel.ParkedPipeWrite`1.Buffer [property]: [read-only] 'Address WoofWare.PosixKernel.UserBuffer
+WoofWare.PosixKernel.ParkedPipeWrite`1..ctor [constructor]: (WoofWare.PosixKernel.PipeId WoofWare.PosixKernel.SleepTarget, 'Address WoofWare.PosixKernel.TransferBuffer, int, int, System.Int64)
+WoofWare.PosixKernel.ParkedPipeWrite`1.Buffer [property]: [read-only] 'Address WoofWare.PosixKernel.TransferBuffer
 WoofWare.PosixKernel.ParkedPipeWrite`1.Count [property]: [read-only] int
 WoofWare.PosixKernel.ParkedPipeWrite`1.Equals [method]: ('Address WoofWare.PosixKernel.ParkedPipeWrite, System.Collections.IEqualityComparer) -> bool
-WoofWare.PosixKernel.ParkedPipeWrite`1.get_Buffer [method]: unit -> 'Address WoofWare.PosixKernel.UserBuffer
+WoofWare.PosixKernel.ParkedPipeWrite`1.get_Buffer [method]: unit -> 'Address WoofWare.PosixKernel.TransferBuffer
 WoofWare.PosixKernel.ParkedPipeWrite`1.get_Count [method]: unit -> int
 WoofWare.PosixKernel.ParkedPipeWrite`1.get_ReadsSeen [method]: unit -> System.Int64
 WoofWare.PosixKernel.ParkedPipeWrite`1.get_Writer [method]: unit -> WoofWare.PosixKernel.PipeId WoofWare.PosixKernel.SleepTarget
@@ -8219,32 +8219,30 @@ WoofWare.PosixKernel.TcpReceiveCall.Peek [static property]: [read-only] WoofWare
 WoofWare.PosixKernel.TcpReceiveCall.Read [static property]: [read-only] WoofWare.PosixKernel.TcpReceiveCall
 WoofWare.PosixKernel.TcpReceiveCall.Receive [static property]: [read-only] WoofWare.PosixKernel.TcpReceiveCall
 WoofWare.PosixKernel.TcpReceiveCall.Tag [property]: [read-only] int
-WoofWare.PosixKernel.TcpSendCall`1 inherit obj, implements 'Address WoofWare.PosixKernel.TcpSendCall System.IEquatable, System.Collections.IStructuralEquatable, 'Address WoofWare.PosixKernel.TcpSendCall System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 3 cases
-WoofWare.PosixKernel.TcpSendCall`1+Send inherit 'Address WoofWare.PosixKernel.TcpSendCall
-WoofWare.PosixKernel.TcpSendCall`1+Send.get_noSignal [method]: unit -> bool
-WoofWare.PosixKernel.TcpSendCall`1+Send.noSignal [property]: [read-only] bool
-WoofWare.PosixKernel.TcpSendCall`1+SendMsg inherit 'Address WoofWare.PosixKernel.TcpSendCall
-WoofWare.PosixKernel.TcpSendCall`1+SendMsg.get_noSignal [method]: unit -> bool
-WoofWare.PosixKernel.TcpSendCall`1+SendMsg.get_vectors [method]: unit -> 'Address WoofWare.PosixKernel.IoVector list
-WoofWare.PosixKernel.TcpSendCall`1+SendMsg.noSignal [property]: [read-only] bool
-WoofWare.PosixKernel.TcpSendCall`1+SendMsg.vectors [property]: [read-only] 'Address WoofWare.PosixKernel.IoVector list
-WoofWare.PosixKernel.TcpSendCall`1+Tags inherit obj
-WoofWare.PosixKernel.TcpSendCall`1+Tags.Send [static field]: int = 1
-WoofWare.PosixKernel.TcpSendCall`1+Tags.SendMsg [static field]: int = 2
-WoofWare.PosixKernel.TcpSendCall`1+Tags.Write [static field]: int = 0
-WoofWare.PosixKernel.TcpSendCall`1.Equals [method]: ('Address WoofWare.PosixKernel.TcpSendCall, System.Collections.IEqualityComparer) -> bool
-WoofWare.PosixKernel.TcpSendCall`1.get_IsSend [method]: unit -> bool
-WoofWare.PosixKernel.TcpSendCall`1.get_IsSendMsg [method]: unit -> bool
-WoofWare.PosixKernel.TcpSendCall`1.get_IsWrite [method]: unit -> bool
-WoofWare.PosixKernel.TcpSendCall`1.get_Tag [method]: unit -> int
-WoofWare.PosixKernel.TcpSendCall`1.get_Write [static method]: unit -> 'Address WoofWare.PosixKernel.TcpSendCall
-WoofWare.PosixKernel.TcpSendCall`1.IsSend [property]: [read-only] bool
-WoofWare.PosixKernel.TcpSendCall`1.IsSendMsg [property]: [read-only] bool
-WoofWare.PosixKernel.TcpSendCall`1.IsWrite [property]: [read-only] bool
-WoofWare.PosixKernel.TcpSendCall`1.NewSend [static method]: bool -> 'Address WoofWare.PosixKernel.TcpSendCall
-WoofWare.PosixKernel.TcpSendCall`1.NewSendMsg [static method]: (bool, 'Address WoofWare.PosixKernel.IoVector list) -> 'Address WoofWare.PosixKernel.TcpSendCall
-WoofWare.PosixKernel.TcpSendCall`1.Tag [property]: [read-only] int
-WoofWare.PosixKernel.TcpSendCall`1.Write [static property]: [read-only] 'Address WoofWare.PosixKernel.TcpSendCall
+WoofWare.PosixKernel.TcpSendCall inherit obj, implements WoofWare.PosixKernel.TcpSendCall System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.TcpSendCall System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 3 cases
+WoofWare.PosixKernel.TcpSendCall+Send inherit WoofWare.PosixKernel.TcpSendCall
+WoofWare.PosixKernel.TcpSendCall+Send.get_noSignal [method]: unit -> bool
+WoofWare.PosixKernel.TcpSendCall+Send.noSignal [property]: [read-only] bool
+WoofWare.PosixKernel.TcpSendCall+SendMsg inherit WoofWare.PosixKernel.TcpSendCall
+WoofWare.PosixKernel.TcpSendCall+SendMsg.get_noSignal [method]: unit -> bool
+WoofWare.PosixKernel.TcpSendCall+SendMsg.noSignal [property]: [read-only] bool
+WoofWare.PosixKernel.TcpSendCall+Tags inherit obj
+WoofWare.PosixKernel.TcpSendCall+Tags.Send [static field]: int = 1
+WoofWare.PosixKernel.TcpSendCall+Tags.SendMsg [static field]: int = 2
+WoofWare.PosixKernel.TcpSendCall+Tags.Write [static field]: int = 0
+WoofWare.PosixKernel.TcpSendCall.Equals [method]: (WoofWare.PosixKernel.TcpSendCall, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.TcpSendCall.get_IsSend [method]: unit -> bool
+WoofWare.PosixKernel.TcpSendCall.get_IsSendMsg [method]: unit -> bool
+WoofWare.PosixKernel.TcpSendCall.get_IsWrite [method]: unit -> bool
+WoofWare.PosixKernel.TcpSendCall.get_Tag [method]: unit -> int
+WoofWare.PosixKernel.TcpSendCall.get_Write [static method]: unit -> WoofWare.PosixKernel.TcpSendCall
+WoofWare.PosixKernel.TcpSendCall.IsSend [property]: [read-only] bool
+WoofWare.PosixKernel.TcpSendCall.IsSendMsg [property]: [read-only] bool
+WoofWare.PosixKernel.TcpSendCall.IsWrite [property]: [read-only] bool
+WoofWare.PosixKernel.TcpSendCall.NewSend [static method]: bool -> WoofWare.PosixKernel.TcpSendCall
+WoofWare.PosixKernel.TcpSendCall.NewSendMsg [static method]: bool -> WoofWare.PosixKernel.TcpSendCall
+WoofWare.PosixKernel.TcpSendCall.Tag [property]: [read-only] int
+WoofWare.PosixKernel.TcpSendCall.Write [static property]: [read-only] WoofWare.PosixKernel.TcpSendCall
 WoofWare.PosixKernel.TerminalAttributesAnswer inherit obj, implements WoofWare.PosixKernel.TerminalAttributesAnswer System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.TerminalAttributesAnswer System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 2 cases
 WoofWare.PosixKernel.TerminalAttributesAnswer+Attributes inherit WoofWare.PosixKernel.TerminalAttributesAnswer
 WoofWare.PosixKernel.TerminalAttributesAnswer+Attributes.get_settings [method]: unit -> WoofWare.PosixKernel.TerminalSettings
@@ -8378,6 +8376,25 @@ WoofWare.PosixKernel.TrailingSeparatorPolicy.IsIgnore [property]: [read-only] bo
 WoofWare.PosixKernel.TrailingSeparatorPolicy.IsRefuseIsDirectory [property]: [read-only] bool
 WoofWare.PosixKernel.TrailingSeparatorPolicy.RefuseIsDirectory [static property]: [read-only] WoofWare.PosixKernel.TrailingSeparatorPolicy
 WoofWare.PosixKernel.TrailingSeparatorPolicy.Tag [property]: [read-only] int
+WoofWare.PosixKernel.TransferBuffer`1 inherit obj, implements 'Address WoofWare.PosixKernel.TransferBuffer System.IEquatable, System.Collections.IStructuralEquatable, 'Address WoofWare.PosixKernel.TransferBuffer System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 2 cases
+WoofWare.PosixKernel.TransferBuffer`1+Single inherit 'Address WoofWare.PosixKernel.TransferBuffer
+WoofWare.PosixKernel.TransferBuffer`1+Single.buffer [property]: [read-only] 'Address WoofWare.PosixKernel.UserBuffer
+WoofWare.PosixKernel.TransferBuffer`1+Single.get_buffer [method]: unit -> 'Address WoofWare.PosixKernel.UserBuffer
+WoofWare.PosixKernel.TransferBuffer`1+Tags inherit obj
+WoofWare.PosixKernel.TransferBuffer`1+Tags.Single [static field]: int = 0
+WoofWare.PosixKernel.TransferBuffer`1+Tags.Vectors [static field]: int = 1
+WoofWare.PosixKernel.TransferBuffer`1+Vectors inherit 'Address WoofWare.PosixKernel.TransferBuffer
+WoofWare.PosixKernel.TransferBuffer`1+Vectors.get_vectors [method]: unit -> 'Address WoofWare.PosixKernel.IoVector list
+WoofWare.PosixKernel.TransferBuffer`1+Vectors.vectors [property]: [read-only] 'Address WoofWare.PosixKernel.IoVector list
+WoofWare.PosixKernel.TransferBuffer`1.Equals [method]: ('Address WoofWare.PosixKernel.TransferBuffer, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.TransferBuffer`1.get_IsSingle [method]: unit -> bool
+WoofWare.PosixKernel.TransferBuffer`1.get_IsVectors [method]: unit -> bool
+WoofWare.PosixKernel.TransferBuffer`1.get_Tag [method]: unit -> int
+WoofWare.PosixKernel.TransferBuffer`1.IsSingle [property]: [read-only] bool
+WoofWare.PosixKernel.TransferBuffer`1.IsVectors [property]: [read-only] bool
+WoofWare.PosixKernel.TransferBuffer`1.NewSingle [static method]: 'Address WoofWare.PosixKernel.UserBuffer -> 'Address WoofWare.PosixKernel.TransferBuffer
+WoofWare.PosixKernel.TransferBuffer`1.NewVectors [static method]: 'Address WoofWare.PosixKernel.IoVector list -> 'Address WoofWare.PosixKernel.TransferBuffer
+WoofWare.PosixKernel.TransferBuffer`1.Tag [property]: [read-only] int
 WoofWare.PosixKernel.TransferCountLimit inherit obj, implements WoofWare.PosixKernel.TransferCountLimit System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.TransferCountLimit System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 2 cases
 WoofWare.PosixKernel.TransferCountLimit+Refused inherit WoofWare.PosixKernel.TransferCountLimit
 WoofWare.PosixKernel.TransferCountLimit+Refused.get_maxTransfer [method]: unit -> int

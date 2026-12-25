@@ -21,6 +21,7 @@ module internal PReadUnchanged =
         | Error (PReadRefusal.DevfsDirectory inode) ->
             failwith
                 $"pread(%d{fd}) reached directory %O{inode} on Darwin's devfs, which no caller of this helper asks about"
+        | Error PReadRefusal.PartialFault -> failwith $"pread(%d{fd}), of one buffer, was refused as a partial fault"
         | Ok (answer, after) ->
             if after <> system then
                 failwith $"pread(%d{fd}, %d{count}@%d{offset}) answered %A{answer} and changed the system"

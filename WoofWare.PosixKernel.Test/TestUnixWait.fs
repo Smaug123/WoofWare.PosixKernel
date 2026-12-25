@@ -647,14 +647,14 @@ module TestUnixWait =
                 ParkedSyscall.PipeRead
                     {
                         Reader = target (PipeId 0L)
-                        Buffer = UserBuffer.Mapped ()
+                        Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                         Count = 1
                     }
 
                 ParkedSyscall.PipeWrite
                     {
                         Writer = target (PipeId 0L)
-                        Buffer = UserBuffer.Mapped ()
+                        Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                         Count = 2
                         Written = 1
                         ReadsSeen = 0L
@@ -663,7 +663,7 @@ module TestUnixWait =
                 ParkedSyscall.ConnectionRead
                     {
                         Socket = target (SocketId 0L)
-                        Buffer = UserBuffer.Mapped ()
+                        Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                         Count = 1
                         Call = TcpReceiveCall.Read
                     }
@@ -671,7 +671,7 @@ module TestUnixWait =
                 ParkedSyscall.ConnectionWrite
                     {
                         Socket = target (SocketId 0L)
-                        Buffer = UserBuffer.Mapped ()
+                        Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                         Count = 2
                         Written = 1
                         Call = TcpSendCall.Write
@@ -713,7 +713,7 @@ module TestUnixWait =
             ParkedSyscall.DatagramReceive
                 {
                     ParkedDatagramReceive.Socket = SleepTarget.Waiting (description, 0)
-                    Buffer = UserBuffer.Mapped ()
+                    Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                     Count = 16
                     Call = ParkedDatagramReceiveCall.Receive false
                 }

@@ -71,6 +71,9 @@ type internal ReadRefusal =
     /// A read asleep on a pipe or a socket has an answer, and the library
     /// will not say whether that or a signal ends it.
     | Interruption of SyscallInterruptionRefusal
+    /// The read would store bytes in an iovec and then reach one that is not
+    /// mapped.
+    | PartialFault
 
 [<RequireQualifiedAccess>]
 module internal ReadRefusal =
@@ -98,6 +101,13 @@ module internal ReadRefusal =
             $"the descriptor is directory %O{inode} on Darwin's devfs, where read(2) returns bytes rather than EISDIR (measured on Darwin 27.0), which this kernel does not model."
         | ReadRefusal.Interruption refusal ->
             $"the read was asleep on a pipe or a socket: %s{SyscallInterruptionRefusal.describe refusal}"
+        | ReadRefusal.PartialFault ->
+            "the read would store bytes in an iovec and then reach one that is not mapped. A real kernel has stored those bytes by the time it answers, whatever it answers, and this kernel has no way to report them."
+
+    let ofTransfer (refusal : TransferRefusal) : ReadRefusal =
+        match refusal with
+        | TransferRefusal.Buffer refusal -> ReadRefusal.Buffer refusal
+        | TransferRefusal.PartialFault -> ReadRefusal.PartialFault
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : ReadRefusal) : RefusalKind =
@@ -112,6 +122,7 @@ module internal ReadRefusal =
         | ReadRefusal.ScannedDirectoryPosition _ -> RefusalKind.Unmodelled
         | ReadRefusal.DevfsDirectory _ -> RefusalKind.Unmodelled
         | ReadRefusal.Interruption inner -> SyscallInterruptionRefusal.kind inner
+        | ReadRefusal.PartialFault -> RefusalKind.Unmodelled
 
 /// Why this kernel will not answer a `pread`.
 ///
@@ -127,6 +138,9 @@ type internal PReadRefusal =
     /// returns bytes rather than EISDIR (measured), and `pread(2)` has not
     /// been measured.
     | DevfsDirectory of inode : InodeNumber
+    /// The read would fill some of its iovecs, then reach one that is not
+    /// mapped.
+    | PartialFault
 
 [<RequireQualifiedAccess>]
 module internal PReadRefusal =
@@ -137,12 +151,20 @@ module internal PReadRefusal =
         | PReadRefusal.Buffer refusal -> BufferRefusal.describe refusal
         | PReadRefusal.DevfsDirectory inode ->
             $"the descriptor is directory %O{inode} on Darwin's devfs, where read(2) returns bytes rather than EISDIR (measured on Darwin 27.0), and pread(2) has not been measured."
+        | PReadRefusal.PartialFault ->
+            "the read would fill some of its iovecs and then reach one that is not mapped. Linux answers the bytes it stored before the fault, and Darwin EFAULT having stored them; this kernel models neither."
+
+    let ofTransfer (refusal : TransferRefusal) : PReadRefusal =
+        match refusal with
+        | TransferRefusal.Buffer refusal -> PReadRefusal.Buffer refusal
+        | TransferRefusal.PartialFault -> PReadRefusal.PartialFault
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : PReadRefusal) : RefusalKind =
         match refusal with
         | PReadRefusal.Buffer refusal -> BufferRefusal.kind refusal
         | PReadRefusal.DevfsDirectory _ -> RefusalKind.Unmodelled
+        | PReadRefusal.PartialFault -> RefusalKind.Unmodelled
 
 /// What became of a `read(2)` this kernel could answer, where "answer" may be
 /// "the calling thread sleeps".
@@ -259,16 +281,16 @@ type internal WriteInto =
 type internal WriteIntoThenSleep<'Address> =
     /// The pipe `pipe`, through its write end's description `writer`, which
     /// the descriptor `fd` names.
-    | Pipe of pipe : PipeId * writer : OpenFileDescriptionId * fd : int * buffer : UserBuffer<'Address>
+    | Pipe of pipe : PipeId * writer : OpenFileDescriptionId * fd : int * buffer : TransferBuffer<'Address>
     /// `connectionEnd` of `connection`, by `call`, through the description
     /// `writer`, which the descriptor `fd` names.
     | Connection of
         connection : ConnectionId *
         connectionEnd : ConnectionEnd *
-        call : TcpSendCall<'Address> *
+        call : TcpSendCall *
         writer : OpenFileDescriptionId *
         fd : int *
-        buffer : UserBuffer<'Address>
+        buffer : TransferBuffer<'Address>
 
 /// The woken `write` or `send` a thread is asleep in, and what it writes into,
 /// as `UnixReadWrite.tryAdmitFinishWrite` found them:
@@ -292,7 +314,7 @@ type internal WriteResumed<'Address> =
 [<RequireQualifiedAccess>]
 module internal WriteResumed =
     /// The buffer the woken call slept holding.
-    let buffer (resumed : WriteResumed<'Address>) : UserBuffer<'Address> =
+    let buffer (resumed : WriteResumed<'Address>) : TransferBuffer<'Address> =
         match resumed with
         | WriteResumed.Pipe (_, _, _, parked) -> parked.Buffer
         | WriteResumed.Connection (_, _, _, _, _, parked) -> parked.Buffer
@@ -417,6 +439,9 @@ type internal WriteRefusal =
     /// peer, which raises `SIGPIPE` at its default, which ends the process,
     /// and the process's end is refused.
     | ProcessEnd of target : BrokenWriteTarget * refusal : ProcessEndRefusal
+    /// The write would take bytes from an iovec and then reach one that is not
+    /// mapped.
+    | PartialFault
 
 [<RequireQualifiedAccess>]
 module internal WriteRefusal =
@@ -452,6 +477,13 @@ module internal WriteRefusal =
             $"the descriptor is %s{BrokenWriteTarget.describe target}, so the write answers EPIPE and raises SIGPIPE; but which thread would take that signal is not modelled: %s{SignalReceiverRefusal.describe refusal}"
         | WriteRefusal.ProcessEnd (target, refusal) ->
             $"the descriptor is %s{BrokenWriteTarget.describe target}, so the write raises SIGPIPE, whose default ends the process; %s{ProcessEndRefusal.describe refusal}"
+        | WriteRefusal.PartialFault ->
+            "the write would take bytes from an iovec and then reach one that is not mapped, and what the object keeps of those bytes is not modelled."
+
+    let ofTransfer (refusal : TransferRefusal) : WriteRefusal =
+        match refusal with
+        | TransferRefusal.Buffer refusal -> WriteRefusal.Buffer refusal
+        | TransferRefusal.PartialFault -> WriteRefusal.PartialFault
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : WriteRefusal) : RefusalKind =
@@ -468,6 +500,7 @@ module internal WriteRefusal =
         | WriteRefusal.SignalReceiver (_, inner) -> SignalReceiverRefusal.kind inner
         | WriteRefusal.InitProcess _ -> RefusalKind.Unmodelled
         | WriteRefusal.ProcessEnd (_, inner) -> ProcessEndRefusal.kind inner
+        | WriteRefusal.PartialFault -> RefusalKind.Unmodelled
 
 /// Why this kernel will not answer a `recv(2)`.
 ///
@@ -803,7 +836,7 @@ type PausedWrite<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Hand
         {
             Thread : 'Thread
             Call : PausedWriteCall<'Address>
-            Buffer : UserBuffer<'Address>
+            Buffer : TransferBuffer<'Address>
             Range : CopyRange
             /// The system as the call stood when it reached the copy.
             System : ProcessView<'Thread, 'Handler, 'Address>
@@ -827,7 +860,9 @@ module PausedWrite =
         (paused : PausedWrite<'Thread, 'Handler, 'Address>)
         : UserBuffer<'Address>
         =
-        paused.Buffer
+        // A call with iovecs stops at a paused type of its own, which holds
+        // this one.
+        TransferBuffer.single "PausedWrite.buffer" paused.Buffer
 
 /// Which call a `PausedSend` is, and what it does with the bytes, as the call
 /// decided before it read them.
@@ -1257,6 +1292,9 @@ type internal PWriteRefusal =
     /// represent. Easier to reach than `write`'s: the offset is an argument
     /// rather than a position the description was walked to.
     | ExceedsRepresentableLength of inode : InodeNumber * offset : int64 * count : int
+    /// The write would take the bytes of some of its iovecs, then reach one
+    /// that is not mapped.
+    | PartialFault
 
 [<RequireQualifiedAccess>]
 module internal PWriteRefusal =
@@ -1270,12 +1308,20 @@ module internal PWriteRefusal =
             // The same fact `write` reports, reached from an argument rather than
             // from the description's offset, so it says the same sentence.
             WriteRefusal.describeExceedsRepresentableLength inode offset count
+        | PWriteRefusal.PartialFault ->
+            "the write would take the bytes of some of its iovecs and then reach one that is not mapped. Linux writes the bytes before the fault and answers their count, and Darwin writes them and answers EFAULT; this kernel models neither."
+
+    let ofTransfer (refusal : TransferRefusal) : PWriteRefusal =
+        match refusal with
+        | TransferRefusal.Buffer refusal -> PWriteRefusal.Buffer refusal
+        | TransferRefusal.PartialFault -> PWriteRefusal.PartialFault
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : PWriteRefusal) : RefusalKind =
         match refusal with
         | PWriteRefusal.Buffer refusal -> BufferRefusal.kind refusal
         | PWriteRefusal.ExceedsRepresentableLength _ -> RefusalKind.Unmodelled
+        | PWriteRefusal.PartialFault -> RefusalKind.Unmodelled
 
 /// Why this kernel will not answer a `preadv`.
 [<RequireQualifiedAccess>]
@@ -1284,9 +1330,6 @@ type internal PReadVRefusal =
     | VectorArray of BufferRefusal
     /// The refusal of the `pread` the call is, over its iovecs.
     | PRead of PReadRefusal
-    /// The read would fill some of its iovecs, then reach one that is not
-    /// mapped.
-    | PartialFault
 
 [<RequireQualifiedAccess>]
 module internal PReadVRefusal =
@@ -1296,15 +1339,12 @@ module internal PReadVRefusal =
         match refusal with
         | PReadVRefusal.VectorArray refusal -> $"the iovec array: %s{BufferRefusal.describe refusal}"
         | PReadVRefusal.PRead refusal -> PReadRefusal.describe refusal
-        | PReadVRefusal.PartialFault ->
-            "the read would fill some of its iovecs and then reach one that is not mapped. Linux answers the bytes it stored before the fault, and Darwin EFAULT having stored them; this kernel models neither."
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : PReadVRefusal) : RefusalKind =
         match refusal with
         | PReadVRefusal.VectorArray refusal -> BufferRefusal.kind refusal
         | PReadVRefusal.PRead refusal -> PReadRefusal.kind refusal
-        | PReadVRefusal.PartialFault -> RefusalKind.Unmodelled
 
 /// Why this kernel will not answer a `pwritev`.
 [<RequireQualifiedAccess>]
@@ -1313,9 +1353,6 @@ type internal PWriteVRefusal =
     | VectorArray of BufferRefusal
     /// The refusal of the `pwrite` the call is, over its iovecs.
     | PWrite of PWriteRefusal
-    /// The write would take the bytes of some of its iovecs, then reach one
-    /// that is not mapped.
-    | PartialFault
 
 [<RequireQualifiedAccess>]
 module internal PWriteVRefusal =
@@ -1325,15 +1362,12 @@ module internal PWriteVRefusal =
         match refusal with
         | PWriteVRefusal.VectorArray refusal -> $"the iovec array: %s{BufferRefusal.describe refusal}"
         | PWriteVRefusal.PWrite refusal -> PWriteRefusal.describe refusal
-        | PWriteVRefusal.PartialFault ->
-            "the write would take the bytes of some of its iovecs and then reach one that is not mapped. Linux writes the bytes before the fault and answers their count, and Darwin writes them and answers EFAULT; this kernel models neither."
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : PWriteVRefusal) : RefusalKind =
         match refusal with
         | PWriteVRefusal.VectorArray refusal -> BufferRefusal.kind refusal
         | PWriteVRefusal.PWrite refusal -> PWriteRefusal.kind refusal
-        | PWriteVRefusal.PartialFault -> RefusalKind.Unmodelled
 
 /// Why this kernel will not answer a `copy_file_range(2)`.
 [<RequireQualifiedAccess>]
@@ -1884,7 +1918,7 @@ module UnixReadWrite =
 
     /// Everything a write of `count` bytes into `pipeId` decides before it
     /// needs the bytes themselves, in the order the flavour decides it. `count`
-    /// is already one call's worth, and `buffer` is `Mapped` for a caller that
+    /// is already one call's worth, and `buffer` is mapped for a caller that
     /// holds the bytes.
     ///
     /// Changes nothing: `touchedByWrite` is the caller's to apply, to every
@@ -1895,7 +1929,7 @@ module UnixReadWrite =
         (pipeId : PipeId)
         (nonBlocking : bool)
         (count : int)
-        (buffer : UserBuffer<'Address>)
+        (buffer : TransferBuffer<'Address>)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : PipeWriteStep
         =
@@ -1950,15 +1984,15 @@ module UnixReadWrite =
                 PipeWriteStep.Sleeps
         else
 
-        match buffer with
-        | UserBuffer.Unmapped _ ->
+        match TransferBuffer.copy 0 taken buffer with
+        | TransferCopy.Faults ->
             // The copy faults before anything is taken: measured on both, EFAULT
             // into an empty pipe, which is left empty -- but on Darwin grown
             // (pipe-fault-aftermath.c).
             PipeWriteStep.TakesNothing (WriteAnswer.Failed UnixError.EFAULT)
-        | UserBuffer.Opaque -> PipeWriteStep.Refused (WriteRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
-        | UserBuffer.Addressless -> PipeWriteStep.Refused (WriteRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-        | UserBuffer.Mapped _ ->
+        | TransferCopy.FaultsPartWay -> PipeWriteStep.Refused WriteRefusal.PartialFault
+        | TransferCopy.Refused refusal -> PipeWriteStep.Refused (WriteRefusal.Buffer refusal)
+        | TransferCopy.Whole ->
 
         if taken < count && not nonBlocking then
             // Measured on both (pipe-blocking.c section D): a blocking write
@@ -2022,7 +2056,7 @@ module UnixReadWrite =
     /// `MSG_NOSIGNAL`, as 2.3's `send` that does not sleep does.
     let private brokenFor<'Answer, 'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
-        (call : TcpSendCall<'Address>)
+        (call : TcpSendCall)
         (answer : 'Answer)
         (thread : 'Thread)
         (target : BrokenWriteTarget)
@@ -2031,9 +2065,9 @@ module UnixReadWrite =
         =
         match call with
         | TcpSendCall.Send true
-        | TcpSendCall.SendMsg (true, _) -> Ok (WriteStep.Returns (answer, system))
+        | TcpSendCall.SendMsg true -> Ok (WriteStep.Returns (answer, system))
         | TcpSendCall.Send false
-        | TcpSendCall.SendMsg (false, _)
+        | TcpSendCall.SendMsg false
         | TcpSendCall.Write -> broken answer thread target system
 
     /// The system with the UDP socket `socketId`'s pending error taken, and
@@ -2359,7 +2393,7 @@ module UnixReadWrite =
         (thread : 'Thread)
         (fd : int)
         (descriptionId : OpenFileDescriptionId)
-        (buffer : UserBuffer<'Address>)
+        (buffer : TransferBuffer<'Address>)
         (count : int)
         (call : TcpReceiveCall)
         (nonBlocking : bool)
@@ -2419,17 +2453,20 @@ module UnixReadWrite =
         | TcpReadAnswer.Bytes bytes when bytes.IsEmpty ->
             answered (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray bytes))
         | TcpReadAnswer.Bytes bytes ->
-            match buffer with
-            | UserBuffer.Mapped _ -> answered (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray bytes))
-            | UserBuffer.Unmapped _ -> Error (ConnectionCopyRefusal.Fault socketId)
-            | UserBuffer.Opaque -> Error (ConnectionCopyRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
-            | UserBuffer.Addressless -> Error (ConnectionCopyRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
+            match TransferBuffer.copy 0 bytes.Length buffer with
+            | TransferCopy.Whole -> answered (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray bytes))
+            | TransferCopy.Faults
+            | TransferCopy.FaultsPartWay -> Error (ConnectionCopyRefusal.Fault socketId)
+            | TransferCopy.Refused refusal -> Error (ConnectionCopyRefusal.Buffer refusal)
 
     /// Why a receive from a UDP socket has no answer.
     [<RequireQualifiedAccess>]
     type private DatagramReceiveRefusal =
         /// A Darwin receive that would copy into an unmapped buffer.
         | Fault
+        /// A receive that would fill an iovec and then reach one that is not
+        /// mapped.
+        | PartialFault
         | Buffer of BufferRefusal
 
     /// What a receive from a UDP socket gave the caller, before any source
@@ -2457,7 +2494,7 @@ module UnixReadWrite =
         (call : DatagramReceiveCall)
         (count : int)
         (nonBlocking : bool)
-        (buffer : UserBuffer<'Address>)
+        (buffer : TransferBuffer<'Address>)
         (socketId : SocketId)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<DatagramTaken * ProcessView<'Thread, 'Handler, 'Address>, DatagramReceiveRefusal>
@@ -2482,9 +2519,9 @@ module UnixReadWrite =
                 Ok (taken, committed after)
             else
 
-            match buffer with
-            | UserBuffer.Mapped _ -> Ok (taken, committed after)
-            | UserBuffer.Unmapped _ ->
+            match TransferBuffer.copy 0 bytes.Length buffer with
+            | TransferCopy.Whole -> Ok (taken, committed after)
+            | TransferCopy.Faults ->
                 // Measured (`udp-transfer.c` C8 and C10, in
                 // docs/plans/2026-10-18-udp-data-path): a Linux receive takes
                 // the datagram and answers EFAULT; a peek answers EFAULT on
@@ -2494,8 +2531,8 @@ module UnixReadWrite =
                 | SimulatedUnixFlavour.Linux, _ -> Ok (DatagramTaken.Failed UnixError.EFAULT, committed after)
                 | SimulatedUnixFlavour.Darwin, true -> Ok (DatagramTaken.Failed UnixError.EFAULT, system)
                 | SimulatedUnixFlavour.Darwin, false -> Error DatagramReceiveRefusal.Fault
-            | UserBuffer.Opaque -> Error (DatagramReceiveRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
-            | UserBuffer.Addressless -> Error (DatagramReceiveRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
+            | TransferCopy.FaultsPartWay -> Error DatagramReceiveRefusal.PartialFault
+            | TransferCopy.Refused refusal -> Error (DatagramReceiveRefusal.Buffer refusal)
         | DatagramReceiveAnswer.Zero, after -> Ok (DatagramTaken.Zero, committed after)
         | DatagramReceiveAnswer.Empty, _ ->
             if nonBlocking then
@@ -2521,7 +2558,7 @@ module UnixReadWrite =
         (thread : 'Thread)
         (fd : int)
         (descriptionId : OpenFileDescriptionId)
-        (buffer : UserBuffer<'Address>)
+        (buffer : TransferBuffer<'Address>)
         (count : int)
         (call : ParkedDatagramReceiveCall<'Address>)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
@@ -2550,7 +2587,7 @@ module UnixReadWrite =
         (call : DatagramReceiveCall)
         (count : int)
         (nonBlocking : bool)
-        (buffer : UserBuffer<'Address>)
+        (buffer : TransferBuffer<'Address>)
         (socketId : SocketId)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<ReadOutcome * ProcessView<'Thread, 'Handler, 'Address>, DatagramReceiveRefusal>
@@ -2653,10 +2690,10 @@ module UnixReadWrite =
         (fd : int)
         (inode : InodeNumber)
         (offset : int64)
-        (buffer : UserBuffer<'Address>)
+        (buffer : TransferBuffer<'Address>)
         (count : int)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
-        : Result<Result<CopyOutBytes, UnixError> * ProcessView<'Thread, 'Handler, 'Address>, BufferRefusal>
+        : Result<Result<CopyOutBytes, UnixError> * ProcessView<'Thread, 'Handler, 'Address>, TransferRefusal>
         =
         let entry =
             VirtualFileSystem.get "UnixReadWrite: the inode a read's descriptor names" inode system.Machine.FileSystem
@@ -2706,15 +2743,15 @@ module UnixReadWrite =
         else
 
         // The one point at which the buffer must actually hold bytes.
-        match buffer with
-        | UserBuffer.Unmapped _ ->
+        match TransferBuffer.copy 0 transfer buffer with
+        | TransferCopy.Faults ->
             // Measured: an EFAULT leaves the file's contents and the caller's
             // offset alone. A kernel faults in `copy_to_user`, after deciding
             // what it would have transferred but before consuming anything.
             Ok (Error UnixError.EFAULT, accessed ())
-        | UserBuffer.Opaque -> Error BufferRefusal.OpaqueAtTransfer
-        | UserBuffer.Addressless -> Error BufferRefusal.AddresslessAtTransfer
-        | UserBuffer.Mapped _ ->
+        | TransferCopy.FaultsPartWay -> Error TransferRefusal.PartialFault
+        | TransferCopy.Refused refusal -> Error (TransferRefusal.Buffer refusal)
+        | TransferCopy.Whole ->
 
         // Lazy, so that a client learns the count before any byte is built.
         Ok (Ok (CopyOutBytes.ofFileRange contents offset transfer), accessed ())
@@ -2754,9 +2791,9 @@ module UnixReadWrite =
     /// moved bytes to inotify (`deviceWritten`).
     let private deviceWriteWithoutBytes
         (device : CharacterDevice)
-        (buffer : UserBuffer<'Address>)
+        (buffer : TransferBuffer<'Address>)
         (count : int)
-        : Result<WriteAnswer option, BufferRefusal>
+        : Result<WriteAnswer option, TransferRefusal>
         =
         match device with
         | CharacterDevice.Null ->
@@ -2779,12 +2816,12 @@ module UnixReadWrite =
         // every uid: measured, NULL and unmapped memory are EFAULT
         // (`devices.c`, WRITE rows). The bytes change nothing this kernel's
         // pool hands out, which no process could tell from a real kernel's.
-        match buffer with
-        | UserBuffer.Unmapped _ -> Ok (Some (WriteAnswer.Failed UnixError.EFAULT))
-        | UserBuffer.Opaque -> Error BufferRefusal.OpaqueAtTransfer
-        | UserBuffer.Addressless -> Error BufferRefusal.AddresslessAtTransfer
+        match TransferBuffer.copy 0 count buffer with
+        | TransferCopy.Faults -> Ok (Some (WriteAnswer.Failed UnixError.EFAULT))
+        | TransferCopy.FaultsPartWay -> Error TransferRefusal.PartialFault
+        | TransferCopy.Refused refusal -> Error (TransferRefusal.Buffer refusal)
         // The whole count, as a read takes it (see `readDevice`).
-        | UserBuffer.Mapped _ -> Ok None
+        | TransferCopy.Whole -> Ok None
 
     /// A device's own read of `count` bytes, at most one call's worth, once
     /// everything ahead of the driver has passed. Neither device in
@@ -2793,10 +2830,10 @@ module UnixReadWrite =
     let private readDevice<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (device : CharacterDevice)
-        (buffer : UserBuffer<'Address>)
+        (buffer : TransferBuffer<'Address>)
         (count : int)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
-        : Result<ReadAnswer * ProcessView<'Thread, 'Handler, 'Address>, BufferRefusal>
+        : Result<ReadAnswer * ProcessView<'Thread, 'Handler, 'Address>, TransferRefusal>
         =
         match device with
         | CharacterDevice.Null ->
@@ -2817,15 +2854,15 @@ module UnixReadWrite =
             Ok (ReadAnswer.Completed CopyOutBytes.empty, system)
         else
 
-        match buffer with
-        | UserBuffer.Unmapped _ ->
+        match TransferBuffer.copy 0 count buffer with
+        | TransferCopy.Faults ->
             // Measured, EFAULT (`devices.c`, READ rows). The pool stays put, as
             // `getrandom`'s does on a fault: no process can tell where a real
             // kernel's pool is.
             Ok (ReadAnswer.Failed UnixError.EFAULT, system)
-        | UserBuffer.Opaque -> Error BufferRefusal.OpaqueAtTransfer
-        | UserBuffer.Addressless -> Error BufferRefusal.AddresslessAtTransfer
-        | UserBuffer.Mapped _ ->
+        | TransferCopy.FaultsPartWay -> Error TransferRefusal.PartialFault
+        | TransferCopy.Refused refusal -> Error (TransferRefusal.Buffer refusal)
+        | TransferCopy.Whole ->
 
         // The whole count, from the pool `getrandom` draws on: measured, every
         // count up to one call's worth is read in full (`devices.c` READ rows,
@@ -3001,8 +3038,8 @@ module UnixReadWrite =
             // count that passed the screen can carry past `INT64_MAX`.
             // `O_NONBLOCK` changes nothing either, neither device ever having
             // anything to wait for.
-            match readDevice device buffer (oneCallsWorth platform count) system with
-            | Error refusal -> Error (ReadRefusal.Buffer refusal)
+            match readDevice device (TransferBuffer.Single buffer) (oneCallsWorth platform count) system with
+            | Error refusal -> Error (ReadRefusal.ofTransfer refusal)
             | Ok (answer, system) -> answered answer system
         | ReadTarget.Socket (socketId, descriptionId, nonBlocking) ->
             // A zero-length read of a socket is where the flavours part, and on
@@ -3049,12 +3086,13 @@ module UnixReadWrite =
                     DatagramReceiveCall.Read
                     (oneCallsWorth platform count)
                     nonBlocking
-                    buffer
+                    (TransferBuffer.Single buffer)
                     socketId
                     system
                 |> Result.mapError (fun refusal ->
                     match refusal with
                     | DatagramReceiveRefusal.Fault -> ReadRefusal.DatagramFault socketId
+                    | DatagramReceiveRefusal.PartialFault -> ReadRefusal.PartialFault
                     | DatagramReceiveRefusal.Buffer refusal -> ReadRefusal.Buffer refusal
                 )
             else
@@ -3089,7 +3127,7 @@ module UnixReadWrite =
                 thread
                 fd
                 descriptionId
-                buffer
+                (TransferBuffer.Single buffer)
                 (oneCallsWorth platform count)
                 TcpReceiveCall.Read
                 nonBlocking
@@ -3164,7 +3202,7 @@ module UnixReadWrite =
                         ParkedSyscall.PipeRead
                             {
                                 Reader = SleepTarget.Waiting (descriptionId, fd)
-                                Buffer = buffer
+                                Buffer = TransferBuffer.Single buffer
                                 Count = count
                             }
 
@@ -3218,8 +3256,10 @@ module UnixReadWrite =
         // The window is computed from the description's own offset, which is the
         // whole of what `pread` does differently; everything after it is the
         // same operation, so the two share it.
-        match readFileAt "read" fd inode offset buffer (oneCallsWorth platform count) system with
-        | Error refusal -> Error (ReadRefusal.Buffer refusal)
+        match
+            readFileAt "read" fd inode offset (TransferBuffer.Single buffer) (oneCallsWorth platform count) system
+        with
+        | Error refusal -> Error (ReadRefusal.ofTransfer refusal)
         | Ok (Error error, system) -> answered (ReadAnswer.Failed error) system
         | Ok (Ok bytes, system) ->
 
@@ -3488,11 +3528,11 @@ module UnixReadWrite =
             | TcpReadAnswer.Bytes bytes when bytes.IsEmpty ->
                 answered (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray bytes))
             | TcpReadAnswer.Bytes bytes ->
-                match parked.Buffer with
-                | UserBuffer.Mapped _ -> answered (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray bytes))
-                | UserBuffer.Unmapped _ -> Error (ReadRefusal.ConnectionFault socketId)
-                | UserBuffer.Opaque -> Error (ReadRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
-                | UserBuffer.Addressless -> Error (ReadRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
+                match TransferBuffer.copy 0 bytes.Length parked.Buffer with
+                | TransferCopy.Whole -> answered (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray bytes))
+                | TransferCopy.Faults
+                | TransferCopy.FaultsPartWay -> Error (ReadRefusal.ConnectionFault socketId)
+                | TransferCopy.Refused refusal -> Error (ReadRefusal.Buffer refusal)
         else
 
         // Measured on both (`tcp-blocking.c`, sections R-eintr and
@@ -3628,6 +3668,7 @@ module UnixReadWrite =
             |> Result.mapError (fun refusal ->
                 match refusal with
                 | DatagramReceiveRefusal.Fault -> ReadRefusal.DatagramFault socketId
+                | DatagramReceiveRefusal.PartialFault -> ReadRefusal.PartialFault
                 | DatagramReceiveRefusal.Buffer refusal -> ReadRefusal.Buffer refusal
             )
             |> Result.map (fun (outcome, after) ->
@@ -3683,14 +3724,14 @@ module UnixReadWrite =
                 Ok (ReadOutcome.Answered (ReadAnswer.Completed CopyOutBytes.empty), finished)
             else
 
-            match parked.Buffer with
-            | UserBuffer.Unmapped _ ->
+            match TransferBuffer.copy 0 (min held parked.Count) parked.Buffer with
+            | TransferCopy.Faults ->
                 // Measured on both (pipe-blocking.c section G1): the woken read
                 // answers EFAULT, and the bytes stay in the pipe.
                 Ok (ReadOutcome.Answered (ReadAnswer.Failed UnixError.EFAULT), finished)
-            | UserBuffer.Opaque -> Error (ReadRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
-            | UserBuffer.Addressless -> Error (ReadRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-            | UserBuffer.Mapped _ ->
+            | TransferCopy.FaultsPartWay -> Error ReadRefusal.PartialFault
+            | TransferCopy.Refused refusal -> Error (ReadRefusal.Buffer refusal)
+            | TransferCopy.Whole ->
 
             let bytes, finished = takeFromPipe pipeId parked.Count finished
             Ok (ReadOutcome.Answered (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray bytes)), finished)
@@ -3958,12 +3999,15 @@ module UnixReadWrite =
                 (DatagramReceiveCall.Receive (flags.Peek, false))
                 count
                 (description.NonBlocking || flags.DontWait)
-                buffer
+                (TransferBuffer.Single buffer)
                 socketId
                 system
             |> Result.mapError (fun refusal ->
                 match refusal with
                 | DatagramReceiveRefusal.Fault -> ReceiveRefusal.DatagramFault socketId
+                | DatagramReceiveRefusal.PartialFault ->
+                    failwith
+                        "UnixReadWrite.recv: the call's one buffer faults part of the way through it (this is a bug in this library)."
                 | DatagramReceiveRefusal.Buffer refusal -> ReceiveRefusal.Buffer refusal
             )
         else
@@ -3982,7 +4026,7 @@ module UnixReadWrite =
             thread
             fd
             descriptionId
-            buffer
+            (TransferBuffer.Single buffer)
             count
             call
             (description.NonBlocking || flags.DontWait)
@@ -4204,7 +4248,7 @@ module UnixReadWrite =
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (fd : int)
         (target : PReadTarget)
-        (buffer : UserBuffer<'Address>)
+        (buffer : TransferBuffer<'Address>)
         (count : uint64)
         (offset : int64)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
@@ -4221,12 +4265,12 @@ module UnixReadWrite =
         match target with
         | PReadTarget.CharacterDevice device ->
             match readDevice device buffer (oneCallsWorth platform count) system with
-            | Error refusal -> Error (PReadRefusal.Buffer refusal)
+            | Error refusal -> Error (PReadRefusal.ofTransfer refusal)
             | Ok answer -> Ok answer
         | PReadTarget.File inode ->
 
         match readFileAt "pread" fd inode offset buffer (oneCallsWorth platform count) system with
-        | Error refusal -> Error (PReadRefusal.Buffer refusal)
+        | Error refusal -> Error (PReadRefusal.ofTransfer refusal)
         | Ok (Error error, system) -> Ok (ReadAnswer.Failed error, system)
         | Ok (Ok bytes, system) -> Ok (ReadAnswer.Completed bytes, system)
 
@@ -4265,7 +4309,7 @@ module UnixReadWrite =
         | Ok true -> Ok (ReadAnswer.Failed UnixError.EFAULT, system)
         | Ok false ->
 
-        readAt fd target buffer count offset system
+        readAt fd target (TransferBuffer.Single buffer) count offset system
 
     /// `pread`, with a refusal answered as the `Error` rather than raised.
     let internal tryPread<'Thread, 'Handler, 'Address
@@ -4390,7 +4434,7 @@ module UnixReadWrite =
         (thread : 'Thread)
         (writer : OpenFileDescriptionId)
         (fd : int)
-        (buffer : UserBuffer<'Address>)
+        (buffer : TransferBuffer<'Address>)
         (count : int)
         (written : int)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
@@ -4467,10 +4511,10 @@ module UnixReadWrite =
     let private parkConnectionWrite<'Answer, 'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (call : TcpSendCall<'Address>)
+        (call : TcpSendCall)
         (writer : OpenFileDescriptionId)
         (fd : int)
-        (buffer : UserBuffer<'Address>)
+        (buffer : TransferBuffer<'Address>)
         (count : int)
         (written : int)
         (connectionId : ConnectionId)
@@ -4560,10 +4604,10 @@ module UnixReadWrite =
     let private tookPart<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (call : TcpSendCall<'Address>)
+        (call : TcpSendCall)
         (writer : OpenFileDescriptionId)
         (fd : int)
-        (buffer : UserBuffer<'Address>)
+        (buffer : TransferBuffer<'Address>)
         (count : int)
         (taken : int)
         (connectionId : ConnectionId)
@@ -4598,9 +4642,9 @@ module UnixReadWrite =
         (thread : 'Thread)
         (fd : int)
         (descriptionId : OpenFileDescriptionId)
-        (buffer : UserBuffer<'Address>)
+        (buffer : TransferBuffer<'Address>)
         (count : int)
-        (call : TcpSendCall<'Address>)
+        (call : TcpSendCall)
         (nonBlocking : bool)
         (socketId : SocketId)
         (connectionId : ConnectionId)
@@ -4619,12 +4663,12 @@ module UnixReadWrite =
             }
 
         // The bytes taken now are read now; the rest only as room appears.
-        let reading (admission : WriteAdmission<'Address>) (transfer : TcpTransfer) =
-            match buffer with
-            | UserBuffer.Mapped _ -> Ok (WriteStep.Returns (admission, withTransfer transfer))
-            | UserBuffer.Unmapped _ -> Error (WriteRefusal.ConnectionFault socketId)
-            | UserBuffer.Opaque -> Error (WriteRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
-            | UserBuffer.Addressless -> Error (WriteRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
+        let reading (taken : int) (admission : WriteAdmission<'Address>) (transfer : TcpTransfer) =
+            match TransferBuffer.copy 0 taken buffer with
+            | TransferCopy.Whole -> Ok (WriteStep.Returns (admission, withTransfer transfer))
+            | TransferCopy.Faults
+            | TransferCopy.FaultsPartWay -> Error (WriteRefusal.ConnectionFault socketId)
+            | TransferCopy.Refused refusal -> Error (WriteRefusal.Buffer refusal)
 
         match
             connectionWriteStep
@@ -4643,12 +4687,12 @@ module UnixReadWrite =
                 (BrokenWriteTarget.Connection socketId)
                 (withTransfer transfer)
         | ConnectionWriteStep.Takes (taken, transfer) ->
-            reading (WriteAdmission.Transfer (taken, WriteInto.Connection (connectionId, connectionEnd))) transfer
+            reading taken (WriteAdmission.Transfer (taken, WriteInto.Connection (connectionId, connectionEnd))) transfer
         | ConnectionWriteStep.TakesThenSleeps (taken, transfer) ->
             let into =
                 WriteIntoThenSleep.Connection (connectionId, connectionEnd, call, descriptionId, fd, buffer)
 
-            reading (WriteAdmission.TransferThenSleep (taken, count, into)) transfer
+            reading taken (WriteAdmission.TransferThenSleep (taken, count, into)) transfer
         // Measured on Darwin 27.0.0 (`tcp-close-drain.c`, T15, T17 and T18):
         // a write that would sleep on a drained socket answers EBADF at once.
         | ConnectionWriteStep.Sleeps transfer when (UnixMachineState.socket socketId system.Machine).Drained ->
@@ -4751,7 +4795,7 @@ module UnixReadWrite =
                 thread
                 fd
                 descriptionId
-                buffer
+                (TransferBuffer.Single buffer)
                 (oneCallsWorth platform count)
                 TcpSendCall.Write
                 nonBlocking
@@ -4764,8 +4808,8 @@ module UnixReadWrite =
             // 0.
             let count = oneCallsWorth platform count
 
-            match deviceWriteWithoutBytes device buffer count with
-            | Error refusal -> Error (WriteRefusal.Buffer refusal)
+            match deviceWriteWithoutBytes device (TransferBuffer.Single buffer) count with
+            | Error refusal -> Error (WriteRefusal.ofTransfer refusal)
             | Ok (Some answer) ->
                 Ok (WriteStep.Returns (WriteAdmission.Answered answer, deviceWritten inode through answer system))
             | Ok None -> Ok (unchanged (WriteAdmission.Transfer (count, WriteInto.Device (inode, through))))
@@ -4773,6 +4817,8 @@ module UnixReadWrite =
             // A pipe has no position, and its own write decides the zero-length
             // case, which it answers differently from a file.
             let count = oneCallsWorth platform count
+
+            let buffer = TransferBuffer.Single buffer
 
             match pipeWriteStep pipeId nonBlocking count buffer system with
             | PipeWriteStep.Refused refusal -> Error refusal
@@ -5247,8 +5293,8 @@ module UnixReadWrite =
 
         match room with
         | Some (taken, after) ->
-            match parked.Buffer with
-            | UserBuffer.Mapped _ ->
+            match TransferBuffer.copy parked.Written taken parked.Buffer with
+            | TransferCopy.Whole ->
                 let into =
                     WriteResumed.Connection (socketId, connectionId, connectionEnd, writer, fd, parked)
 
@@ -5258,11 +5304,9 @@ module UnixReadWrite =
                         withTransfer after system
                     )
                 )
-            // Only a write that had taken nothing can hold such a buffer:
-            // taking bytes reads them.
-            | UserBuffer.Unmapped _ -> Error (WriteRefusal.ConnectionFault socketId)
-            | UserBuffer.Opaque -> Error (WriteRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
-            | UserBuffer.Addressless -> Error (WriteRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
+            | TransferCopy.Faults
+            | TransferCopy.FaultsPartWay -> Error (WriteRefusal.ConnectionFault socketId)
+            | TransferCopy.Refused refusal -> Error (WriteRefusal.Buffer refusal)
         | None when nonBlockingNow writer system -> Error (WriteRefusal.ConnectionBecameNonBlocking socketId)
         | None ->
             let after =
@@ -5451,16 +5495,14 @@ module UnixReadWrite =
                 Ok (WriteStep.Interrupted (OwedReturns.interrupt thread interruption finished))
             | Ok SyscallInterruption.Completion.Completes ->
 
-            match parked.Buffer with
-            | UserBuffer.Unmapped _ ->
+            match TransferBuffer.copy parked.Written taking parked.Buffer with
+            | TransferCopy.Faults ->
                 // Measured on both (pipe-blocking.c section G2): the woken write
-                // answers EFAULT and puts nothing in. Only a write that had put
-                // nothing in can be holding such a buffer: putting bytes in
-                // reads them.
+                // answers EFAULT and puts nothing in.
                 answered (WriteAnswer.Failed UnixError.EFAULT) finished
-            | UserBuffer.Opaque -> Error (WriteRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
-            | UserBuffer.Addressless -> Error (WriteRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-            | UserBuffer.Mapped _ ->
+            | TransferCopy.FaultsPartWay -> Error WriteRefusal.PartialFault
+            | TransferCopy.Refused refusal -> Error (WriteRefusal.Buffer refusal)
+            | TransferCopy.Whole ->
                 let into = WriteResumed.Pipe (pipeId, writer, fd, parked)
                 Ok (WriteStep.Returns (WriteResumption.Transfer (parked.Written, taking, into), system))
         elif parked.Written > 0 then
@@ -5648,6 +5690,7 @@ module UnixReadWrite =
         | WriteRefusal.ConnectionBecameNonBlocking _
         | WriteRefusal.SendBuffer _
         | WriteRefusal.ExceedsRepresentableLength _
+        | WriteRefusal.PartialFault
         | WriteRefusal.Interruption _ ->
             failwith
                 $"UnixReadWrite: a send to a connected socket was refused with %A{refusal}, which only a write to another object, or a woken write, gives (this is a bug in this library)."
@@ -5781,7 +5824,7 @@ module UnixReadWrite =
             thread
             fd
             descriptionId
-            buffer
+            (TransferBuffer.Single buffer)
             count
             (TcpSendCall.Send flags.NoSignal)
             nonBlocking
@@ -5916,7 +5959,7 @@ module UnixReadWrite =
     let private admitWriteAt<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (target : PWriteTarget)
-        (buffer : UserBuffer<'Address>)
+        (buffer : TransferBuffer<'Address>)
         (count : uint64)
         (offset : int64)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
@@ -5946,18 +5989,18 @@ module UnixReadWrite =
         match target with
         | PWriteTarget.CharacterDevice (inode, device, through) ->
             match deviceWriteWithoutBytes device buffer count with
-            | Error refusal -> Error (PWriteRefusal.Buffer refusal)
+            | Error refusal -> Error (PWriteRefusal.ofTransfer refusal)
             | Ok (Some answer) -> Ok (PWriteAdmission.DeviceAnswered (answer, inode, through))
             | Ok None -> Ok (PWriteAdmission.Transfer (count, PWriteInto.Device (inode, through)))
         | PWriteTarget.File (inode, through) ->
 
-        match buffer with
+        match TransferBuffer.copy 0 count buffer with
         // An address the screen above let through, null included, reaches the
         // file's write, which changes the file before its copy faults.
-        | UserBuffer.Unmapped _ -> Ok (PWriteAdmission.Faults (count, inode, through))
-        | UserBuffer.Opaque -> Error (PWriteRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
-        | UserBuffer.Addressless -> Error (PWriteRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-        | UserBuffer.Mapped _ -> Ok (PWriteAdmission.Transfer (count, PWriteInto.File (inode, through)))
+        | TransferCopy.Faults -> Ok (PWriteAdmission.Faults (count, inode, through))
+        | TransferCopy.FaultsPartWay -> Error PWriteRefusal.PartialFault
+        | TransferCopy.Refused refusal -> Error (PWriteRefusal.Buffer refusal)
+        | TransferCopy.Whole -> Ok (PWriteAdmission.Transfer (count, PWriteInto.File (inode, through)))
 
     /// Every answer `pwrite(2)` gives without reading the caller's buffer, and
     /// otherwise how many bytes to extract and where they go: the step before
@@ -5990,7 +6033,7 @@ module UnixReadWrite =
         with
         | Error refusal -> Error (PWriteRefusal.Buffer refusal)
         | Ok true -> Ok (PWriteAdmission.Answered (WriteAnswer.Failed UnixError.EFAULT))
-        | Ok false -> admitWriteAt target buffer count offset system
+        | Ok false -> admitWriteAt target (TransferBuffer.Single buffer) count offset system
 
     /// The answer of a `pwrite` through `fd` that moved `count` bytes and left
     /// `system`, with the description it was made through marked as a write marks
@@ -6173,7 +6216,7 @@ module UnixReadWrite =
             {
                 Thread = thread
                 Call = call
-                Buffer = buffer
+                Buffer = TransferBuffer.Single buffer
                 Range = CopyRange.fromStart count
                 System = system
             }
@@ -7206,7 +7249,7 @@ module UnixReadWrite =
     /// real storage, or, if every one is, the first iovec holding bytes. With
     /// no iovec holding bytes it is NULL, from which a send of no bytes reads
     /// nothing, as `send(2)` of none from NULL reads nothing.
-    let internal gathered (vectors : ImmutableArray<IoVector<'Address>>) : UserBuffer<'Address> =
+    let private gathered (vectors : ImmutableArray<IoVector<'Address>>) : UserBuffer<'Address> =
         // `firstMapped` is the first iovec holding bytes, while every one so
         // far has been real storage.
         let rec scan (index : int) (firstMapped : UserBuffer<'Address> voption) : UserBuffer<'Address> =
@@ -7543,15 +7586,13 @@ module UnixReadWrite =
             // gathered: the name it copied names nothing (`tcp-sendmsg.c`
             // T1, on both flavours).
             | Ok (Ok (SendTarget.Connection (descriptionId, nonBlocking, socketId, connectionId, connectionEnd))) ->
-                // A send of one call's worth reads no iovec past it, so only
-                // the iovecs it sends from say what it copies from.
                 admitConnectionWrite
                     soFar.Thread
                     soFar.Fd
                     descriptionId
-                    (gathered (ImmutableArray.CreateRange cut))
+                    (TransferBuffer.Vectors cut)
                     count
-                    (TcpSendCall.SendMsg (soFar.Flags.NoSignal, cut))
+                    (TcpSendCall.SendMsg soFar.Flags.NoSignal)
                     nonBlocking
                     socketId
                     connectionId
@@ -7708,9 +7749,11 @@ module UnixReadWrite =
     ///
     /// Refused: a socket that is neither an IPv4 UDP one nor an IPv4 stream
     /// socket that is an end of a connection, any `msg_controllen` but 0,
-    /// every flag `send` refuses, and on a connection any iovec holding bytes
-    /// that is not real storage (`UserBuffer.Mapped`), even one past what the
-    /// connection takes now, as `send` refuses such a buffer.
+    /// every flag `send` refuses, and on a connection a call that has room for
+    /// a byte of an iovec that is not real storage (`UserBuffer.Mapped`), as
+    /// `send` refuses such a buffer. One that has room only for the bytes before
+    /// it takes those, as a `send` of too many does; if it is blocking it sleeps,
+    /// and `finishSendMsg` refuses it once there is room for that iovec.
     ///
     /// Fails loudly if `caller` is not a thread of one of the system's
     /// processes, or is already asleep in a syscall.
@@ -7984,7 +8027,8 @@ module UnixReadWrite =
         let vectors =
             match UnixThreadTable.parkedFor thread system.Threads with
             | Some (ParkedSyscall.ConnectionWrite {
-                                                      Call = TcpSendCall.SendMsg (_, vectors)
+                                                      Call = TcpSendCall.SendMsg _
+                                                      Buffer = TransferBuffer.Vectors vectors
                                                   }) -> vectors
             | parked ->
                 invalidOp
@@ -8153,10 +8197,19 @@ module UnixReadWrite =
         let sourceIsNull = source = UserBuffer.Unmapped 0UL
 
         let receive () =
-            takeDatagram (DatagramReceiveCall.Receive (peek, truncate)) count nonBlocking buffer socketId system
+            takeDatagram
+                (DatagramReceiveCall.Receive (peek, truncate))
+                count
+                nonBlocking
+                (TransferBuffer.Single buffer)
+                socketId
+                system
             |> Result.mapError (fun refusal ->
                 match refusal with
                 | DatagramReceiveRefusal.Fault -> ReceiveRefusal.DatagramFault socketId
+                | DatagramReceiveRefusal.PartialFault ->
+                    failwith
+                        "UnixReadWrite.recvfrom: the call's one buffer faults part of the way through it (this is a bug in this library)."
                 | DatagramReceiveRefusal.Buffer refusal -> ReceiveRefusal.Buffer refusal
             )
 
@@ -8406,7 +8459,7 @@ module UnixReadWrite =
                     thread
                     fd
                     descriptionId
-                    buffer
+                    (TransferBuffer.Single buffer)
                     count
                     (ParkedDatagramReceiveCall.ReceiveFrom (
                         flags.Peek,
@@ -8453,6 +8506,7 @@ module UnixReadWrite =
                 system.Threads
 
         let made = system
+        let buffer = TransferBuffer.single "UnixReadWrite.finishRecvFrom" parked.Buffer
         let finished = UnixParkState.unpark thread system
 
         let answered (answer : RecvFromAnswer) (system : ProcessView<'Thread, 'Handler, 'Address>) =
@@ -8494,7 +8548,7 @@ module UnixReadWrite =
                     truncate
                     parked.Count
                     false
-                    parked.Buffer
+                    buffer
                     source
                     (lengthCell sourceLength read)
                     socketId
@@ -8510,7 +8564,7 @@ module UnixReadWrite =
                     Thread = thread
                     Call = PausedRecvFromCall.Finish
                     Received = received
-                    Buffer = parked.Buffer
+                    Buffer = buffer
                     LengthCell = sourceLength
                     System = made
                 }
@@ -8947,36 +9001,6 @@ module UnixReadWrite =
         tryPwriteWithBytes bytes paused
         |> Refusal.orRaise "UnixReadWrite.pwriteWithBytes" PWriteRefusal.kind PWriteRefusal.describe
 
-    /// The storage a `preadv` or `pwritev` of `vectors` meets as it moves their
-    /// first `count` bytes, as the one buffer of a `pread` or `pwrite` of them;
-    /// NULL if there are none. `Error` where bytes would move before the copy
-    /// reached an iovec that is not mapped.
-    let private reachedBy
-        (count : int)
-        (vectors : ImmutableArray<IoVector<'Address>>)
-        : Result<UserBuffer<'Address>, unit>
-        =
-        let holding =
-            cutVectors count vectors
-            |> List.filter (fun vector -> vector.VectorLength > 0UL)
-
-        match holding with
-        | [] -> Ok (UserBuffer.Unmapped 0UL)
-        | first :: _ ->
-
-        match first.VectorBase, gathered (ImmutableArray.CreateRange holding) with
-        | UserBuffer.Mapped _, UserBuffer.Unmapped _ -> Error ()
-        | _, buffer -> Ok buffer
-
-    /// Whether a transfer to or from `device` looks at the buffer at all.
-    let private consultsBuffer (device : CharacterDevice) : bool =
-        match device with
-        | CharacterDevice.Null -> false
-        | CharacterDevice.Zero
-        | CharacterDevice.Random
-        | CharacterDevice.URandom
-        | CharacterDevice.Tty -> true
-
     /// What a `preadv` or `pwritev` answers of its iovec count, at the point it
     /// looks at the array: an errno, that there is no iovec to copy, or how many
     /// to copy from `vectors`.
@@ -9132,35 +9156,7 @@ module UnixReadWrite =
         | SimulatedUnixFlavour.Linux
         | SimulatedUnixFlavour.Darwin ->
 
-        // Ahead of the storage: a read its position answers reaches no iovec.
-        match readAnsweredByPosition (positionCheck system.Machine.UnixPlatform paused.FileOffset (uint64 total)) with
-        | Some answer -> Ok (answer, system)
-        | None ->
-
-        // How many bytes the object has to give, which decides how far into the
-        // iovecs the read goes.
-        let given =
-            match target with
-            | PReadTarget.CharacterDevice device -> if consultsBuffer device then total else 0
-            | PReadTarget.File inode ->
-                let entry =
-                    VirtualFileSystem.get
-                        "UnixReadWrite.preadv: the inode the descriptor names"
-                        inode
-                        system.Machine.FileSystem
-
-                match entry.Content with
-                | InodeContent.RegularFile (contents, _) ->
-                    VirtualFileSystem.readTransferCount paused.FileOffset total (FileContents.length contents)
-                | InodeContent.Directory _
-                | InodeContent.CharacterDevice _
-                | InodeContent.Symlink _
-                | InodeContent.Socket _
-                | InodeContent.Fifo _ -> 0
-
-        match reachedBy given vectors with
-        | Error () -> Error PReadVRefusal.PartialFault
-        | Ok buffer ->
+        let buffer = TransferBuffer.Vectors (cutVectors total vectors)
 
         readAt paused.Fd target buffer (uint64 total) paused.FileOffset system
         |> Result.mapError PReadVRefusal.PRead
@@ -9332,25 +9328,33 @@ module UnixReadWrite =
         | Some error -> answered (WriteAnswer.Failed error)
         | None ->
 
-        let reached =
-            match target with
-            | PWriteTarget.CharacterDevice (_, device, _) when not (consultsBuffer device) -> 0
-            | PWriteTarget.CharacterDevice _
-            | PWriteTarget.File _ -> total
+        let cut = cutVectors total vectors
+        let buffer = TransferBuffer.Vectors cut
 
-        match target, reachedBy reached vectors with
         // Some byte would reach the file. `pwrite` finds this out only once it
         // holds the bytes, but a total within `INT_MAX` can be more of them than
         // one array holds. A write that faults at its first byte writes none,
         // and has a limit of its own (`tryApplyPWriteFault`).
-        | PWriteTarget.File (inode, _), (Ok (UserBuffer.Mapped _) | Error ()) when
-            paused.FileOffset > VirtualFileSystem.maxFileLength - int64 total
-            ->
+        let writesTooFar =
+            match target with
+            | PWriteTarget.CharacterDevice _ -> None
+            | PWriteTarget.File (inode, _) ->
+                if total = 0 || paused.FileOffset <= VirtualFileSystem.maxFileLength - int64 total then
+                    None
+                else
+
+                match TransferBuffer.copy 0 total buffer with
+                | TransferCopy.Whole
+                | TransferCopy.FaultsPartWay -> Some inode
+                | TransferCopy.Faults
+                | TransferCopy.Refused _ -> None
+
+        match writesTooFar with
+        | Some inode ->
             PWriteRefusal.ExceedsRepresentableLength (inode, paused.FileOffset, total)
             |> PWriteVRefusal.PWrite
             |> Error
-        | _, Error () -> Error PWriteVRefusal.PartialFault
-        | _, Ok buffer ->
+        | None ->
 
         admitWriteAt target buffer (uint64 total) paused.FileOffset system
         |> Result.bind (pwriteProgress paused.Thread paused.Fd paused.FileOffset system)
@@ -9361,7 +9365,7 @@ module UnixReadWrite =
                 CallProgress.NeedsCopyIn
                     {
                         Gathered = gathered
-                        Ranges = vectorRanges (cutVectors total vectors) gathered.Range
+                        Ranges = vectorRanges cut gathered.Range
                     }
         )
         |> Result.mapError PWriteVRefusal.PWrite

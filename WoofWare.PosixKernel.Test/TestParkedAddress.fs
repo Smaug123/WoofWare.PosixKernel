@@ -1,5 +1,6 @@
 namespace WoofWare.PosixKernel.Test
 
+open System
 open System.Collections.Immutable
 open FsCheck
 open FsCheck.FSharp
@@ -20,15 +21,16 @@ module TestParkedAddress =
 
     let private port : uint16 = 6400us
 
-    /// A connected TCP pair on a Linux system, both ends blocking: the
+    /// A connected TCP pair on a `platform` system, both ends blocking: the
     /// client's descriptor, then the accepted one. Every address the setup
     /// passes is `setup`.
-    let private connectedWith<'Address when 'Address : equality>
+    let private connectedWithOn<'Address when 'Address : equality>
+        (platform : SimulatedUnixPlatform)
         (setup : 'Address)
         : int * int * UnixSystem<int, string, 'Address>
         =
         let system =
-            UnixSystem.initial SimulatedUnixPlatform.linuxArm64
+            UnixSystem.initial platform
             |> Launched.bootAny UnixSystem.pipedStandardStreams 0 (CpuId 0)
             |> Threads.ensure 1
 
@@ -65,7 +67,17 @@ module TestParkedAddress =
         | Ok (AcceptOutcome.Accepted (accepted, _), system) -> client, accepted, system
         | other -> failwith $"accept: %A{other}"
 
-    /// `connectedWith` the address "setup".
+    /// `connectedWithOn` a Linux system.
+    let private connectedWith<'Address when 'Address : equality>
+        (setup : 'Address)
+        : int * int * UnixSystem<int, string, 'Address>
+        =
+        connectedWithOn SimulatedUnixPlatform.linuxArm64 setup
+
+    /// `connectedWithOn` `platform` the address "setup".
+    let private connectedOn (platform : SimulatedUnixPlatform) : int * int * World = connectedWithOn platform "setup"
+
+    /// `connectedOn` a Linux system.
     let private connected () : int * int * World = connectedWith "setup"
 
     [<Test>]
@@ -76,7 +88,8 @@ module TestParkedAddress =
             match UnixReadWrite.tryRead (Callers.leader system) client (UserBuffer.Mapped token) 100UL system with
             | Ok (ReadOutcome.WouldBlock _, system) ->
                 match Lone.parkedIn 0 system with
-                | Some (ParkedSyscall.ConnectionRead read) -> read.Buffer = UserBuffer.Mapped token
+                | Some (ParkedSyscall.ConnectionRead read) ->
+                    read.Buffer = TransferBuffer.Single (UserBuffer.Mapped token)
                 | other -> failwith $"the read is parked as %A{other}"
             | other -> failwith $"the read did not sleep: %A{other}"
 
@@ -98,18 +111,21 @@ module TestParkedAddress =
             match UnixSystem.tryStep (Callers.leader system) call system with
             | Ok (SteppedCall.Write (ProcessFate.Continues (WriteOutcome.WouldBlock _, system), _)) ->
                 match Lone.parkedIn 0 system with
-                | Some (ParkedSyscall.ConnectionWrite write) -> write.Buffer = UserBuffer.Mapped token
+                | Some (ParkedSyscall.ConnectionWrite write) ->
+                    write.Buffer = TransferBuffer.Single (UserBuffer.Mapped token)
                 | other -> failwith $"the write is parked as %A{other}"
             | other -> failwith $"the write did not sleep: %A{other}"
 
         Check.One (config.WithMaxTest 10, Prop.forAll (ArbMap.defaults |> ArbMap.arbitrary<NonNull<string>>) property)
 
     /// Every byte the accepted end `accepted` can take without waiting, taken
-    /// by thread 1, and then the threads that can go on woken.
-    let private drainedAndWoken (accepted : int) (system : World) : World =
+    /// by thread 1.
+    let private drained (accepted : int) (system : World) : byte array * World =
         let dontWait =
             MessageFlag.number (SimulatedUnixPlatform.flavour (UnixSystem.platform system)) MessageFlag.DontWait
             |> Option.get
+
+        let taken = ResizeArray<byte> ()
 
         let rec drain (system : World) =
             match
@@ -121,11 +137,18 @@ module TestParkedAddress =
                     dontWait
                     system
             with
-            | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length > 0 -> drain system
+            | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length > 0 ->
+                taken.AddRange (CopyOutBytes.bytes bytes)
+                drain system
             | Ok (ReadOutcome.Answered _, system) -> system
             | other -> failwith $"recv: %A{other}"
 
-        match Lone.wake (drain system) with
+        let system = drain system
+        taken.ToArray (), system
+
+    /// `drained`, and then the threads that can go on woken.
+    let private drainedAndWoken (accepted : int) (system : World) : World =
+        match Lone.wake (snd (drained accepted system)) with
         | [], _ -> failwith "draining the peer woke nothing"
         | _, system -> system
 
@@ -229,7 +252,7 @@ module TestParkedAddress =
 
     /// A Linux `sendmsg` sends one call's worth of its iovecs' bytes at most,
     /// so an iovec wholly past that is never read: its storage, opaque here,
-    /// neither stops the copy nor is the buffer the call sleeps holding.
+    /// does not stop the copy, and the call sleeps holding none of its bytes.
     [<Test>]
     let ``a sendmsg past one call's worth reads nothing of the iovecs beyond it`` () : unit =
         let client, _, system = connected ()
@@ -281,11 +304,206 @@ module TestParkedAddress =
         match UnixReadWrite.sendmsgWithBytes bytes paused with
         | ProcessFate.Continues (WriteOutcome.WouldBlock _, system) ->
             match Lone.parkedIn 0 system with
-            | Some (ParkedSyscall.ConnectionWrite write) -> write.Buffer |> shouldEqual (UserBuffer.Mapped "big")
+            | Some (ParkedSyscall.ConnectionWrite write) ->
+                write.Buffer
+                |> shouldEqual (
+                    TransferBuffer.Vectors
+                        [
+                            {
+                                VectorBase = UserBuffer.Mapped "big"
+                                VectorLength = uint64 write.Count
+                            }
+                            {
+                                VectorBase = UserBuffer.Opaque
+                                VectorLength = 0UL
+                            }
+                        ]
+                )
             | other -> failwith $"the sendmsg is parked as %A{other}"
 
             UnixSystem.checkInvariants system |> shouldEqual []
         | other -> failwith $"the sendmsg did not sleep: %A{other}"
+
+    /// The rows of `docs/probes/tcp-sendmsg/past-room.c` for `call`: whether the
+    /// call was blocking, whether it slept, and what it answered and the peer
+    /// read.
+    let private pastRoomRows (platformName : string) (call : string) : (bool * bool * string * string) list =
+        use stream =
+            System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream
+                $"WoofWare.PosixKernel.Test.pastRoom.%s{platformName}.txt"
+
+        use reader = new System.IO.StreamReader (stream)
+
+        reader.ReadToEnd().Split ('\n', System.StringSplitOptions.RemoveEmptyEntries)
+        |> List.ofArray
+        |> List.filter (fun line -> line.StartsWith ($"call=%s{call} ", System.StringComparison.Ordinal))
+        |> List.map (fun line ->
+            let fields =
+                line.Replace(":", "").Split ' '
+                |> Array.map (fun field ->
+                    let parts = field.Split '='
+                    parts.[0], parts.[1]
+                )
+                |> Map.ofArray
+
+            (fields.["before"], fields.["prefix"]) |> shouldEqual ("part", "ok")
+            fields.["blocking"] = "yes", fields.["slept"] = "yes", fields.["answer"], fields.["received"]
+        )
+
+    /// A `sendmsg` reads an iovec only once there is room for its bytes: one
+    /// that is not mapped, past those, leaves the call to send the bytes before
+    /// it, as measured, and sleep if it is blocking. Woken, it goes on as a
+    /// `sendmsg` whose every iovec is mapped does, and is refused once the bytes
+    /// that one copies next reach the unmapped iovec: Linux then answers a count
+    /// and Darwin `EFAULT`.
+    [<TestCase("linux", true)>]
+    [<TestCase("linux", false)>]
+    [<TestCase("darwin", true)>]
+    [<TestCase("darwin", false)>]
+    let ``a sendmsg with no room for an unmapped iovec sends those before it``
+        (platformName : string, blocking : bool)
+        : unit
+        =
+        let platform =
+            match platformName with
+            | "linux" -> SimulatedUnixPlatform.linuxArm64
+            | "darwin" -> SimulatedUnixPlatform.macOsArm64
+            | other -> failwith other
+
+        let slept, answer, received =
+            match
+                pastRoomRows platformName "sendmsg"
+                |> List.filter (fun (row, _, _, _) -> row = blocking)
+            with
+            | [ _, slept, answer, received ] -> slept, answer, received
+            | rows -> failwith $"%A{rows}"
+
+        slept |> shouldEqual blocking
+        received |> shouldEqual "part"
+
+        // Larger than the probe's, so that it takes several wakes to send.
+        let chunk =
+            ImmutableArray.Create<byte> (Array.init (24 * 1024 * 1024) (fun i -> byte (i % 251)))
+
+        // The peer reads what it holds, which must be the mapped iovec's bytes from
+        // the `before`th: how many it has read by then, and the system after.
+        let received (accepted : int) (before : int) (system : World) : int * World =
+            let bytes, system = drained accepted system
+
+            if not (bytes.AsSpan().SequenceEqual (chunk.AsSpan (before, bytes.Length))) then
+                failwith $"%d{bytes.Length} bytes from byte %d{before} are not the iovec's"
+
+            before + bytes.Length, system
+
+        let one = ImmutableArray.Create<byte> 0uy
+
+        /// The two iovecs' bytes, the second's storage `last`.
+        let made (last : CopiedArgument<string, ImmutableArray<byte>>) =
+            let client, accepted, system = connectedOn platform
+
+            let system =
+                if blocking then
+                    system
+                else
+                    snd (UnixDescriptor.setNonBlocking (Callers.leader system) client true system)
+
+            let message : SentMessage<string> =
+                {
+                    SentName = CopiedArgument.Unmapped 0UL
+                    SentNameLength = 0u
+                    SentVectors =
+                        CopiedArgument.Readable (
+                            "iovecs",
+                            ImmutableArray.Create (
+                                {
+                                    SentBase = CopiedArgument.Readable ("mapped", chunk)
+                                    SentLength = uint64 chunk.Length
+                                },
+                                {
+                                    SentBase = last
+                                    SentLength = 1UL
+                                }
+                            )
+                        )
+                    SentVectorCount = 2UL
+                    SentControl = CopiedArgument.Unmapped 0UL
+                    SentControlLength = 0UL
+                }
+
+            match
+                UnixSystem.tryStep
+                    (Callers.leader system)
+                    (Syscall.SendMsg (client, CopiedArgument.Readable ("header", message), 0))
+                    system
+            with
+            | Ok (SteppedCall.SendMsg (ProcessFate.Continues (outcome, system))) -> accepted, outcome, system
+            | other -> failwith $"the sendmsg: %A{other}"
+
+        let accepted, outcome, system = made (CopiedArgument.Unmapped 0UL)
+        let _, mappedOutcome, mappedSystem = made (CopiedArgument.Readable ("last", one))
+        outcome |> shouldEqual mappedOutcome
+        UnixSystem.checkInvariants system |> shouldEqual []
+
+        match outcome with
+        | WriteOutcome.Returns (WriteAnswer.Completed sent) when not blocking ->
+            answer |> shouldEqual "part"
+            (sent > 0L && sent < int64 chunk.Length) |> shouldEqual true
+            received accepted 0 system |> fst |> shouldEqual (int sent)
+        | WriteOutcome.WouldBlock _ when blocking ->
+
+            // The ranges the call copies next, and the call resumed with them.
+            let next (system : UnixSystem<int, string, string>) =
+                UnixReadWrite.tryFinishSendMsg (Callers.leader system) system
+                |> Result.map (fun progress ->
+                    match progress with
+                    | CallProgress.Answered fate -> failwith $"finishing the sendmsg: %A{fate}"
+                    | CallProgress.NeedsCopyIn paused ->
+                        let ranges = PausedSendMsgBytes.copyRanges paused |> Seq.map snd |> List.ofSeq
+
+                        ranges,
+                        (fun () ->
+                            let bytes =
+                                List.zip [ chunk ; one ] ranges
+                                |> List.map (fun (contents, range) ->
+                                    ImmutableArray.Create (contents, range.FirstByte, range.ByteCount)
+                                )
+                                |> ImmutableArray.CreateRange
+
+                            match UnixReadWrite.sendmsgWithBytes bytes paused with
+                            | ProcessFate.Continues (WriteOutcome.WouldBlock _, system) -> system
+                            | other -> failwith $"resuming the sendmsg: %A{other}"
+                        )
+                )
+
+            let rec finish (wakes : int) (read : int) (system : World) (mappedSystem : World) : int =
+                let written =
+                    match Lone.parkedIn 0 system with
+                    | Some (ParkedSyscall.ConnectionWrite write) -> write.Written
+                    | other -> failwith $"the sendmsg is parked as %A{other}"
+
+                // Every byte it has written so far, and no other.
+                let read, system = received accepted read system
+                read |> shouldEqual written
+
+                let system =
+                    match Lone.wake system with
+                    | [], _ -> failwith "draining the peer woke nothing"
+                    | _, system -> system
+
+                let mappedSystem = drainedAndWoken accepted mappedSystem
+
+                match next system, next mappedSystem with
+                | Ok (ranges, resume), Ok (mappedRanges, resumeMapped) ->
+                    ranges |> shouldEqual mappedRanges
+                    ranges.[1].ByteCount |> shouldEqual 0
+                    finish (wakes + 1) read (resume ()) (resumeMapped ())
+                | Error (SendRefusal.Resumed (WriteRefusal.ConnectionFault _)), Ok (mappedRanges, _) ->
+                    mappedRanges.[1].ByteCount |> shouldEqual 1
+                    wakes
+                | other -> failwith $"finishing the sendmsg: %A{other}"
+
+            finish 0 0 system mappedSystem |> shouldBeGreaterThan 0
+        | other -> failwith $"the sendmsg answered %A{other}"
 
     /// A token unequal to itself, a NaN, is still the one a sleeping
     /// `sendmsg` holds: the park is no defect.
