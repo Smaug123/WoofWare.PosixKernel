@@ -35,17 +35,18 @@
 //      none, part or all, whether SIGPIPE was raised, SO_ERROR afterwards, and
 //      what a second call for 4 bytes answered. "write" is a write(2) of the
 //      same bytes.
-//   A  a call for the first 7 MiB of a file of 8 MiB, asleep on a blocking socket
-//      whose peer reads nothing, having sent some of the bytes, or none because
-//      the buffers were full: which, what then happened, "close-waits" if a close
-//      of the input's descriptor returned only once the call had, "sleeps-on" if
-//      it went on until its peer read, the errno (0 if none), whether the count
-//      was none, part, all or, if more than was asked for, OVER, whether SIGPIPE
-//      was raised, whether the input's access time had moved from 1000 s before
-//      the peer read anything, SO_ERROR afterwards, what a second call for 4
-//      bytes answered, and, where the peer could still read, whether as many
-//      bytes came in all as the count said, or some number of times it, and
-//      whether each was the file's at its place.
+//   A  a call for 7 MiB of a file of 8 MiB from offset 12345, asleep on a
+//      blocking socket whose peer reads nothing, having sent some of the bytes,
+//      or none because the buffers were full: which, what then happened, "close-
+//      waits" if a close of the input's descriptor returned only once the call
+//      had, "sleeps-on" if it went on until its peer read, the errno (0 if none),
+//      whether the count was none, part, all or, if more than was asked for,
+//      OVER, whether SIGPIPE was raised, whether the input's access time had
+//      moved from 1000 s before the peer read anything, SO_ERROR afterwards, what
+//      a second call for 4 bytes answered, and, where the peer could still read,
+//      whether as many bytes came in all as the count said, or some number of
+//      times it, and whether they were `right`, the file's from the offset on, or
+//      half as many of those twice over (`AGAIN`).
 //   L  the output's fcntl(F_GETFL) before and after a call that sent 4 bytes,
 //      and after a write(2) of 1, in hexadecimal.
 //   M  four bytes sent and not read yet, and the file then overwritten with
@@ -361,6 +362,7 @@ static void own_resets(int by_write, int blocking, int large) {
 static void on_usr1(int signo) { (void)signo; }
 
 #define ASLEEP (7 << 20)
+#define ASLEEP_FROM 12345
 enum event { SIGNAL, SIGNAL_RESTART, PEER_RESETS, PEER_CLOSES, SHUTS_WRITE, CLOSES, CLOSES_INPUT };
 
 struct sleeper {
@@ -376,7 +378,7 @@ static void *asleep_in_call(void *given) {
     sigemptyset(&usr1);
     sigaddset(&usr1, SIGUSR1);
     if (pthread_sigmask(SIG_UNBLOCK, &usr1, NULL) != 0) die("pthread_sigmask");
-    sleeper->answer = transfer(sleeper->out, sleeper->in, 0, ASLEEP);
+    sleeper->answer = transfer(sleeper->out, sleeper->in, ASLEEP_FROM, ASLEEP);
     atomic_store(&sleeper->done, 1);
     return NULL;
 }
@@ -393,23 +395,31 @@ static void *closing(void *given) {
     return NULL;
 }
 
-// The bytes `fd` holds until `quiet` ms pass with none: how many, and whether
-// every one is the file's.
-static long long drained(int fd, int quiet, int *right) {
-    static unsigned char came[1 << 16];
+// Reads the bytes `fd` holds until `quiet` ms pass with none, into `came_there`:
+// how many.
+static unsigned char came_there[2 * BIG];
+static long long drained(int fd, int quiet) {
     long long total = 0;
-    *right = 1;
     for (;;) {
         struct pollfd waiting = {fd, POLLIN, 0};
         int ready = poll(&waiting, 1, quiet);
         if (ready <= 0) break;
-        ssize_t n = read(fd, came, sizeof came);
+        ssize_t n = read(fd, came_there + total, sizeof came_there - (size_t)total);
         if (n <= 0) break;
-        for (ssize_t i = 0; i < n; i++)
-            if (total + i >= BIG || came[i] != big[total + i]) *right = 0;
         total += n;
     }
     return total;
+}
+
+// Which bytes the first `total` of `came_there` are: `right`, those of the file
+// from ASLEEP_FROM; `AGAIN`, half as many of them, twice over; or `WRONG`.
+static const char *which_bytes(long long total) {
+    const unsigned char *file = big + ASLEEP_FROM;
+    if (total <= BIG - ASLEEP_FROM && memcmp(came_there, file, (size_t)total) == 0) return "right";
+    size_t half = (size_t)(total / 2);
+    if (total % 2 == 0 && memcmp(came_there, file, half) == 0 && memcmp(came_there + half, file, half) == 0)
+        return "AGAIN";
+    return "WRONG";
 }
 
 static void asleep(int full, const char *name, enum event event) {
@@ -489,11 +499,10 @@ static void asleep(int full, const char *name, enum event event) {
     printf("A %s %s", full ? "none" : "some", name);
     if (event == CLOSES_INPUT && !atomic_load(&closer.done)) printf(" close-waits");
     long long came = 0;
-    int right = 1;
     if (!ended) {
         // Only reading its bytes will end it.
         printf(" sleeps-on");
-        if (peer_reads) came = drained(pair[1], 1500, &right);
+        if (peer_reads) came = drained(pair[1], 1500);
         usleep(100000);
         if (!atomic_load(&sleeper.done)) {
             printf(" for-ever\n");
@@ -518,10 +527,10 @@ static void asleep(int full, const char *name, enum event event) {
             show(again);
         }
     }
-    if (peer_reads && ended) came = drained(pair[1], 1500, &right);
+    if (peer_reads && ended) came = drained(pair[1], 1500);
     if (peer_reads) {
         printf(" %s", came - filled == a.sent ? "as-many" : came - filled == 2 * a.sent ? "TWICE" : came - filled > a.sent ? "MORE" : "FEWER");
-        if (!full) printf(" %s", right ? "right" : "WRONG");
+        if (!full) printf(" %s", which_bytes(came));
     }
     printf("\n");
     if (event != CLOSES_INPUT) close(large);

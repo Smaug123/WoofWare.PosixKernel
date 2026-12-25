@@ -553,6 +553,9 @@ module TestSendFile =
         let total, system = fill 0 65536 (nonBlocking fd true system)
         total, nonBlocking fd false system
 
+    /// Where in the file the A rows' calls begin.
+    let private asleepFrom : int64 = 12_345L
+
     /// What the call of thread 1 comes to by the time it returns: the bytes its
     /// peer reads meanwhile, its last outcome, the bytes its count cell holds,
     /// and whether the return was `EINTR`.
@@ -574,6 +577,7 @@ module TestSendFile =
     let rec private toTheEnd
         (out : int)
         (input : int)
+        (from : int64)
         (peer : int option)
         (came : byte list)
         (sleptOn : bool)
@@ -599,7 +603,7 @@ module TestSendFile =
             match outcome with
             | SendFileOutcome.Returns answer -> answered answer false
             | SendFileOutcome.ReturnsRaising (answer, _) -> answered answer true
-            | SendFileOutcome.WouldBlock _ -> toTheEnd out input peer came sleptOn system
+            | SendFileOutcome.WouldBlock _ -> toTheEnd out input from peer came sleptOn system
             | SendFileOutcome.Interrupted sent ->
                 match Interruptions.handled (Callers.thread 1 system) system with
                 | Ok (InterruptedCall.FailsWithEintr, system) -> returned "EINTR" sent false system
@@ -607,8 +611,8 @@ module TestSendFile =
                     // The count cell holds what the call stored there.
                     let count = if isLinux system then asleepCount else sent
 
-                    match send 1 out input 0L count system with
-                    | SendFileOutcome.WouldBlock _, system -> toTheEnd out input peer came true system
+                    match send 1 out input from count system with
+                    | SendFileOutcome.WouldBlock _, system -> toTheEnd out input from peer came true system
                     | other -> failwith $"the restarted call did not sleep: %A{other}"
                 | Error refusal -> failwith $"%s{ReturnToUserRefusal.describe refusal}"
 
@@ -630,7 +634,7 @@ module TestSendFile =
             | Some peer ->
                 match drained peer system with
                 | [], _ -> failwith "nothing will wake the call"
-                | bytes, system -> toTheEnd out input (Some peer) (came @ bytes) true system
+                | bytes, system -> toTheEnd out input from (Some peer) (came @ bytes) true system
         | woken, _ -> failwith $"%A{woken} woke"
 
     [<TestCase "linux">]
@@ -647,7 +651,7 @@ module TestSendFile =
             let already, system = if full then filled out system else 0, system
 
             let system =
-                match send 1 out input 0L asleepCount (aged "large" system) with
+                match send 1 out input asleepFrom asleepCount (aged "large" system) with
                 | SendFileOutcome.WouldBlock _, system -> system
                 | other, _ -> failwith $"%A{row}: the call did not sleep: %A{other}"
 
@@ -673,7 +677,7 @@ module TestSendFile =
 
             // The probe looks before its peer reads anything.
             let time = accessTimeMoved "large" system
-            let ended, system = toTheEnd out input ready [] false system
+            let ended, system = toTheEnd out input asleepFrom ready [] false system
 
             let came =
                 match ready with
@@ -714,8 +718,13 @@ module TestSendFile =
                         else $"%d{arrived} of %d{ended.Sent}"
 
                         if not full then
-                            if came = List.ofArray (Array.truncate came.Length large) then
+                            let file = Array.skip (int asleepFrom) large
+                            let half = List.ofArray (Array.truncate (came.Length / 2) file)
+
+                            if came = List.ofArray (Array.truncate came.Length file) then
                                 "right"
+                            elif came = half @ half then
+                                "AGAIN"
                             else
                                 "WRONG"
                 ]
@@ -779,7 +788,7 @@ module TestSendFile =
             (VirtualFileSystem.tryGetContent inode machine.FileSystem).IsSome
 
         held system |> shouldEqual (true, true)
-        let ended, system = toTheEnd out input (Some peer) [] false system
+        let ended, system = toTheEnd out input 0L (Some peer) [] false system
         (ended.Errno, ended.Sent) |> shouldEqual ("0", asleepCount)
         held system |> shouldEqual (false, false)
 
@@ -945,7 +954,7 @@ module TestSendFile =
 
             let ended, system =
                 match send 1 out input 0L asleepCount system with
-                | SendFileOutcome.WouldBlock _, system -> toTheEnd out input None [] false system
+                | SendFileOutcome.WouldBlock _, system -> toTheEnd out input 0L None [] false system
                 | outcome, system ->
                     let answer, raised =
                         match outcome with
@@ -1058,7 +1067,7 @@ module TestSendFile =
         | Ok (SyscallAnswer.Completed 0L, _) -> ()
         | other -> failwith $"%A{other}"
 
-        let ended, _ = toTheEnd out input None [] false (KeventWorld.close input system)
+        let ended, _ = toTheEnd out input 0L None [] false (KeventWorld.close input system)
 
         ended.Errno |> shouldEqual "EBADF"
 

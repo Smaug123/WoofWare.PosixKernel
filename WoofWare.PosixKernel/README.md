@@ -763,7 +763,7 @@ Whatever the call, `getpid` included, `caller` must be one of the process's thre
 A call that can end the process answers through `step` as through its own function: `SteppedCall.Kill`, `SteppedCall.PthreadKill` and `SteppedCall.ExitThread` hold a `ProcessFate`, which is `ProcessFate.ProcessEnded` where the call ended the process, and `SteppedCall.ExitGroup` holds the ended process beside the system without it.
 So does a call that sleeps, or that a signal interrupts: `SteppedCall.Accept` may hold `AcceptOutcome.WouldBlock`, which `UnixWait.finish` finishes once the thread is woken, and `SteppedCall.SigSuspend` may hold `SigsuspendOutcome.Interrupted`.
 The client's loop is the same as for the calls' own functions (see "The return to user mode"): make the call; once it has ended, return the thread to user mode; and on `InterruptedCall.Restarts`, step the same `Syscall` again.
-The one exception is a Darwin `Syscall.SendFile`, whose `count` is what the caller's cell holds, and the interrupted call has stored there: step it with that count (see "Sending a file").
+The one exception is a `Syscall.SendFile`, which holds what a cell of the caller's held when the call was made: `offset` under Linux, and under Darwin `count`, where the interrupted call has stored its own (see "Sending a file"). The client steps it with what that cell holds by then, which a handler may have changed too.
 This client's second thread sleeps in an `accept` that a signal whose handler was installed with `SA_RESTART` interrupts, and the client steps the `accept` again:
 
 ```fsharp
@@ -1091,7 +1091,7 @@ It answers a `ProcessFate<ReturnToUserOutcome>`: the process ended (`ProcessFate
 Such a call ends here, as a real kernel ends it as the thread returns, from the signals as they are now, which another thread may have changed since the call was interrupted.
 `Some InterruptedCall.FailsWithEintr` is the call returning -1 with `EINTR`, once every handler pushed has returned.
 `Some InterruptedCall.Restarts` is the call restarting: once every handler pushed has returned, the client makes the same call again, with the arguments it was first made with, as a real kernel rewinds the thread to make it again.
-An argument that points at a cell points at it still, and the call reads what the cell holds by then: for a Darwin `sendfile`, whose interrupted call stored its count there (`SendFileOutcome.Interrupted`), that is the count to pass.
+An argument that points at a cell points at it still, and the call reads what the cell holds by then: a Linux `sendfile` its offset, and a Darwin one its count, which the interrupted call has stored there (`SendFileOutcome.Interrupted`).
 The handlers that run decide by their `SA_RESTART`, as `SyscallInterruption.ruleOf` says of the call.
 When none runs, because another thread has since ignored the signal or reset it to a default that discards it, the call restarts, except Linux's `epoll_wait` and Darwin's `poll` and `kevent`, which fail with `EINTR`; a default that terminates the process ends it, as at any return.
 The same holds where another thread ignores the signal after it has woken the thread and before the call's finishing function runs: that function answers `Interrupted` for Linux's `epoll_wait` and Darwin's `poll` and `kevent`, whose return then fails them with `EINTR`, and puts any other call back to sleep, which is its restart; it refuses an `epoll_wait`, `kevent` or Darwin `poll` with a timeout, and a `sendfile`, for which what happens then is unmeasured.

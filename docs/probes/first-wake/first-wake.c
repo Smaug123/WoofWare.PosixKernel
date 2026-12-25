@@ -106,7 +106,7 @@
 // Darwin held between 3 and 10 trials of 10 in each row that can hold, on a
 // loaded machine; Linux every trial. In the held trials:
 //
-// The sendfile rows were measured 2026-12-25 on Darwin 27.3.0 and the same
+// The sendfile rows, which run only if the argument names a sendfile, were measured 2026-12-25 on Darwin 27.3.0 and the same
 // Linux, run alone with the argument `call=sendfile`; their outputs are
 // measured-darwin-27.3-uid501-sendfile.txt and
 // measured-linux-6.18.5-aarch64-uid0-sendfile.txt.
@@ -979,6 +979,9 @@ int main(int argc, char **argv)
         run_row(&a);
         run_row(&b);
     }
+
+    // Only when asked for: their output is another file.
+    if (!only || !strstr(only, "sendfile")) return 0;
 
     static const enum call files[] = { C_SENDFILE, C_SENDFILE_PART };
     static const enum event beside_signal[] = { E_OWN, E_CLOSE, E_SHUT };
