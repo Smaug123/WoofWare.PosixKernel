@@ -30,6 +30,14 @@ type internal TransferCopy =
     /// The copy reaches storage this kernel cannot answer for.
     | Refused of BufferRefusal
 
+/// Why this kernel will not answer a call that reaches its copy.
+[<RequireQualifiedAccess>]
+type internal TransferRefusal =
+    /// The storage has no answer at the copy.
+    | Buffer of BufferRefusal
+    /// The copy faults once the call has moved some bytes.
+    | PartialFault
+
 [<RequireQualifiedAccess>]
 module internal TransferBuffer =
     /// What a copy of `count` bytes, which must be positive, comes to, starting
