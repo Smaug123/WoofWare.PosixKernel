@@ -56,7 +56,33 @@ module internal ParkedCall =
         | Ok (_, Some delivery) -> failwith $"ParkedCall.resumeWrite: a woken write delivered %A{delivery}"
         | Error refusal -> Error $"%A{refusal}"
 
-    /// The woken write, send or `sendmsg` to a connection `copy` stopped,
+    /// The woken `writev` to a pipe or a connection `paused` stopped, resumed as
+    /// `resumeWrite` resumes a write, each iovec's storage holding its own
+    /// offsets.
+    let resumeWriteV<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (paused : PausedWriteVBytes<'Thread, 'Handler, unit>)
+        : Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, unit>, string>
+        =
+        let bytes =
+            PausedWriteVBytes.copyRanges paused
+            |> Seq.map (snd >> bytesOf)
+            |> ImmutableArray.CreateRange
+
+        match UnixReadWrite.tryWritevWithBytes bytes paused with
+        | Ok (fate, None) -> Ok fate
+        | Ok (_, Some delivery) -> failwith $"ParkedCall.resumeWriteV: a woken writev delivered %A{delivery}"
+        | Error refusal -> Error $"%A{refusal}"
+
+    /// Where a woken write to a pipe stops, as one to a connection does.
+    let ofPipe<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (copy : PipeWriteCopy<'Thread, 'Handler, unit>)
+        : ConnectionWriteCopy<'Thread, 'Handler, unit>
+        =
+        match copy with
+        | PipeWriteCopy.Write paused -> ConnectionWriteCopy.Write paused
+        | PipeWriteCopy.WriteV paused -> ConnectionWriteCopy.WriteV paused
+
+    /// The woken write, `writev`, send or `sendmsg` to a connection `copy` stopped,
     /// resumed with the bytes it names of each buffer it names, each of which
     /// holds its offsets (`bytesOf`): the call's fate, or the resumption's
     /// refusal, described. Fails the test if the resumption delivers bytes out
@@ -67,6 +93,7 @@ module internal ParkedCall =
         =
         match copy with
         | ConnectionWriteCopy.Write paused -> resumeWrite paused
+        | ConnectionWriteCopy.WriteV paused -> resumeWriteV paused
         | ConnectionWriteCopy.SendMsg paused ->
             let bytes =
                 PausedSendMsgBytes.copyRanges paused

@@ -282,6 +282,24 @@ module TestCallProgress =
             fun () ->
                 UnixReadWrite.pwriteWithBytes bytes Unchecked.defaultof<PausedPWrite<int, string, unit>>
                 |> ignore<WriteAnswer * UnixSystem<int, string, unit>>
+            "UnixReadWrite.readvWithVectors",
+            fun () ->
+                UnixReadWrite.readvWithVectors ImmutableArray.Empty Unchecked.defaultof<PausedReadV<int, string, unit>>
+                |> ignore<ReadOutcome * UnixSystem<int, string, unit>>
+            "UnixReadWrite.writevWithVectors",
+            fun () ->
+                UnixReadWrite.writevWithVectors
+                    ImmutableArray.Empty
+                    Unchecked.defaultof<PausedWriteV<int, string, unit>>
+                |> ignore<
+                    CallProgress<PausedWriteVBytes<int, string, unit>, ProcessFate<WriteOutcome<int>, int, string, unit>>
+                    >
+            "UnixReadWrite.writevWithBytes",
+            fun () ->
+                UnixReadWrite.writevWithBytes
+                    ImmutableArray.Empty
+                    Unchecked.defaultof<PausedWriteVBytes<int, string, unit>>
+                |> ignore<ProcessFate<WriteOutcome<int>, int, string, unit> * Delivery option>
             "UnixReadWrite.preadvWithVectors",
             fun () ->
                 UnixReadWrite.preadvWithVectors
@@ -364,7 +382,7 @@ module TestCallProgress =
             )
             // What a paused call says of itself resumes nothing, and nor does
             // a case of the union of the copies a `sendmsg` stops at next, or
-            // of the union of a woken connection write's.
+            // of the unions of a woken connection or pipe write's.
             |> Seq.filter (fun (name : string) ->
                 not (name.Contains ".copyRange")
                 && name <> "PausedWrite.buffer"
@@ -373,10 +391,13 @@ module TestCallProgress =
                 && name <> "PausedRecvFrom.lengthCell"
                 && name <> "PausedSendMsgVectors.count"
                 && name <> "PausedPReadV.count"
+                && name <> "PausedReadV.count"
+                && name <> "PausedWriteV.count"
                 && name <> "PausedPWriteV.count"
                 && name <> "PausedPoll.count"
                 && not (name.StartsWith ("SendMsgCopy", StringComparison.Ordinal))
                 && not (name.StartsWith ("ConnectionWriteCopy", StringComparison.Ordinal))
+                && not (name.StartsWith ("PipeWriteCopy", StringComparison.Ordinal))
             )
             |> Set.ofSeq
 

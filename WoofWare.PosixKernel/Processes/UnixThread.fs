@@ -239,8 +239,8 @@ type ParkedAccept<'Address> =
         NewSocketCloseOnExec : bool
     }
 
-/// One thread's in-flight blocking `read(2)` of a pipe that held nothing while a
-/// write end was open.
+/// One thread's in-flight blocking `read(2)` or `readv(2)` of a pipe that held
+/// nothing while a write end was open.
 type ParkedPipeRead<'Address> =
     {
         /// The open file description of the pipe's read end the call was made
@@ -258,8 +258,8 @@ type ParkedPipeRead<'Address> =
         Count : int
     }
 
-/// One thread's in-flight blocking `write(2)` into a pipe that had no room for all
-/// of it.
+/// One thread's in-flight blocking `write(2)` or `writev(2)` into a pipe that
+/// had no room for all of it.
 ///
 /// Holds no bytes. A sleeping write copies from the process's buffer as room
 /// appears, so the bytes that reach the pipe are those the buffer holds when
@@ -289,7 +289,7 @@ type ParkedPipeWrite<'Address> =
 /// Which call writes to a TCP connection, as far as what it does differs.
 [<RequireQualifiedAccess>]
 type TcpSendCall =
-    /// `write(2)`: an `EPIPE` raises `SIGPIPE`, and on Darwin a write that
+    /// `write(2)` or `writev(2)`: an `EPIPE` raises `SIGPIPE`, and on Darwin a write that
     /// moves bytes marks its description written.
     | Write
     /// `send(2)`, which marks no description written. With `noSignal`
@@ -299,8 +299,9 @@ type TcpSendCall =
     /// order, with `noSignal` as `Send`'s.
     | SendMsg of noSignal : bool
 
-/// One thread's in-flight blocking `read(2)` or `recv(2)` of a connected stream
-/// socket that had nothing to answer: no bytes, no FIN and no reset.
+/// One thread's in-flight blocking `read(2)`, `readv(2)` or `recv(2)` of a
+/// connected stream socket that had nothing to answer: no bytes, no FIN and no
+/// reset.
 type ParkedConnectionRead<'Address> =
     {
         /// The open file description of the socket the call was made through,
@@ -320,8 +321,9 @@ type ParkedConnectionRead<'Address> =
         Call : TcpReceiveCall
     }
 
-/// One thread's in-flight blocking `write(2)`, `send(2)` or `sendmsg(2)` to a
-/// connected stream socket whose buffers had no room for all of it.
+/// One thread's in-flight blocking `write(2)`, `writev(2)`, `send(2)` or
+/// `sendmsg(2)` to a connected stream socket whose buffers had no room for all
+/// of it.
 ///
 /// Holds no bytes, like `ParkedPipeWrite`: the function that finishes the
 /// write asks the client for the next bytes as room appears.
@@ -332,8 +334,8 @@ type ParkedConnectionWrite<'Address> =
         /// has ended the call.
         Socket : SleepTarget<SocketId>
         /// Where the bytes come from, as the client classified it when the call
-        /// was entered: `TransferBuffer.Vectors` for a `sendmsg`, and
-        /// `TransferBuffer.Single` for a `write` or a `send`.
+        /// was entered: `TransferBuffer.Vectors` for a `writev` or a `sendmsg`,
+        /// and `TransferBuffer.Single` for a `write` or a `send`.
         Buffer : TransferBuffer<'Address>
         /// How many bytes the call writes in all: its count, after the
         /// platform's limit on one call's transfer.
@@ -539,7 +541,8 @@ type ParkedDatagramReceive<'Address> =
             Socket : SleepTarget<SocketId>
             /// Where the datagram's bytes are to be copied out to, as the
             /// client classified it when the call was entered:
-            /// `TransferBuffer.Single` for a `recv` or a `recvfrom`.
+            /// `TransferBuffer.Vectors` for a `readv`, and `TransferBuffer.Single`
+            /// for any other.
             Buffer : TransferBuffer<'Address>
             /// The most bytes the call takes: its count, as at most one call's
             /// worth.

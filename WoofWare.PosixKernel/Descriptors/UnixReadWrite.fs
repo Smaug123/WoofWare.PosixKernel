@@ -1277,6 +1277,92 @@ module PausedPWriteVBytes =
         =
         paused.Ranges
 
+/// A `readv(2)` stopped where the kernel copies in its iovec array:
+/// `PausedReadV.count` says how many iovecs, and
+/// `UnixReadWrite.readvWithVectors` takes them.
+[<NoEquality ; NoComparison>]
+type PausedReadV<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    =
+    private
+        {
+            Thread : 'Thread
+            Fd : int
+            Count : int
+            /// The system the call was made in: everything it does before this
+            /// copy is a question.
+            System : ProcessView<'Thread, 'Handler, 'Address>
+        }
+
+[<RequireQualifiedAccess>]
+module PausedReadV =
+    /// How many iovecs the kernel copies, from the start of the array: what
+    /// `UnixReadWrite.readvWithVectors` takes.
+    let count<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedReadV<'Thread, 'Handler, 'Address>)
+        : int
+        =
+        paused.Count
+
+/// A `writev(2)` stopped where the kernel copies in its iovec array:
+/// `PausedWriteV.count` says how many iovecs, and
+/// `UnixReadWrite.writevWithVectors` takes them.
+[<NoEquality ; NoComparison>]
+type PausedWriteV<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    =
+    private
+        {
+            Thread : 'Thread
+            Fd : int
+            Count : int
+            /// The system the call was made in: everything it does before this
+            /// copy is a question.
+            System : ProcessView<'Thread, 'Handler, 'Address>
+        }
+
+[<RequireQualifiedAccess>]
+module PausedWriteV =
+    /// How many iovecs the kernel copies, from the start of the array: what
+    /// `UnixReadWrite.writevWithVectors` takes.
+    let count<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedWriteV<'Thread, 'Handler, 'Address>)
+        : int
+        =
+        paused.Count
+
+/// A `writev(2)` stopped where the kernel copies the bytes it writes from the
+/// iovecs: `PausedWriteVBytes.copyRanges` says which bytes of each, and
+/// `UnixReadWrite.writevWithBytes` takes them. `UnixReadWrite.writevWithVectors`
+/// answers the call as first made, and `UnixReadWrite.finishWriteV` the call
+/// woken from a sleep.
+[<NoEquality ; NoComparison>]
+type PausedWriteVBytes<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
+    private
+        {
+            /// The `write` the call is, of the iovecs' bytes gathered.
+            Gathered : PausedWrite<'Thread, 'Handler, 'Address>
+            Ranges : ImmutableArray<UserBuffer<'Address> * CopyRange>
+        }
+
+[<RequireQualifiedAccess>]
+module PausedWriteVBytes =
+    /// The bytes of each iovec the kernel copies next, one range for each iovec
+    /// of the array in order, an iovec of no bytes included, each beside the
+    /// iovec's base exactly as the call was given it: what
+    /// `UnixReadWrite.writevWithBytes` takes.
+    ///
+    /// The iovecs' bytes, gathered in order, are what the call writes, and the
+    /// kernel copies a run of them: as many as there is room for, from the
+    /// first, as the call is first made, and past those a woken call has written
+    /// already. Each range is the part of that run its iovec holds, as a range
+    /// of the iovec's own bytes; an iovec wholly before the run has the empty
+    /// range at its end, and one wholly after it the empty range at its start.
+    let copyRanges<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedWriteVBytes<'Thread, 'Handler, 'Address>)
+        : ImmutableArray<UserBuffer<'Address> * CopyRange>
+        =
+        paused.Ranges
+
 /// Why this kernel will not answer a `pwrite`.
 ///
 /// `WriteRefusal` without its socket and pipe cases, rather than the same type:
@@ -1368,6 +1454,63 @@ module internal PWriteVRefusal =
         match refusal with
         | PWriteVRefusal.VectorArray refusal -> BufferRefusal.kind refusal
         | PWriteVRefusal.PWrite refusal -> PWriteRefusal.kind refusal
+
+/// Why this kernel will not answer a `readv`.
+[<RequireQualifiedAccess>]
+type internal ReadVRefusal =
+    /// The iovec array has no answer at its copy.
+    | VectorArray of BufferRefusal
+    /// The `read` it is, of the iovecs' total length, is refused.
+    | Read of ReadRefusal
+    /// The descriptor names an inotify instance.
+    | Inotify
+
+[<RequireQualifiedAccess>]
+module internal ReadVRefusal =
+    /// What this kernel knows about why it cannot answer. The client supplies
+    /// its own half: which entry point, and which descriptor.
+    let describe (refusal : ReadVRefusal) : string =
+        match refusal with
+        | ReadVRefusal.VectorArray refusal -> $"the iovec array: %s{BufferRefusal.describe refusal}"
+        | ReadVRefusal.Read refusal -> ReadRefusal.describe refusal
+        | ReadVRefusal.Inotify ->
+            "the descriptor names an inotify instance, which Linux reads once for each iovec rather than once for them all, so that each after the first may sleep; that has not been measured."
+
+    /// Which exception a public entry point raises this refusal as.
+    let kind (refusal : ReadVRefusal) : RefusalKind =
+        match refusal with
+        | ReadVRefusal.VectorArray refusal -> BufferRefusal.kind refusal
+        | ReadVRefusal.Read refusal -> ReadRefusal.kind refusal
+        | ReadVRefusal.Inotify -> RefusalKind.Unmodelled
+
+/// Why this kernel will not answer a `writev`.
+[<RequireQualifiedAccess>]
+type internal WriteVRefusal =
+    /// The iovec array has no answer at its copy.
+    | VectorArray of BufferRefusal
+    /// The `write` it is, of the iovecs' bytes, is refused.
+    | Write of WriteRefusal
+    /// A pipe the client drains would take `count` bytes at once, more than one
+    /// array holds.
+    | TooLong of count : int
+
+[<RequireQualifiedAccess>]
+module internal WriteVRefusal =
+    /// What this kernel knows about why it cannot answer. The client supplies
+    /// its own half: which entry point, and which descriptor.
+    let describe (refusal : WriteVRefusal) : string =
+        match refusal with
+        | WriteVRefusal.VectorArray refusal -> $"the iovec array: %s{BufferRefusal.describe refusal}"
+        | WriteVRefusal.Write refusal -> WriteRefusal.describe refusal
+        | WriteVRefusal.TooLong count ->
+            $"the call would copy %d{count} bytes at once, and this kernel holds a call's bytes in one array, of at most %d{System.Array.MaxLength}."
+
+    /// Which exception a public entry point raises this refusal as.
+    let kind (refusal : WriteVRefusal) : RefusalKind =
+        match refusal with
+        | WriteVRefusal.VectorArray refusal -> BufferRefusal.kind refusal
+        | WriteVRefusal.Write refusal -> WriteRefusal.kind refusal
+        | WriteVRefusal.TooLong _ -> RefusalKind.Unmodelled
 
 /// Why this kernel will not answer a `copy_file_range(2)`.
 [<RequireQualifiedAccess>]
@@ -2940,12 +3083,79 @@ module UnixReadWrite =
 
         Ok (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray bytes), withQueue rest system)
 
-    /// `tryRead` once `Entry` has admitted its caller.
-    let private tryReadIn<'Thread, 'Handler, 'Address
+    /// What a `read` or `readv` through `fd` reads from, or the errno its
+    /// descriptor fails with.
+    let private readTarget<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (fd : int)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ReadTarget, UnixError>
+        =
+        // The descriptor's access mode, which Linux's `vfs_read` decides before
+        // it screens the buffer: measured on both platforms,
+        // `read(wronlyFd, (void*)-1, 4)` is EBADF rather than EFAULT, and even
+        // `read(wronlyFd, buf, 0)` is EBADF rather than a no-op.
+        match FileDescriptorRegistry.tryFindWithId fd (UnixSystemState.fileDescriptors system) with
+        | None -> Error UnixError.EBADF
+        | Some (descriptionId, description) ->
+
+        if not (FileAccessMode.permitsRead description.AccessMode) then
+            // A regular file opened `O_WRONLY` and a pipe's write end alike:
+            // EBADF on both platforms. `read` has no seekability
+            // requirement, so unlike `pread` there is no tie for the
+            // platforms to break differently.
+            Error UnixError.EBADF
+        else
+
+        match description.Target with
+        // An epoll instance and a kqueue have no read operation, so the
+        // read is refused for the *kind* of object rather than for the
+        // access mode — which is why each is `ReadWrite` and still gets
+        // here rather than being EBADF above. The two kernels name that
+        // refusal differently: measured, Linux answers EINVAL for an epoll
+        // instance (`vfs_read`'s `FMODE_CAN_READ` test) and Darwin answers
+        // ENXIO for a kqueue.
+        //
+        // Placed in this classification rather than after the buffer screen
+        // because it precedes it on both: measured, `read(queue, (void*)-1,
+        // 8)` is EINVAL on Linux and ENXIO on Darwin, not EFAULT. Length is
+        // irrelevant too — `read(queue, buf, 0)` gives the same answer as a
+        // non-zero length, unlike a pipe's zero-return shortcut below.
+        | OpenFileTarget.Epoll _ -> Error UnixError.EINVAL
+        | OpenFileTarget.Kqueue _ -> Error UnixError.ENXIO
+        | OpenFileTarget.Fifo (inode, _) -> ReservedFifo.fail "UnixReadWrite.read" inode
+        | OpenFileTarget.Inotify _ -> Ok (ReadTarget.Inotify (descriptionId, description.NonBlocking))
+        | OpenFileTarget.Socket socketId ->
+            match SocketPhase.connectionEnd (UnixMachineState.socket socketId system.Machine).Phase with
+            | Some (connectionId, connectionEnd) ->
+                Ok (
+                    ReadTarget.Connection (
+                        socketId,
+                        connectionId,
+                        connectionEnd,
+                        descriptionId,
+                        description.NonBlocking
+                    )
+                )
+            | None -> Ok (ReadTarget.Socket (socketId, descriptionId, description.NonBlocking))
+        | OpenFileTarget.CharacterDevice (_, device, _) -> Ok (ReadTarget.CharacterDevice device)
+        | OpenFileTarget.File (inode, offset) -> Ok (ReadTarget.File (inode, offset))
+        | OpenFileTarget.Directory (inode, position) -> Ok (ReadTarget.Directory (inode, position))
+        | OpenFileTarget.Pipe (pipeId, PipeEnd.Read) ->
+            Ok (ReadTarget.Pipe (pipeId, descriptionId, description.NonBlocking))
+        | OpenFileTarget.Pipe (pipeId, PipeEnd.Write) ->
+            failwith
+                $"UnixReadWrite.read: fd %d{fd} names the write end of pipe %O{pipeId}, whose access mode permits reading. `pipe(2)` opens the write end O_WRONLY and nothing reopens it (this is a bug in this library)."
+
+    /// `target`'s own read operation: what a read by `thread` through `fd` of
+    /// `count` bytes into `buffer` comes to, once everything ahead of the object
+    /// has let it through.
+    let private readFrom<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
-        (buffer : UserBuffer<'Address>)
+        (target : ReadTarget)
+        (buffer : TransferBuffer<'Address>)
         (count : uint64)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<ReadOutcome * ProcessView<'Thread, 'Handler, 'Address>, ReadRefusal>
@@ -2955,90 +3165,13 @@ module UnixReadWrite =
         let answered (answer : ReadAnswer) (system : ProcessView<'Thread, 'Handler, 'Address>) =
             Ok (ReadOutcome.Answered answer, system)
 
-        if countRefused platform count then
-            answered (ReadAnswer.Failed UnixError.EINVAL) system
-        else
-
-        // The descriptor's access mode, which Linux's `vfs_read` decides before
-        // it screens the buffer: measured on both platforms,
-        // `read(wronlyFd, (void*)-1, 4)` is EBADF rather than EFAULT, and even
-        // `read(wronlyFd, buf, 0)` is EBADF rather than a no-op.
-        let target : Result<ReadTarget, UnixError> =
-            match FileDescriptorRegistry.tryFindWithId fd (UnixSystemState.fileDescriptors system) with
-            | None -> Error UnixError.EBADF
-            | Some (descriptionId, description) ->
-
-            if not (FileAccessMode.permitsRead description.AccessMode) then
-                // A regular file opened `O_WRONLY` and a pipe's write end alike:
-                // EBADF on both platforms. `read` has no seekability
-                // requirement, so unlike `pread` there is no tie for the
-                // platforms to break differently.
-                Error UnixError.EBADF
-            else
-
-            match description.Target with
-            // An epoll instance and a kqueue have no read operation, so the
-            // read is refused for the *kind* of object rather than for the
-            // access mode — which is why each is `ReadWrite` and still gets
-            // here rather than being EBADF above. The two kernels name that
-            // refusal differently: measured, Linux answers EINVAL for an epoll
-            // instance (`vfs_read`'s `FMODE_CAN_READ` test) and Darwin answers
-            // ENXIO for a kqueue.
-            //
-            // Placed in this classification rather than after the buffer screen
-            // because it precedes it on both: measured, `read(queue, (void*)-1,
-            // 8)` is EINVAL on Linux and ENXIO on Darwin, not EFAULT. Length is
-            // irrelevant too — `read(queue, buf, 0)` gives the same answer as a
-            // non-zero length, unlike a pipe's zero-return shortcut below.
-            | OpenFileTarget.Epoll _ -> Error UnixError.EINVAL
-            | OpenFileTarget.Kqueue _ -> Error UnixError.ENXIO
-            | OpenFileTarget.Fifo (inode, _) -> ReservedFifo.fail "UnixReadWrite.read" inode
-            | OpenFileTarget.Inotify _ -> Ok (ReadTarget.Inotify (descriptionId, description.NonBlocking))
-            | OpenFileTarget.Socket socketId ->
-                match SocketPhase.connectionEnd (UnixMachineState.socket socketId system.Machine).Phase with
-                | Some (connectionId, connectionEnd) ->
-                    Ok (
-                        ReadTarget.Connection (
-                            socketId,
-                            connectionId,
-                            connectionEnd,
-                            descriptionId,
-                            description.NonBlocking
-                        )
-                    )
-                | None -> Ok (ReadTarget.Socket (socketId, descriptionId, description.NonBlocking))
-            | OpenFileTarget.CharacterDevice (_, device, _) -> Ok (ReadTarget.CharacterDevice device)
-            | OpenFileTarget.File (inode, offset) -> Ok (ReadTarget.File (inode, offset))
-            | OpenFileTarget.Directory (inode, position) -> Ok (ReadTarget.Directory (inode, position))
-            | OpenFileTarget.Pipe (pipeId, PipeEnd.Read) ->
-                Ok (ReadTarget.Pipe (pipeId, descriptionId, description.NonBlocking))
-            | OpenFileTarget.Pipe (pipeId, PipeEnd.Write) ->
-                failwith
-                    $"UnixReadWrite.read: fd %d{fd} names the write end of pipe %O{pipeId}, whose access mode permits reading. `pipe(2)` opens the write end O_WRONLY and nothing reopens it (this is a bug in this library)."
-
-        match target with
-        | Error error -> answered (ReadAnswer.Failed error) system
-        | Ok target ->
-
-        // Everything below this point is the object's own read operation, which
-        // on Linux the buffer screen precedes: hence EFAULT ahead of EISDIR, of
-        // a pipe's end-of-file and of a socket's own answer, and a
-        // fault even for a zero-length request. Darwin screens nothing here, so
-        // its answers come from the operation itself.
-        match
-            UserBufferCheck.faultsBeforeOperationFor (UnixMachineState.userBufferCheck system.Machine) buffer count
-        with
-        | Error refusal -> Error (ReadRefusal.Buffer refusal)
-        | Ok true -> answered (ReadAnswer.Failed UnixError.EFAULT) system
-        | Ok false ->
-
         match target with
         | ReadTarget.CharacterDevice device ->
             // No position check: a device's position is always 0, which no
             // count that passed the screen can carry past `INT64_MAX`.
             // `O_NONBLOCK` changes nothing either, neither device ever having
             // anything to wait for.
-            match readDevice device (TransferBuffer.Single buffer) (oneCallsWorth platform count) system with
+            match readDevice device buffer (oneCallsWorth platform count) system with
             | Error refusal -> Error (ReadRefusal.ofTransfer refusal)
             | Ok (answer, system) -> answered answer system
         | ReadTarget.Socket (socketId, descriptionId, nonBlocking) ->
@@ -3086,7 +3219,7 @@ module UnixReadWrite =
                     DatagramReceiveCall.Read
                     (oneCallsWorth platform count)
                     nonBlocking
-                    (TransferBuffer.Single buffer)
+                    buffer
                     socketId
                     system
                 |> Result.mapError (fun refusal ->
@@ -3127,7 +3260,7 @@ module UnixReadWrite =
                 thread
                 fd
                 descriptionId
-                (TransferBuffer.Single buffer)
+                buffer
                 (oneCallsWorth platform count)
                 TcpReceiveCall.Read
                 nonBlocking
@@ -3202,31 +3335,33 @@ module UnixReadWrite =
                         ParkedSyscall.PipeRead
                             {
                                 Reader = SleepTarget.Waiting (descriptionId, fd)
-                                Buffer = TransferBuffer.Single buffer
+                                Buffer = buffer
                                 Count = count
                             }
 
                     Ok (ReadOutcome.WouldBlock (WakeCondition.ofPark parked), Parking.parkWaiting thread parked asleep)
             else
 
-            match buffer with
-            | UserBuffer.Unmapped _ ->
+            match TransferBuffer.copy 0 (min (PipeBuffer.held pipe.Buffer) count) buffer with
+            | TransferCopy.Faults ->
                 // Measured on both: EFAULT, and the bytes stay in the pipe.
                 answered (ReadAnswer.Failed UnixError.EFAULT) system
-            | UserBuffer.Opaque -> Error (ReadRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
-            | UserBuffer.Addressless -> Error (ReadRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-            | UserBuffer.Mapped _ ->
+            | TransferCopy.FaultsPartWay -> Error ReadRefusal.PartialFault
+            | TransferCopy.Refused refusal -> Error (ReadRefusal.Buffer refusal)
+            | TransferCopy.Whole ->
 
             let bytes, system = takeFromPipe pipeId count system
             answered (ReadAnswer.Completed (CopyOutBytes.ofImmutableArray bytes)) system
         | ReadTarget.Inotify (instance, nonBlocking) ->
+            // `readv` refuses an instance.
+            let oneBuffer = TransferBuffer.single "UnixReadWrite.read" buffer
             let count = oneCallsWorth platform count
 
             let state =
                 OpenFileTable.inotifyState "UnixReadWrite.read" instance system.Machine.OpenFiles
 
             if not (InotifyQueue.isEmpty state.Queue) then
-                takeInotifyRecords instance buffer count system
+                takeInotifyRecords instance oneBuffer count system
                 |> Result.map (fun (answer, system) -> ReadOutcome.Answered answer, system)
             // Measured (`inotify-probe.c` row R count-0-empty and row I
             // read-nonblocking-empty): EAGAIN for a count of 0 too.
@@ -3242,7 +3377,7 @@ module UnixReadWrite =
                     ParkedSyscall.InotifyRead
                         {
                             Instance = instance
-                            Buffer = buffer
+                            Buffer = oneBuffer
                             Count = count
                         }
 
@@ -3256,9 +3391,7 @@ module UnixReadWrite =
         // The window is computed from the description's own offset, which is the
         // whole of what `pread` does differently; everything after it is the
         // same operation, so the two share it.
-        match
-            readFileAt "read" fd inode offset (TransferBuffer.Single buffer) (oneCallsWorth platform count) system
-        with
+        match readFileAt "read" fd inode offset buffer (oneCallsWorth platform count) system with
         | Error refusal -> Error (ReadRefusal.ofTransfer refusal)
         | Ok (Error error, system) -> answered (ReadAnswer.Failed error) system
         | Ok (Ok bytes, system) ->
@@ -3281,6 +3414,43 @@ module UnixReadWrite =
                     (offset + int64 bytes.Length)
                     (UnixSystemState.fileDescriptors system))
                 system)
+
+    /// `tryRead` once `Entry` has admitted its caller.
+    let private tryReadIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (fd : int)
+        (buffer : UserBuffer<'Address>)
+        (count : uint64)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<ReadOutcome * ProcessView<'Thread, 'Handler, 'Address>, ReadRefusal>
+        =
+        let platform = system.Machine.UnixPlatform
+
+        let answered (answer : ReadAnswer) (system : ProcessView<'Thread, 'Handler, 'Address>) =
+            Ok (ReadOutcome.Answered answer, system)
+
+        if countRefused platform count then
+            answered (ReadAnswer.Failed UnixError.EINVAL) system
+        else
+
+        match readTarget fd system with
+        | Error error -> answered (ReadAnswer.Failed error) system
+        | Ok target ->
+
+        // Everything below this point is the object's own read operation, which
+        // on Linux the buffer screen precedes: hence EFAULT ahead of EISDIR, of
+        // a pipe's end-of-file and of a socket's own answer, and a
+        // fault even for a zero-length request. Darwin screens nothing here, so
+        // its answers come from the operation itself.
+        match
+            UserBufferCheck.faultsBeforeOperationFor (UnixMachineState.userBufferCheck system.Machine) buffer count
+        with
+        | Error refusal -> Error (ReadRefusal.Buffer refusal)
+        | Ok true -> answered (ReadAnswer.Failed UnixError.EFAULT) system
+        | Ok false ->
+
+        readFrom thread fd target (TransferBuffer.Single buffer) count system
 
     /// `read`, with a refusal answered as the `Error` rather than raised.
     let internal tryRead<'Thread, 'Handler, 'Address
@@ -4739,17 +4909,15 @@ module UnixReadWrite =
             }
         )
 
-    /// Every answer `write(2)` by `thread` gives *without* reading the caller's
-    /// buffer, and otherwise how many bytes to extract and where they go: the
-    /// step before the copy, which `write` answers as a `CallProgress`, and
-    /// which describes each answer. The system that comes back is the one the
-    /// copy, or the answer, is made against. `thread` is not checked here:
-    /// `write` checks its caller before it reaches this step.
-    let internal tryAdmitWrite<'Thread, 'Handler, 'Address
+    /// What a write by `thread` through `fd` of `count` bytes of `buffer` comes
+    /// to at `target`, short of the copy, once everything ahead of the object
+    /// has let it through: see `tryAdmitWrite`.
+    let private admitWriteTo<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
-        (buffer : UserBuffer<'Address>)
+        (target : WriteTarget)
+        (buffer : TransferBuffer<'Address>)
         (count : uint64)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<WriteStep<WriteAdmission<'Address>, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, WriteRefusal>
@@ -4757,24 +4925,6 @@ module UnixReadWrite =
         let platform = system.Machine.UnixPlatform
 
         let unchanged (admission : WriteAdmission<'Address>) = WriteStep.Returns (admission, system)
-
-        if countRefused platform count then
-            Ok (unchanged (WriteAdmission.Answered (WriteAnswer.Failed UnixError.EINVAL)))
-        else
-
-        match writeTarget fd system with
-        | Error error -> Ok (unchanged (WriteAdmission.Answered (WriteAnswer.Failed error)))
-        | Ok target ->
-
-        // `vfs_write` screens the buffer between the access mode above and the
-        // file operation, so on Linux this beats the zero-size no-op below:
-        // measured, `write(1, (void*)-1, 0)` is EFAULT there and 0 on macOS.
-        match
-            UserBufferCheck.faultsBeforeOperationFor (UnixMachineState.userBufferCheck system.Machine) buffer count
-        with
-        | Error refusal -> Error (WriteRefusal.Buffer refusal)
-        | Ok true -> Ok (unchanged (WriteAdmission.Answered (WriteAnswer.Failed UnixError.EFAULT)))
-        | Ok false ->
 
         // **After the screen, and before the zero-length no-op.** Both halves
         // are measured. Linux screens the address before the object's own write
@@ -4789,13 +4939,13 @@ module UnixReadWrite =
         // error rather than 0, and for a connected one a reset's error
         // (`tcp-transfer.c`, section S).
         match target with
-        | WriteTarget.Socket socketId -> socketWrite thread socketId buffer count system
+        | WriteTarget.Socket socketId -> socketWrite thread socketId (TransferBuffer.asOne buffer) count system
         | WriteTarget.Connection (socketId, connectionId, connectionEnd, descriptionId, nonBlocking) ->
             admitConnectionWrite
                 thread
                 fd
                 descriptionId
-                (TransferBuffer.Single buffer)
+                buffer
                 (oneCallsWorth platform count)
                 TcpSendCall.Write
                 nonBlocking
@@ -4808,7 +4958,7 @@ module UnixReadWrite =
             // 0.
             let count = oneCallsWorth platform count
 
-            match deviceWriteWithoutBytes device (TransferBuffer.Single buffer) count with
+            match deviceWriteWithoutBytes device buffer count with
             | Error refusal -> Error (WriteRefusal.ofTransfer refusal)
             | Ok (Some answer) ->
                 Ok (WriteStep.Returns (WriteAdmission.Answered answer, deviceWritten inode through answer system))
@@ -4817,8 +4967,6 @@ module UnixReadWrite =
             // A pipe has no position, and its own write decides the zero-length
             // case, which it answers differently from a file.
             let count = oneCallsWorth platform count
-
-            let buffer = TransferBuffer.Single buffer
 
             match pipeWriteStep pipeId nonBlocking count buffer system with
             | PipeWriteStep.Refused refusal -> Error refusal
@@ -4875,8 +5023,8 @@ module UnixReadWrite =
             Ok (unchanged (WriteAdmission.Answered (WriteAnswer.Completed 0L)))
         else
 
-        match buffer with
-        | UserBuffer.Unmapped _ ->
+        match TransferBuffer.copy 0 count buffer with
+        | TransferCopy.Faults ->
             // An address the screen above let through, null included, reaches
             // the file's write, which changes the file before its copy faults
             // (`FaultedWriteRule`).
@@ -4885,10 +5033,49 @@ module UnixReadWrite =
                 Ok (WriteStep.Returns (WriteAdmission.Answered (WriteAnswer.Failed UnixError.EFAULT), faulted))
             | Error (FaultedWriteRefusal.WouldExceedMaxLength offset) ->
                 Error (WriteRefusal.ExceedsRepresentableLength (inode, offset, count))
-        | UserBuffer.Opaque -> Error (WriteRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
-        | UserBuffer.Addressless -> Error (WriteRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-        | UserBuffer.Mapped _ ->
+        | TransferCopy.FaultsPartWay -> Error WriteRefusal.PartialFault
+        | TransferCopy.Refused refusal -> Error (WriteRefusal.Buffer refusal)
+        | TransferCopy.Whole ->
             Ok (unchanged (WriteAdmission.Transfer (count, WriteInto.File (fd, inode, offset, through))))
+
+    /// Every answer `write(2)` by `thread` gives *without* reading the caller's
+    /// buffer, and otherwise how many bytes to extract and where they go: the
+    /// step before the copy, which `write` answers as a `CallProgress`, and
+    /// which describes each answer. The system that comes back is the one the
+    /// copy, or the answer, is made against. `thread` is not checked here:
+    /// `write` checks its caller before it reaches this step.
+    let internal tryAdmitWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (fd : int)
+        (buffer : UserBuffer<'Address>)
+        (count : uint64)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<WriteStep<WriteAdmission<'Address>, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>, WriteRefusal>
+        =
+        let platform = system.Machine.UnixPlatform
+
+        let unchanged (admission : WriteAdmission<'Address>) = WriteStep.Returns (admission, system)
+
+        if countRefused platform count then
+            Ok (unchanged (WriteAdmission.Answered (WriteAnswer.Failed UnixError.EINVAL)))
+        else
+
+        match writeTarget fd system with
+        | Error error -> Ok (unchanged (WriteAdmission.Answered (WriteAnswer.Failed error)))
+        | Ok target ->
+
+        // `vfs_write` screens the buffer between the access mode above and the
+        // file operation, so on Linux this beats the zero-size no-op below:
+        // measured, `write(1, (void*)-1, 0)` is EFAULT there and 0 on macOS.
+        match
+            UserBufferCheck.faultsBeforeOperationFor (UnixMachineState.userBufferCheck system.Machine) buffer count
+        with
+        | Error refusal -> Error (WriteRefusal.Buffer refusal)
+        | Ok true -> Ok (unchanged (WriteAdmission.Answered (WriteAnswer.Failed UnixError.EFAULT)))
+        | Ok false ->
+
+        admitWriteTo thread fd target (TransferBuffer.Single buffer) count system
 
     /// The step after the copy of a `write` or `send` its admission said to
     /// transfer (`WriteAdmission.Transfer`): `bytes`, exactly the ones it
@@ -6191,6 +6378,44 @@ module UnixReadWrite =
             CallProgress.Answered (ViewFate.Continues (WriteOutcome.WouldBlock condition, system))
         | WriteStep.Interrupted system -> CallProgress.Answered (ViewFate.Continues (WriteOutcome.Interrupted, system))
 
+    /// The `write` of `buffer` by `thread` through `fd` that `step` admitted:
+    /// its answer, or the call stopped at its copy.
+    let private writeProgress<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (fd : int)
+        (buffer : TransferBuffer<'Address>)
+        (step : WriteStep<WriteAdmission<'Address>, ProcessView<'Thread, 'Handler, 'Address>, 'Thread>)
+        : CallProgress<
+              PausedWrite<'Thread, 'Handler, 'Address>,
+              ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
+           >
+        =
+        let paused
+            (call : PausedWriteCall<'Address>)
+            (count : int)
+            (system : ProcessView<'Thread, 'Handler, 'Address>)
+            : PausedWrite<'Thread, 'Handler, 'Address>
+            =
+            {
+                Thread = thread
+                Call = call
+                Buffer = buffer
+                Range = CopyRange.fromStart count
+                System = system
+            }
+
+        step
+        |> progressOf
+            "UnixReadWrite.write"
+            (fun admission ->
+                match admission with
+                | WriteAdmission.Answered answer -> Choice1Of2 answer
+                | WriteAdmission.Transfer (count, into) -> Choice2Of2 (paused (PausedWriteCall.Write (fd, into)) count)
+                | WriteAdmission.TransferThenSleep (count, total, into) ->
+                    Choice2Of2 (paused (PausedWriteCall.WriteThenSleep (total, into)) count)
+            )
+
     /// `tryWrite` once `Entry` has admitted its caller.
     let private tryWriteIn<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
@@ -6207,33 +6432,8 @@ module UnixReadWrite =
               WriteRefusal
            >
         =
-        let paused
-            (call : PausedWriteCall<'Address>)
-            (count : int)
-            (system : ProcessView<'Thread, 'Handler, 'Address>)
-            : PausedWrite<'Thread, 'Handler, 'Address>
-            =
-            {
-                Thread = thread
-                Call = call
-                Buffer = TransferBuffer.Single buffer
-                Range = CopyRange.fromStart count
-                System = system
-            }
-
         tryAdmitWrite thread fd buffer count system
-        |> Result.map (
-            progressOf
-                "UnixReadWrite.write"
-                (fun admission ->
-                    match admission with
-                    | WriteAdmission.Answered answer -> Choice1Of2 answer
-                    | WriteAdmission.Transfer (count, into) ->
-                        Choice2Of2 (paused (PausedWriteCall.Write (fd, into)) count)
-                    | WriteAdmission.TransferThenSleep (count, total, into) ->
-                        Choice2Of2 (paused (PausedWriteCall.WriteThenSleep (total, into)) count)
-                )
-        )
+        |> Result.map (writeProgress thread fd (TransferBuffer.Single buffer))
 
     /// `write`, with a refusal answered as the `Error` rather than raised.
     let internal tryWrite<'Thread, 'Handler, 'Address
@@ -6339,8 +6539,9 @@ module UnixReadWrite =
         tryWrite caller fd buffer count system
         |> Refusal.orRaise "UnixReadWrite.write" WriteRefusal.kind WriteRefusal.describe
 
-    /// `tryFinishWrite` once `Entry` has admitted its caller.
-    let internal tryFinishWriteIn<'Thread, 'Handler, 'Address
+    /// The write, send, `sendmsg` or `writev` `thread` is asleep in, woken: its
+    /// answer, or the call stopped at its next copy.
+    let private finishWriting<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
@@ -6352,14 +6553,6 @@ module UnixReadWrite =
               WriteRefusal
            >
         =
-        match UnixThreadTable.parkedFor thread system.Threads with
-        | Some (ParkedSyscall.ConnectionWrite {
-                                                  Call = TcpSendCall.SendMsg _
-                                              }) ->
-            invalidOp
-                "UnixReadWrite.finishWrite: the thread is asleep in a sendmsg, whose bytes come from its iovecs rather than from one buffer; finish it with finishSendMsg (this is a bug in the caller)."
-        | _ -> ()
-
         tryAdmitFinishWrite thread system
         |> Result.map (
             progressOf
@@ -6383,6 +6576,37 @@ module UnixReadWrite =
                         )
                 )
         )
+
+    /// `tryFinishWrite` once `Entry` has admitted its caller.
+    let internal tryFinishWriteIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedWrite<'Thread, 'Handler, 'Address>,
+                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
+               >,
+              WriteRefusal
+           >
+        =
+        match UnixThreadTable.parkedFor thread system.Threads with
+        | Some (ParkedSyscall.ConnectionWrite {
+                                                  Call = TcpSendCall.SendMsg _
+                                              }) ->
+            invalidOp
+                "UnixReadWrite.finishWrite: the thread is asleep in a sendmsg, whose bytes come from its iovecs rather than from one buffer; finish it with finishSendMsg (this is a bug in the caller)."
+        | Some (ParkedSyscall.ConnectionWrite {
+                                                  Buffer = TransferBuffer.Vectors _
+                                              })
+        | Some (ParkedSyscall.PipeWrite {
+                                            Buffer = TransferBuffer.Vectors _
+                                        }) ->
+            invalidOp
+                "UnixReadWrite.finishWrite: the thread is asleep in a writev, whose bytes come from its iovecs rather than from one buffer; finish it with finishWriteV (this is a bug in the caller)."
+        | _ -> ()
+
+        finishWriting thread system
 
     /// `finishWrite`, with a refusal answered as the `Error` rather than raised.
     let internal tryFinishWrite<'Thread, 'Handler, 'Address
@@ -6467,8 +6691,9 @@ module UnixReadWrite =
     ///   taken.
     ///
     /// `caller` must be parked in a `write` or a `send`, and woken
-    /// (`UnixWait.wake`). A `sendmsg` is finished by `finishSendMsg` instead,
-    /// and this fails with `InvalidOperationException` for one.
+    /// (`UnixWait.wake`). A `sendmsg` is finished by `finishSendMsg` instead, and
+    /// a `writev` by `finishWriteV`, and this fails with
+    /// `InvalidOperationException` for one.
     /// </remarks>
     let finishWrite<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
@@ -7244,33 +7469,6 @@ module UnixReadWrite =
         && (SocketTable.receivesDatagrams socket
             || (SocketPhase.connectionEnd socket.Phase).IsSome)
 
-    /// The iovecs `vectors` as one buffer, as a send gathers them into one
-    /// datagram: the storage of the first iovec holding bytes that is not
-    /// real storage, or, if every one is, the first iovec holding bytes. With
-    /// no iovec holding bytes it is NULL, from which a send of no bytes reads
-    /// nothing, as `send(2)` of none from NULL reads nothing.
-    let private gathered (vectors : ImmutableArray<IoVector<'Address>>) : UserBuffer<'Address> =
-        // `firstMapped` is the first iovec holding bytes, while every one so
-        // far has been real storage.
-        let rec scan (index : int) (firstMapped : UserBuffer<'Address> voption) : UserBuffer<'Address> =
-            if index = vectors.Length then
-                firstMapped |> ValueOption.defaultValue (UserBuffer.Unmapped 0UL)
-            else
-
-            let vector = vectors.[index]
-
-            if vector.VectorLength = 0UL then
-                scan (index + 1) firstMapped
-            else
-
-            match vector.VectorBase with
-            | UserBuffer.Mapped _ -> scan (index + 1) (firstMapped |> ValueOption.orElse (ValueSome vector.VectorBase))
-            | UserBuffer.Unmapped _
-            | UserBuffer.Opaque
-            | UserBuffer.Addressless -> vector.VectorBase
-
-        scan 0 ValueNone
-
     /// The range `gathered` of the bytes of `vectors`, gathered in order, as a
     /// range of each iovec's own bytes beside its base (`CopyRange.acrossVectors`).
     /// Every length is a cut one, so fits an `int`.
@@ -7568,7 +7766,7 @@ module UnixReadWrite =
             // `MSG_DONTWAIT` and `MSG_NOSIGNAL` change nothing on a UDP
             // socket, which never waits and raises no SIGPIPE.
             | Ok (Ok (SendTarget.Datagram socketId)) ->
-                let buffer = gathered vectors
+                let buffer = TransferBuffer.asOne (TransferBuffer.Vectors cut)
 
                 let step =
                     match soFar.Name with
@@ -8032,7 +8230,7 @@ module UnixReadWrite =
                                                   }) -> vectors
             | parked ->
                 invalidOp
-                    $"UnixReadWrite.finishSendMsg: the thread is asleep in %A{parked}, not in a sendmsg; finish a write or a send with finishWrite (this is a bug in the caller)."
+                    $"UnixReadWrite.finishSendMsg: the thread is asleep in %A{parked}, not in a sendmsg; finish a write or a send with finishWrite, and a writev with finishWriteV (this is a bug in the caller)."
 
         tryAdmitFinishWrite thread system
         |> Result.mapError SendRefusal.Resumed
@@ -9001,7 +9199,25 @@ module UnixReadWrite =
         tryPwriteWithBytes bytes paused
         |> Refusal.orRaise "UnixReadWrite.pwriteWithBytes" PWriteRefusal.kind PWriteRefusal.describe
 
-    /// What a `preadv` or `pwritev` answers of its iovec count, at the point it
+    /// Whether a write to a file of all `total` bytes of `buffer` at `offset`
+    /// would put some byte past the longest file this kernel can represent. A
+    /// `write` or `pwrite` finds this out only once it holds the bytes, but a
+    /// total within `INT_MAX` can be more of them than one array holds. A write
+    /// that faults at its first byte writes none, and has a limit of its own
+    /// (`FaultedWriteRefusal`).
+    let private writesPastLongestFile (offset : int64) (total : int) (buffer : TransferBuffer<'Address>) : bool =
+        total > 0
+        && offset > VirtualFileSystem.maxFileLength - int64 total
+        && (
+            match TransferBuffer.copy 0 total buffer with
+            | TransferCopy.Whole
+            | TransferCopy.FaultsPartWay -> true
+            | TransferCopy.Faults
+            | TransferCopy.Refused _ -> false
+        )
+
+    /// What a `readv`, `writev`, `preadv` or
+    /// `pwritev` answers of its iovec count, at the point it
     /// looks at the array: an errno, that there is no iovec to copy, or how many
     /// to copy from `vectors`.
     ///
@@ -9331,23 +9547,14 @@ module UnixReadWrite =
         let cut = cutVectors total vectors
         let buffer = TransferBuffer.Vectors cut
 
-        // Some byte would reach the file. `pwrite` finds this out only once it
-        // holds the bytes, but a total within `INT_MAX` can be more of them than
-        // one array holds. A write that faults at its first byte writes none,
-        // and has a limit of its own (`tryApplyPWriteFault`).
         let writesTooFar =
             match target with
             | PWriteTarget.CharacterDevice _ -> None
             | PWriteTarget.File (inode, _) ->
-                if total = 0 || paused.FileOffset <= VirtualFileSystem.maxFileLength - int64 total then
-                    None
+                if writesPastLongestFile paused.FileOffset total buffer then
+                    Some inode
                 else
-
-                match TransferBuffer.copy 0 total buffer with
-                | TransferCopy.Whole
-                | TransferCopy.FaultsPartWay -> Some inode
-                | TransferCopy.Faults
-                | TransferCopy.Refused _ -> None
+                    None
 
         match writesTooFar with
         | Some inode ->
@@ -9362,11 +9569,13 @@ module UnixReadWrite =
             match progress with
             | CallProgress.Answered answer -> CallProgress.Answered answer
             | CallProgress.NeedsCopyIn gathered ->
-                CallProgress.NeedsCopyIn
+                let paused : PausedPWriteVBytes<'Thread, 'Handler, 'Address> =
                     {
                         Gathered = gathered
                         Ranges = vectorRanges cut gathered.Range
                     }
+
+                CallProgress.NeedsCopyIn paused
         )
         |> Result.mapError PWriteVRefusal.PWrite
 
@@ -9463,6 +9672,558 @@ module UnixReadWrite =
         =
         tryPwritevWithBytes bytes paused
         |> Refusal.orRaise "UnixReadWrite.pwritevWithBytes" PWriteVRefusal.kind PWriteVRefusal.describe
+
+    /// `tryReadv` once `Entry` has admitted its caller.
+    let private tryReadvIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (fd : int)
+        (vectors : UserBuffer<'Address>)
+        (count : int)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedReadV<'Thread, 'Handler, 'Address>,
+                  ReadOutcome * ProcessView<'Thread, 'Handler, 'Address>
+               >,
+              ReadVRefusal
+           >
+        =
+        let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
+
+        let answered (answer : ReadAnswer) =
+            Ok (CallProgress.Answered (ReadOutcome.Answered answer, system))
+
+        // As for `preadv`: Linux settles the descriptor before it looks at the
+        // iovecs, and Darwin only once it holds them. Measured
+        // (`docs/probes/readv-writev`, section P).
+        let answeredFirst =
+            match flavour with
+            | SimulatedUnixFlavour.Darwin -> None
+            | SimulatedUnixFlavour.Linux ->
+                match readTarget fd system with
+                | Error error -> Some error
+                | Ok _ -> None
+
+        match answeredFirst with
+        | Some error -> answered (ReadAnswer.Failed error)
+        | None ->
+
+        match vectorCount flavour vectors count with
+        | Error refusal -> Error (ReadVRefusal.VectorArray refusal)
+        | Ok (Error error) -> answered (ReadAnswer.Failed error)
+        | Ok (Ok 0) -> answered (ReadAnswer.Completed CopyOutBytes.empty)
+        | Ok (Ok count) ->
+            let paused : PausedReadV<'Thread, 'Handler, 'Address> =
+                {
+                    Thread = thread
+                    Fd = fd
+                    Count = count
+                    System = system
+                }
+
+            Ok (CallProgress.NeedsCopyIn paused)
+
+    /// `readv`, with a refusal answered as the `Error` rather than raised.
+    let internal tryReadv<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (vectors : UserBuffer<'Address>)
+        (count : int)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedReadV<'Thread, 'Handler, 'Address>,
+                  ReadOutcome * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
+              ReadVRefusal
+           >
+        =
+        Entry.call
+            "UnixReadWrite.readv"
+            CallerRequirement.Running
+            caller
+            (Shape.result (Shape.progress Shape.withSystem))
+            (tryReadvIn (Caller.thread caller) fd vectors count)
+            system
+
+    /// `readv(2)`: `read` into several buffers, which the `count` iovecs at
+    /// `vectors` name. It is one read, filling each iovec before it goes on to
+    /// the next.
+    ///
+    /// The call answers, or stops to copy in the iovec array, and
+    /// `readvWithVectors` takes the iovecs that `PausedReadV.count` names.
+    /// `count` is the `int` that the process passed: Linux takes from 0 to 1024
+    /// iovecs and Darwin from 1, and any other count is `EINVAL`.
+    ///
+    /// `caller` is the thread making the call. It must be a thread of one of
+    /// the system's processes, and must not be asleep in another call.
+    let readv<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (vectors : UserBuffer<'Address>)
+        (count : int)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<PausedReadV<'Thread, 'Handler, 'Address>, ReadOutcome * UnixSystem<'Thread, 'Handler, 'Address>>
+        =
+        tryReadv caller fd vectors count system
+        |> Refusal.orRaise "UnixReadWrite.readv" ReadVRefusal.kind ReadVRefusal.describe
+
+    /// `tryReadvWithVectors` before `Entry.resume` hands back the system it
+    /// answers in.
+    let private tryReadvWithVectorsIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (vectors : ImmutableArray<IoVector<'Address>>)
+        (paused : PausedReadV<'Thread, 'Handler, 'Address>)
+        : Result<ReadOutcome * ProcessView<'Thread, 'Handler, 'Address>, ReadVRefusal>
+        =
+        CallProgress.requirePaused "UnixReadWrite.readvWithVectors" "UnixReadWrite.readv" paused
+        requireVectors "UnixReadWrite.readvWithVectors" "PausedReadV.count" paused.Count vectors
+
+        let system = paused.System
+        let platform = system.Machine.UnixPlatform
+
+        let answered (answer : ReadAnswer) =
+            Ok (ReadOutcome.Answered answer, system)
+
+        // Measured on Darwin (section P): a closed descriptor, or one not open for
+        // this, comes ahead of the iovecs' total, and a kqueue's ENXIO after it.
+        // On Linux `tryReadvIn` has answered every one of them already.
+        match readTarget paused.Fd system with
+        | Error UnixError.EBADF -> answered (ReadAnswer.Failed UnixError.EBADF)
+        | target ->
+
+        match vectorTotal vectors system with
+        | Error refusal -> Error (ReadVRefusal.Read (ReadRefusal.Buffer refusal))
+        | Ok (Error error) -> answered (ReadAnswer.Failed error)
+        | Ok (Ok total) ->
+
+        match target with
+        | Error error -> answered (ReadAnswer.Failed error)
+        | Ok target ->
+
+        match SimulatedUnixPlatform.flavour platform with
+        // Ahead of the object: a directory and an unconnected socket answer 0
+        // too, where `read` of no bytes does not.
+        | SimulatedUnixFlavour.Linux when total = 0 -> answered (ReadAnswer.Completed CopyOutBytes.empty)
+        | SimulatedUnixFlavour.Linux
+        | SimulatedUnixFlavour.Darwin ->
+
+        match target with
+        // Linux's inotify instance has no `read_iter`, so `vfs_readv` calls its
+        // `read` for each iovec.
+        | ReadTarget.Inotify _ -> Error ReadVRefusal.Inotify
+        | ReadTarget.File _
+        | ReadTarget.Directory _
+        | ReadTarget.CharacterDevice _
+        | ReadTarget.Pipe _
+        | ReadTarget.Connection _
+        | ReadTarget.Socket _ ->
+
+        readFrom
+            paused.Thread
+            paused.Fd
+            target
+            (TransferBuffer.Vectors (cutVectors total vectors))
+            (uint64 total)
+            system
+        |> Result.mapError ReadVRefusal.Read
+
+    /// `readvWithVectors`, with a refusal answered as the `Error` rather than
+    /// raised.
+    let internal tryReadvWithVectors<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (vectors : ImmutableArray<IoVector<'Address>>)
+        (paused : PausedReadV<'Thread, 'Handler, 'Address>)
+        : Result<ReadOutcome * UnixSystem<'Thread, 'Handler, 'Address>, ReadVRefusal>
+        =
+        Entry.resume (Shape.result Shape.withSystem) (tryReadvWithVectorsIn vectors paused)
+
+    /// The rest of the `readv` `paused` stopped: `vectors`, exactly as many as
+    /// `PausedReadV.count` names, are the iovec array's first iovecs.
+    ///
+    /// An answer carries the bytes read. The client stores them in the iovecs in
+    /// order, filling each one before it goes on to the next; the last that
+    /// takes any may be left part full. The outcome is otherwise `read`'s, for a
+    /// count of the iovecs' total length, but for these:
+    ///
+    /// - Darwin answers `EINVAL` for a total above `INT_MAX`, and Linux for any
+    ///   length above `SSIZE_MAX`; Linux cuts a total above one call's worth.
+    /// - Linux answers 0 for iovecs of no bytes, whatever the descriptor names.
+    /// - A read that could fill some iovecs and then reach an unmapped one is
+    ///   refused, and so is one of an inotify instance.
+    ///
+    /// One that sleeps is asleep as a `read` is, holding its iovecs
+    /// (`TransferBuffer.Vectors`), and `finishRead` finishes it: the client
+    /// stores what that answers in the iovecs the park held, whatever the iovec
+    /// array holds by then.
+    ///
+    /// Fails with `InvalidOperationException` if `vectors` does not hold exactly `PausedReadV.count` iovecs.
+    let readvWithVectors<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (vectors : ImmutableArray<IoVector<'Address>>)
+        (paused : PausedReadV<'Thread, 'Handler, 'Address>)
+        : ReadOutcome * UnixSystem<'Thread, 'Handler, 'Address>
+        =
+        tryReadvWithVectors vectors paused
+        |> Refusal.orRaise "UnixReadWrite.readvWithVectors" ReadVRefusal.kind ReadVRefusal.describe
+
+    /// `tryWritev` once `Entry` has admitted its caller.
+    let private tryWritevIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (fd : int)
+        (vectors : UserBuffer<'Address>)
+        (count : int)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedWriteV<'Thread, 'Handler, 'Address>,
+                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
+               >,
+              WriteVRefusal
+           >
+        =
+        let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
+
+        let answered (answer : WriteAnswer) =
+            Ok (CallProgress.Answered (ViewFate.Continues (WriteOutcome.Returns answer, system)))
+
+        // As for `readv` (`docs/probes/readv-writev`, section W).
+        let answeredFirst =
+            match flavour with
+            | SimulatedUnixFlavour.Darwin -> None
+            | SimulatedUnixFlavour.Linux ->
+                match writeTarget fd system with
+                | Error error -> Some error
+                | Ok _ -> None
+
+        match answeredFirst with
+        | Some error -> answered (WriteAnswer.Failed error)
+        | None ->
+
+        match vectorCount flavour vectors count with
+        | Error refusal -> Error (WriteVRefusal.VectorArray refusal)
+        | Ok (Error error) -> answered (WriteAnswer.Failed error)
+        | Ok (Ok 0) -> answered (WriteAnswer.Completed 0L)
+        | Ok (Ok count) ->
+            let paused : PausedWriteV<'Thread, 'Handler, 'Address> =
+                {
+                    Thread = thread
+                    Fd = fd
+                    Count = count
+                    System = system
+                }
+
+            Ok (CallProgress.NeedsCopyIn paused)
+
+    /// `writev`, with a refusal answered as the `Error` rather than raised.
+    let internal tryWritev<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (vectors : UserBuffer<'Address>)
+        (count : int)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedWriteV<'Thread, 'Handler, 'Address>,
+                  ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+               >,
+              WriteVRefusal
+           >
+        =
+        Entry.call
+            "UnixReadWrite.writev"
+            CallerRequirement.Running
+            caller
+            (Shape.result (Shape.progress Shape.fate))
+            (tryWritevIn (Caller.thread caller) fd vectors count)
+            system
+
+    /// `writev(2)`: `write` of the bytes of several buffers, which the `count`
+    /// iovecs at `vectors` name. It is one write of all of them, end to end.
+    ///
+    /// The call answers, or stops to copy in the iovec array, and
+    /// `writevWithVectors` takes the iovecs that `PausedWriteV.count` names.
+    /// `count` is the `int` that the process passed: Linux takes from 0 to 1024
+    /// iovecs and Darwin from 1, and any other count is `EINVAL`.
+    ///
+    /// `caller` is the thread making the call. It must be a thread of one of
+    /// the system's processes, and must not be asleep in another call.
+    let writev<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (vectors : UserBuffer<'Address>)
+        (count : int)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedWriteV<'Thread, 'Handler, 'Address>,
+              ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+           >
+        =
+        tryWritev caller fd vectors count system
+        |> Refusal.orRaise "UnixReadWrite.writev" WriteVRefusal.kind WriteVRefusal.describe
+
+    /// The `writev` of `vectors` that `gathered`, the `write` it is, stopped.
+    let private vectoredWrite<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (vectors : IoVector<'Address> list)
+        (gathered : PausedWrite<'Thread, 'Handler, 'Address>)
+        : PausedWriteVBytes<'Thread, 'Handler, 'Address>
+        =
+        {
+            Gathered = gathered
+            Ranges = vectorRanges vectors gathered.Range
+        }
+
+    /// `tryWritevWithVectors` before `Entry.resume` hands back the system it
+    /// answers in.
+    let private tryWritevWithVectorsIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (vectors : ImmutableArray<IoVector<'Address>>)
+        (paused : PausedWriteV<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedWriteVBytes<'Thread, 'Handler, 'Address>,
+                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
+               >,
+              WriteVRefusal
+           >
+        =
+        CallProgress.requirePaused "UnixReadWrite.writevWithVectors" "UnixReadWrite.writev" paused
+        requireVectors "UnixReadWrite.writevWithVectors" "PausedWriteV.count" paused.Count vectors
+
+        let system = paused.System
+        let platform = system.Machine.UnixPlatform
+
+        let answered (answer : WriteAnswer) =
+            Ok (CallProgress.Answered (ViewFate.Continues (WriteOutcome.Returns answer, system)))
+
+        // Measured on Darwin (section W): a closed descriptor, or one not open for
+        // this, comes ahead of the iovecs' total, and a kqueue's ENXIO after it.
+        // On Linux `tryWritevIn` has answered every one of them already.
+        match writeTarget paused.Fd system with
+        | Error UnixError.EBADF -> answered (WriteAnswer.Failed UnixError.EBADF)
+        | target ->
+
+        match vectorTotal vectors system with
+        | Error refusal -> Error (WriteVRefusal.Write (WriteRefusal.Buffer refusal))
+        | Ok (Error error) -> answered (WriteAnswer.Failed error)
+        | Ok (Ok total) ->
+
+        match target with
+        | Error error -> answered (WriteAnswer.Failed error)
+        | Ok target ->
+
+        match SimulatedUnixPlatform.flavour platform with
+        // Ahead of the object: a socket with no peer answers 0 too, where
+        // `write` of no bytes does not.
+        | SimulatedUnixFlavour.Linux when total = 0 -> answered (WriteAnswer.Completed 0L)
+        | SimulatedUnixFlavour.Linux
+        | SimulatedUnixFlavour.Darwin ->
+
+        let cut = cutVectors total vectors
+        let buffer = TransferBuffer.Vectors cut
+
+        let writesTooFar =
+            match target with
+            | WriteTarget.File (inode, offset, _) ->
+                match writeFailedByPosition (positionCheck platform offset (uint64 total)) with
+                | None when writesPastLongestFile offset total buffer ->
+                    Some (WriteRefusal.ExceedsRepresentableLength (inode, offset, total))
+                | None
+                | Some _ -> None
+            | WriteTarget.CharacterDevice _
+            | WriteTarget.Pipe _
+            | WriteTarget.Connection _
+            | WriteTarget.Socket _ -> None
+
+        match writesTooFar with
+        | Some refusal -> Error (WriteVRefusal.Write refusal)
+        | None ->
+
+        match admitWriteTo paused.Thread paused.Fd target buffer (uint64 total) system with
+        | Error refusal -> Error (WriteVRefusal.Write refusal)
+        | Ok step ->
+
+        match writeProgress paused.Thread paused.Fd buffer step with
+        | CallProgress.Answered answer -> Ok (CallProgress.Answered answer)
+        | CallProgress.NeedsCopyIn gathered when gathered.Range.ByteCount > System.Array.MaxLength ->
+            Error (WriteVRefusal.TooLong gathered.Range.ByteCount)
+        | CallProgress.NeedsCopyIn gathered -> Ok (CallProgress.NeedsCopyIn (vectoredWrite cut gathered))
+
+    /// `writevWithVectors`, with a refusal answered as the `Error` rather than
+    /// raised.
+    let internal tryWritevWithVectors<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (vectors : ImmutableArray<IoVector<'Address>>)
+        (paused : PausedWriteV<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedWriteVBytes<'Thread, 'Handler, 'Address>,
+                  ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+               >,
+              WriteVRefusal
+           >
+        =
+        Entry.resume (Shape.result (Shape.progress Shape.fate)) (tryWritevWithVectorsIn vectors paused)
+
+    /// The rest of the `writev` `paused` stopped: `vectors`, exactly as many as
+    /// `PausedWriteV.count` names, are the iovec array's first iovecs.
+    ///
+    /// From here the call is a `write` of the iovecs' bytes laid end to end. It
+    /// answers, or stops to copy them, and `writevWithBytes` takes the ones that
+    /// `PausedWriteVBytes.copyRanges` names. One that sleeps holds its iovecs
+    /// (`TransferBuffer.Vectors`), and `finishWriteV` finishes it.
+    ///
+    /// It differs from that `write` in these:
+    ///
+    /// - Darwin answers `EINVAL` for a total above `INT_MAX`, and Linux for any
+    ///   length above `SSIZE_MAX`; Linux cuts a total above one call's worth.
+    /// - Linux answers 0 for iovecs of no bytes, whatever the descriptor names.
+    /// - A write that would take the bytes of some iovecs and then reach an
+    ///   unmapped one is refused. One whose object takes only the bytes before
+    ///   that iovec never reaches it.
+    ///
+    /// Fails with `InvalidOperationException` if `vectors` does not hold exactly `PausedWriteV.count` iovecs.
+    let writevWithVectors<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (vectors : ImmutableArray<IoVector<'Address>>)
+        (paused : PausedWriteV<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedWriteVBytes<'Thread, 'Handler, 'Address>,
+              ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+           >
+        =
+        tryWritevWithVectors vectors paused
+        |> Refusal.orRaise "UnixReadWrite.writevWithVectors" WriteVRefusal.kind WriteVRefusal.describe
+
+    /// `tryWritevWithBytes` before `Entry.resume` hands back the system it
+    /// answers in.
+    let private tryWritevWithBytesIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (bytes : ImmutableArray<ImmutableArray<byte>>)
+        (paused : PausedWriteVBytes<'Thread, 'Handler, 'Address>)
+        : Result<
+              ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>> * Delivery option,
+              WriteRefusal
+           >
+        =
+        CallProgress.requirePaused
+            "UnixReadWrite.writevWithBytes"
+            "UnixReadWrite.writevWithVectors or finishWriteV"
+            paused
+
+        requireRanges "UnixReadWrite.writevWithBytes" "PausedWriteVBytes.copyRanges" paused.Ranges bytes
+        tryWriteWithBytesIn (ImmutableArray.CreateRange (Seq.concat bytes)) paused.Gathered
+
+    /// `writevWithBytes`, with a refusal answered as the `Error` rather than
+    /// raised.
+    let internal tryWritevWithBytes<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (bytes : ImmutableArray<ImmutableArray<byte>>)
+        (paused : PausedWriteVBytes<'Thread, 'Handler, 'Address>)
+        : Result<ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address> * Delivery option, WriteRefusal>
+        =
+        Entry.resume (Shape.result (Shape.beside Shape.fate)) (tryWritevWithBytesIn bytes paused)
+
+    /// The rest of the `writev` `paused` stopped: `bytes` holds, for each range
+    /// `PausedWriteVBytes.copyRanges` names, exactly those bytes of its iovec,
+    /// in order. The call is then `writeWithBytes` of them gathered: it returns,
+    /// or sleeps for the rest, and beside its fate is the `Delivery` it made, if
+    /// it went into a pipe that a client drains.
+    ///
+    /// Fails with `InvalidOperationException` if `bytes` does not hold one array for each range, or an array is not exactly its range's count long.
+    let writevWithBytes<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (bytes : ImmutableArray<ImmutableArray<byte>>)
+        (paused : PausedWriteVBytes<'Thread, 'Handler, 'Address>)
+        : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address> * Delivery option
+        =
+        tryWritevWithBytes bytes paused
+        |> Refusal.orRaise "UnixReadWrite.writevWithBytes" WriteRefusal.kind WriteRefusal.describe
+
+    /// `tryFinishWriteV` once `Entry` has admitted its caller.
+    let internal tryFinishWriteVIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedWriteVBytes<'Thread, 'Handler, 'Address>,
+                  ViewFate<WriteOutcome<'Thread>, ProcessView<'Thread, 'Handler, 'Address>>
+               >,
+              WriteRefusal
+           >
+        =
+        let vectors =
+            match UnixThreadTable.parkedFor thread system.Threads with
+            | Some (ParkedSyscall.PipeWrite {
+                                                Buffer = TransferBuffer.Vectors vectors
+                                            })
+            | Some (ParkedSyscall.ConnectionWrite {
+                                                      Call = TcpSendCall.Write
+                                                      Buffer = TransferBuffer.Vectors vectors
+                                                  }) -> vectors
+            | parked ->
+                invalidOp
+                    $"UnixReadWrite.finishWriteV: the thread is asleep in %A{parked}, not in a writev; finish a write or a send with finishWrite, and a sendmsg with finishSendMsg (this is a bug in the caller)."
+
+        finishWriting thread system
+        |> Result.map (fun progress ->
+            match progress with
+            | CallProgress.Answered answer -> CallProgress.Answered answer
+            | CallProgress.NeedsCopyIn gathered -> CallProgress.NeedsCopyIn (vectoredWrite vectors gathered)
+        )
+
+    /// `finishWriteV`, with a refusal answered as the `Error` rather than
+    /// raised.
+    let internal tryFinishWriteV<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedWriteVBytes<'Thread, 'Handler, 'Address>,
+                  ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+               >,
+              WriteRefusal
+           >
+        =
+        Entry.call
+            "UnixReadWrite.finishWriteV"
+            CallerRequirement.Woken
+            caller
+            (Shape.result (Shape.progress Shape.fate))
+            (tryFinishWriteVIn (Caller.thread caller))
+            system
+
+    /// The `writev` `caller` is asleep in, woken: every answer it gives without
+    /// reading more of its iovecs' bytes, as `CallProgress.Answered`, or the call
+    /// stopped where it copies the next of them, which `writevWithBytes` takes.
+    ///
+    /// It answers as `finishWrite` does for a `write` of the iovecs' bytes
+    /// gathered, and copies from each iovec's base as the call found it when it
+    /// was made, whatever the iovec array holds now. One that has room for bytes
+    /// of an iovec that is not mapped answers as that `write` does if it had
+    /// written nothing and that is the next byte, and is refused otherwise.
+    ///
+    /// `caller` must be parked in a `writev`, and woken (`UnixWait.wake`). Fails
+    /// with `InvalidOperationException` for any other write, which `finishWrite`
+    /// or `finishSendMsg` finishes.
+    let finishWriteV<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedWriteVBytes<'Thread, 'Handler, 'Address>,
+              ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
+           >
+        =
+        tryFinishWriteV caller system
+        |> Refusal.orRaise "UnixReadWrite.finishWriteV" WriteRefusal.kind WriteRefusal.describe
 
     /// `tryCopyFileRange` once `Entry` has admitted its caller.
     let private tryCopyFileRangeIn<'Thread, 'Handler, 'Address

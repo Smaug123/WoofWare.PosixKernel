@@ -15,7 +15,7 @@ open WoofWare.PosixKernel
 [<Parallelizable(ParallelScope.All)>]
 module TestParkedAddress =
 
-    type private World = UnixSystem<int, string, string>
+    type internal World = UnixSystem<int, string, string>
 
     let private config : Config = Config.QuickThrowOnFailure.WithMaxTest 50
 
@@ -75,7 +75,7 @@ module TestParkedAddress =
         connectedWithOn SimulatedUnixPlatform.linuxArm64 setup
 
     /// `connectedWithOn` `platform` the address "setup".
-    let private connectedOn (platform : SimulatedUnixPlatform) : int * int * World = connectedWithOn platform "setup"
+    let internal connectedOn (platform : SimulatedUnixPlatform) : int * int * World = connectedWithOn platform "setup"
 
     /// `connectedOn` a Linux system.
     let private connected () : int * int * World = connectedWith "setup"
@@ -327,7 +327,7 @@ module TestParkedAddress =
     /// The rows of `docs/probes/tcp-sendmsg/past-room.c` for `call`: whether the
     /// call was blocking, whether it slept, and what it answered and the peer
     /// read.
-    let private pastRoomRows (platformName : string) (call : string) : (bool * bool * string * string) list =
+    let internal pastRoomRows (platformName : string) (call : string) : (bool * bool * string * string) list =
         use stream =
             System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream
                 $"WoofWare.PosixKernel.Test.pastRoom.%s{platformName}.txt"
