@@ -666,6 +666,7 @@ module TestUnixWait =
                         Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                         Count = 1
                         Call = TcpReceiveCall.Read
+                        Message = None
                     }
 
                 ParkedSyscall.ConnectionWrite

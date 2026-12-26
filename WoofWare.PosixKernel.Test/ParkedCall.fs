@@ -112,3 +112,12 @@ module internal ParkedCall =
         =
         UnixReadWrite.tryRecvFromWithLength 16u paused
         |> Result.mapError (fun refusal -> $"%A{refusal}")
+
+    /// The woken `recvmsg` `paused` stopped for its name's length, resumed with
+    /// 16: the call's outcome, or the resumption's refusal, described.
+    let resumeRecvMsg<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (paused : PausedRecvMsgNameLength<'Thread, 'Handler, unit>)
+        : Result<RecvMsgOutcome<unit> * UnixSystem<'Thread, 'Handler, unit>, string>
+        =
+        UnixReadWrite.tryRecvMsgWithNameLength 16u paused
+        |> Result.mapError (fun refusal -> $"%A{refusal}")

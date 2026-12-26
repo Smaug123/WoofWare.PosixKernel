@@ -398,6 +398,7 @@
     <Compile Include="TestReadVWriteV.fs" />
     <Compile Include="TestFinishFromPark.fs" />
     <Compile Include="TestTcpSendMsgProbe.fs" />
+    <Compile Include="TestRecvMsgProbe.fs" />
     <Compile Include="TestCloseDrainMeasured.fs" />
     <Compile Include="TestCloseDecisionTable.fs" />
     <Compile Include="TestNonBlockingAsleepMeasured.fs" />
@@ -952,6 +953,8 @@
     <EmbeddedResource Include="..\docs\plans\2026-10-18-udp-data-path\udp-sleepers.darwin-27.0.txt" LogicalName="WoofWare.PosixKernel.Test.udpSleepers.darwin.txt" />
     <EmbeddedResource Include="..\docs\plans\2026-10-18-udp-data-path\udp-msg.linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.udpMsg.linux.txt" />
     <EmbeddedResource Include="..\docs\plans\2026-10-18-udp-data-path\udp-msg.darwin-27.0.txt" LogicalName="WoofWare.PosixKernel.Test.udpMsg.darwin.txt" />
+    <EmbeddedResource Include="..\docs\probes\tcp-recvmsg\measured-linux-6.18.5-aarch64-uid1000.txt" LogicalName="WoofWare.PosixKernel.Test.tcpRecvMsg.linux.txt" />
+    <EmbeddedResource Include="..\docs\probes\tcp-recvmsg\measured-darwin-27.3-uid501.txt" LogicalName="WoofWare.PosixKernel.Test.tcpRecvMsg.darwin.txt" />
     <EmbeddedResource Include="..\docs\probes\tcp-sendmsg\measured-linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.tcpSendMsg.linux.txt" />
     <EmbeddedResource Include="..\docs\probes\tcp-sendmsg\measured-darwin-27.2.txt" LogicalName="WoofWare.PosixKernel.Test.tcpSendMsg.darwin.txt" />
     <EmbeddedResource Include="..\docs\probes\tcp-sendmsg\measured-past-room-linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.pastRoom.linux.txt" />

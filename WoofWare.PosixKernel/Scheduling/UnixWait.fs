@@ -70,6 +70,32 @@ type FinishedDatagramReceive<'Thread, 'Handler, 'Address
                 PausedRecvFrom<'Thread, 'Handler, 'Address>,
                 RecvFromOutcome * UnixSystem<'Thread, 'Handler, 'Address>
              >
+    /// A `recvmsg(2)`, as `UnixReadWrite.finishRecvMsg` answers it.
+    | RecvMsg of
+        progress :
+            CallProgress<
+                PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>,
+                RecvMsgOutcome<'Address> * UnixSystem<'Thread, 'Handler, 'Address>
+             >
+
+/// What finishing a woken blocking read of a connected socket answers, by
+/// which call it is: what `FinishedCall.ConnectionRead` holds.
+[<RequireQualifiedAccess>]
+[<NoEquality ; NoComparison>]
+type FinishedConnectionRead<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
+    /// A `read(2)`, `readv(2)` or `recv(2)`, as `UnixReadWrite.finishRead` answers
+    /// it.
+    | Read of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
+    /// A `recvmsg(2)`, as `UnixReadWrite.finishRecvMsg` answers it: the call's
+    /// outcome, or (Linux) the call stopped for its name's length, which
+    /// `UnixReadWrite.recvmsgWithNameLength` takes.
+    | RecvMsg of
+        progress :
+            CallProgress<
+                PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>,
+                RecvMsgOutcome<'Address> * UnixSystem<'Thread, 'Handler, 'Address>
+             >
 
 /// What finishing a woken blocking send of a datagram answers: what
 /// `FinishedCall.DatagramSend` holds.
@@ -170,9 +196,9 @@ type FinishedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Han
                 PipeWriteCopy<'Thread, 'Handler, 'Address>,
                 ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address>
              >
-    /// A `read(2)`, `readv(2)` or `recv(2)` of a connected socket, as
-    /// `UnixReadWrite.finishRead` answers it.
-    | ConnectionRead of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
+    /// A `read(2)`, `readv(2)`, `recv(2)` or `recvmsg(2)` of a connected socket,
+    /// as the finishing function of the call it is answers it.
+    | ConnectionRead of finished : FinishedConnectionRead<'Thread, 'Handler, 'Address>
     /// A `write(2)` or `send(2)` to a connected socket, as
     /// `UnixReadWrite.finishWrite` answers it, a `writev(2)`, as
     /// `UnixReadWrite.finishWriteV` answers it, or a `sendmsg(2)`, as
@@ -230,6 +256,8 @@ type internal ViewFinishedCall<'View, 'Thread, 'Handler, 'Address
     | PipeWrite of
         progress : CallProgress<PipeWriteCopy<'Thread, 'Handler, 'Address>, ViewFate<WriteOutcome<'Thread>, 'View>>
     | ConnectionRead of outcome : ReadOutcome * view : 'View
+    | ConnectionRecvMsg of
+        progress : CallProgress<PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>, RecvMsgOutcome<'Address> * 'View>
     | ConnectionWrite of
         progress :
             CallProgress<ConnectionWriteCopy<'Thread, 'Handler, 'Address>, ViewFate<WriteOutcome<'Thread>, 'View>>
@@ -238,6 +266,8 @@ type internal ViewFinishedCall<'View, 'Thread, 'Handler, 'Address
     | InotifyRead of outcome : ReadOutcome * view : 'View
     | DatagramRead of outcome : ReadOutcome * view : 'View
     | DatagramRecvFrom of progress : CallProgress<PausedRecvFrom<'Thread, 'Handler, 'Address>, RecvFromOutcome * 'View>
+    | DatagramRecvMsg of
+        progress : CallProgress<PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>, RecvMsgOutcome<'Address> * 'View>
     | Futex of outcome : SyscallOutcome * view : 'View
 
 /// Why this library will not finish a woken call (`UnixWait.finish`): the
@@ -740,7 +770,13 @@ module UnixWait =
         | ViewFinishedCall.PipeWrite progress ->
             shapes.Map (Shape.progress Shape.fate) progress |> FinishedCall.PipeWrite
         | ViewFinishedCall.ConnectionRead (outcome, view) ->
-            shapes.Map Shape.withSystem (outcome, view) |> FinishedCall.ConnectionRead
+            shapes.Map Shape.withSystem (outcome, view)
+            |> FinishedConnectionRead.Read
+            |> FinishedCall.ConnectionRead
+        | ViewFinishedCall.ConnectionRecvMsg progress ->
+            shapes.Map (Shape.progress Shape.withSystem) progress
+            |> FinishedConnectionRead.RecvMsg
+            |> FinishedCall.ConnectionRead
         | ViewFinishedCall.ConnectionWrite progress ->
             shapes.Map (Shape.progress Shape.fate) progress |> FinishedCall.ConnectionWrite
         | ViewFinishedCall.SendFile fate -> shapes.Map Shape.fate fate |> FinishedCall.SendFile
@@ -755,6 +791,10 @@ module UnixWait =
         | ViewFinishedCall.DatagramRecvFrom progress ->
             shapes.Map (Shape.progress Shape.withSystem) progress
             |> FinishedDatagramReceive.RecvFrom
+            |> FinishedCall.DatagramReceive
+        | ViewFinishedCall.DatagramRecvMsg progress ->
+            shapes.Map (Shape.progress Shape.withSystem) progress
+            |> FinishedDatagramReceive.RecvMsg
             |> FinishedCall.DatagramReceive
         | ViewFinishedCall.Futex (outcome, view) -> shapes.Map Shape.withSystem (outcome, view) |> FinishedCall.Futex
 
@@ -826,6 +866,12 @@ module UnixWait =
             UnixReadWrite.tryFinishWriteIn thread system
             |> Result.map (pausedAs PipeWriteCopy.Write >> ViewFinishedCall.PipeWrite)
             |> Result.mapError FinishRefusal.Write
+        | ParkedSyscall.ConnectionRead {
+                                           Message = Some _
+                                       } ->
+            UnixReadWrite.tryFinishRecvMsgIn thread system
+            |> Result.map ViewFinishedCall.ConnectionRecvMsg
+            |> Result.mapError FinishRefusal.Receive
         | ParkedSyscall.ConnectionRead _ ->
             UnixReadWrite.tryFinishReadIn thread system
             |> Result.map ViewFinishedCall.ConnectionRead
@@ -869,6 +915,10 @@ module UnixWait =
                 UnixReadWrite.tryFinishRecvFromIn thread system
                 |> Result.map ViewFinishedCall.DatagramRecvFrom
                 |> Result.mapError FinishRefusal.Receive
+            | ParkedDatagramReceiveCall.ReceiveMessage _ ->
+                UnixReadWrite.tryFinishRecvMsgIn thread system
+                |> Result.map ViewFinishedCall.DatagramRecvMsg
+                |> Result.mapError FinishRefusal.Receive
         | ParkedSyscall.Futex _ ->
             UnixFutex.tryFinishFutexWaitIn thread system
             |> Result.map ViewFinishedCall.Futex
@@ -909,7 +959,9 @@ module UnixWait =
     /// `ParkedConnectionRead.Buffer`, `ParkedDatagramReceive.buffer`). A Linux `recvfrom` reads its length cell once its datagram
     /// has arrived, and stops for it at `PausedRecvFrom`, for
     /// `UnixReadWrite.recvfromWithLength`, once the client has stored the
-    /// bytes it names.
+    /// bytes it names; and a Linux `recvmsg` with a name stops at
+    /// `PausedRecvMsgNameLength`, for `UnixReadWrite.recvmsgWithNameLength`, in
+    /// the same way.
     ///
     /// So it answers as that function would: the call's answer, which clears the
     /// park; the thread parked again, asleep, for a new wake, where what woke it

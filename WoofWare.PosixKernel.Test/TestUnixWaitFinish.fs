@@ -46,6 +46,8 @@ module TestUnixWaitFinish =
         | Pause
         | DatagramReceive
         | DatagramRecvFrom
+        | ConnectionRecvMsg
+        | DatagramRecvMsg
 
     /// The kinds of call a thread of `flavour` can sleep in.
     let private sleepsOn (flavour : SimulatedUnixFlavour) : Sleep list =
@@ -63,6 +65,8 @@ module TestUnixWaitFinish =
                 Sleep.Pause
                 Sleep.DatagramReceive
                 Sleep.DatagramRecvFrom
+                Sleep.ConnectionRecvMsg
+                Sleep.DatagramRecvMsg
             ]
 
         match flavour with
@@ -311,6 +315,35 @@ module TestUnixWaitFinish =
         match outcome with
         | Ok (answer, system) when isPark answer -> system
         | other -> failwith $"expected the %s{what} to sleep, got %A{other}"
+
+    /// `system` with the sleeper asleep in a `recvmsg` of `fd`, with a name, into
+    /// two iovecs.
+    let private recvmsgAsleep (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
+        let header =
+            {
+                MessageName = UserBuffer.Mapped ()
+                MessageNameLength = 16u
+                MessageVectors = UserBuffer.Mapped ()
+                MessageVectorCount = 2UL
+                MessageControl = UserBuffer.Unmapped 0UL
+                MessageControlLength = 0UL
+            }
+
+        let vector (length : uint64) =
+            {
+                VectorBase = UserBuffer.Mapped ()
+                VectorLength = length
+            }
+
+        match UnixReadWrite.recvmsg (Callers.thread sleeper system) fd (UserBuffer.Mapped ()) 0 system with
+        | CallProgress.NeedsCopyIn paused ->
+            match UnixReadWrite.recvmsgWithHeader header paused with
+            | CallProgress.NeedsCopyIn (RecvMsgCopy.Vectors paused) ->
+                match UnixReadWrite.recvmsgWithVectors (ImmutableArray.Create (vector 2UL, vector 14UL)) paused with
+                | CallProgress.Answered (RecvMsgOutcome.WouldBlock _, system) -> system
+                | other -> failwith $"expected the recvmsg to sleep, got %A{other}"
+            | other -> failwith $"expected the recvmsg to copy its iovecs, got %A{other}"
+        | other -> failwith $"expected the recvmsg to copy its header, got %A{other}"
 
     /// The world of `case` with the sleeper asleep in its call.
     let private asleep (case : Case) : World =
@@ -605,6 +638,16 @@ module TestUnixWaitFinish =
                     ReceiverPort = port
                 }
             | other -> failwith $"expected the recvfrom to sleep, got %A{other}"
+        | Sleep.ConnectionRecvMsg ->
+            let client, server, system = tcpPair system
+            recvmsgAsleep client system |> world (Some client) (Some server)
+        | Sleep.DatagramRecvMsg ->
+            let receiver, port, system = udpBound system
+            let sender, _, system = udpBound system
+
+            { world (Some receiver) (Some sender) (recvmsgAsleep receiver system) with
+                ReceiverPort = port
+            }
 
     /// The sleeper's return to user mode after its call answered or was
     /// interrupted, each handler it takes running and returning: the system
@@ -671,7 +714,7 @@ module TestUnixWaitFinish =
         | Ok (FinishedCall.KqueuePoll (outcome, after)) -> answered (UnionCaseName.ofValue outcome = "WouldBlock") after
         | Ok (FinishedCall.Accept (outcome, after)) -> answered (UnionCaseName.ofValue outcome = "WouldBlock") after
         | Ok (FinishedCall.PipeRead (outcome, after))
-        | Ok (FinishedCall.ConnectionRead (outcome, after))
+        | Ok (FinishedCall.ConnectionRead (FinishedConnectionRead.Read (outcome, after)))
         | Ok (FinishedCall.InotifyRead (outcome, after)) ->
             answered (UnionCaseName.ofValue outcome = "WouldBlock") after
         | Ok (FinishedCall.SigSuspend (outcome, after)) -> answered (UnionCaseName.ofValue outcome = "WouldBlock") after
@@ -685,6 +728,14 @@ module TestUnixWaitFinish =
             answered (UnionCaseName.ofValue outcome = "WouldBlock") after
         | Ok (FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom (CallProgress.NeedsCopyIn paused))) ->
             match ParkedCall.resumeRecvFrom paused with
+            | Ok (outcome, after) -> answered (UnionCaseName.ofValue outcome = "WouldBlock") after
+            | Error _ -> Some system
+        | Ok (FinishedCall.ConnectionRead (FinishedConnectionRead.RecvMsg (CallProgress.Answered (outcome, after))))
+        | Ok (FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvMsg (CallProgress.Answered (outcome, after)))) ->
+            answered (UnionCaseName.ofValue outcome = "WouldBlock") after
+        | Ok (FinishedCall.ConnectionRead (FinishedConnectionRead.RecvMsg (CallProgress.NeedsCopyIn paused)))
+        | Ok (FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvMsg (CallProgress.NeedsCopyIn paused))) ->
+            match ParkedCall.resumeRecvMsg paused with
             | Ok (outcome, after) -> answered (UnionCaseName.ofValue outcome = "WouldBlock") after
             | Error _ -> Some system
         | Ok (FinishedCall.Sleep _)
@@ -721,7 +772,8 @@ module TestUnixWaitFinish =
                 | Sleep.PipeWrite, Some r
                 | Sleep.ConnectionWrite, Some r
                 | Sleep.SendFile, Some r -> withSystem (leaderRead r system)
-                | Sleep.ConnectionRead, Some server -> withSystem (leaderWrite server 100 system)
+                | Sleep.ConnectionRead, Some server
+                | Sleep.ConnectionRecvMsg, Some server -> withSystem (leaderWrite server 100 system)
                 | Sleep.Flock, Some holder ->
                     match UnixDescriptor.flock leader holder 8 system with
                     | SyscallOutcome.Answered _, system -> withSystem (returned system)
@@ -748,7 +800,8 @@ module TestUnixWaitFinish =
                         }
                     )
                 | Sleep.DatagramReceive, Some sender
-                | Sleep.DatagramRecvFrom, Some sender ->
+                | Sleep.DatagramRecvFrom, Some sender
+                | Sleep.DatagramRecvMsg, Some sender ->
                     let port = world.ReceiverPort
                     let bytes = ImmutableArray.Create<byte> [| 1uy ; 2uy ; 3uy |]
 
@@ -775,6 +828,8 @@ module TestUnixWaitFinish =
                     | other -> failwith $"sendto: %A{other}"
                 | Sleep.DatagramReceive, None
                 | Sleep.DatagramRecvFrom, None
+                | Sleep.DatagramRecvMsg, None
+                | Sleep.ConnectionRecvMsg, None
                 | Sleep.PipeRead, None
                 | Sleep.Poll, None
                 | Sleep.PipeWrite, None
@@ -883,7 +938,7 @@ module TestUnixWaitFinish =
     [<Test>]
     let ``finish answers what each woken call's own finishing function answers`` () : unit =
         let coverage =
-            CoverageSample.check (Config.QuickThrowOnFailure.WithMaxTest 650) (Arb.fromGen caseGen) property
+            CoverageSample.check (Config.QuickThrowOnFailure.WithMaxTest 750) (Arb.fromGen caseGen) property
 
         let interrupted (outcome : string) : bool = outcome = "Interrupted"
 
