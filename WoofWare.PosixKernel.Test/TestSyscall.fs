@@ -163,6 +163,8 @@ module TestSyscall =
             "UnixKqueue.finishKevent", finisher
             "UnixReadWrite.finishRead", finisher
             "UnixReadWrite.finishRecvFrom", finisher
+            "UnixReadWrite.finishRecvMsg", finisher
+            "UnixReadWrite.recvmsg", "`Syscall.RecvMsg` is reserved for it, and `step` does not make it yet"
             "UnixReadWrite.finishWrite", finisher
             "UnixReadWrite.finishSendMsg", finisher
             "UnixReadWrite.finishWriteV", finisher
@@ -181,7 +183,7 @@ module TestSyscall =
             "Caller.thread", "reads the caller itself, asking the kernel nothing"
         ]
 
-    /// The cases of calls this library does not model yet.
+    /// The cases of calls this library, or `step`, does not make yet.
     let private reserved : string list =
         [
             "Nanosleep"

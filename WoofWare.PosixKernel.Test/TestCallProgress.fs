@@ -278,6 +278,36 @@ module TestCallProgress =
             fun () ->
                 UnixReadWrite.recvfromWithLength 16u Unchecked.defaultof<PausedRecvFrom<int, string, unit>>
                 |> ignore<RecvFromOutcome * UnixSystem<int, string, unit>>
+            "UnixReadWrite.recvmsgWithHeader",
+            fun () ->
+                UnixReadWrite.recvmsgWithHeader
+                    {
+                        MessageName = UserBuffer.Unmapped 0UL
+                        MessageNameLength = 0u
+                        MessageVectors = UserBuffer.Unmapped 0UL
+                        MessageVectorCount = 0UL
+                        MessageControl = UserBuffer.Unmapped 0UL
+                        MessageControlLength = 0UL
+                    }
+                    Unchecked.defaultof<PausedRecvMsgHeader<int, string, unit>>
+                |> ignore<
+                    CallProgress<RecvMsgCopy<int, string, unit>, RecvMsgOutcome<unit> * UnixSystem<int, string, unit>>
+                    >
+            "UnixReadWrite.recvmsgWithVectors",
+            fun () ->
+                UnixReadWrite.recvmsgWithVectors
+                    ImmutableArray.Empty
+                    Unchecked.defaultof<PausedRecvMsgVectors<int, string, unit>>
+                |> ignore<
+                    CallProgress<
+                        PausedRecvMsgNameLength<int, string, unit>,
+                        RecvMsgOutcome<unit> * UnixSystem<int, string, unit>
+                     >
+                    >
+            "UnixReadWrite.recvmsgWithNameLength",
+            fun () ->
+                UnixReadWrite.recvmsgWithNameLength 16u Unchecked.defaultof<PausedRecvMsgNameLength<int, string, unit>>
+                |> ignore<RecvMsgOutcome<unit> * UnixSystem<int, string, unit>>
             "UnixReadWrite.pwriteWithBytes",
             fun () ->
                 UnixReadWrite.pwriteWithBytes bytes Unchecked.defaultof<PausedPWrite<int, string, unit>>
@@ -381,8 +411,8 @@ module TestCallProgress =
                 |> Seq.map (fun (m : Reflection.MethodInfo) -> $"%s{t.Name}.%s{m.Name}")
             )
             // What a paused call says of itself resumes nothing, and nor does
-            // a case of the union of the copies a `sendmsg` stops at next, or
-            // of the unions of a woken connection or pipe write's.
+            // a case of the unions of the copies a `sendmsg` or `recvmsg` stops
+            // at next, or of the unions of a woken connection or pipe write's.
             |> Seq.filter (fun (name : string) ->
                 not (name.Contains ".copyRange")
                 && name <> "PausedWrite.buffer"
@@ -390,12 +420,16 @@ module TestCallProgress =
                 && name <> "PausedRecvFrom.buffer"
                 && name <> "PausedRecvFrom.lengthCell"
                 && name <> "PausedSendMsgVectors.count"
+                && name <> "PausedRecvMsgVectors.count"
+                && name <> "PausedRecvMsgNameLength.received"
+                && name <> "PausedRecvMsgNameLength.message"
                 && name <> "PausedPReadV.count"
                 && name <> "PausedReadV.count"
                 && name <> "PausedWriteV.count"
                 && name <> "PausedPWriteV.count"
                 && name <> "PausedPoll.count"
                 && not (name.StartsWith ("SendMsgCopy", StringComparison.Ordinal))
+                && not (name.StartsWith ("RecvMsgCopy", StringComparison.Ordinal))
                 && not (name.StartsWith ("ConnectionWriteCopy", StringComparison.Ordinal))
                 && not (name.StartsWith ("PipeWriteCopy", StringComparison.Ordinal))
             )

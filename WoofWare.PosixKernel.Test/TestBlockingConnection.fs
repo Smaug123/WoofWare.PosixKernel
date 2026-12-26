@@ -3328,6 +3328,7 @@ module TestBlockingConnection =
                     Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                     Count = count
                     Call = call
+                    Message = None
                 }
 
         let read = readBy TcpReceiveCall.Read
@@ -3431,6 +3432,7 @@ module TestBlockingConnection =
                     Buffer = buffer
                     Count = 10
                     Call = call
+                    Message = None
                 }
 
         for call, buffer, mistaken in

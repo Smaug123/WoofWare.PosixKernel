@@ -299,9 +299,9 @@ type TcpSendCall =
     /// order, with `noSignal` as `Send`'s.
     | SendMsg of noSignal : bool
 
-/// One thread's in-flight blocking `read(2)`, `readv(2)` or `recv(2)` of a
-/// connected stream socket that had nothing to answer: no bytes, no FIN and no
-/// reset.
+/// One thread's in-flight blocking `read(2)`, `readv(2)`, `recv(2)` or
+/// `recvmsg(2)` of a connected stream socket that had nothing to answer: no
+/// bytes, no FIN and no reset.
 type ParkedConnectionRead<'Address> =
     {
         /// The open file description of the socket the call was made through,
@@ -312,13 +312,16 @@ type ParkedConnectionRead<'Address> =
         /// when the call was entered. Nothing is copied before the call sleeps.
         Buffer : TransferBuffer<'Address>
         /// The most bytes the call takes: its count, after the platform's limit
-        /// on one call's transfer. Zero only for a Linux `recv(2)`, which
-        /// sleeps until there is something to answer even when it asks for
-        /// nothing; a `read(2)` of nothing, and a Darwin `recv(2)` of nothing,
-        /// return at once.
+        /// on one call's transfer. Zero only for a Linux `recv(2)` or
+        /// `recvmsg(2)`, which sleeps until there is something to answer even
+        /// when it asks for nothing; a `read(2)` of nothing, and a Darwin
+        /// receive of nothing, return at once.
         Count : int
-        /// Which call it is.
+        /// How the call reads the connection: a `recvmsg` reads it as a `recv`
+        /// does.
         Call : TcpReceiveCall
+        /// The rest of a `recvmsg`, and `None` for any other call.
+        Message : ParkedReceiveMessage<'Address> option
     }
 
 /// One thread's in-flight blocking `write(2)`, `writev(2)`, `send(2)` or
@@ -525,9 +528,12 @@ type internal ParkedDatagramReceiveCall<'Address> =
         source : UserBuffer<'Address> *
         sourceLength : UserBuffer<'Address> *
         lengthRead : uint32 option
+    /// `recvmsg(2)`, peeking or not, and with Linux's `MSG_TRUNC` or not.
+    | ReceiveMessage of peek : bool * truncate : bool * message : ParkedReceiveMessage<'Address>
 
 /// One thread's in-flight blocking receive on a UDP socket that had nothing
-/// to answer: a `read(2)`, `readv(2)`, `recv(2)` or `recvfrom(2)`.
+/// to answer: a `read(2)`, `readv(2)`, `recv(2)`, `recvfrom(2)` or
+/// `recvmsg(2)`.
 ///
 /// Its representation is internal, so a later version may change what it
 /// holds without breaking a client; a client builds none, and reads where the
@@ -542,8 +548,8 @@ type ParkedDatagramReceive<'Address> =
             Socket : SleepTarget<SocketId>
             /// Where the datagram's bytes are to be copied out to, as the
             /// client classified it when the call was entered:
-            /// `TransferBuffer.Vectors` for a `readv`, and `TransferBuffer.Single`
-            /// for any other.
+            /// `TransferBuffer.Vectors` for a `readv` or a `recvmsg`, and
+            /// `TransferBuffer.Single` for any other.
             Buffer : TransferBuffer<'Address>
             /// The most bytes the call takes: its count, as at most one call's
             /// worth.
@@ -554,8 +560,17 @@ type ParkedDatagramReceive<'Address> =
 [<RequireQualifiedAccess>]
 module ParkedDatagramReceive =
     /// Where the datagram's bytes go once the call finishes, exactly as the call
-    /// was given it: the iovecs of a `readv`, and the one buffer of any other.
+    /// was given it: the iovecs of a `readv` or a `recvmsg`, and the one buffer
+    /// of any other.
     let buffer<'Address> (parked : ParkedDatagramReceive<'Address>) : TransferBuffer<'Address> = parked.Buffer
+
+    /// The rest of a `recvmsg`, and `None` for any other call.
+    let message<'Address> (parked : ParkedDatagramReceive<'Address>) : ParkedReceiveMessage<'Address> option =
+        match parked.Call with
+        | ParkedDatagramReceiveCall.ReceiveMessage (_, _, message) -> Some message
+        | ParkedDatagramReceiveCall.Read
+        | ParkedDatagramReceiveCall.Receive _
+        | ParkedDatagramReceiveCall.ReceiveFrom _ -> None
 
 /// One thread's in-flight blocking send of a datagram on a Unix-domain socket
 /// whose receiver, or whose own send buffer, had no room for it: a Linux
@@ -732,13 +747,12 @@ type ParkedSyscall<'Address> =
     /// defect.
     | SignalWait of ParkedSignalWait<'Address>
     /// A blocking receive on a UDP socket, connected or not, through
-    /// `read(2)`, `recv(2)` or `recvfrom(2)`: it sleeps until a datagram or
+    /// `read(2)`, `readv(2)`, `recv(2)`, `recvfrom(2)` or `recvmsg(2)`: it sleeps until a datagram or
     /// the ICMP error arrives, on both flavours, or a signal with a handler
     /// interrupts it, or, under Darwin, a close ends it. Holds the socket's
     /// open file description until a close ends it.
     ///
-    /// A Unix-domain datagram socket's receive, and `recvmsg(2)`, park no
-    /// thread yet.
+    /// A Unix-domain datagram socket's receive parks no thread yet.
     | DatagramReceive of ParkedDatagramReceive<'Address>
     /// A blocking send of a datagram on a Unix-domain socket, which under Linux
     /// sleeps while the receiver's queue or the sender's own buffer is full. A

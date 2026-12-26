@@ -179,6 +179,97 @@ Two PRs, each after the probe's rows it replays:
 Both refuse any socket but an IPv4 UDP one, and every flag `sendto` or
 `recvfrom` refuses, as those calls do.
 
+## 6. What `recvmsg` needs that section 4 left open
+
+### 6.1 The pauses (no choice)
+
+The rows named here are `docs/probes/tcp-recvmsg`'s, which cover a UDP socket
+too in R3 and R5 to R7.
+
+Before the receive, `recvmsg` is a plain chain: both flavours copy the iovec
+array straight after the header's checks (2.17), so there is no union. Linux
+looks the descriptor up before the header pause, and Darwin after the iovec
+pause. A `msg_iovlen` of 0 that Linux lets through copies no array, and skips
+its pause. A blocking call has read both before it sleeps (Y3).
+
+After the receive, **Linux reads `msg_namelen` again**, for a name that was not
+NULL in the header it copied, on either kind of socket. The payload is in the
+iovecs by then, so the length is whatever another thread, or the payload
+itself, has put there (R3 `namelen8` and `namelenneg`; R5). One negative as an
+`int` is `EINVAL`, with the bytes stored, and taken unless the call peeks, and
+nothing written to the header; any other decides how much of a datagram's source is written. So a
+Linux call stops a third time, as `recvfrom` does for its length cell: it hands
+over the bytes, the client stores them, and then reads the length. A woken call
+stops there too. Reading it only once, with the header, was the simpler choice,
+and answers these rows wrongly.
+
+Darwin never reads its header twice.
+
+### 6.2 What the answer says the call wrote
+
+Measured on a connected TCP socket (R1) and a UDP one (2.17). The checks before
+the receive are the same on both, in the same order, and the receive is
+`recv`'s, into the iovecs in order.
+
+- **The name.** A UDP socket's is 2.17's. A TCP socket never writes the name's
+  storage, so one that faults is no error; it writes `msg_namelen` 0 for a name
+  that is not NULL, and leaves it for a NULL one.
+- **The control buffer.** `msg_controllen` is written 0, but Darwin leaves it
+  for a NULL buffer.
+- **`msg_flags`** holds what 2.17 says for a datagram. On a TCP socket it is 0
+  on Linux, and on Darwin the flags the call was made with.
+- **The rest of the header.** Linux writes those three fields alone. Darwin
+  writes back the whole header it read, so a field another thread, or the
+  payload, has changed since is put back as it was (R3 `header`, R5). The
+  answer therefore carries the header for the client to store. Darwin puts back
+  the structure's padding too (R7), which a `MessageHeader` does not hold: only
+  a payload or a thread that writes over the padding shows it, so it is left
+  unmodelled, and `recvmsg` says so.
+- **The order.** Darwin writes the source, and then the whole header, so a name
+  that lies in the header leaves no trace; Linux writes the source over it (R8).
+- End of file writes the header as bytes do. A failed call writes nothing to
+  the header, but for one: from Linux 6.18 a datagram's source that cannot be
+  written is `EFAULT` with `msg_namelen` already 16 (R6), as `recvfrom`'s is.
+
+Two TCP cases are refused, as the calls they resemble already refuse them:
+
+- **Linux's `MSG_TRUNC`** discards the bytes: it returns their count and writes
+  no iovec, whatever the bases (R1). `recv` refuses it.
+- **An iovec that faults**, the first the bytes reach or a later one, answers
+  `EFAULT` on both, those before it written. In R1 every byte stays queued, but
+  Darwin has been seen to take some with more bytes, or with longer iovecs, and
+  what decides that is not measured. `recv` and `readv` refuse such a copy.
+
+A call asleep holds the header and the iovecs it read. One that a signal
+restarts reads both again.
+
+### 6.3 Where a sleeping call keeps its header
+
+- **(P1) In the park of the receive it is**: `ParkedConnectionRead` and
+  `ParkedDatagramReceive` each say whether the call is a `recvmsg`, with the
+  header it read and its flag word, which Darwin writes back.
+- **(P2) In a park of its own**, `ParkedSyscall.ReceiveMessage`, over either
+  kind of socket. Everything that asks what a connection's or a UDP socket's
+  sleepers are (wakes, closes, drains) would need to look in two places.
+
+Chosen: **(P1)**. A sleeping `recvmsg` waits and wakes exactly as a `recv` does,
+and differs only in what its answer writes.
+
+### 6.4 A header the call can read but not write
+
+A read-only header answers `EFAULT` at the write-back, the bytes stored, and
+taken unless the call peeks. A
+`UserBuffer` has no read-only case: `Mapped` is storage a call both reads and
+writes, and every in-and-out argument modelled so far takes it so.
+
+- **(R1) Leave it unmodelled**: a header the client can read is taken to be
+  writable, and `recvmsg` says so.
+- **(R2) The client says whether the header is writable.** The rows replay
+  exactly, but writability becomes a concept for one argument of one call.
+
+Chosen: **(R1)**, with read-only storage as one later change across every
+in-and-out argument if a client needs it.
+
 ## Decisions
 
 Patrick, 2026-10-22: the recommendations, (A), (a), (i) and (α). The client

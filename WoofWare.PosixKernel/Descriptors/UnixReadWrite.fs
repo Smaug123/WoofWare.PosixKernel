@@ -234,6 +234,81 @@ type RecvFromOutcome =
     /// `EINTR` or restarts. Only `finishRecvFrom` answers this.
     | Interrupted
 
+/// What a `recvmsg(2)` that received writes to its `struct msghdr`, and to the
+/// name it holds. Where they overlap, the store that the kernel makes last wins.
+/// Darwin stores the name's bytes, and then the header, every field of it: so
+/// the client stores the bytes of `Name`, then `Restored`, then what is left.
+/// Linux stores `Name`, in the order that `PeerAddressCopy.Written` gives, and
+/// then what is left.
+[<NoComparison>]
+type MessageHeaderWrite<'Address> =
+    {
+        /// `PeerAddressCopy.Written` stores its bytes at the `msg_name` that the
+        /// call read, and its length in `msg_namelen`.
+        /// `PeerAddressCopy.NotRequested` stores neither.
+        Name : PeerAddressCopy
+        /// The header that a Darwin call read, which it writes back whole, so
+        /// that a field changed since is put back: the client stores each of
+        /// these fields where it lies. Darwin puts back the structure's padding
+        /// as well, which this does not say. `None` on Linux, which writes only
+        /// what the other fields say.
+        Restored : MessageHeader<'Address> option
+        /// Whether `msg_controllen` is written 0. Darwin leaves it for a NULL
+        /// control buffer.
+        ControlLengthZeroed : bool
+        /// `msg_flags`, raw in the flavour's numbering.
+        Flags : int
+    }
+
+/// What a `recvmsg(2)` did, for a request this kernel could answer. This
+/// library has written nothing to the process's memory: the client stores what
+/// the answer says (see "What every client does" in the README).
+///
+/// Where a case holds `vectors`, it holds one array for each iovec, in order,
+/// which the client stores at the start of that iovec; an iovec the bytes did
+/// not reach has an empty one. A client that resumed the call from
+/// `PausedRecvMsgNameLength` has stored them already.
+[<RequireQualifiedAccess ; NoComparison>]
+type RecvMsgAnswer<'Address> =
+    /// The process's call returns `returned`: the count of the bytes in
+    /// `vectors`, except under Linux's `MSG_TRUNC`, where it is the datagram's
+    /// whole length however little of it the iovecs took.
+    | Received of
+        vectors : ImmutableArray<ImmutableArray<byte>> *
+        returned : int64 *
+        header : MessageHeaderWrite<'Address>
+    /// The process's call returns -1, the client sets the calling thread's errno to
+    /// `error`, and the client stores nothing.
+    | Failed of error : UnixError
+    /// The process's call returns -1, and the client sets the calling thread's errno
+    /// to `error`. The call had nevertheless received (and taken what it
+    /// received, unless it peeked), so the client stores `vectors`, and stores
+    /// `lengthOverwritten`, if there is one, in `msg_namelen`. Only Linux
+    /// answers this, for a name it cannot write.
+    | FailedAfterReceiving of
+        error : UnixError *
+        vectors : ImmutableArray<ImmutableArray<byte>> *
+        lengthOverwritten : uint32 option
+
+/// What became of a `recvmsg(2)` this kernel could answer, where "answer" may
+/// be "the calling thread sleeps".
+[<RequireQualifiedAccess ; NoComparison>]
+type RecvMsgOutcome<'Address> =
+    /// The entry point returned.
+    | Answered of RecvMsgAnswer<'Address>
+    /// The call did not return: it is a blocking `recvmsg` of a socket with
+    /// nothing to answer. The calling thread is asleep in the call. Nothing
+    /// wakes it by itself: the client calls `UnixWait.wake`, and once that has
+    /// woken the thread, the client finishes the call with
+    /// `UnixReadWrite.finishRecvMsg` or `UnixWait.finish` (see "What every
+    /// client does" in the README).
+    | WouldBlock of WakeCondition
+    /// The call was asleep, and a signal interrupted it. The thread is no
+    /// longer parked, and owes a return to user mode
+    /// (`UnixSignal.onReturnToUser`), which says whether the call fails with
+    /// `EINTR` or restarts. Only `finishRecvMsg` answers this.
+    | Interrupted
+
 /// What `write(2)` did, for a request this kernel could answer.
 [<RequireQualifiedAccess>]
 type WriteAnswer =
@@ -538,6 +613,23 @@ type internal ReceiveRefusal =
     /// back the length the cell held, `length`: more than the `int` a
     /// `PeerAddressCopy` reports a length in.
     | UnrepresentableLength of length : uint32
+    /// The `struct msghdr` of a `recvmsg(2)` has no answer at its copy.
+    | MessageBuffer of BufferRefusal
+    /// The iovec array of a `recvmsg(2)` has no answer at its copy.
+    | VectorArrayBuffer of BufferRefusal
+    /// The name, or the control buffer, of a `recvmsg(2)` has no answer.
+    | HeaderBuffer of BufferRefusal
+    /// A Darwin `struct msghdr` whose field `field` holds `value`, wider than
+    /// the field, which no Darwin header can hold.
+    | HeaderFieldWidth of field : string * value : uint64
+    /// A `recvmsg(2)` on a socket that is neither an IPv4 UDP one nor an IPv4
+    /// stream socket that is an end of a connection, whose answers are not
+    /// modelled.
+    | UnmodelledReceiveMessage of socket : SocketId * domain : SocketDomain * kind : SocketKind
+    /// As `ReadRefusal.PartialFault`, for a `recvmsg(2)`.
+    | PartialFault
+    /// As `ReadRefusal.ConnectionBecameNonBlocking`, for a `recvmsg(2)`.
+    | ConnectionBecameNonBlocking of socket : SocketId
 
 [<RequireQualifiedAccess>]
 module internal ReceiveRefusal =
@@ -549,7 +641,17 @@ module internal ReceiveRefusal =
         | ReceiveRefusal.Buffer refusal -> BufferRefusal.describe refusal
         | ReceiveRefusal.UnmodelledFlags flags ->
             let named = flags |> List.map MessageFlag.describe |> String.concat ", "
-            $"the flag word holds %s{named}, which this kernel does not model for the call: it models MSG_PEEK, MSG_DONTWAIT and MSG_NOSIGNAL, and on recvfrom(2) MSG_TRUNC."
+            $"the flag word holds %s{named}, which this kernel does not model for the call: it models MSG_PEEK, MSG_DONTWAIT and MSG_NOSIGNAL, and on recvfrom(2) MSG_TRUNC, which recvmsg(2) takes too except from a Linux connection."
+        | ReceiveRefusal.MessageBuffer refusal -> $"its struct msghdr: %s{BufferRefusal.describe refusal}"
+        | ReceiveRefusal.VectorArrayBuffer refusal -> $"its iovec array: %s{BufferRefusal.describe refusal}"
+        | ReceiveRefusal.HeaderBuffer refusal -> $"its name or control buffer: %s{BufferRefusal.describe refusal}"
+        | ReceiveRefusal.HeaderFieldWidth (field, value) ->
+            $"the header's %s{field} holds %d{value}, which is wider than Darwin's 32-bit field."
+        | ReceiveRefusal.UnmodelledReceiveMessage (socket, domain, kind) ->
+            $"the descriptor is socket %O{socket} (%O{domain}, %O{kind}). This kernel answers recvmsg(2) on an IPv4 UDP socket, and on an IPv4 stream socket that is an end of a connection."
+        | ReceiveRefusal.PartialFault -> ReadRefusal.describe ReadRefusal.PartialFault
+        | ReceiveRefusal.ConnectionBecameNonBlocking socket ->
+            ReadRefusal.describe (ReadRefusal.ConnectionBecameNonBlocking socket)
         | ReceiveRefusal.UnmeasuredCount count ->
             $"the count is %d{count}, above INT_MAX, and what recv(2) does with such a count has not been measured."
         | ReceiveRefusal.UnmodelledSocketPhase (socket, domain, kind, phase) ->
@@ -577,6 +679,13 @@ module internal ReceiveRefusal =
         | ReceiveRefusal.Interruption inner -> SyscallInterruptionRefusal.kind inner
         | ReceiveRefusal.UnmodelledReceiveFrom _ -> RefusalKind.Unmodelled
         | ReceiveRefusal.UnrepresentableLength _ -> RefusalKind.Unmodelled
+        | ReceiveRefusal.MessageBuffer inner
+        | ReceiveRefusal.VectorArrayBuffer inner
+        | ReceiveRefusal.HeaderBuffer inner -> BufferRefusal.kind inner
+        | ReceiveRefusal.HeaderFieldWidth _ -> RefusalKind.OutOfRange "header"
+        | ReceiveRefusal.UnmodelledReceiveMessage _ -> RefusalKind.Unmodelled
+        | ReceiveRefusal.PartialFault -> RefusalKind.Unmodelled
+        | ReceiveRefusal.ConnectionBecameNonBlocking _ -> RefusalKind.Unmodelled
 
 /// Why this kernel will not answer a `send(2)`, a `sendto(2)` or a
 /// `sendmsg(2)`.
@@ -1161,6 +1270,112 @@ module PausedRecvFrom =
         : UserBuffer<'Address>
         =
         paused.LengthCell
+
+/// A `recvmsg(2)` stopped where the kernel copies its `struct msghdr`:
+/// `UnixReadWrite.recvmsgWithHeader` takes it.
+[<NoEquality ; NoComparison>]
+type PausedRecvMsgHeader<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
+    private
+        {
+            Thread : 'Thread
+            Fd : int
+            Message : UserBuffer<'Address>
+            Flags : int
+            /// The system the call was made in: everything it does before this
+            /// copy is a question.
+            System : ProcessView<'Thread, 'Handler, 'Address>
+        }
+
+/// A `recvmsg(2)` stopped where the kernel copies the iovec array its header
+/// names: `PausedRecvMsgVectors.count` says how many iovecs, and
+/// `UnixReadWrite.recvmsgWithVectors` takes them.
+[<NoEquality ; NoComparison>]
+type PausedRecvMsgVectors<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
+    private
+        {
+            Paused : PausedRecvMsgHeader<'Thread, 'Handler, 'Address>
+            Header : MessageHeader<'Address>
+            Count : int
+        }
+
+[<RequireQualifiedAccess>]
+module PausedRecvMsgVectors =
+    /// How many iovecs the kernel copies, from the start of the array: what
+    /// `UnixReadWrite.recvmsgWithVectors` takes.
+    let count<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedRecvMsgVectors<'Thread, 'Handler, 'Address>)
+        : int
+        =
+        paused.Count
+
+/// Which `recvmsg(2)` a `PausedRecvMsgNameLength` is, so that its resumption
+/// knows what to ask again.
+[<RequireQualifiedAccess ; NoEquality ; NoComparison>]
+type internal PausedRecvMsgCall<'Address> =
+    /// The call as first made, with what it has copied, which receives again
+    /// from the system it was made in.
+    | Call of
+        fd : int *
+        message : UserBuffer<'Address> *
+        flags : int *
+        header : MessageHeader<'Address> *
+        vectors : ImmutableArray<IoVector<'Address>>
+    /// A call that slept and was woken, whose finishing call is made again:
+    /// its park holds what it needs.
+    | Finish
+
+/// A Linux `recvmsg(2)`, or a woken one, stopped where the kernel reads
+/// `msg_namelen` a second time, once it has received something for a name that
+/// is not NULL. The client first stores what `PausedRecvMsgNameLength.received`
+/// says, and only then reads the `msg_namelen` of the header at
+/// `PausedRecvMsgNameLength.message`, which `UnixReadWrite.recvmsgWithNameLength`
+/// takes.
+[<NoEquality ; NoComparison>]
+type PausedRecvMsgNameLength<'Thread, 'Handler, 'Address
+    when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
+    private
+        {
+            Thread : 'Thread
+            Call : PausedRecvMsgCall<'Address>
+            Message : UserBuffer<'Address>
+            Received : ImmutableArray<UserBuffer<'Address> * ImmutableArray<byte>>
+            /// The system the call, or its finishing call, was made in:
+            /// everything either does before it reads the length is a question,
+            /// which it asks again with the length.
+            System : ProcessView<'Thread, 'Handler, 'Address>
+        }
+
+[<RequireQualifiedAccess>]
+module PausedRecvMsgNameLength =
+    /// The base of each iovec the call was made with, in order, and the bytes
+    /// the call has put there, which the client stores before it reads the
+    /// length: the header may lie inside an iovec.
+    let received<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>)
+        : ImmutableArray<UserBuffer<'Address> * ImmutableArray<byte>>
+        =
+        paused.Received
+
+    /// The `struct msghdr` the call was given, exactly as it was given.
+    let message<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (paused : PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>)
+        : UserBuffer<'Address>
+        =
+        paused.Message
+
+/// Where a `recvmsg(2)` that has read its header stops next to copy from the
+/// caller's memory.
+[<RequireQualifiedAccess ; NoEquality ; NoComparison>]
+type RecvMsgCopy<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+    =
+    /// The iovec array: `UnixReadWrite.recvmsgWithVectors` takes it.
+    | Vectors of paused : PausedRecvMsgVectors<'Thread, 'Handler, 'Address>
+    /// The name's length, a second time: `UnixReadWrite.recvmsgWithNameLength`
+    /// takes it. A Linux call with no iovecs comes here without stopping for
+    /// the array.
+    | NameLength of paused : PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>
 
 /// A `pwrite(2)` stopped where the kernel copies from the caller's buffer:
 /// `UnixReadWrite.pwrite` answers it, `PausedPWrite.copyRange` says which bytes
@@ -2539,6 +2754,7 @@ module UnixReadWrite =
         (buffer : TransferBuffer<'Address>)
         (count : int)
         (call : TcpReceiveCall)
+        (message : ParkedReceiveMessage<'Address> option)
         (nonBlocking : bool)
         (socketId : SocketId)
         (connectionId : ConnectionId)
@@ -2585,6 +2801,7 @@ module UnixReadWrite =
                             Buffer = buffer
                             Count = count
                             Call = call
+                            Message = message
                         }
 
                 Ok (
@@ -3263,6 +3480,7 @@ module UnixReadWrite =
                 buffer
                 (oneCallsWorth platform count)
                 TcpReceiveCall.Read
+                None
                 nonBlocking
                 socketId
                 connectionId
@@ -3815,6 +4033,9 @@ module UnixReadWrite =
             | ParkedDatagramReceiveCall.ReceiveFrom _ ->
                 failwith
                     $"UnixReadWrite.finishRead: thread %O{thread} is asleep in a recvfrom, which finishRecvFrom finishes (this is a bug in this library)."
+            | ParkedDatagramReceiveCall.ReceiveMessage _ ->
+                failwith
+                    $"UnixReadWrite.finishRead: thread %O{thread} is asleep in a recvmsg, which finishRecvMsg finishes (this is a bug in this library)."
 
         let finished = UnixParkState.unpark thread system
 
@@ -3979,7 +4200,9 @@ module UnixReadWrite =
             (fun parked ->
                 match parked with
                 | ParkedSyscall.PipeRead parked -> Some (finishPipeRead thread parked system)
-                | ParkedSyscall.ConnectionRead parked -> Some (finishConnectionRead thread parked system)
+                | ParkedSyscall.ConnectionRead ({
+                                                    Message = None
+                                                } as parked) -> Some (finishConnectionRead thread parked system)
                 | ParkedSyscall.InotifyRead parked -> Some (finishInotifyRead thread parked system)
                 | ParkedSyscall.DatagramReceive ({
                                                      Call = ParkedDatagramReceiveCall.Read
@@ -4199,6 +4422,7 @@ module UnixReadWrite =
             (TransferBuffer.Single buffer)
             count
             call
+            None
             (description.NonBlocking || flags.DontWait)
             socketId
             connectionId
@@ -7455,9 +7679,9 @@ module UnixReadWrite =
         trySendToWithAddress copied paused
         |> Refusal.orRaise "UnixReadWrite.sendtoWithAddress" SendRefusal.kind SendRefusal.describe
 
-    /// Whether `socketId` is a socket `sendmsg` is modelled on: an IPv4 UDP
+    /// Whether `socketId` is a socket `sendmsg` and `recvmsg` are modelled on: an IPv4 UDP
     /// one, or an IPv4 stream socket that is an end of a connection.
-    let private sendsMessages<'Thread, 'Handler, 'Address
+    let private carriesMessages<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socketId : SocketId)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
@@ -7824,7 +8048,7 @@ module UnixReadWrite =
             // (Y4).
             match socketOf soFar.Fd system with
             | Error error -> answered error
-            | Ok (_, _, socketId) when not (sendsMessages socketId system) ->
+            | Ok (_, _, socketId) when not (carriesMessages socketId system) ->
                 let socket = UnixMachineState.socket socketId system.Machine
                 Error (SendRefusal.UnmodelledSendMsg (socketId, socket.Domain, socket.Kind))
             | Ok _ ->
@@ -7881,7 +8105,7 @@ module UnixReadWrite =
         | SimulatedUnixFlavour.Linux ->
             match socketOf fd system with
             | Error error -> answered error
-            | Ok (_, _, socketId) when not (sendsMessages socketId system) ->
+            | Ok (_, _, socketId) when not (carriesMessages socketId system) ->
                 let socket = UnixMachineState.socket socketId system.Machine
                 Error (SendRefusal.UnmodelledSendMsg (socketId, socket.Domain, socket.Kind))
             | Ok _ -> header ()
@@ -9036,6 +9260,1025 @@ module UnixReadWrite =
         =
         tryRecvFromWithLength length paused
         |> Refusal.orRaise "UnixReadWrite.recvfromWithLength" ReceiveRefusal.kind ReceiveRefusal.describe
+
+    /// What a `recvmsg` received, as far as its header's name and flags depend
+    /// on it.
+    [<RequireQualifiedAccess>]
+    type private MessageReceived =
+        /// Bytes, or end of file, from a connection.
+        | FromConnection
+        /// A datagram from `source`, whether or not the iovecs took all of it.
+        | Datagram of source : Ipv4Endpoint * cut : bool
+        /// Nothing: Darwin's receive of no bytes from a UDP socket holding
+        /// none.
+        | Nothing
+
+    /// What a `recvmsg` that received does next.
+    [<RequireQualifiedAccess ; NoEquality ; NoComparison>]
+    type private MessageCompletion<'Address> =
+        | Answers of RecvMsgAnswer<'Address>
+        /// Linux reads `msg_namelen` again, now that `vectors` are stored.
+        | StopsForNameLength of vectors : ImmutableArray<ImmutableArray<byte>>
+
+    /// `bytes`, gathered, as what each of `vectors`, whose lengths are cut ones,
+    /// takes of them: each filled before the next takes any.
+    let private scattered
+        (vectors : IoVector<'Address> list)
+        (bytes : ImmutableArray<byte>)
+        : ImmutableArray<ImmutableArray<byte>>
+        =
+        CopyRange.acrossVectors
+            (vectors |> List.map (fun vector -> int vector.VectorLength))
+            (CopyRange.fromStart bytes.Length)
+        |> Seq.mapFold
+            (fun taken (range : CopyRange) ->
+                ImmutableArray.Create (bytes, taken, range.ByteCount), taken + range.ByteCount
+            )
+            0
+        |> fst
+        |> ImmutableArray.CreateRange
+
+    /// What the `recvmsg` `message` describes, having received `bytes` into
+    /// `vectors` and returning `returned`, answers and writes to its header;
+    /// `lengthRead` is `msg_namelen` as a Linux call reads it once the bytes are
+    /// stored, if it has. Measured on both (`udp-msg.c`, plan section 2.17 of
+    /// docs/plans/2026-10-18-udp-data-path, and `docs/probes/tcp-recvmsg`).
+    let private completeMessage
+        (platform : SimulatedUnixPlatform)
+        (message : ParkedReceiveMessage<'Address>)
+        (vectors : IoVector<'Address> list)
+        (bytes : ImmutableArray<byte>)
+        (returned : int64)
+        (received : MessageReceived)
+        (lengthRead : uint32 option)
+        : Result<MessageCompletion<'Address>, ReceiveRefusal>
+        =
+        let header = message.Header
+        let flavour = SimulatedUnixPlatform.flavour platform
+        let vectors = scattered vectors bytes
+        let nameIsNull = header.MessageName = UserBuffer.Unmapped 0UL
+        let sourceSize = SimulatedUnixPlatform.internetSocketAddressSize
+
+        let truncated =
+            MessageFlag.number flavour MessageFlag.Truncate
+            |> Option.defaultWith (fun () ->
+                failwith $"UnixReadWrite.recvmsg: %A{flavour} has no MSG_TRUNC (this is a bug in this library)."
+            )
+
+        let answered
+            (restored : MessageHeader<'Address> option)
+            (zeroed : bool)
+            (flags : int)
+            (name : PeerAddressCopy)
+            =
+            RecvMsgAnswer.Received (
+                vectors,
+                returned,
+                {
+                    Restored = restored
+                    Name = name
+                    ControlLengthZeroed = zeroed
+                    Flags = flags
+                }
+            )
+            |> MessageCompletion.Answers
+            |> Ok
+
+        // Whether the name is NULL decides the answer.
+        if header.MessageName = UserBuffer.Addressless then
+            Error (ReceiveRefusal.HeaderBuffer BufferRefusal.AddresslessAtScreen)
+        else
+
+        match flavour with
+        | SimulatedUnixFlavour.Linux ->
+            let answered =
+                match received with
+                | MessageReceived.Datagram (_, true) -> truncated
+                | MessageReceived.Datagram (_, false)
+                | MessageReceived.FromConnection
+                | MessageReceived.Nothing -> 0
+                |> answered None true
+
+            if nameIsNull then
+                answered PeerAddressCopy.NotRequested
+            else
+
+            let failedAfter (error : UnixError) (overwritten : uint32 option) =
+                RecvMsgAnswer.FailedAfterReceiving (error, vectors, overwritten)
+                |> MessageCompletion.Answers
+                |> Ok
+
+            match lengthRead with
+            | None -> Ok (MessageCompletion.StopsForNameLength vectors)
+            | Some length when int32 length < 0 -> failedAfter UnixError.EINVAL None
+            | Some length ->
+
+            match received with
+            | MessageReceived.FromConnection
+            | MessageReceived.Nothing -> answered (PeerAddressCopy.Written (ImmutableArray.Empty, 0))
+            | MessageReceived.Datagram (source, _) ->
+
+            let copiedOut = SimulatedUnixPlatform.copyOutInternetSockaddr platform source length
+
+            if copiedOut.IsEmpty then
+                answered (PeerAddressCopy.Written (copiedOut, sourceSize))
+            else
+
+            match header.MessageName with
+            | UserBuffer.Mapped _ -> answered (PeerAddressCopy.Written (copiedOut, sourceSize))
+            | UserBuffer.Unmapped _ ->
+                // As `recvfrom`'s source: from 6.18 the length is written before
+                // the address faults.
+                match SimulatedUnixPlatform.getSockNameFaultLength platform with
+                | GetSockNameFaultLength.AlreadyReported -> failedAfter UnixError.EFAULT (Some (uint32 sourceSize))
+                | GetSockNameFaultLength.Untouched -> failedAfter UnixError.EFAULT None
+            | UserBuffer.Opaque -> Error (ReceiveRefusal.HeaderBuffer BufferRefusal.OpaqueAtTransfer)
+            | UserBuffer.Addressless -> Error (ReceiveRefusal.HeaderBuffer BufferRefusal.AddresslessAtTransfer)
+        | SimulatedUnixFlavour.Darwin ->
+            if header.MessageControl = UserBuffer.Addressless then
+                Error (ReceiveRefusal.HeaderBuffer BufferRefusal.AddresslessAtScreen)
+            // It writes both pointers back, and these do not say what they are.
+            elif
+                header.MessageControl = UserBuffer.Opaque
+                || header.MessageName = UserBuffer.Opaque
+            then
+                Error (ReceiveRefusal.HeaderBuffer BufferRefusal.OpaqueAtTransfer)
+            else
+
+            // The call's own flags come back, with `MSG_TRUNC` for a datagram
+            // cut short.
+            let flags =
+                match received with
+                | MessageReceived.Datagram (_, true) -> message.Flags ||| truncated
+                | MessageReceived.Datagram (_, false)
+                | MessageReceived.FromConnection
+                | MessageReceived.Nothing -> message.Flags
+
+            let answered =
+                answered (Some header) (header.MessageControl <> UserBuffer.Unmapped 0UL) flags
+
+            if nameIsNull then
+                answered PeerAddressCopy.NotRequested
+            else
+
+            match received with
+            | MessageReceived.FromConnection
+            | MessageReceived.Nothing -> answered (PeerAddressCopy.Written (ImmutableArray.Empty, 0))
+            | MessageReceived.Datagram _ when header.MessageNameLength = 0u ->
+                answered (PeerAddressCopy.Written (ImmutableArray.Empty, 0))
+            | MessageReceived.Datagram (source, _) ->
+
+            match header.MessageName with
+            | UserBuffer.Mapped _ ->
+                PeerAddressCopy.Written (
+                    SimulatedUnixPlatform.copyOutInternetSockaddr platform source header.MessageNameLength,
+                    sourceSize
+                )
+                |> answered
+            // A fault is ignored, and the length written back as it was read.
+            | UserBuffer.Unmapped _ when header.MessageNameLength > uint32 System.Int32.MaxValue ->
+                Error (ReceiveRefusal.UnrepresentableLength header.MessageNameLength)
+            | UserBuffer.Unmapped _ ->
+                answered (PeerAddressCopy.Written (ImmutableArray.Empty, int header.MessageNameLength))
+            | UserBuffer.Opaque -> Error (ReceiveRefusal.HeaderBuffer BufferRefusal.OpaqueAtTransfer)
+            | UserBuffer.Addressless -> Error (ReceiveRefusal.HeaderBuffer BufferRefusal.AddresslessAtTransfer)
+
+    /// The `recvmsg` `call`, made in `made` by `thread`, whose receive has left
+    /// `after`, as `completion` has it: its answer, or the call stopped for its
+    /// name's length.
+    let private messageProgress<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (call : PausedRecvMsgCall<'Address>)
+        (message : ParkedReceiveMessage<'Address>)
+        (vectors : IoVector<'Address> list)
+        (made : ProcessView<'Thread, 'Handler, 'Address>)
+        (after : ProcessView<'Thread, 'Handler, 'Address>)
+        (completion : MessageCompletion<'Address>)
+        : CallProgress<
+              PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>,
+              RecvMsgOutcome<'Address> * ProcessView<'Thread, 'Handler, 'Address>
+           >
+        =
+        match completion with
+        | MessageCompletion.Answers answer -> CallProgress.Answered (RecvMsgOutcome.Answered answer, after)
+        | MessageCompletion.StopsForNameLength stored ->
+            ({
+                Thread = thread
+                Call = call
+                Message = message.Message
+                Received =
+                    Seq.zip (vectors |> Seq.map (fun vector -> vector.VectorBase)) stored
+                    |> ImmutableArray.CreateRange
+                System = made
+            }
+            : PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>)
+            |> CallProgress.NeedsCopyIn
+
+    /// What `message`, a `recvmsg` whose receive of a UDP socket took
+    /// `taken`, does next: `None` if it sleeps.
+    let private completeDatagramMessage
+        (platform : SimulatedUnixPlatform)
+        (message : ParkedReceiveMessage<'Address>)
+        (vectors : IoVector<'Address> list)
+        (count : int)
+        (waiting : int option)
+        (lengthRead : uint32 option)
+        (taken : DatagramTaken)
+        : Result<MessageCompletion<'Address> option, ReceiveRefusal>
+        =
+        match taken with
+        | DatagramTaken.Sleeps -> Ok None
+        | DatagramTaken.Failed error -> RecvMsgAnswer.Failed error |> MessageCompletion.Answers |> Some |> Ok
+        | DatagramTaken.Zero ->
+            completeMessage platform message vectors ImmutableArray.Empty 0L MessageReceived.Nothing lengthRead
+            |> Result.map Some
+        | DatagramTaken.Datagram (bytes, returned, source) ->
+            let cut =
+                match waiting, SimulatedUnixPlatform.flavour platform with
+                | None, _ ->
+                    failwith
+                        "UnixReadWrite.recvmsg: a receive took a datagram from a socket that held none (this is a bug in this library)."
+                // Measured (`udp-msg.c` Y2): a Darwin receive of an empty
+                // datagram into no bytes says it was cut.
+                | Some 0, SimulatedUnixFlavour.Darwin -> count = 0
+                | Some waiting, _ -> waiting > count
+
+            completeMessage
+                platform
+                message
+                vectors
+                bytes
+                (int64 returned)
+                (MessageReceived.Datagram (source, cut))
+                lengthRead
+            |> Result.map Some
+
+    /// How many bytes the datagram that a receive of `socketId` would take next
+    /// holds, if there is one.
+    let private waitingDatagram<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (socketId : SocketId)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : int option
+        =
+        UnixMachineState.datagramReceiver socketId system.Machine
+        |> DatagramReceiver.receive (DatagramReceiveCall.Receive (true, false)) System.Int32.MaxValue
+        |> fst
+        |> fun answer ->
+            match answer with
+            | DatagramReceiveAnswer.Datagram (bytes, _, _) -> Some bytes.Length
+            | DatagramReceiveAnswer.Zero
+            | DatagramReceiveAnswer.Empty
+            | DatagramReceiveAnswer.Failed _ -> None
+
+    let private messageRefusal (socketId : SocketId) (refusal : DatagramReceiveRefusal) : ReceiveRefusal =
+        match refusal with
+        | DatagramReceiveRefusal.Fault -> ReceiveRefusal.DatagramFault socketId
+        | DatagramReceiveRefusal.PartialFault -> ReceiveRefusal.PartialFault
+        | DatagramReceiveRefusal.Buffer refusal -> ReceiveRefusal.Buffer refusal
+
+    /// What `message`, a `recvmsg` whose receive of a connection answered
+    /// `answer`, does next.
+    let private completeConnectionMessage
+        (platform : SimulatedUnixPlatform)
+        (message : ParkedReceiveMessage<'Address>)
+        (vectors : IoVector<'Address> list)
+        (lengthRead : uint32 option)
+        (answer : ReadAnswer)
+        : Result<MessageCompletion<'Address>, ReceiveRefusal>
+        =
+        match answer with
+        | ReadAnswer.Failed error -> RecvMsgAnswer.Failed error |> MessageCompletion.Answers |> Ok
+        | ReadAnswer.Completed bytes ->
+            let bytes = CopyOutBytes.bytes bytes
+
+            completeMessage
+                platform
+                message
+                vectors
+                bytes
+                (int64 bytes.Length)
+                MessageReceived.FromConnection
+                lengthRead
+
+    /// The receive of a `recvmsg` that has copied its header and its iovecs:
+    /// each rung of its flavour's ladder from the iovecs' lengths on.
+    let private receiveMessage<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (fd : int)
+        (message : ParkedReceiveMessage<'Address>)
+        (given : ImmutableArray<IoVector<'Address>>)
+        (lengthRead : uint32 option)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>,
+                  RecvMsgOutcome<'Address> * ProcessView<'Thread, 'Handler, 'Address>
+               >,
+              ReceiveRefusal
+           >
+        =
+        let platform = system.Machine.UnixPlatform
+        let flavour = SimulatedUnixPlatform.flavour platform
+
+        let failed (error : UnixError) =
+            Ok (CallProgress.Answered (RecvMsgOutcome.Answered (RecvMsgAnswer.Failed error), system))
+
+        match ReceiveFlags.decode flavour message.Flags with
+        | Error unmodelled -> Error (ReceiveRefusal.UnmodelledFlags unmodelled)
+        | Ok flags ->
+
+        match vectorTotal given system with
+        | Error refusal -> Error (ReceiveRefusal.Buffer refusal)
+        | Ok (Error error) -> failed error
+        | Ok (Ok total) ->
+
+        // Linux has looked the descriptor up already, and found this.
+        match socketOf fd system with
+        | Error error -> failed error
+        | Ok (descriptionId, description, socketId) ->
+
+        let socket = UnixMachineState.socket socketId system.Machine
+
+        if not (carriesMessages socketId system) then
+            Error (ReceiveRefusal.UnmodelledReceiveMessage (socketId, socket.Domain, socket.Kind))
+        else
+
+        let count = oneCallsWorth platform (uint64 total)
+        let vectors = cutVectors count given
+        let nonBlocking = description.NonBlocking || flags.DontWait
+
+        let progress =
+            messageProgress
+                thread
+                (PausedRecvMsgCall.Call (fd, message.Message, message.Flags, message.Header, given))
+                message
+                vectors
+                system
+
+        match SocketPhase.connectionEnd socket.Phase with
+        | None ->
+            takeDatagram
+                (DatagramReceiveCall.Receive (flags.Peek, flags.Truncate))
+                count
+                nonBlocking
+                (TransferBuffer.Vectors vectors)
+                socketId
+                system
+            |> Result.mapError (messageRefusal socketId)
+            |> Result.bind (fun (taken, after) ->
+                completeDatagramMessage
+                    platform
+                    message
+                    vectors
+                    count
+                    (waitingDatagram socketId system)
+                    lengthRead
+                    taken
+                |> Result.map (fun completion ->
+                    match completion with
+                    | Some completion -> progress after completion
+                    | None ->
+                        let condition, parked =
+                            parkDatagramReceive
+                                thread
+                                fd
+                                descriptionId
+                                (TransferBuffer.Vectors vectors)
+                                count
+                                (ParkedDatagramReceiveCall.ReceiveMessage (flags.Peek, flags.Truncate, message))
+                                system
+
+                        CallProgress.Answered (RecvMsgOutcome.WouldBlock condition, parked)
+                )
+            )
+        | Some _ when flags.Truncate && flavour = SimulatedUnixFlavour.Linux ->
+            // Measured (`docs/probes/tcp-recvmsg` R1): it discards the bytes.
+            Error (ReceiveRefusal.UnmodelledFlags [ MessageFlag.Truncate ])
+        | Some (connectionId, connectionEnd) ->
+            readConnection
+                thread
+                fd
+                descriptionId
+                (TransferBuffer.Vectors vectors)
+                count
+                (if flags.Peek then
+                     TcpReceiveCall.Peek
+                 else
+                     TcpReceiveCall.Receive)
+                (Some message)
+                nonBlocking
+                socketId
+                connectionId
+                connectionEnd
+                system
+            |> Result.mapError (fun refusal ->
+                match refusal with
+                | ConnectionCopyRefusal.Fault socket -> ReceiveRefusal.ConnectionFault socket
+                | ConnectionCopyRefusal.Buffer refusal -> ReceiveRefusal.Buffer refusal
+            )
+            |> Result.bind (fun (outcome, after) ->
+                match outcome with
+                | ReadOutcome.Answered answer ->
+                    completeConnectionMessage platform message vectors lengthRead answer
+                    |> Result.map (progress after)
+                | ReadOutcome.WouldBlock condition ->
+                    Ok (CallProgress.Answered (RecvMsgOutcome.WouldBlock condition, after))
+                | ReadOutcome.Interrupted ->
+                    failwith
+                        "UnixReadWrite.recvmsg: a receive that has not slept was interrupted (this is a bug in this library)."
+            )
+
+    /// `tryRecvMsg` once `Entry` has admitted its caller.
+    let private tryRecvMsgIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (fd : int)
+        (message : UserBuffer<'Address>)
+        (flags : int)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedRecvMsgHeader<'Thread, 'Handler, 'Address>,
+                  RecvMsgOutcome<'Address> * ProcessView<'Thread, 'Handler, 'Address>
+               >,
+              ReceiveRefusal
+           >
+        =
+        let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
+
+        match ReceiveFlags.decode flavour flags with
+        | Error unmodelled -> Error (ReceiveRefusal.UnmodelledFlags unmodelled)
+        | Ok _ ->
+
+        let failed (error : UnixError) =
+            Ok (CallProgress.Answered (RecvMsgOutcome.Answered (RecvMsgAnswer.Failed error), system))
+
+        let header () =
+            match message with
+            | UserBuffer.Unmapped _ -> failed UnixError.EFAULT
+            | UserBuffer.Opaque -> Error (ReceiveRefusal.MessageBuffer BufferRefusal.OpaqueAtTransfer)
+            | UserBuffer.Addressless -> Error (ReceiveRefusal.MessageBuffer BufferRefusal.AddresslessAtTransfer)
+            | UserBuffer.Mapped _ ->
+                ({
+                    Thread = thread
+                    Fd = fd
+                    Message = message
+                    Flags = flags
+                    System = system
+                }
+                : PausedRecvMsgHeader<'Thread, 'Handler, 'Address>)
+                |> CallProgress.NeedsCopyIn
+                |> Ok
+
+        match flavour with
+        // As for `sendmsg` (`udp-msg.c` Y4): Linux looks the descriptor up
+        // before it copies the header, and Darwin after it has copied the iovecs.
+        | SimulatedUnixFlavour.Linux ->
+            match socketOf fd system with
+            | Error error -> failed error
+            | Ok (_, _, socketId) when not (carriesMessages socketId system) ->
+                let socket = UnixMachineState.socket socketId system.Machine
+                Error (ReceiveRefusal.UnmodelledReceiveMessage (socketId, socket.Domain, socket.Kind))
+            | Ok _ -> header ()
+        | SimulatedUnixFlavour.Darwin -> header ()
+
+    /// `recvmsg`, with a refusal answered as the `Error` rather than raised.
+    let internal tryRecvMsg<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (message : UserBuffer<'Address>)
+        (flags : int)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedRecvMsgHeader<'Thread, 'Handler, 'Address>,
+                  RecvMsgOutcome<'Address> * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
+              ReceiveRefusal
+           >
+        =
+        Entry.call
+            "UnixReadWrite.recvmsg"
+            CallerRequirement.Running
+            caller
+            (Shape.result (Shape.progress Shape.withSystem))
+            (tryRecvMsgIn (Caller.thread caller) fd message flags)
+            system
+
+    /// `recvmsg(2)` by `caller`: receive from the socket `fd` names into the
+    /// iovecs the `struct msghdr` at `message` names, with the flag word
+    /// `flags`, raw in the flavour's numbering (`MessageFlag.number`).
+    ///
+    /// The call answers, or stops at the copy of the header, which
+    /// `recvmsgWithHeader` takes. That answers, or stops at the copy of the
+    /// iovec array, which `recvmsgWithVectors` takes.
+    ///
+    /// Then the call is `recv(2)` into the iovecs in order, each filled before
+    /// the next, or on a UDP socket `recvfrom(2)`, with the header's name as its
+    /// source: the bytes, end of file, an error, `EAGAIN`, or a sleep, which
+    /// `finishRecvMsg` finishes once woken. A Linux call that has received, for
+    /// a name that is not NULL, stops once more, at `PausedRecvMsgNameLength`,
+    /// and `recvmsgWithNameLength` takes the `msg_namelen` that the header holds
+    /// once the bytes are stored.
+    ///
+    /// `MessageHeaderWrite` says what a call that received writes to its header:
+    ///
+    /// - **The name** of a datagram's source, as `recvfrom` writes it; a
+    ///   connection writes no name, and a length of 0. A NULL name has neither
+    ///   written.
+    /// - **`msg_controllen`** of 0, since no option this kernel models attaches
+    ///   control data; but Darwin leaves it for a NULL control buffer.
+    /// - **`msg_flags`**: `MSG_TRUNC` for a datagram the iovecs could not hold,
+    ///   and on Darwin the call's own flags too.
+    ///
+    /// Before it receives, **Linux** looks the descriptor up first. A name that
+    /// is not NULL with a length negative as an `int` is `EINVAL`, more than
+    /// 1024 iovecs is `EMSGSIZE`, and none receives no bytes. **Darwin** looks
+    /// the descriptor up only once it holds the iovecs; fewer than 1 or more than
+    /// 1024 is `EMSGSIZE`, and a total above `INT_MAX` is `EINVAL`.
+    ///
+    /// A header that the client can read is taken to be one the call can write.
+    ///
+    /// Refused: a socket that is neither an IPv4 UDP one nor an IPv4 stream
+    /// socket that is an end of a connection; every flag but `MSG_PEEK`,
+    /// `MSG_DONTWAIT`, `MSG_TRUNC` and `MSG_NOSIGNAL`, with `MSG_TRUNC` on a
+    /// Linux connection; and, but for a datagram Linux takes or either peeks at
+    /// whose first iovec is `UserBuffer.Unmapped`, a receive of bytes for an
+    /// iovec that is not real storage (`UserBuffer.Mapped`). So is a Darwin call
+    /// that received with a name or a control buffer that is
+    /// `UserBuffer.Opaque`, since Darwin writes those pointers back.
+    ///
+    /// Fails loudly if `caller` is not a thread of one of the system's
+    /// processes, or is already asleep in a syscall.
+    let recvmsg<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (message : UserBuffer<'Address>)
+        (flags : int)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedRecvMsgHeader<'Thread, 'Handler, 'Address>,
+              RecvMsgOutcome<'Address> * UnixSystem<'Thread, 'Handler, 'Address>
+           >
+        =
+        tryRecvMsg caller fd message flags system
+        |> Refusal.orRaise "UnixReadWrite.recvmsg" ReceiveRefusal.kind ReceiveRefusal.describe
+
+    /// `tryRecvMsgWithHeader` before `Entry.resume` hands back the system it
+    /// answers in.
+    let private tryRecvMsgWithHeaderIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (header : MessageHeader<'Address>)
+        (paused : PausedRecvMsgHeader<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  RecvMsgCopy<'Thread, 'Handler, 'Address>,
+                  RecvMsgOutcome<'Address> * ProcessView<'Thread, 'Handler, 'Address>
+               >,
+              ReceiveRefusal
+           >
+        =
+        CallProgress.requirePaused "UnixReadWrite.recvmsgWithHeader" "UnixReadWrite.recvmsg" paused
+
+        let system = paused.System
+        let count = header.MessageVectorCount
+
+        let failed (error : UnixError) =
+            Ok (CallProgress.Answered (RecvMsgOutcome.Answered (RecvMsgAnswer.Failed error), system))
+
+        let copyVectors () =
+            match header.MessageVectors with
+            | UserBuffer.Unmapped _ -> failed UnixError.EFAULT
+            | UserBuffer.Opaque -> Error (ReceiveRefusal.VectorArrayBuffer BufferRefusal.OpaqueAtTransfer)
+            | UserBuffer.Addressless -> Error (ReceiveRefusal.VectorArrayBuffer BufferRefusal.AddresslessAtTransfer)
+            | UserBuffer.Mapped _ ->
+                RecvMsgCopy.Vectors
+                    {
+                        Paused = paused
+                        Header = header
+                        Count = int count
+                    }
+                |> CallProgress.NeedsCopyIn
+                |> Ok
+
+        match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
+        | SimulatedUnixFlavour.Linux ->
+            // Measured (`docs/probes/tcp-recvmsg` R1): the length of a NULL name
+            // is not looked at.
+            let nameLengthNegative = int32 header.MessageNameLength < 0
+
+            if nameLengthNegative && header.MessageName = UserBuffer.Addressless then
+                Error (ReceiveRefusal.HeaderBuffer BufferRefusal.AddresslessAtScreen)
+            elif nameLengthNegative && header.MessageName <> UserBuffer.Unmapped 0UL then
+                failed UnixError.EINVAL
+            elif count > 1024UL then
+                failed UnixError.EMSGSIZE
+            elif count = 0UL then
+                receiveMessage
+                    paused.Thread
+                    paused.Fd
+                    {
+                        Message = paused.Message
+                        Header = header
+                        Flags = paused.Flags
+                    }
+                    ImmutableArray.Empty
+                    None
+                    system
+                |> Result.map (fun progress ->
+                    match progress with
+                    | CallProgress.Answered answer -> CallProgress.Answered answer
+                    | CallProgress.NeedsCopyIn paused -> CallProgress.NeedsCopyIn (RecvMsgCopy.NameLength paused)
+                )
+            else
+                copyVectors ()
+        | SimulatedUnixFlavour.Darwin ->
+            let narrow =
+                [
+                    "msg_iovlen", header.MessageVectorCount
+                    "msg_controllen", header.MessageControlLength
+                ]
+                |> List.tryFind (fun (_, value) -> value > uint64 System.UInt32.MaxValue)
+
+            match narrow with
+            | Some (field, value) -> Error (ReceiveRefusal.HeaderFieldWidth (field, value))
+            | None ->
+
+            let count = int32 (uint32 count)
+
+            if count <= 0 || count > 1024 then
+                failed UnixError.EMSGSIZE
+            else
+                copyVectors ()
+
+    /// `recvmsgWithHeader`, with a refusal answered as the `Error` rather than
+    /// raised.
+    let internal tryRecvMsgWithHeader<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (header : MessageHeader<'Address>)
+        (paused : PausedRecvMsgHeader<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  RecvMsgCopy<'Thread, 'Handler, 'Address>,
+                  RecvMsgOutcome<'Address> * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
+              ReceiveRefusal
+           >
+        =
+        Entry.resume (Shape.result (Shape.progress Shape.withSystem)) (tryRecvMsgWithHeaderIn header paused)
+
+    /// The rest of the `recvmsg` `paused` stopped: `header` is the
+    /// `struct msghdr` the caller's memory held. The call answers, or stops at
+    /// its next copy. See `recvmsg`.
+    ///
+    /// Fails with `ArgumentOutOfRangeException` if, under Darwin, `header`'s `MessageVectorCount` or `MessageControlLength` is wider than the field's 32 bits.
+    let recvmsgWithHeader<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (header : MessageHeader<'Address>)
+        (paused : PausedRecvMsgHeader<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              RecvMsgCopy<'Thread, 'Handler, 'Address>,
+              RecvMsgOutcome<'Address> * UnixSystem<'Thread, 'Handler, 'Address>
+           >
+        =
+        tryRecvMsgWithHeader header paused
+        |> Refusal.orRaise "UnixReadWrite.recvmsgWithHeader" ReceiveRefusal.kind ReceiveRefusal.describe
+
+    /// `tryRecvMsgWithVectors` before `Entry.resume` hands back the system it
+    /// answers in.
+    let private tryRecvMsgWithVectorsIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (vectors : ImmutableArray<IoVector<'Address>>)
+        (paused : PausedRecvMsgVectors<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>,
+                  RecvMsgOutcome<'Address> * ProcessView<'Thread, 'Handler, 'Address>
+               >,
+              ReceiveRefusal
+           >
+        =
+        CallProgress.requirePaused "UnixReadWrite.recvmsgWithVectors" "UnixReadWrite.recvmsgWithHeader" paused
+        requireVectors "UnixReadWrite.recvmsgWithVectors" "PausedRecvMsgVectors.count" paused.Count vectors
+
+        receiveMessage
+            paused.Paused.Thread
+            paused.Paused.Fd
+            {
+                Message = paused.Paused.Message
+                Header = paused.Header
+                Flags = paused.Paused.Flags
+            }
+            vectors
+            None
+            paused.Paused.System
+
+    /// `recvmsgWithVectors`, with a refusal answered as the `Error` rather than
+    /// raised.
+    let internal tryRecvMsgWithVectors<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (vectors : ImmutableArray<IoVector<'Address>>)
+        (paused : PausedRecvMsgVectors<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>,
+                  RecvMsgOutcome<'Address> * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
+              ReceiveRefusal
+           >
+        =
+        Entry.resume (Shape.result (Shape.progress Shape.withSystem)) (tryRecvMsgWithVectorsIn vectors paused)
+
+    /// The rest of the `recvmsg` `paused` stopped: `vectors`, exactly as many as
+    /// `PausedRecvMsgVectors.count` names, are the iovec array's first iovecs.
+    /// The call answers, or, on Linux, stops for its name's length. See
+    /// `recvmsg`.
+    ///
+    /// Fails with `InvalidOperationException` if `vectors` does not hold exactly `PausedRecvMsgVectors.count` iovecs.
+    let recvmsgWithVectors<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (vectors : ImmutableArray<IoVector<'Address>>)
+        (paused : PausedRecvMsgVectors<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>,
+              RecvMsgOutcome<'Address> * UnixSystem<'Thread, 'Handler, 'Address>
+           >
+        =
+        tryRecvMsgWithVectors vectors paused
+        |> Refusal.orRaise "UnixReadWrite.recvmsgWithVectors" ReceiveRefusal.kind ReceiveRefusal.describe
+
+    /// `tryFinishRecvMsgWith`, before the call's hold on the socket is let go of.
+    let private finishRecvMsgHolding<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (lengthRead : uint32 option)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>,
+                  RecvMsgOutcome<'Address> * ProcessView<'Thread, 'Handler, 'Address>
+               >,
+              ReceiveRefusal
+           >
+        =
+        let platform = system.Machine.UnixPlatform
+
+        let vectorsOf (buffer : TransferBuffer<'Address>) : IoVector<'Address> list =
+            match buffer with
+            | TransferBuffer.Vectors vectors -> vectors
+            | TransferBuffer.Single _ ->
+                failwith
+                    $"UnixReadWrite.finishRecvMsg: thread %O{thread} is asleep in a recvmsg holding one buffer rather than iovecs (this is a bug in this library, or in a caller that assembled the state by hand)."
+
+        let answered (outcome : RecvMsgOutcome<'Address>) (after : ProcessView<'Thread, 'Handler, 'Address>) =
+            Ok (CallProgress.Answered (outcome, after))
+
+        let finishConnection (parked : ParkedConnectionRead<'Address>) (message : ParkedReceiveMessage<'Address>) =
+            let vectors = vectorsOf parked.Buffer
+
+            finishConnectionRead thread parked system
+            |> Result.mapError (fun refusal ->
+                match refusal with
+                | ReadRefusal.Buffer refusal -> ReceiveRefusal.Buffer refusal
+                | ReadRefusal.ConnectionFault socket -> ReceiveRefusal.ConnectionFault socket
+                | ReadRefusal.ConnectionBecameNonBlocking socket -> ReceiveRefusal.ConnectionBecameNonBlocking socket
+                | ReadRefusal.Interruption refusal -> ReceiveRefusal.Interruption refusal
+                | other ->
+                    failwith
+                        $"UnixReadWrite.finishRecvMsg: a connection's read was refused as %A{other}, which none is (this is a bug in this library)."
+            )
+            |> Result.bind (fun (outcome, after) ->
+                match outcome with
+                | ReadOutcome.Answered answer ->
+                    completeConnectionMessage platform message vectors lengthRead answer
+                    |> Result.map (messageProgress thread PausedRecvMsgCall.Finish message vectors system after)
+                | ReadOutcome.WouldBlock condition -> answered (RecvMsgOutcome.WouldBlock condition) after
+                | ReadOutcome.Interrupted -> answered RecvMsgOutcome.Interrupted after
+            )
+
+        let finishDatagram
+            (parked : ParkedDatagramReceive<'Address>)
+            (peek : bool)
+            (truncate : bool)
+            (message : ParkedReceiveMessage<'Address>)
+            =
+            let finished = UnixParkState.unpark thread system
+            let vectors = vectorsOf parked.Buffer
+
+            match wokenDatagramReceive "finishRecvMsg" thread parked system with
+            | Error refusal -> Error (ReceiveRefusal.Interruption refusal)
+            | Ok WokenDatagramReceive.EndedByClose ->
+                answered (RecvMsgOutcome.Answered (RecvMsgAnswer.Failed UnixError.EBADF)) finished
+            | Ok (WokenDatagramReceive.Interrupted interruption) ->
+                answered RecvMsgOutcome.Interrupted (OwedReturns.interrupt thread interruption finished)
+            | Ok (WokenDatagramReceive.SleepsAgain parkedAgain) ->
+                match parked.Socket with
+                | SleepTarget.Waiting (reader, _) when nonBlockingNow reader system ->
+                    parkedDatagramSocket "finishRecvMsg" thread reader system
+                    |> ReceiveRefusal.DatagramBecameNonBlocking
+                    |> Error
+                | _ ->
+                    answered
+                        (RecvMsgOutcome.WouldBlock (WakeCondition.ofPark parkedAgain))
+                        (Parking.parkWaiting thread parkedAgain system)
+            | Ok (WokenDatagramReceive.Completes (_, _, socketId)) ->
+                takeDatagram
+                    (DatagramReceiveCall.Receive (peek, truncate))
+                    parked.Count
+                    false
+                    parked.Buffer
+                    socketId
+                    finished
+                |> Result.mapError (messageRefusal socketId)
+                |> Result.bind (fun (taken, after) ->
+                    completeDatagramMessage
+                        platform
+                        message
+                        vectors
+                        parked.Count
+                        (waitingDatagram socketId finished)
+                        lengthRead
+                        taken
+                    |> Result.map (fun completion ->
+                        match completion with
+                        | Some completion ->
+                            messageProgress thread PausedRecvMsgCall.Finish message vectors system after completion
+                        | None ->
+                            failwith
+                                $"UnixReadWrite.finishRecvMsg: socket %O{socketId} has a datagram or an error for a receive, and the receive would sleep (this is a bug in this library)."
+                    )
+                )
+
+        UnixThreadTable.expectParked
+            "UnixReadWrite.finishRecvMsg"
+            (fun parked ->
+                match parked with
+                | ParkedSyscall.ConnectionRead ({
+                                                    Message = Some message
+                                                } as parked) -> Some (finishConnection parked message)
+                | ParkedSyscall.DatagramReceive ({
+                                                     Call = ParkedDatagramReceiveCall.ReceiveMessage (peek,
+                                                                                                      truncate,
+                                                                                                      message)
+                                                 } as parked) -> Some (finishDatagram parked peek truncate message)
+                | _ -> None
+            )
+            thread
+            system.Threads
+
+    /// `tryFinishRecvMsg` once `Entry` has admitted its caller, given the name's
+    /// length if the finishing call has read it.
+    let private tryFinishRecvMsgWith<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (lengthRead : uint32 option)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>,
+                  RecvMsgOutcome<'Address> * ProcessView<'Thread, 'Handler, 'Address>
+               >,
+              ReceiveRefusal
+           >
+        =
+        // A call stopped for its name's length is still parked.
+        let returnedIn
+            (release : ProcessView<'Thread, 'Handler, 'Address> -> ProcessView<'Thread, 'Handler, 'Address>)
+            (progress :
+                CallProgress<
+                    PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>,
+                    RecvMsgOutcome<'Address> * ProcessView<'Thread, 'Handler, 'Address>
+                 >)
+            : CallProgress<
+                  PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>,
+                  RecvMsgOutcome<'Address> * ProcessView<'Thread, 'Handler, 'Address>
+               >
+            =
+            progress
+            |> CallProgress.mapAnswered (fun (outcome, after) -> outcome, release after)
+
+        ObjectLifetime.finishReleasingParkWith
+            "UnixReadWrite.finishRecvMsg"
+            thread
+            returnedIn
+            (finishRecvMsgHolding thread lengthRead)
+            system
+
+    /// `tryFinishRecvMsg` once `Entry` has admitted its caller.
+    let internal tryFinishRecvMsgIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>,
+                  RecvMsgOutcome<'Address> * ProcessView<'Thread, 'Handler, 'Address>
+               >,
+              ReceiveRefusal
+           >
+        =
+        tryFinishRecvMsgWith thread None system
+
+    /// `finishRecvMsg`, with a refusal answered as the `Error` rather than
+    /// raised.
+    let internal tryFinishRecvMsg<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<
+              CallProgress<
+                  PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>,
+                  RecvMsgOutcome<'Address> * UnixSystem<'Thread, 'Handler, 'Address>
+               >,
+              ReceiveRefusal
+           >
+        =
+        Entry.call
+            "UnixReadWrite.finishRecvMsg"
+            CallerRequirement.Woken
+            caller
+            (Shape.result (Shape.progress Shape.withSystem))
+            (tryFinishRecvMsgIn (Caller.thread caller))
+            system
+
+    /// Finish the `recvmsg` `caller` is asleep in, once `UnixWait.wake` has
+    /// woken it. It wakes, sleeps again, and is interrupted or ended by a close
+    /// as a `recv` of the same socket is (`finishRead`), and answers as `recvmsg`
+    /// would with what it finds, into the iovecs, and by the header, that it held
+    /// while it slept. A Linux call may stop for its name's length, as `recvmsg`
+    /// does.
+    ///
+    /// Throws `InvalidOperationException` unless `caller` is a thread of one
+    /// of the system's processes, parked in a `recvmsg` and woken.
+    let finishRecvMsg<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : CallProgress<
+              PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>,
+              RecvMsgOutcome<'Address> * UnixSystem<'Thread, 'Handler, 'Address>
+           >
+        =
+        tryFinishRecvMsg caller system
+        |> Refusal.orRaise "UnixReadWrite.finishRecvMsg" ReceiveRefusal.kind ReceiveRefusal.describe
+
+    /// `tryRecvMsgWithNameLength` before `Entry.resume` hands back the system it
+    /// answers in.
+    let private tryRecvMsgWithNameLengthIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (length : uint32)
+        (paused : PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>)
+        : Result<RecvMsgOutcome<'Address> * ProcessView<'Thread, 'Handler, 'Address>, ReceiveRefusal>
+        =
+        CallProgress.requirePaused "UnixReadWrite.recvmsgWithNameLength" "UnixReadWrite.recvmsgWithVectors" paused
+
+        match paused.Call with
+        | PausedRecvMsgCall.Call (fd, message, flags, header, vectors) ->
+            receiveMessage
+                paused.Thread
+                fd
+                {
+                    Message = message
+                    Header = header
+                    Flags = flags
+                }
+                vectors
+                (Some length)
+                paused.System
+        | PausedRecvMsgCall.Finish -> tryFinishRecvMsgWith paused.Thread (Some length) paused.System
+        |> Result.map (fun progress ->
+            match progress with
+            | CallProgress.Answered answer -> answer
+            | CallProgress.NeedsCopyIn _ ->
+                failwith
+                    "UnixReadWrite.recvmsgWithNameLength: the call stopped for its name's length again, given what it is (this is a bug in this library)."
+        )
+
+    /// `recvmsgWithNameLength`, with a refusal answered as the `Error` rather
+    /// than raised.
+    let internal tryRecvMsgWithNameLength<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (length : uint32)
+        (paused : PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>)
+        : Result<RecvMsgOutcome<'Address> * UnixSystem<'Thread, 'Handler, 'Address>, ReceiveRefusal>
+        =
+        Entry.resume (Shape.result Shape.withSystem) (tryRecvMsgWithNameLengthIn length paused)
+
+    /// The rest of the `recvmsg` `paused` stopped: `length` is the `msg_namelen`
+    /// that the header at `PausedRecvMsgNameLength.message` holds, once the
+    /// client has stored `PausedRecvMsgNameLength.received`. See `recvmsg`.
+    let recvmsgWithNameLength<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (length : uint32)
+        (paused : PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>)
+        : RecvMsgOutcome<'Address> * UnixSystem<'Thread, 'Handler, 'Address>
+        =
+        tryRecvMsgWithNameLength length paused
+        |> Refusal.orRaise "UnixReadWrite.recvmsgWithNameLength" ReceiveRefusal.kind ReceiveRefusal.describe
 
     /// The `pwrite` or `pwritev` through `fd` at `offset` that `admission`, made
     /// against `system`, admitted: its answer, or the call stopped at its copy.

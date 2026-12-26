@@ -988,11 +988,11 @@ type UnixSystemDefect<'Thread, 'Address> =
     | StaleDatagramPortIndex
     /// A thread is asleep in a receive on a UDP socket through the open file
     /// description `description`, which names something other than a UDP
-    /// socket, or, for a `recvfrom`, other than an IPv4 one.
+    /// socket, or, for a `recvfrom` or a `recvmsg`, other than an IPv4 one.
     | ParkedDatagramReceiveOnNonDatagramSocket of thread : Caller<'Thread> * description : OpenFileDescriptionId
     /// A thread is asleep in a receive on a UDP socket of `count` bytes, which
-    /// no receive that sleeps asks for: only a Linux `recv` or `recvfrom`
-    /// sleeps asking for nothing.
+    /// no receive that sleeps asks for: only a Linux `recv`, `recvfrom` or
+    /// `recvmsg` sleeps asking for nothing.
     | ParkedDatagramReceiveCount of thread : Caller<'Thread> * count : int
     /// The machine records that an arrival at the UDP socket `socket` chose
     /// the receive parked at `ordinal` to wake
@@ -1018,7 +1018,7 @@ type UnixSystemDefect<'Thread, 'Address> =
     | MacOsProductVersionOnLinux of version : MacOsProductVersion
     /// A thread is asleep in a call holding `buffer`, which a call of its kind
     /// does not take: iovecs for a `send`, `recv` or `recvfrom`, or one buffer
-    /// for a `sendmsg`.
+    /// for a `sendmsg` or `recvmsg`.
     | ParkedBufferKind of thread : Caller<'Thread> * buffer : TransferBuffer<'Address>
 
 [<RequireQualifiedAccess>]
@@ -4378,14 +4378,15 @@ module UnixSystem =
                 | Some (ParkedSyscall.DatagramReceive receive) ->
                     let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
 
-                    // Only a Linux `recv` or `recvfrom` sleeps asking for
+                    // Only a Linux `recv`, `recvfrom` or `recvmsg` sleeps asking for
                     // nothing: a `read` of nothing answers 0, as does every
                     // Darwin receive of nothing.
                     let count =
                         match flavour, receive.Call with
                         | _, _ when receive.Count > 0 -> []
                         | SimulatedUnixFlavour.Linux, ParkedDatagramReceiveCall.Receive _
-                        | SimulatedUnixFlavour.Linux, ParkedDatagramReceiveCall.ReceiveFrom _ when receive.Count = 0 ->
+                        | SimulatedUnixFlavour.Linux, ParkedDatagramReceiveCall.ReceiveFrom _
+                        | SimulatedUnixFlavour.Linux, ParkedDatagramReceiveCall.ReceiveMessage _ when receive.Count = 0 ->
                             []
                         | _ -> [ UnixSystemDefect.ParkedDatagramReceiveCount (caller thread, receive.Count) ]
 
@@ -4415,7 +4416,9 @@ module UnixSystem =
                                     |> Option.filter SocketTable.receivesDatagrams
                                     |> Option.filter (fun socket ->
                                         match receive.Call with
-                                        | ParkedDatagramReceiveCall.ReceiveFrom _ -> socket.Domain = SocketDomain.Inet
+                                        | ParkedDatagramReceiveCall.ReceiveFrom _
+                                        | ParkedDatagramReceiveCall.ReceiveMessage _ ->
+                                            socket.Domain = SocketDomain.Inet
                                         | ParkedDatagramReceiveCall.Read
                                         | ParkedDatagramReceiveCall.Receive _ -> true
                                     )
@@ -4445,6 +4448,7 @@ module UnixSystem =
                         | ParkedDatagramReceiveCall.Read -> None
                         | ParkedDatagramReceiveCall.Receive _
                         | ParkedDatagramReceiveCall.ReceiveFrom _ -> Some HeldBuffer.One
+                        | ParkedDatagramReceiveCall.ReceiveMessage _ -> Some HeldBuffer.Iovecs
                         |> fun takes -> heldBuffer thread receive.Count takes receive.Buffer
 
                     count @ lengthRead @ buffer @ target
@@ -4466,10 +4470,11 @@ module UnixSystem =
                             ]
 
                     let buffer =
-                        match read.Call with
-                        | TcpReceiveCall.Read -> None
-                        | TcpReceiveCall.Receive
-                        | TcpReceiveCall.Peek -> Some HeldBuffer.One
+                        match read.Call, read.Message with
+                        | _, Some _ -> Some HeldBuffer.Iovecs
+                        | TcpReceiveCall.Read, None -> None
+                        | TcpReceiveCall.Receive, None
+                        | TcpReceiveCall.Peek, None -> Some HeldBuffer.One
                         |> fun takes -> heldBuffer thread read.Count takes read.Buffer
 
                     progress @ buffer @ connectionTarget thread read.Socket

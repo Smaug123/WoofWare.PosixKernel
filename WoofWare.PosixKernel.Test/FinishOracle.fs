@@ -94,6 +94,29 @@ module internal FinishOracle =
 
             Some stop, ParkedCall.resumeRecvFrom paused
 
+    /// A woken `recvmsg`'s progress as a value to compare: what it had stored
+    /// when it stopped for its name's length, if it did, and what it came to once
+    /// resumed with the length `ParkedCall.resumeRecvMsg` gives, or that
+    /// resumption's refusal.
+    let private recvMsgSeen<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (progress :
+            CallProgress<
+                PausedRecvMsgNameLength<'Thread, 'Handler, unit>,
+                RecvMsgOutcome<unit> * UnixSystem<'Thread, 'Handler, unit>
+             >)
+        : (UserBuffer<unit> * byte list) list option *
+          Result<RecvMsgOutcome<unit> * UnixSystem<'Thread, 'Handler, unit>, string>
+        =
+        match progress with
+        | CallProgress.Answered answer -> None, Ok answer
+        | CallProgress.NeedsCopyIn paused ->
+            let stored =
+                PausedRecvMsgNameLength.received paused
+                |> Seq.map (fun (at, bytes) -> at, List.ofSeq bytes)
+                |> List.ofSeq
+
+            Some stored, ParkedCall.resumeRecvMsg paused
+
     /// The system a finish left the caller's process in, if the process
     /// carries on.
     let private systemOf<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
@@ -108,13 +131,18 @@ module internal FinishOracle =
         | FinishedCall.KqueuePoll (_, system)
         | FinishedCall.Accept (_, system)
         | FinishedCall.PipeRead (_, system)
-        | FinishedCall.ConnectionRead (_, system)
+        | FinishedCall.ConnectionRead (FinishedConnectionRead.Read (_, system))
         | FinishedCall.SigSuspend (_, system)
         | FinishedCall.InotifyRead (_, system)
         | FinishedCall.DatagramReceive (FinishedDatagramReceive.Read (_, system))
         | FinishedCall.Futex (_, system) -> Some system
         | FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvFrom progress) ->
             match recvFromSeen progress with
+            | _, Ok (_, system) -> Some system
+            | _, Error _ -> None
+        | FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvMsg progress)
+        | FinishedCall.ConnectionRead (FinishedConnectionRead.RecvMsg progress) ->
+            match recvMsgSeen progress with
             | _, Ok (_, system) -> Some system
             | _, Error _ -> None
         | FinishedCall.PipeWrite _
@@ -224,14 +252,12 @@ module internal FinishOracle =
                 outcome
         | Error _ -> "NeedsCopyIn refused"
 
-    /// Where a `recvfrom`'s progress, as `recvFromSeen` sees it, differs from
-    /// the family's.
-    let private sameRecvFrom<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (stop : RecvFromStop option, outcome : Result<RecvFromOutcome * UnixSystem<'Thread, 'Handler, unit>, string>)
-        (
-            familyStop : RecvFromStop option,
-            familyOutcome : Result<RecvFromOutcome * UnixSystem<'Thread, 'Handler, unit>, string>
-        )
+    /// Where the progress of a receive that may stop for a length, as
+    /// `recvFromSeen` or `recvMsgSeen` sees it, differs from the family's.
+    let private sameResumed<'Stop, 'Outcome, 'Thread, 'Handler
+        when 'Stop : equality and 'Outcome : equality and 'Thread : comparison and 'Handler : equality>
+        (stop : 'Stop option, outcome : Result<'Outcome * UnixSystem<'Thread, 'Handler, unit>, string>)
+        (familyStop : 'Stop option, familyOutcome : Result<'Outcome * UnixSystem<'Thread, 'Handler, unit>, string>)
         : string option
         =
         if stop <> familyStop then
@@ -242,11 +268,11 @@ module internal FinishOracle =
             | Error refusal, Error familyRefusal when refusal = familyRefusal -> None
             | _ -> Some $"came to %A{outcome} once resumed, where the family's function came to %A{familyOutcome}"
 
-    /// What a woken `recvfrom` came to, as a label: "NeedsCopyIn" first where
-    /// it stopped for its length cell, then the case of its outcome; or
+    /// What such a receive came to, as a label: "NeedsCopyIn" first where it
+    /// stopped for the length, then the case of its outcome; or
     /// "NeedsCopyIn refused" for a resumption refused.
-    let private recvFromLabel<'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
-        (stop : RecvFromStop option, outcome : Result<RecvFromOutcome * UnixSystem<'Thread, 'Handler, unit>, string>)
+    let private resumedLabel<'Stop, 'Outcome, 'Thread, 'Handler when 'Thread : comparison and 'Handler : equality>
+        (stop : 'Stop option, outcome : Result<'Outcome * UnixSystem<'Thread, 'Handler, unit>, string>)
         : string
         =
         match outcome with
@@ -411,6 +437,27 @@ module internal FinishOracle =
                     (UnixReadWrite.tryFinishRead caller system)
                     sameOutcome
                     (fst >> UnionCaseName.ofValue)
+            | ParkedSyscall.ConnectionRead {
+                                               Message = Some _
+                                           } ->
+                held
+                    caller
+                    kind
+                    finished
+                    (fun finished ->
+                        match finished with
+                        | FinishedCall.ConnectionRead (FinishedConnectionRead.RecvMsg progress) ->
+                            Some (recvMsgSeen progress)
+                        | _ -> None
+                    )
+                    (fun refusal ->
+                        match refusal with
+                        | FinishRefusal.Receive refusal -> Some refusal
+                        | _ -> None
+                    )
+                    (UnixReadWrite.tryFinishRecvMsg caller system |> Result.map recvMsgSeen)
+                    sameResumed
+                    resumedLabel
             | ParkedSyscall.ConnectionRead _ ->
                 held
                     caller
@@ -418,7 +465,8 @@ module internal FinishOracle =
                     finished
                     (fun finished ->
                         match finished with
-                        | FinishedCall.ConnectionRead (outcome, system) -> Some (outcome, system)
+                        | FinishedCall.ConnectionRead (FinishedConnectionRead.Read (outcome, system)) ->
+                            Some (outcome, system)
                         | _ -> None
                     )
                     (fun refusal ->
@@ -609,8 +657,27 @@ module internal FinishOracle =
                             | _ -> None
                         )
                         (UnixReadWrite.tryFinishRecvFrom caller system |> Result.map recvFromSeen)
-                        sameRecvFrom
-                        recvFromLabel
+                        sameResumed
+                        resumedLabel
+                | ParkedDatagramReceiveCall.ReceiveMessage _ ->
+                    held
+                        caller
+                        kind
+                        finished
+                        (fun finished ->
+                            match finished with
+                            | FinishedCall.DatagramReceive (FinishedDatagramReceive.RecvMsg progress) ->
+                                Some (recvMsgSeen progress)
+                            | _ -> None
+                        )
+                        (fun refusal ->
+                            match refusal with
+                            | FinishRefusal.Receive refusal -> Some refusal
+                            | _ -> None
+                        )
+                        (UnixReadWrite.tryFinishRecvMsg caller system |> Result.map recvMsgSeen)
+                        sameResumed
+                        resumedLabel
             | ParkedSyscall.Sleep _
             | ParkedSyscall.FifoOpen _
             | ParkedSyscall.Select _

@@ -7,8 +7,8 @@ namespace WoofWare.PosixKernel
 ///
 /// The client decodes the structure by its platform's layout, which this
 /// kernel does not check: a field read from the wrong offset is a field this
-/// kernel takes at its word. `msg_flags` is not here, since neither call reads
-/// it.
+/// kernel takes at its word. `msg_flags` is not here, since neither call uses
+/// what it holds.
 type MessageHeader<'Address> =
     {
         /// `msg_name`. A NULL one is `UserBuffer.Unmapped 0UL`.
@@ -35,3 +35,28 @@ type IoVector<'Address> =
         /// `iov_len`, a `size_t`.
         VectorLength : uint64
     }
+
+/// What a sleeping `recvmsg(2)` keeps of its arguments beside its iovecs: what
+/// it needs to write its header once it receives something.
+///
+/// Its representation is internal, so a later version may change what it holds
+/// without breaking a client; a client builds none.
+type ParkedReceiveMessage<'Address> =
+    internal
+        {
+            /// The `struct msghdr`, as the call was given it.
+            Message : UserBuffer<'Address>
+            /// What the call read there before it slept.
+            Header : MessageHeader<'Address>
+            /// The call's flag word, raw.
+            Flags : int
+        }
+
+[<RequireQualifiedAccess>]
+module ParkedReceiveMessage =
+    /// The `struct msghdr` the call was given, exactly as it was given.
+    let message<'Address> (parked : ParkedReceiveMessage<'Address>) : UserBuffer<'Address> = parked.Message
+
+    /// The `msg_name` that the call read there before it slept, which is where
+    /// it writes its source, whatever the header holds by then.
+    let name<'Address> (parked : ParkedReceiveMessage<'Address>) : UserBuffer<'Address> = parked.Header.MessageName
