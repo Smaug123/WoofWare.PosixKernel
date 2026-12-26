@@ -284,10 +284,10 @@ module TestDispositionBeforeReturn =
                     | _ -> false
                 )
         | SimulatedUnixFlavour.Linux, "epoll" ->
-            // A listener with nothing queued, edge-triggered, where the probe's
-            // was an empty pipe, level-triggered, neither of which this library
-            // models under epoll: neither is ready, and the signal ends the
-            // wait alike.
+            // A listener with nothing queued, where the probe registered an
+            // empty pipe, a registration this library refuses
+            // (`EpollCtlRefusal.PipeTarget`): neither is ready, and the signal
+            // ends the wait alike.
             let listener, system = KeventWorld.listenerAt port system
 
             let epoll, system =
@@ -302,7 +302,7 @@ module TestDispositionBeforeReturn =
                         epoll
                         1
                         listener
-                        (EpollEventArgument.Readable (EpollEvents.In ||| EpollEvents.EdgeTriggered, 7UL))
+                        (EpollEventArgument.Readable (EpollEvents.In, 7UL))
                         system
                 with
                 | Ok (EpollCtlAnswer.Changed, system) -> system

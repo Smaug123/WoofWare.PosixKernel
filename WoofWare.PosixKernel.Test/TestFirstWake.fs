@@ -470,8 +470,6 @@ module TestFirstWake =
 
             match flavour with
             | SimulatedUnixFlavour.Linux ->
-                // Edge-triggered, where the probe's was level-triggered, which
-                // this library does not model: see `divergent`.
                 let epoll, system =
                     match UnixPoll.tryEpollCreate1 (leader system) 0 system with
                     | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
@@ -484,7 +482,7 @@ module TestFirstWake =
                             epoll
                             1
                             client
-                            (EpollEventArgument.Readable (EpollEvents.In ||| EpollEvents.EdgeTriggered, 7UL))
+                            (EpollEventArgument.Readable (EpollEvents.In, 7UL))
                             system
                     with
                     | Ok (EpollCtlAnswer.Changed, system) -> system
@@ -649,10 +647,6 @@ module TestFirstWake =
     /// saw.
     let private divergent (row : Row) : string option =
         match row.Flavour, row.Call, row.Sleepers, row.First, row.Second with
-        // The probe's epoll_wait was level-triggered, which this library does
-        // not model; edge-triggered, the event the first sleeper took is not
-        // there for the other.
-        | SimulatedUnixFlavour.Linux, "events", 2, _, _ -> Some (row.Answer.Replace ("other=1", "other=asleep"))
         // Darwin's woken accepter fails with EINTR, and the connection whose
         // wake it took stays queued with the other accepter asleep; this
         // library wakes a sleeper from the state alone, so it would wake the
