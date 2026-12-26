@@ -1312,7 +1312,7 @@ module PausedRecvMsgVectors =
 
 /// Which `recvmsg(2)` a `PausedRecvMsgNameLength` is, so that its resumption
 /// knows what to ask again.
-[<RequireQualifiedAccess>]
+[<RequireQualifiedAccess ; NoEquality ; NoComparison>]
 type internal PausedRecvMsgCall<'Address> =
     /// The call as first made, with what it has copied, which receives again
     /// from the system it was made in.
