@@ -237,11 +237,9 @@ type ParkedAccept<'Address> =
         /// Whether the call's flags carried Linux's `SOCK_CLOEXEC`, so that the
         /// descriptor it makes has `FD_CLOEXEC`. Never under Darwin.
         NewSocketCloseOnExec : bool
-        /// The instant, in nanoseconds since boot, at which the call gives up
-        /// and fails with `EAGAIN`, from the listener's `SO_RCVTIMEO` as the
-        /// call was made; or `None` if it waits for ever, as every Darwin
-        /// accept does.
-        Deadline : int64 option
+        /// When the call gives up and fails with `EAGAIN`, from the listener's
+        /// `SO_RCVTIMEO` as the call was made: never, for a Darwin accept.
+        Deadline : SocketDeadline
     }
 
 /// One thread's in-flight blocking `read(2)` or `readv(2)` of a pipe that held
@@ -327,11 +325,10 @@ type ParkedConnectionRead<'Address> =
         Call : TcpReceiveCall
         /// The rest of a `recvmsg`, and `None` for any other call.
         Message : ParkedReceiveMessage<'Address> option
-        /// The instant, in nanoseconds since boot, at which the call gives up
-        /// and fails with `EAGAIN`, or `None` if it waits for ever: from the
-        /// socket's `SO_RCVTIMEO` as the call was made, under Linux, and under
-        /// Darwin as it last went to sleep.
-        Deadline : int64 option
+        /// When the call gives up and fails with `EAGAIN`: from the socket's
+        /// `SO_RCVTIMEO` as the call was made, under Linux, and under Darwin as
+        /// it last went to sleep.
+        Deadline : SocketDeadline
     }
 
 /// One thread's in-flight blocking `write(2)`, `writev(2)`, `send(2)` or
@@ -566,7 +563,7 @@ type ParkedDatagramReceive<'Address> =
             Count : int
             Call : ParkedDatagramReceiveCall<'Address>
             /// When the call gives up, as `ParkedConnectionRead.Deadline`.
-            Deadline : int64 option
+            Deadline : SocketDeadline
         }
 
 [<RequireQualifiedAccess>]

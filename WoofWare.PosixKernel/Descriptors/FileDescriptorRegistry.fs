@@ -230,23 +230,41 @@ type SocketTimeout =
     /// and few enough to count in nanoseconds in an `int64`.
     | After of microseconds : int64
 
+/// When a call asleep on a socket gives up.
 [<RequireQualifiedAccess>]
-module internal SocketTimeout =
-    /// The instant, in nanoseconds since boot, at which a sleep begun at `now`
-    /// under `timeout` gives up, if it ever does. One that lies past the last
-    /// instant the clock can represent is that instant.
-    let deadline (now : int64) (timeout : SocketTimeout) : int64 option =
+type SocketDeadline =
+    /// Never: the socket had no timeout.
+    | Never
+    /// At this instant, in nanoseconds since boot.
+    | At of nanosecondsSinceBoot : int64
+    /// The socket had a timeout, but it ends past the last instant the clock can
+    /// represent (`Int64.MaxValue` nanoseconds since boot), so it never passes,
+    /// and `UnixWait.deadlines` holds no deadline for it. It is a call with a
+    /// timeout all the same: under Linux, a signal whose handler was installed
+    /// with `SA_RESTART` still ends it with `EINTR`.
+    | BeyondClock
+
+[<RequireQualifiedAccess>]
+module internal SocketDeadline =
+    /// The instant at which the call gives up, if the clock ever reaches it.
+    let instant (deadline : SocketDeadline) : int64 option =
+        match deadline with
+        | SocketDeadline.At instant -> Some instant
+        | SocketDeadline.Never
+        | SocketDeadline.BeyondClock -> None
+
+    /// When a sleep begun at `now`, in nanoseconds since boot, under `timeout`
+    /// gives up.
+    let ofTimeout (now : int64) (timeout : SocketTimeout) : SocketDeadline =
         match timeout with
-        | SocketTimeout.Unlimited -> None
+        | SocketTimeout.Unlimited -> SocketDeadline.Never
         | SocketTimeout.After microseconds ->
             let nanoseconds = Checked.(*) microseconds 1000L
 
-            Some (
-                if now > System.Int64.MaxValue - nanoseconds then
-                    System.Int64.MaxValue
-                else
-                    now + nanoseconds
-            )
+            if now > System.Int64.MaxValue - nanoseconds then
+                SocketDeadline.BeyondClock
+            else
+                SocketDeadline.At (now + nanoseconds)
 
 /// Socket options that `setsockopt(2)` sets and `getsockopt(2)` reads. The
 /// socket keeps `SO_REUSEADDR` in `SocketDescription.ReuseAddress` and

@@ -502,7 +502,7 @@ module TestCredentialThreadsMeasured =
                     DeclaredLength = (Some 16u)
                     NewSocketNonBlocking = false
                     NewSocketCloseOnExec = false
-                    Deadline = None
+                    Deadline = SocketDeadline.Never
                 }
         | "nanosleep" ->
             ParkedSyscall.Sleep

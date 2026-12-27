@@ -211,6 +211,29 @@ module TestSocketTimeout =
             taken longest 854_000L |> shouldEqual true
             taken longest 855_000L |> shouldEqual false
 
+    /// Only a copy-out of a timeout Linux would round to its tick is refused: a
+    /// read that copies nothing answers as it does for any other.
+    [<Test>]
+    let ``a Linux timeout read back into nothing is not refused`` () : unit =
+        let socket, system =
+            NewSocket.create
+                SocketDomain.Inet
+                SocketKind.Stream
+                SocketProtocol.Tcp
+                (systemOn SimulatedUnixFlavour.Linux)
+
+        let system = ReceiveTimeout.set 1 socket system
+
+        match get socket (UserBuffer.Mapped ()) 0u system with
+        | Ok (GetSockOptAnswer.Reported (OptionValue.Copied copied)) -> copied.Length |> shouldEqual 0
+        | other -> failwith $"%A{other}"
+
+        get socket (UserBuffer.Unmapped 8UL) 16u system
+        |> shouldEqual (Ok (GetSockOptAnswer.Failed (UnixError.EFAULT, None)))
+
+        get socket (UserBuffer.Mapped ()) 1u system
+        |> shouldEqual (Error (SocketOptionRefusal.TimeoutReadBack (SocketId 0L, 1000L)))
+
     [<TestCaseSource(nameof flavours)>]
     let ``every measured length and address answers as the kernel did, on every socket``
         (flavour : SimulatedUnixFlavour)
@@ -1137,16 +1160,51 @@ module TestSocketTimeout =
         | [] -> ()
         | missing -> failwith $"the property never reached %A{missing}; it reached %A{coverage.Reached |> List.sort}"
 
-    /// A timeout whose end lies past the last instant the clock can hold ends
-    /// there, and a Linux call with one is still a call with a timeout.
-    [<Test>]
-    let ``a timeout past the end of the clock saturates`` () : unit =
-        SocketTimeout.deadline 5L (SocketTimeout.After 2L) |> shouldEqual (Some 2005L)
-        SocketTimeout.deadline 5L SocketTimeout.Unlimited |> shouldEqual None
+    /// A timeout that ends past the last instant the clock can represent never
+    /// passes, and a Linux call with one is still a call with a timeout, which a
+    /// signal ends under `SA_RESTART`.
+    [<TestCaseSource(nameof flavours)>]
+    let ``a timeout past the end of the clock never passes`` (flavour : SimulatedUnixFlavour) : unit =
+        for call in [ "recv" ; "accept" ] do
+            for left in [ 0L ; 1L ; 999_999_999L ; 1_000_000_000L ] do
+                let system = systemOn flavour |> installed true
 
-        let longest = SocketTimeout.After (Int64.MaxValue / 1000L)
+                let fd, system =
+                    if call = "accept" then
+                        KeventWorld.listenerAt port system
+                    else
+                        let receiver, _, system = udpPair system
+                        receiver, system
 
-        SocketTimeout.deadline 0L longest
-        |> shouldEqual (Some (Int64.MaxValue / 1000L * 1000L))
+                let system =
+                    ReceiveTimeout.set 1000 fd system
+                    |> fun system ->
+                        UnixSystem.advanceClock (Int64.MaxValue - left - UnixSystem.nanosecondsSinceBoot system) system
 
-        SocketTimeout.deadline 1000L longest |> shouldEqual (Some Int64.MaxValue)
+                match callNamed call 1 fd system with
+                | Sleeps system ->
+                    let ignored = flavour = SimulatedUnixFlavour.Darwin && call = "accept"
+
+                    UnixWait.deadlines system
+                    |> shouldEqual (
+                        if left = 1_000_000_000L && not ignored then
+                            [ Int64.MaxValue ]
+                        else
+                            []
+                    )
+
+                    let system = system |> signal 1 |> UnixWait.wake |> snd
+
+                    match finish 1 system with
+                    | Interrupted system ->
+                        match Interruptions.handled (Callers.thread 1 system) system with
+                        | Ok (ended, _) ->
+                            ended
+                            |> shouldEqual (
+                                match flavour with
+                                | SimulatedUnixFlavour.Linux -> InterruptedCall.FailsWithEintr
+                                | SimulatedUnixFlavour.Darwin -> InterruptedCall.Restarts
+                            )
+                        | Error refusal -> failwith $"%A{refusal}"
+                    | other -> failwith $"%O{flavour} %s{call}, %d{left} ns left: %A{other}"
+                | other -> failwith $"%O{flavour} %s{call}, %d{left} ns left: %A{other}"

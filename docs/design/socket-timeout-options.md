@@ -38,7 +38,7 @@ Which wins when a timeout, and data, room or a signal, have both come before the
 
 ### Option A (recommended): a deadline in each socket park's own record
 
-`ParkedAccept`, `ParkedConnectionRead`, `ParkedConnectionWrite`, `ParkedSendFile` and `ParkedDatagramReceive` each gain a `Deadline : int64 option`, as `ParkedPoll`, `ParkedEpollWait` and the futex and sleep parks have. `WakeCondition.ofPark` adds `DeadlinePassed`, and `SyscallInterruption.ruleOf` reads it for Linux's `EINTR`.
+`ParkedAccept`, `ParkedConnectionRead`, `ParkedConnectionWrite`, `ParkedSendFile` and `ParkedDatagramReceive` each gain a `Deadline`, as `ParkedPoll`, `ParkedEpollWait` and the futex and sleep parks have. `WakeCondition.ofPark` adds `DeadlinePassed`, and `SyscallInterruption.ruleOf` reads it for Linux's `EINTR`.
 
 - The same shape as every other park with a timeout, so nothing that reads deadlines changes.
 - Breaks clients that build those public records. PawPrint's tests build one.

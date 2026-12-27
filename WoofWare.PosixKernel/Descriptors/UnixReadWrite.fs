@@ -2745,9 +2745,9 @@ module UnixReadWrite =
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socketId : SocketId)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
-        : int64 option
+        : SocketDeadline
         =
-        SocketTimeout.deadline
+        SocketDeadline.ofTimeout
             system.Scheduling.NanosecondsSinceBoot
             (UnixMachineState.socket socketId system.Machine).Options.ReceiveTimeout
 
@@ -2761,9 +2761,9 @@ module UnixReadWrite =
     let private nextReceiveDeadline<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (socketId : SocketId)
-        (deadline : int64 option)
+        (deadline : SocketDeadline)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
-        : int64 option
+        : SocketDeadline
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
         | SimulatedUnixFlavour.Linux -> deadline
@@ -2781,12 +2781,12 @@ module UnixReadWrite =
     let private receiveWokenByDeadline<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
-        (deadline : int64 option)
+        (deadline : SocketDeadline)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : Result<bool, SyscallInterruptionRefusal>
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform, deadline with
-        | SimulatedUnixFlavour.Darwin, Some deadline ->
+        | SimulatedUnixFlavour.Darwin, SocketDeadline.At deadline ->
             let fired = SyscallInterruption.wokenBy thread system
 
             if not (Set.contains (WakePrimitive.DeadlinePassed deadline) fired) then
@@ -2795,7 +2795,7 @@ module UnixReadWrite =
                 Ok true
             else
                 Error SyscallInterruptionRefusal.DeadlineBesideWake
-        | SimulatedUnixFlavour.Darwin, None
+        | SimulatedUnixFlavour.Darwin, (SocketDeadline.Never | SocketDeadline.BeyondClock)
         | SimulatedUnixFlavour.Linux, _ -> Ok false
 
     /// Whether a woken receive that was to give up at `deadline`, and has found
@@ -2806,12 +2806,12 @@ module UnixReadWrite =
     /// beats a signal. Under Darwin only `receiveWokenByDeadline` ends one.
     let private receiveTimedOut<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
-        (deadline : int64 option)
+        (deadline : SocketDeadline)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : bool
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
-        | SimulatedUnixFlavour.Linux -> WakeCondition.deadlinePassed deadline system.Scheduling
+        | SimulatedUnixFlavour.Linux -> WakeCondition.deadlinePassed (SocketDeadline.instant deadline) system.Scheduling
         | SimulatedUnixFlavour.Darwin -> false
 
     /// `call`, made by `thread` through the descriptor `fd` and the description

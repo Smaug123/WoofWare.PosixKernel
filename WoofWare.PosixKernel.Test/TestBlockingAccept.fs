@@ -224,7 +224,7 @@ module TestBlockingAccept =
                                         DeclaredLength = declaredLength
                                         NewSocketNonBlocking = false
                                         NewSocketCloseOnExec = false
-                                        Deadline = None
+                                        Deadline = SocketDeadline.Never
                                     }
                             Ordinal = (Kernel.machine system).NextParkOrdinal
                             State = ParkState.Asleep
@@ -635,7 +635,7 @@ module TestBlockingAccept =
                                 DeclaredLength = (Some 16u)
                                 NewSocketNonBlocking = false
                                 NewSocketCloseOnExec = false
-                                Deadline = None
+                                Deadline = SocketDeadline.Never
                             })
                         system
                 )
@@ -2089,7 +2089,7 @@ module TestBlockingAccept =
                         DeclaredLength = (Some 16u)
                         NewSocketNonBlocking = false
                         NewSocketCloseOnExec = false
-                        Deadline = None
+                        Deadline = SocketDeadline.Never
                     })
                 system
 
@@ -2114,7 +2114,7 @@ module TestBlockingAccept =
                     DeclaredLength = (Some 16u)
                     NewSocketNonBlocking = false
                     NewSocketCloseOnExec = false
-                    Deadline = None
+                    Deadline = SocketDeadline.Never
                 })
         |> UnixSystem.checkInvariants
         |> shouldEqual [ UnixSystemDefect.ParkedOnAbsentDescription (Callers.ofDefault 1, absent) ]

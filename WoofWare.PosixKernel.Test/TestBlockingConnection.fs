@@ -3328,7 +3328,7 @@ module TestBlockingConnection =
                     Count = count
                     Call = call
                     Message = None
-                    Deadline = None
+                    Deadline = SocketDeadline.Never
                 }
 
         let read = readBy TcpReceiveCall.Read
@@ -3433,7 +3433,7 @@ module TestBlockingConnection =
                     Count = 10
                     Call = call
                     Message = None
-                    Deadline = None
+                    Deadline = SocketDeadline.Never
                 }
 
         for call, buffer, mistaken in

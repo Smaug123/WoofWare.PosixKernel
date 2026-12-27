@@ -2700,8 +2700,8 @@ module UnixConnection =
                 let deadline =
                     match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
                     | SimulatedUnixFlavour.Linux ->
-                        SocketTimeout.deadline system.Scheduling.NanosecondsSinceBoot socket.Options.ReceiveTimeout
-                    | SimulatedUnixFlavour.Darwin -> None
+                        SocketDeadline.ofTimeout system.Scheduling.NanosecondsSinceBoot socket.Options.ReceiveTimeout
+                    | SimulatedUnixFlavour.Darwin -> SocketDeadline.Never
 
                 let parked =
                     ParkedSyscall.Accept
@@ -2960,7 +2960,7 @@ module UnixConnection =
             // accept-timed rows), in either order: a connection beats a passed
             // deadline, and so does a signal, unlike a receive's. Only a Linux
             // accept has a deadline.
-            | Ok None when WakeCondition.deadlinePassed parked.Deadline system.Scheduling ->
+            | Ok None when WakeCondition.deadlinePassed (SocketDeadline.instant parked.Deadline) system.Scheduling ->
                 Ok (AcceptOutcome.Failed UnixError.EAGAIN, finished)
             | Ok None ->
                 // The deadline bounds the whole call, so it stands.

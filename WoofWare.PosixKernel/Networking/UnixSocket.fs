@@ -3211,12 +3211,16 @@ module UnixSocket =
                     (SimulatedUnixPlatform.encodeInt64 platform (microseconds % 1_000_000L))
                 |> ImmutableArray.CreateRange
 
-            match flavour, option, socket.Options.ReceiveTimeout with
-            | SimulatedUnixFlavour.Linux, ModelledOption.ReceiveTimeout, SocketTimeout.After microseconds when
-                microseconds % 1_000_000L <> 0L
-                ->
-                Error (SocketOptionRefusal.TimeoutReadBack (socketId, microseconds))
-            | _ ->
+            // What a copy-out of the value is refused for: Linux reports a
+            // timeout rounded up to its tick, which only a whole second is
+            // whatever the tick.
+            let copyOutRefusal : SocketOptionRefusal option =
+                match flavour, option, socket.Options.ReceiveTimeout with
+                | SimulatedUnixFlavour.Linux, ModelledOption.ReceiveTimeout, SocketTimeout.After microseconds when
+                    microseconds % 1_000_000L <> 0L
+                    ->
+                    Some (SocketOptionRefusal.TimeoutReadBack (socketId, microseconds))
+                | _ -> None
 
             let encoded, system =
                 match option with
@@ -3392,7 +3396,10 @@ module UnixSocket =
                 Ok (GetSockOptAnswer.Failed (UnixError.EFAULT, overwritten), system)
             | UserBuffer.Opaque -> Error (SocketOptionRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
             | UserBuffer.Addressless -> Error (SocketOptionRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-            | UserBuffer.Mapped _ -> Ok (reported (ImmutableArray.Create (encoded, 0, count)), system)
+            | UserBuffer.Mapped _ ->
+                match copyOutRefusal with
+                | Some refusal -> Error refusal
+                | None -> Ok (reported (ImmutableArray.Create (encoded, 0, count)), system)
 
         match tryAdmitGetSockOpt fd level optionName value length system with
         | Error refusal ->
@@ -3867,8 +3874,8 @@ module UnixSocket =
     ///   hundredths over 100, rounded toward zero).
     /// - `SO_RCVTIMEO` is a `struct timeval`, `{0, 0}` for no timeout. Linux
     ///   reads back the timeout rounded up to its tick, which this library does
-    ///   not model, so there only a whole number of seconds is answered, and
-    ///   any other refused.
+    ///   not model, so there only a whole number of seconds is reported, and
+    ///   copying out any other is refused.
     /// - `SO_ERROR` is the raw ECONNREFUSED that a refused connection left
     ///   pending (`SocketPhase.Refused RefusalError.Pending`), the raw error
     ///   that a reset left pending on a connected socket, the raw ECONNREFUSED

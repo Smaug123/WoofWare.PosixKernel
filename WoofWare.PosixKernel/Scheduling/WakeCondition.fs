@@ -423,8 +423,8 @@ module WakeCondition =
         // parked on.
         let ended = WakeCondition.Primitive WakePrimitive.EndedByClose
 
-        let timeout (deadline : int64 option) : WakeCondition list =
-            deadline
+        let timeout (deadline : SocketDeadline) : WakeCondition list =
+            SocketDeadline.instant deadline
             |> Option.map (WakePrimitive.DeadlinePassed >> WakeCondition.Primitive)
             |> Option.toList
 

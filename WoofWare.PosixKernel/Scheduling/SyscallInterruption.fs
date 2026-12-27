@@ -149,16 +149,18 @@ module SyscallInterruption =
         // connected socket with nothing to answer, and of a `write` to one that
         // had taken nothing. `SO_SNDTIMEO`, under which Linux's
         // `sock_intr_errno` answers EINTR for the write, cannot be set.
-        let receive (deadline : int64 option) : SignalRestartRule =
+        let receive (flavour : SimulatedUnixFlavour) (deadline : SocketDeadline) : SignalRestartRule =
             match flavour, deadline with
-            | SimulatedUnixFlavour.Linux, Some _ -> SignalRestartRule.FailsWithEintr
-            | SimulatedUnixFlavour.Linux, None
+            | SimulatedUnixFlavour.Linux, (SocketDeadline.At _ | SocketDeadline.BeyondClock) ->
+                SignalRestartRule.FailsWithEintr
+            | SimulatedUnixFlavour.Linux, SocketDeadline.Never
             | SimulatedUnixFlavour.Darwin, _ -> SignalRestartRule.RestartsUnderSaRestart
 
         match parked with
-        | ParkedSyscall.Accept accept -> receive accept.Deadline
-        | ParkedSyscall.ConnectionRead read -> receive read.Deadline
-        | ParkedSyscall.DatagramReceive datagram -> receive datagram.Deadline
+        // Only Linux makes an accept with a deadline.
+        | ParkedSyscall.Accept accept -> receive SimulatedUnixFlavour.Linux accept.Deadline
+        | ParkedSyscall.ConnectionRead read -> receive flavour read.Deadline
+        | ParkedSyscall.DatagramReceive datagram -> receive flavour datagram.Deadline
         | ParkedSyscall.Flock _
         | ParkedSyscall.PipeRead _
         | ParkedSyscall.PipeWrite _
@@ -420,9 +422,15 @@ module SyscallInterruption =
             | None -> UnhandledInterruption.Ends outcome
             | Some _ -> UnhandledInterruption.Unmeasured
 
+        let restartsWithoutTimeout (deadline : SocketDeadline) : UnhandledInterruption =
+            match deadline with
+            | SocketDeadline.Never -> UnhandledInterruption.Ends InterruptedCall.Restarts
+            | SocketDeadline.At _
+            | SocketDeadline.BeyondClock -> UnhandledInterruption.Unmeasured
+
         match flavour, parked with
-        | _, ParkedSyscall.Accept accept -> measuredWithoutTimeout accept.Deadline InterruptedCall.Restarts
-        | _, ParkedSyscall.ConnectionRead read -> measuredWithoutTimeout read.Deadline InterruptedCall.Restarts
+        | _, ParkedSyscall.Accept accept -> restartsWithoutTimeout accept.Deadline
+        | _, ParkedSyscall.ConnectionRead read -> restartsWithoutTimeout read.Deadline
         | _, ParkedSyscall.SigSuspend
         | _, ParkedSyscall.Flock _
         | _, ParkedSyscall.PipeRead _

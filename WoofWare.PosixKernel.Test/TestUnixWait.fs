@@ -642,7 +642,7 @@ module TestUnixWait =
                         DeclaredLength = (Some 16u)
                         NewSocketNonBlocking = false
                         NewSocketCloseOnExec = false
-                        Deadline = None
+                        Deadline = SocketDeadline.Never
                     }
 
                 ParkedSyscall.PipeRead
@@ -668,7 +668,7 @@ module TestUnixWait =
                         Count = 1
                         Call = TcpReceiveCall.Read
                         Message = None
-                        Deadline = None
+                        Deadline = SocketDeadline.Never
                     }
 
                 ParkedSyscall.ConnectionWrite
@@ -719,7 +719,7 @@ module TestUnixWait =
                     Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                     Count = 16
                     Call = ParkedDatagramReceiveCall.Receive false
-                    Deadline = None
+                    Deadline = SocketDeadline.Never
                 }
 
             ParkedSyscall.DatagramSend
