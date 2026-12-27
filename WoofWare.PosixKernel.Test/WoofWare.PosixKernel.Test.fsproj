@@ -51,6 +51,7 @@
     <Compile Include="HostFileSystemType.fs" />
     <Compile Include="HostStat.fs" />
     <Compile Include="ReuseAddress.fs" />
+    <Compile Include="ReceiveTimeout.fs" />
     <Compile Include="PathText.fs" />
     <Compile Include="OpenFlagWords.fs" />
     <Compile Include="MaskHow.fs" />
@@ -348,6 +349,7 @@
     <Compile Include="TestSendFile.fs" />
     <Compile Include="TestDispositionBeforeReturn.fs" />
     <Compile Include="TestFirstWake.fs" />
+    <Compile Include="TestSocketTimeout.fs" />
     <Compile Include="TestKeventMeasured.fs" />
     <Compile Include="TestKeventRegistration.fs" />
     <Compile Include="TestKqueueOwner.fs" />
@@ -476,6 +478,11 @@
     <!-- docs/probes/first-wake. `TestFirstWake` replays every row. -->
     <EmbeddedResource Include="..\docs\probes\first-wake\measured-linux-6.18.5-aarch64-uid0.txt" LogicalName="WoofWare.PosixKernel.Test.first-wake.linux.txt" />
     <EmbeddedResource Include="..\docs\probes\first-wake\measured-darwin-27.0-uid501.txt" LogicalName="WoofWare.PosixKernel.Test.first-wake.darwin.txt" />
+    <EmbeddedResource Include="..\docs\probes\first-wake\measured-linux-6.18.5-aarch64-uid0-timed.txt" LogicalName="WoofWare.PosixKernel.Test.first-wake-timed.linux.txt" />
+    <EmbeddedResource Include="..\docs\probes\first-wake\measured-darwin-27.3-uid501-timed.txt" LogicalName="WoofWare.PosixKernel.Test.first-wake-timed.darwin.txt" />
+    <!-- docs/probes/socket-timeout, which `TestSocketTimeout` replays. -->
+    <EmbeddedResource Include="..\docs\probes\socket-timeout\measured-linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.socket-timeout.linux.txt" />
+    <EmbeddedResource Include="..\docs\probes\socket-timeout\measured-darwin-27.3.txt" LogicalName="WoofWare.PosixKernel.Test.socket-timeout.darwin.txt" />
     <!-- docs/probes/futex. `TestFutex` replays its screen and count rows. -->
     <EmbeddedResource Include="..\docs\probes\futex\measured-linux-6.18.5-aarch64-uid0.txt" LogicalName="WoofWare.PosixKernel.Test.futex.linux.txt" />
     <!-- docs/probes/raw-syscall-error's native arm64 outputs. `TestUnixError` replays them. -->

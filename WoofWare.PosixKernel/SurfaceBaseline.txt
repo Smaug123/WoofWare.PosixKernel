@@ -3348,10 +3348,12 @@ WoofWare.PosixKernel.OwnerChangeRule.IsClearsSetIdFromNonDirectories [property]:
 WoofWare.PosixKernel.OwnerChangeRule.IsClearsSetIdWhenAnIdIsNamed [property]: [read-only] bool
 WoofWare.PosixKernel.OwnerChangeRule.Tag [property]: [read-only] int
 WoofWare.PosixKernel.ParkedAccept`1 inherit obj, implements 'Address WoofWare.PosixKernel.ParkedAccept System.IEquatable, System.Collections.IStructuralEquatable, 'Address WoofWare.PosixKernel.ParkedAccept System.IComparable, System.IComparable, System.Collections.IStructuralComparable
-WoofWare.PosixKernel.ParkedAccept`1..ctor [constructor]: (WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget, 'Address WoofWare.PosixKernel.UserBuffer, System.UInt32 option, bool, bool)
+WoofWare.PosixKernel.ParkedAccept`1..ctor [constructor]: (WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget, 'Address WoofWare.PosixKernel.UserBuffer, System.UInt32 option, bool, bool, System.Int64 option)
+WoofWare.PosixKernel.ParkedAccept`1.Deadline [property]: [read-only] System.Int64 option
 WoofWare.PosixKernel.ParkedAccept`1.DeclaredLength [property]: [read-only] System.UInt32 option
 WoofWare.PosixKernel.ParkedAccept`1.Destination [property]: [read-only] 'Address WoofWare.PosixKernel.UserBuffer
 WoofWare.PosixKernel.ParkedAccept`1.Equals [method]: ('Address WoofWare.PosixKernel.ParkedAccept, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.ParkedAccept`1.get_Deadline [method]: unit -> System.Int64 option
 WoofWare.PosixKernel.ParkedAccept`1.get_DeclaredLength [method]: unit -> System.UInt32 option
 WoofWare.PosixKernel.ParkedAccept`1.get_Destination [method]: unit -> 'Address WoofWare.PosixKernel.UserBuffer
 WoofWare.PosixKernel.ParkedAccept`1.get_Listener [method]: unit -> WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget
@@ -3363,14 +3365,16 @@ WoofWare.PosixKernel.ParkedAccept`1.NewSocketNonBlocking [property]: [read-only]
 WoofWare.PosixKernel.ParkedConnect inherit obj, implements WoofWare.PosixKernel.ParkedConnect System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.ParkedConnect System.IComparable, System.IComparable, System.Collections.IStructuralComparable
 WoofWare.PosixKernel.ParkedConnect.Equals [method]: (WoofWare.PosixKernel.ParkedConnect, System.Collections.IEqualityComparer) -> bool
 WoofWare.PosixKernel.ParkedConnectionRead`1 inherit obj, implements 'Address WoofWare.PosixKernel.ParkedConnectionRead System.IEquatable, System.Collections.IStructuralEquatable, 'Address WoofWare.PosixKernel.ParkedConnectionRead System.IComparable, System.IComparable, System.Collections.IStructuralComparable
-WoofWare.PosixKernel.ParkedConnectionRead`1..ctor [constructor]: (WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget, 'Address WoofWare.PosixKernel.TransferBuffer, int, WoofWare.PosixKernel.TcpReceiveCall, 'Address WoofWare.PosixKernel.ParkedReceiveMessage option)
+WoofWare.PosixKernel.ParkedConnectionRead`1..ctor [constructor]: (WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget, 'Address WoofWare.PosixKernel.TransferBuffer, int, WoofWare.PosixKernel.TcpReceiveCall, 'Address WoofWare.PosixKernel.ParkedReceiveMessage option, System.Int64 option)
 WoofWare.PosixKernel.ParkedConnectionRead`1.Buffer [property]: [read-only] 'Address WoofWare.PosixKernel.TransferBuffer
 WoofWare.PosixKernel.ParkedConnectionRead`1.Call [property]: [read-only] WoofWare.PosixKernel.TcpReceiveCall
 WoofWare.PosixKernel.ParkedConnectionRead`1.Count [property]: [read-only] int
+WoofWare.PosixKernel.ParkedConnectionRead`1.Deadline [property]: [read-only] System.Int64 option
 WoofWare.PosixKernel.ParkedConnectionRead`1.Equals [method]: ('Address WoofWare.PosixKernel.ParkedConnectionRead, System.Collections.IEqualityComparer) -> bool
 WoofWare.PosixKernel.ParkedConnectionRead`1.get_Buffer [method]: unit -> 'Address WoofWare.PosixKernel.TransferBuffer
 WoofWare.PosixKernel.ParkedConnectionRead`1.get_Call [method]: unit -> WoofWare.PosixKernel.TcpReceiveCall
 WoofWare.PosixKernel.ParkedConnectionRead`1.get_Count [method]: unit -> int
+WoofWare.PosixKernel.ParkedConnectionRead`1.get_Deadline [method]: unit -> System.Int64 option
 WoofWare.PosixKernel.ParkedConnectionRead`1.get_Message [method]: unit -> 'Address WoofWare.PosixKernel.ParkedReceiveMessage option
 WoofWare.PosixKernel.ParkedConnectionRead`1.get_Socket [method]: unit -> WoofWare.PosixKernel.SocketId WoofWare.PosixKernel.SleepTarget
 WoofWare.PosixKernel.ParkedConnectionRead`1.Message [property]: [read-only] 'Address WoofWare.PosixKernel.ParkedReceiveMessage option
@@ -5459,6 +5463,7 @@ WoofWare.PosixKernel.SimulatedUnixPlatformModule.privilegedExecution [static met
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.providesPosixFadvise [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> bool
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.rawErrnoNumbering [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.RawErrnoNumbering
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.readlinkEmptyPath [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.EmptyPathMeaning
+WoofWare.PosixKernel.SimulatedUnixPlatformModule.receiveTimeoutOption [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> int
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.renameRules [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.RenameRules
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.reportsBirthTime [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> bool
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.reportsFileFlags [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> bool
@@ -5724,12 +5729,14 @@ WoofWare.PosixKernel.SocketLinger.get_Enabled [method]: unit -> bool
 WoofWare.PosixKernel.SocketLinger.get_Hundredths [method]: unit -> System.Int64
 WoofWare.PosixKernel.SocketLinger.Hundredths [property]: [read-only] System.Int64
 WoofWare.PosixKernel.SocketOptions inherit obj, implements WoofWare.PosixKernel.SocketOptions System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.SocketOptions System.IComparable, System.IComparable, System.Collections.IStructuralComparable
-WoofWare.PosixKernel.SocketOptions..ctor [constructor]: (bool, WoofWare.PosixKernel.SocketLinger)
+WoofWare.PosixKernel.SocketOptions..ctor [constructor]: (bool, WoofWare.PosixKernel.SocketLinger, WoofWare.PosixKernel.SocketTimeout)
 WoofWare.PosixKernel.SocketOptions.Equals [method]: (WoofWare.PosixKernel.SocketOptions, System.Collections.IEqualityComparer) -> bool
 WoofWare.PosixKernel.SocketOptions.get_Linger [method]: unit -> WoofWare.PosixKernel.SocketLinger
 WoofWare.PosixKernel.SocketOptions.get_NoDelay [method]: unit -> bool
+WoofWare.PosixKernel.SocketOptions.get_ReceiveTimeout [method]: unit -> WoofWare.PosixKernel.SocketTimeout
 WoofWare.PosixKernel.SocketOptions.Linger [property]: [read-only] WoofWare.PosixKernel.SocketLinger
 WoofWare.PosixKernel.SocketOptions.NoDelay [property]: [read-only] bool
+WoofWare.PosixKernel.SocketOptions.ReceiveTimeout [property]: [read-only] WoofWare.PosixKernel.SocketTimeout
 WoofWare.PosixKernel.SocketPhase inherit obj, implements WoofWare.PosixKernel.SocketPhase System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.SocketPhase System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 7 cases
 WoofWare.PosixKernel.SocketPhase+Connecting inherit WoofWare.PosixKernel.SocketPhase
 WoofWare.PosixKernel.SocketPhase+Connecting.attempt [property]: [read-only] WoofWare.PosixKernel.ConnectAttempt
@@ -5807,6 +5814,23 @@ WoofWare.PosixKernel.SocketProtocol.IsUdp [property]: [read-only] bool
 WoofWare.PosixKernel.SocketProtocol.Tag [property]: [read-only] int
 WoofWare.PosixKernel.SocketProtocol.Tcp [static property]: [read-only] WoofWare.PosixKernel.SocketProtocol
 WoofWare.PosixKernel.SocketProtocol.Udp [static property]: [read-only] WoofWare.PosixKernel.SocketProtocol
+WoofWare.PosixKernel.SocketTimeout inherit obj, implements WoofWare.PosixKernel.SocketTimeout System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.SocketTimeout System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 2 cases
+WoofWare.PosixKernel.SocketTimeout+After inherit WoofWare.PosixKernel.SocketTimeout
+WoofWare.PosixKernel.SocketTimeout+After.get_microseconds [method]: unit -> System.Int64
+WoofWare.PosixKernel.SocketTimeout+After.microseconds [property]: [read-only] System.Int64
+WoofWare.PosixKernel.SocketTimeout+Tags inherit obj
+WoofWare.PosixKernel.SocketTimeout+Tags.After [static field]: int = 1
+WoofWare.PosixKernel.SocketTimeout+Tags.Unlimited [static field]: int = 0
+WoofWare.PosixKernel.SocketTimeout.Equals [method]: (WoofWare.PosixKernel.SocketTimeout, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.SocketTimeout.get_IsAfter [method]: unit -> bool
+WoofWare.PosixKernel.SocketTimeout.get_IsUnlimited [method]: unit -> bool
+WoofWare.PosixKernel.SocketTimeout.get_Tag [method]: unit -> int
+WoofWare.PosixKernel.SocketTimeout.get_Unlimited [static method]: unit -> WoofWare.PosixKernel.SocketTimeout
+WoofWare.PosixKernel.SocketTimeout.IsAfter [property]: [read-only] bool
+WoofWare.PosixKernel.SocketTimeout.IsUnlimited [property]: [read-only] bool
+WoofWare.PosixKernel.SocketTimeout.NewAfter [static method]: System.Int64 -> WoofWare.PosixKernel.SocketTimeout
+WoofWare.PosixKernel.SocketTimeout.Tag [property]: [read-only] int
+WoofWare.PosixKernel.SocketTimeout.Unlimited [static property]: [read-only] WoofWare.PosixKernel.SocketTimeout
 WoofWare.PosixKernel.SpawnAnswer inherit obj, implements WoofWare.PosixKernel.SpawnAnswer System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.SpawnAnswer System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 2 cases
 WoofWare.PosixKernel.SpawnAnswer+Failed inherit WoofWare.PosixKernel.SpawnAnswer
 WoofWare.PosixKernel.SpawnAnswer+Failed.error [property]: [read-only] WoofWare.PosixKernel.UnixError

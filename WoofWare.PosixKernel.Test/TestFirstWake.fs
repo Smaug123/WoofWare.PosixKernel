@@ -19,7 +19,9 @@ open WoofWare.PosixKernel
 /// asleep in one call, the one the queue wakes first signalled, to see whether
 /// the other still waits behind it. Every held row is replayed here as a
 /// client makes it: each event a step, `UnixWait.wake` after each, and then
-/// the woken calls finished, the first sleeper's before the other's.
+/// the woken calls finished, the first sleeper's before the other's. So is
+/// every row the probe measured, on Linux 6.18.5 and Darwin 27.3.0, of an accept
+/// or a read of a socket with an `SO_RCVTIMEO`.
 [<TestFixture>]
 [<Parallelizable(ParallelScope.All)>]
 module TestFirstWake =
@@ -70,12 +72,14 @@ module TestFirstWake =
 
     let private answerPattern : Regex = Regex @"\[([^\]]+)\]x\d+"
 
-    /// The summary of each row of `flavour`'s committed output.
-    let private rows (flavour : SimulatedUnixFlavour) : Row list =
+    /// The summary of each row of `flavour`'s committed output of the run
+    /// named `run`, but for the rows of a timed write, whose `SO_SNDTIMEO`
+    /// this library does not model.
+    let private rows (run : string) (flavour : SimulatedUnixFlavour) : Row list =
         let name =
             match flavour with
-            | SimulatedUnixFlavour.Linux -> "WoofWare.PosixKernel.Test.first-wake.linux.txt"
-            | SimulatedUnixFlavour.Darwin -> "WoofWare.PosixKernel.Test.first-wake.darwin.txt"
+            | SimulatedUnixFlavour.Linux -> $"WoofWare.PosixKernel.Test.%s{run}.linux.txt"
+            | SimulatedUnixFlavour.Darwin -> $"WoofWare.PosixKernel.Test.%s{run}.darwin.txt"
 
         use stream =
             match Assembly.GetExecutingAssembly().GetManifestResourceStream name with
@@ -85,7 +89,7 @@ module TestFirstWake =
         use reader = new System.IO.StreamReader (stream)
 
         reader.ReadToEnd().Split '\n'
-        |> Array.filter (fun line -> line.Contains " summary ")
+        |> Array.filter (fun line -> line.Contains " summary " && not (line.Contains " call=tcp-write-timed "))
         |> Array.map (fun line ->
             let m = summaryPattern.Match line
 
@@ -194,6 +198,21 @@ module TestFirstWake =
         let system = KeventWorld.close listener system
         client, server, nonBlocking server false system
 
+    /// A bound loopback UDP socket's descriptor, then that of one connected to
+    /// it, both blocking.
+    let private udpPair (system : UnixSystem<int, string, unit>) : int * int * UnixSystem<int, string, unit> =
+        let receiver, system =
+            NewSocket.create SocketDomain.Inet SocketKind.Datagram SocketProtocol.Udp system
+
+        let system = KeventWorld.bind receiver port system
+
+        let sender, system =
+            NewSocket.create SocketDomain.Inet SocketKind.Datagram SocketProtocol.Udp system
+
+        match KeventWorld.connect sender port system with
+        | SyscallAnswer.Completed 0L, system -> receiver, sender, system
+        | other, _ -> failwith $"connect: %A{other}"
+
     let private writeOne (fd : int) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
         match
             WriteOutcomes.admitThenWrite 0 fd (UserBuffer.Mapped ()) (ImmutableArray.Create<byte> [| 7uy |]) system
@@ -244,6 +263,7 @@ module TestFirstWake =
         | UnixError.EBADF -> "EBADF"
         | UnixError.EPIPE -> "EPIPE"
         | UnixError.ECONNRESET -> "ECONNRESET"
+        | UnixError.EAGAIN -> "EAGAIN"
         | other -> $"%O{other}"
 
     let private notOn (flavour : SimulatedUnixFlavour) (call : string) : 'a =
@@ -251,7 +271,8 @@ module TestFirstWake =
 
     /// The machine of `flavour` with thread 1, and for two sleepers then
     /// thread 2, asleep in `call`, a `poll`, `epoll_wait` or `kevent` with a
-    /// timeout of 100 ms where `timed`; SIGUSR1 caught by a handler installed
+    /// timeout of 100 ms where `timed`, or an accept or a read named as `-timed`,
+    /// whose socket has an `SO_RCVTIMEO` of 100 ms; SIGUSR1 caught by a handler installed
     /// without `SA_RESTART`, and SIGPIPE ignored.
     let private world (flavour : SimulatedUnixFlavour) (call : string) (sleepers : int) (timed : bool) : World =
         let milliseconds = if timed then 100 else -1
@@ -271,8 +292,15 @@ module TestFirstWake =
             failwith $"the %s{call} has no such event"
 
         match call with
-        | "accept" ->
+        | "accept"
+        | "accept-timed" ->
             let listener, system = KeventWorld.listenerAt port system
+
+            let system =
+                if call = "accept-timed" then
+                    ReceiveTimeout.set 100 listener system
+                else
+                    system
 
             let park (thread : int) (system : UnixSystem<int, string, unit>) =
                 UnixConnection.tryAccept
@@ -299,6 +327,7 @@ module TestFirstWake =
                     fun thread system ->
                         match UnixConnection.tryFinishAccept (Callers.thread thread system) system with
                         | Ok (AcceptOutcome.Accepted _, system) -> Answered ("accepted", system)
+                        | Ok (AcceptOutcome.Failed error, system) -> Answered (errnoName error, system)
                         | Ok (AcceptOutcome.Interrupted, system) -> interrupted thread system
                         | Ok (AcceptOutcome.WouldBlock _, system) -> Asleep system
                         | Error refusal -> Refused $"%A{refusal}"
@@ -351,8 +380,20 @@ module TestFirstWake =
                         | other -> failwith $"finishing the flock: %A{other}"
             }
         | "read"
-        | "tcp-read" ->
-            let fd, far, system = if call = "read" then pipe system else tcpPair system
+        | "tcp-read"
+        | "tcp-read-timed"
+        | "udp-read-timed" ->
+            let fd, far, system =
+                match call with
+                | "read" -> pipe system
+                | "udp-read-timed" -> udpPair system
+                | _ -> tcpPair system
+
+            let system =
+                if call.EndsWith ("-timed", System.StringComparison.Ordinal) then
+                    ReceiveTimeout.set 100 fd system
+                else
+                    system
 
             let park (thread : int) (system : UnixSystem<int, string, unit>) =
                 UnixReadWrite.tryRead (Callers.thread thread system) fd (UserBuffer.Mapped ()) 1UL system
@@ -591,6 +632,10 @@ module TestFirstWake =
             | _, SimulatedUnixFlavour.Linux, "events" -> 2, Some 1
             | _ -> 1, Some 2
 
+        // A Darwin accept ignores its socket's timeout.
+        let ignoresDeadline =
+            row.Flavour = SimulatedUnixFlavour.Darwin && row.Call = "accept-timed"
+
         let deadline =
             match UnixWait.deadlines w.System with
             | [] -> None
@@ -608,12 +653,13 @@ module TestFirstWake =
             | Event.Deadline ->
                 match deadline with
                 | Some deadline -> UnixSystem.advanceClock (deadline - UnixSystem.nanosecondsSinceBoot system) system
+                | None when ignoresDeadline -> UnixSystem.advanceClock 100_000_000L system
                 | None -> failwith "the call waits for no deadline"
 
         let system = w.System |> apply row.First |> wake
 
-        if not (isWoken front system) then
-            failwith $"the first event did not wake the sleeper: %s{row.Line}"
+        if isWoken front system = (ignoresDeadline && row.First = Event.Deadline) then
+            failwith $"the first event woke the sleeper where it should not, or did not where it should: %s{row.Line}"
 
         let system = system |> apply row.Second |> wake
         let otherWoken = other |> Option.map (fun other -> isWoken other system)
@@ -661,18 +707,7 @@ module TestFirstWake =
             Some "front=refused: SignalBesideConsumedWake"
         | _ -> None
 
-    [<TestCaseSource(nameof flavours)>]
-    let ``every row of the probe replays`` (flavour : SimulatedUnixFlavour) : unit =
-        let rows = rows flavour
-
-        // A control, so that this cannot pass by reading no rows.
-        rows.Length
-        |> shouldEqual (
-            match flavour with
-            | SimulatedUnixFlavour.Linux -> 38
-            | SimulatedUnixFlavour.Darwin -> 44
-        )
-
+    let private replaysAll (rows : Row list) : unit =
         let mismatches =
             [
                 for row in rows do
@@ -691,6 +726,26 @@ module TestFirstWake =
         if not mismatches.IsEmpty then
             let listed = String.concat "\n" mismatches
             failwith $"%d{mismatches.Length} rows differ:\n%s{listed}"
+
+    [<TestCaseSource(nameof flavours)>]
+    let ``every row of the probe replays`` (flavour : SimulatedUnixFlavour) : unit =
+        let rows = rows "first-wake" flavour
+
+        // A control, so that this cannot pass by reading no rows.
+        rows.Length
+        |> shouldEqual (
+            match flavour with
+            | SimulatedUnixFlavour.Linux -> 38
+            | SimulatedUnixFlavour.Darwin -> 44
+        )
+
+        replaysAll rows
+
+    [<TestCaseSource(nameof flavours)>]
+    let ``every row of a receive or accept with a timeout replays`` (flavour : SimulatedUnixFlavour) : unit =
+        let rows = rows "first-wake-timed" flavour
+        rows.Length |> shouldEqual 18
+        replaysAll rows
 
     /// A Darwin `flock` woken by the unlock and signalled before it is
     /// finished fails with EINTR (`docs/probes/first-wake`, the flock rows),

@@ -8,6 +8,8 @@
 //
 // Sections:
 //   O  what setsockopt takes and getsockopt reads back
+//   L  the lengths and addresses each takes, on each kind of socket, and which
+//      bytes of the timeval it reads and writes
 //   I  whether an accepted socket takes its listener's timeouts
 //   R  each receiving call, and accept, with nothing to answer and a timeout
 //      of 200 ms; a signal ends any still asleep at 1000 ms
@@ -329,6 +331,83 @@ static void section_o(void)
 #endif
 }
 
+static void hex(const unsigned char *bytes, size_t n)
+{
+    for (size_t i = 0; i < n; i++) printf("%02x", bytes[i]);
+}
+
+static void section_l(void)
+{
+    static const struct { const char *name; int domain, type; } kinds[] = {
+        { "tcp", AF_INET, SOCK_STREAM }, { "tcp6", AF_INET6, SOCK_STREAM },   { "udp", AF_INET, SOCK_DGRAM },
+        { "udp6", AF_INET6, SOCK_DGRAM }, { "unix", AF_UNIX, SOCK_STREAM }, { "unixdg", AF_UNIX, SOCK_DGRAM },
+    };
+    static const socklen_t lengths[] = { 0, 3, 4, 8, 12, 15, 16, 17, 0x7fffffffu, 0x80000000u, 0xffffffffu };
+    static const char *address_name[] = { "real", "null", "unmapped" };
+    for (size_t k = 0; k < sizeof kinds / sizeof kinds[0]; k++) {
+        for (int address = 0; address < 3; address++) {
+            int s = socket(kinds[k].domain, kinds[k].type, 0);
+            must(s >= 0, "socket");
+            printf("L set %s %s:", kinds[k].name, address_name[address]);
+            for (size_t i = 0; i < sizeof lengths / sizeof lengths[0]; i++) {
+                struct timeval tv = { 3, 0 }, back = { -1, -1 };
+                set_timeout(s, SO_RCVTIMEO, 7000);
+                const void *value = address == 0 ? (void *)&tv : address == 1 ? NULL : (void *)8;
+                int set = setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, value, lengths[i]);
+                int error = set == 0 ? 0 : errno;
+                socklen_t len = sizeof back;
+                must(getsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &back, &len) == 0, "getsockopt");
+                const char *name = err_name(error);
+                printf(" %#x=%s/%ld", (unsigned)lengths[i], name, (long)back.tv_sec);
+            }
+            printf("\nL get %s %s:", kinds[k].name, address_name[address]);
+            for (size_t i = 0; i < sizeof lengths / sizeof lengths[0]; i++) {
+                unsigned char room[24];
+                memset(room, 0xaa, sizeof room);
+                void *value = address == 0 ? room : address == 1 ? NULL : (void *)8;
+                socklen_t len = lengths[i];
+                int got = getsockopt(s, SOL_SOCKET, SO_RCVTIMEO, value, &len);
+                int error = got == 0 ? 0 : errno;
+                const char *name = err_name(error);
+                printf(" %#x=%s/%#x", (unsigned)lengths[i], name, (unsigned)len);
+            }
+            printf("\n");
+            close(s);
+        }
+    }
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    unsigned char room[24], junk[16];
+    struct timeval tv = { 3, 500000 };
+    memcpy(junk, &tv, sizeof junk);
+    memset(junk + 12, 0x01, 4);
+    int set = setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, junk, sizeof junk);
+    int error = set == 0 ? 0 : errno;
+    printf("L the last four bytes set to 01010101: %s\n", err_name(error));
+    for (int i = 0; i < 2; i++) {
+        must(setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv) == 0, "setsockopt");
+        memset(room, 0xaa, sizeof room);
+        // With i == 1 the length cell is the first four bytes of the value.
+        socklen_t apart = sizeof tv;
+        socklen_t *cell = i == 0 ? &apart : (socklen_t *)room;
+        *cell = sizeof tv;
+        int got = getsockopt(s, SOL_SOCKET, SO_RCVTIMEO, room, cell);
+        error = got == 0 ? 0 : errno;
+        printf("L get {3, 500000}, %s: %s ", i == 0 ? "apart" : "length cell on the value", err_name(error));
+        hex(room, sizeof room);
+        printf("\n");
+    }
+    close(s);
+    int a, b;
+    tcp_pair(&a, &b);
+    must(shutdown(a, SHUT_RDWR) == 0 && shutdown(b, SHUT_RDWR) == 0, "shutdown");
+    sleep_ms(20);
+    set = setsockopt(b, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    error = set == 0 ? 0 : errno;
+    show_option("L after both ends shut both ways", b, SO_RCVTIMEO, set, error);
+    close(a);
+    close(b);
+}
+
 static void section_i(void)
 {
     struct sockaddr_in addr;
@@ -522,7 +601,7 @@ static void section_s(void)
 
 int main(int argc, char **argv)
 {
-    const char *which = argc > 1 ? argv[1] : "OIRWTMS";
+    const char *which = argc > 1 ? argv[1] : "OLIRWTMS";
     signal(SIGPIPE, SIG_IGN);
     alarm(60);
     install(0);
@@ -534,6 +613,7 @@ int main(int argc, char **argv)
     unlink(path);
     must(ftruncate(file_fd, BIG) == 0, "ftruncate");
     if (strchr(which, 'O')) section_o();
+    if (strchr(which, 'L')) section_l();
     if (strchr(which, 'I')) section_i();
     if (strchr(which, 'R')) section_r();
     if (strchr(which, 'W')) section_w();

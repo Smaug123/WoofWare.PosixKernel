@@ -122,10 +122,12 @@ module SyscallInterruption =
         // EINTR either way too, measured on Linux 6.18.5 and Darwin 27.0.0
         // (`signal-interrupt-requeue.c`, section A).
         //
-        // A receive with `SO_RCVTIMEO` set is where the flavours part (Linux
-        // EINTR, Darwin restarts), and Linux's accept answers EINTR under a
-        // timeout for the same reason (`sock_intr_errno`). A parked accept never
-        // has one: `setsockopt` refuses to set `SO_RCVTIMEO`.
+        // Measured on Linux 6.18.5 and Darwin 27.3.0
+        // (`docs/probes/socket-timeout`, section S): a receive with
+        // `SO_RCVTIMEO` set answers EINTR under Linux either way, and so does
+        // its accept (`sock_intr_errno`); under Darwin the receive restarts,
+        // with a whole new timeout. A Darwin accept ignores the option, so has
+        // no deadline.
         //
         // Measured on Linux 6.18.5 and Darwin 27.0.0 (`pipe-blocking.c`,
         // sections C and D): a `read` of an empty pipe, and a `write` into a
@@ -137,14 +139,21 @@ module SyscallInterruption =
         // Measured on Linux 6.18.5 and Darwin 27.0.0 (`tcp-blocking.c`,
         // sections R-eintr, R-restart and W-empty): the same of a `read` of a
         // connected socket with nothing to answer, and of a `write` to one that
-        // had taken nothing. `SO_RCVTIMEO` and `SO_SNDTIMEO`, under which
-        // Linux's `sock_intr_errno` answers EINTR instead, cannot be set.
+        // had taken nothing. `SO_SNDTIMEO`, under which Linux's
+        // `sock_intr_errno` answers EINTR for the write, cannot be set.
+        let receive (deadline : int64 option) : SignalRestartRule =
+            match flavour, deadline with
+            | SimulatedUnixFlavour.Linux, Some _ -> SignalRestartRule.FailsWithEintr
+            | SimulatedUnixFlavour.Linux, None
+            | SimulatedUnixFlavour.Darwin, _ -> SignalRestartRule.RestartsUnderSaRestart
+
         match parked with
+        | ParkedSyscall.Accept accept -> receive accept.Deadline
+        | ParkedSyscall.ConnectionRead read -> receive read.Deadline
+        | ParkedSyscall.DatagramReceive datagram -> receive datagram.Deadline
         | ParkedSyscall.Flock _
-        | ParkedSyscall.Accept _
         | ParkedSyscall.PipeRead _
         | ParkedSyscall.PipeWrite _
-        | ParkedSyscall.ConnectionRead _
         | ParkedSyscall.ConnectionWrite _ -> SignalRestartRule.RestartsUnderSaRestart
         // Measured on Linux 6.18.5 and Darwin 27.3.0 (`docs/probes/sendfile`,
         // the A rows), of a `sendfile` that had sent nothing; and on Darwin of
@@ -187,10 +196,9 @@ module SyscallInterruption =
         | ParkedSyscall.SignalWait _ -> SignalRestartRule.FailsWithEintr
         // Measured on Linux 6.18.5 and Darwin 27.0.0
         // (`docs/probes/datagram-park`, rows R2 and S4): a receive on a UDP or
-        // Unix-domain datagram socket returned EINTR without SA_RESTART and
-        // went on sleeping with it, and so did a Linux Unix-domain datagram
-        // send. A Darwin one never sleeps.
-        | ParkedSyscall.DatagramReceive _
+        // Unix-domain datagram socket with no timeout returned EINTR without
+        // SA_RESTART and went on sleeping with it, and so did a Linux
+        // Unix-domain datagram send. A Darwin one never sleeps.
         | ParkedSyscall.DatagramSend _ -> SignalRestartRule.RestartsUnderSaRestart
         // Measured on Linux 6.18.5 (`docs/probes/connect-park`, rows T3 and
         // U3): a TCP or Unix-domain connect asleep on a full listener returned
@@ -405,12 +413,12 @@ module SyscallInterruption =
             | Some _ -> UnhandledInterruption.Unmeasured
 
         match flavour, parked with
+        | _, ParkedSyscall.Accept accept -> measuredWithoutTimeout accept.Deadline InterruptedCall.Restarts
+        | _, ParkedSyscall.ConnectionRead read -> measuredWithoutTimeout read.Deadline InterruptedCall.Restarts
         | _, ParkedSyscall.SigSuspend
         | _, ParkedSyscall.Flock _
-        | _, ParkedSyscall.Accept _
         | _, ParkedSyscall.PipeRead _
         | _, ParkedSyscall.PipeWrite _
-        | _, ParkedSyscall.ConnectionRead _
         | _, ParkedSyscall.ConnectionWrite _ -> UnhandledInterruption.Ends InterruptedCall.Restarts
         | SimulatedUnixFlavour.Linux, ParkedSyscall.InotifyRead _ -> UnhandledInterruption.Ends InterruptedCall.Restarts
         | SimulatedUnixFlavour.Linux, ParkedSyscall.Poll poll ->

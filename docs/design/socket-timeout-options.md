@@ -1,6 +1,6 @@
 # `SO_RCVTIMEO` and `SO_SNDTIMEO`: options
 
-*Design note, 2026-12-27, at `origin/main` `44986a4c`. The probe is `docs/probes/socket-timeout/socket-timeout.c`, run three times on Darwin 27.3.0 (arm64, uid 501) and Linux 6.18.5 (aarch64, `CONFIG_HZ=250`, root in Apple's `container`); the last run of each is beside it. Between runs only these moved: which of two Darwin UDP receivers got the datagram (T2), the timings of a `sendfile` that sent some, and, on Linux, whether a connection filled for a "full" row had since found room by itself, in which case the call answered at once and its row shows nothing. Linux source is v6.18, XNU source is `apple-oss-distributions/xnu` `main`. Status: proposed, not yet agreed.*
+*Design note, 2026-12-27, at `origin/main` `44986a4c`. The probe is `docs/probes/socket-timeout/socket-timeout.c`, run three times on Darwin 27.3.0 (arm64, uid 501) and Linux 6.18.5 (aarch64, `CONFIG_HZ=250`, root in Apple's `container`); the last run of each is beside it. Between runs only these moved: which of two Darwin UDP receivers got the datagram (T2), the timings of a `sendfile` that sent some, and, on Linux, whether a connection filled for a "full" row had since found room by itself, in which case the call answered at once and its row shows nothing. Linux source is v6.18, XNU source is `apple-oss-distributions/xnu` `main`. Patrick agreed options A of section 3 and "refuse" of section 4 the same day.*
 
 ## 1. What was measured
 
@@ -26,7 +26,7 @@
 - **Darwin's** is as its write: each sleep is bounded. It fails with `EAGAIN` and reports the count through `len`.
 - **Linux's** sends the file as a series of `sendmsg`s of at most sixteen pages, and each has a whole timeout of its own (`splice_to_socket`, `fs/splice.c`). One of those that times out having put some in is followed by another. So a `sendfile` with a timeout of 200 ms and a peer that reads nothing took 813 ms, and how long it takes depends on how the kernel cut the file up.
 
-Not measured yet, and to be measured before the stage that needs it: which wins when a timeout, and data, room or a signal, have both come before the sleeper runs. Linux's source decides each from the state when it runs: a receive answers data, then the timeout, then the signal; a write answers the timeout ahead of room and of a signal; an accept answers a connection, then the signal, then the timeout. Darwin's answers whichever woke the sleeper.
+Which wins when a timeout, and data, room or a signal, have both come before the sleeper runs is `docs/probes/first-wake`, its timed rows. Linux decides from the state when it runs, whatever the order: a receive answers data, then the timeout, then the signal; a write answers the timeout, then the signal, then the room; an accept answers a connection, then the signal, then the timeout. A Darwin receive answers whichever woke the sleeper: one its deadline woke is `EAGAIN` whatever has come since, and one something else woke is not. Too few trials of a Darwin write held to say.
 
 ## 2. What follows for any design
 
@@ -71,15 +71,13 @@ A guest meets the refusal only under Linux, through `Socket.SendFile` on a block
 Linux rounds a timeout up to its tick, which is a choice made when the kernel is built (250 and 1000 a second are both common), and which this library does not model. A tick of 1 ms rounds no whole number of milliseconds. So:
 
 - A deadline is the instant the timeout names, which is the earliest any Linux ends it.
-- A `getsockopt` whose answer is the same at 100, 250, 300 and 1000 ticks a second is answered, and any other is refused. So is a set of a timeout that is not a whole number of milliseconds.
+- A `getsockopt` of a whole number of seconds is answered, being the same whatever the tick, and any other is refused. So is a set of a timeout that is not a whole number of milliseconds.
+- A set of a negative timeout is refused too, and on both flavours one of more nanoseconds than an `int64` holds.
 - .NET meets neither refusal by itself: it sets whole milliseconds and never reads the option back.
 
 ## 6. Stages
 
-Each lands alone, and refuses what the next adds.
-
-1. `setsockopt`, `getsockopt` and what an accepted socket has. A call that would sleep under a timeout is refused, but for a Darwin accept, which ignores it.
-2. Receives and Linux's accept.
-3. Writes, and Darwin's `sendfile`.
+1. `SO_RCVTIMEO`: the option, what an accepted socket has, receives, and Linux's accept.
+2. `SO_SNDTIMEO`: writes, and Darwin's `sendfile`.
 
 Then a release, and PawPrint's `SystemNative_SetReceiveTimeout` and `SystemNative_SetSendTimeout`.

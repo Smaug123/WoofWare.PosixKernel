@@ -3290,9 +3290,8 @@ module TestBlockingConnection =
             | Error (WriteRefusal.ConnectionBecameNonBlocking _) -> ()
             | other -> failwith $"%O{platform}: %A{other}"
 
-    /// `SO_SNDTIMEO` would bound a sleeping write, as `SO_RCVTIMEO` would a
-    /// read (whose refusal `TestBlockingAccept` holds); a park has no deadline
-    /// because neither can be set. The numbers are each flavour's
+    /// `SO_SNDTIMEO` would bound a sleeping write; its park has no deadline
+    /// because the option cannot be set. The numbers are each flavour's
     /// `<sys/socket.h>`.
     [<Test>]
     let ``SO_SNDTIMEO, which would bound a sleeping write, cannot be set`` () : unit =
@@ -3329,6 +3328,7 @@ module TestBlockingConnection =
                     Count = count
                     Call = call
                     Message = None
+                    Deadline = None
                 }
 
         let read = readBy TcpReceiveCall.Read
@@ -3433,6 +3433,7 @@ module TestBlockingConnection =
                     Count = 10
                     Call = call
                     Message = None
+                    Deadline = None
                 }
 
         for call, buffer, mistaken in

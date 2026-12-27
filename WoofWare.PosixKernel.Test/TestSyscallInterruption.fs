@@ -814,6 +814,7 @@ module TestSyscallInterruption =
                     DeclaredLength = (Some 16u)
                     NewSocketNonBlocking = false
                     NewSocketCloseOnExec = false
+                    Deadline = None
                 }
             ParkedSyscall.PipeRead
                 {
@@ -836,6 +837,7 @@ module TestSyscallInterruption =
                     Count = 1
                     Call = TcpReceiveCall.Read
                     Message = None
+                    Deadline = None
                 }
             ParkedSyscall.ConnectionWrite
                 {
@@ -889,6 +891,7 @@ module TestSyscallInterruption =
                     Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                     Count = 16
                     Call = ParkedDatagramReceiveCall.Receive false
+                    Deadline = None
                 }
             ParkedSyscall.DatagramSend
                 {

@@ -2739,6 +2739,76 @@ module UnixReadWrite =
         | Fault of socket : SocketId
         | Buffer of BufferRefusal
 
+    /// When a receive that goes to sleep on the socket `socketId` now gives up,
+    /// if it ever does: the socket's `SO_RCVTIMEO` from now.
+    let private receiveDeadline<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (socketId : SocketId)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : int64 option
+        =
+        SocketTimeout.deadline
+            system.Scheduling.NanosecondsSinceBoot
+            (UnixMachineState.socket socketId system.Machine).Options.ReceiveTimeout
+
+    /// When a receive asleep on the socket `socketId`, which a wake has left
+    /// with nothing to answer, gives up once it goes back to sleep, where it
+    /// was to give up at `deadline`.
+    ///
+    /// Measured (`docs/probes/socket-timeout`, sections T and M): a Linux
+    /// `SO_RCVTIMEO` bounds the whole call, as it was when the call was made,
+    /// and a Darwin one each sleep, as it is when the sleep starts.
+    let private nextReceiveDeadline<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (socketId : SocketId)
+        (deadline : int64 option)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : int64 option
+        =
+        match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
+        | SimulatedUnixFlavour.Linux -> deadline
+        | SimulatedUnixFlavour.Darwin -> receiveDeadline socketId system
+
+    /// Whether a woken receive that was to give up at `deadline` does so before
+    /// it looks for anything to answer.
+    ///
+    /// Measured on Darwin 27.3.0 (`docs/probes/first-wake`, the timed rows): a
+    /// receive its deadline woke answers `EAGAIN` whatever comes before it
+    /// runs, leaving it queued, and one that something else woke first does
+    /// not, however late it runs. Where the deadline and something else had
+    /// both come by one wake, the deadline is taken as the earlier: it is an
+    /// instant that had passed by then. A Linux receive looks for something to
+    /// answer first (`receiveTimedOut`).
+    let private receiveWokenByDeadline<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (thread : 'Thread)
+        (deadline : int64 option)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : bool
+        =
+        match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform, deadline with
+        | SimulatedUnixFlavour.Darwin, Some deadline ->
+            SyscallInterruption.wokenBy thread system
+            |> Set.contains (WakePrimitive.DeadlinePassed deadline)
+        | SimulatedUnixFlavour.Darwin, None
+        | SimulatedUnixFlavour.Linux, _ -> false
+
+    /// Whether a woken receive that was to give up at `deadline`, and has found
+    /// nothing to answer, does so now, ahead of any signal.
+    ///
+    /// Measured on Linux 6.18.5 (`docs/probes/first-wake`, the timed rows), in
+    /// either order: what there is to answer beats a passed deadline, which
+    /// beats a signal. Under Darwin only `receiveWokenByDeadline` ends one.
+    let private receiveTimedOut<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (deadline : int64 option)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : bool
+        =
+        match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
+        | SimulatedUnixFlavour.Linux -> WakeCondition.deadlinePassed deadline system.Scheduling
+        | SimulatedUnixFlavour.Darwin -> false
+
     /// `call`, made by `thread` through the descriptor `fd` and the description
     /// `descriptionId`, reading up to `count` bytes (one call's worth) from
     /// `connectionEnd` of `connectionId`, which `socketId` is: the bytes, end of
@@ -2802,6 +2872,7 @@ module UnixReadWrite =
                             Count = count
                             Call = call
                             Message = message
+                            Deadline = receiveDeadline socketId system
                         }
 
                 Ok (
@@ -2908,16 +2979,18 @@ module UnixReadWrite =
 
     /// `system` with `thread` parked in a blocking receive of up to `count`
     /// bytes into `buffer` from the UDP socket the open file description
-    /// `descriptionId` names, made through the descriptor `fd`: what a
-    /// receive that finds nothing to answer does. Measured on both
+    /// `descriptionId` names, `socketId`, made through the descriptor `fd`: what
+    /// a receive that finds nothing to answer does. Measured on both
     /// (`docs/probes/datagram-park` row R1, and `udp-sleepers.c` in
     /// docs/plans/2026-10-18-udp-data-path): `read`, `recv` and `recvfrom`
-    /// each sleep until a datagram or the ICMP error arrives.
+    /// each sleep until a datagram or the ICMP error arrives, or until the
+    /// socket's `SO_RCVTIMEO` has passed (`docs/probes/socket-timeout`).
     let private parkDatagramReceive<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
         (descriptionId : OpenFileDescriptionId)
+        (socketId : SocketId)
         (buffer : TransferBuffer<'Address>)
         (count : int)
         (call : ParkedDatagramReceiveCall<'Address>)
@@ -2931,6 +3004,7 @@ module UnixReadWrite =
                     Buffer = buffer
                     Count = count
                     Call = call
+                    Deadline = receiveDeadline socketId system
                 }
 
         WakeCondition.ofPark parked, Parking.parkWaiting thread parked system
@@ -2972,7 +3046,7 @@ module UnixReadWrite =
                     | DatagramReceiveCall.Receive (peek, _) -> ParkedDatagramReceiveCall.Receive peek
 
                 let condition, parked =
-                    parkDatagramReceive thread fd descriptionId buffer count parkedCall system
+                    parkDatagramReceive thread fd descriptionId socketId buffer count parkedCall system
 
                 ReadOutcome.WouldBlock condition, parked
         )
@@ -3872,7 +3946,12 @@ module UnixReadWrite =
         let transfer = (UnixMachineState.connection connectionId system.Machine).Transfer
         let finished = UnixParkState.unpark thread system
 
-        if TcpTransfer.readAnswers connectionEnd transfer then
+        let timedOut () =
+            Ok (ReadOutcome.Answered (ReadAnswer.Failed UnixError.EAGAIN), finished)
+
+        if receiveWokenByDeadline thread parked.Deadline system then
+            timedOut ()
+        elif TcpTransfer.readAnswers connectionEnd transfer then
             // Measured on Linux 6.18.5 (`tcp-blocking.c`, section D-read): a
             // reader woken by bytes and signalled, held off the CPU until both
             // had happened, answered the bytes in 40 trials of 40, whichever
@@ -3921,6 +4000,8 @@ module UnixReadWrite =
                 | TransferCopy.Faults
                 | TransferCopy.FaultsPartWay -> Error (ReadRefusal.ConnectionFault socketId)
                 | TransferCopy.Refused refusal -> Error (ReadRefusal.Buffer refusal)
+        elif receiveTimedOut parked.Deadline system then
+            timedOut ()
         else
 
         // Measured on both (`tcp-blocking.c`, sections R-eintr and
@@ -3932,7 +4013,11 @@ module UnixReadWrite =
         | Ok (Some interruption) -> Ok (ReadOutcome.Interrupted, OwedReturns.interrupt thread interruption finished)
         | Ok None when nonBlockingNow reader system -> Error (ReadRefusal.ConnectionBecameNonBlocking socketId)
         | Ok None ->
-            let parkedAgain = ParkedSyscall.ConnectionRead parked
+            let parkedAgain =
+                ParkedSyscall.ConnectionRead
+                    { parked with
+                        Deadline = nextReceiveDeadline socketId parked.Deadline system
+                    }
 
             Ok (
                 ReadOutcome.WouldBlock (WakeCondition.ofPark parkedAgain),
@@ -3966,8 +4051,9 @@ module UnixReadWrite =
     /// What a woken datagram receive finds, before it takes anything.
     [<RequireQualifiedAccess>]
     type private WokenDatagramReceive<'Address> =
-        /// A Darwin close has ended it, with `EBADF`.
-        | EndedByClose
+        /// It fails with `error`, taking nothing: a Darwin close has ended it
+        /// (`EBADF`), or it has timed out (`EAGAIN`).
+        | Fails of error : UnixError
         /// The socket `socket`, through the open file description it holds,
         /// has a datagram or the pending error for it, and no signal ends it
         /// first.
@@ -3975,7 +4061,7 @@ module UnixReadWrite =
         /// A signal ends it before it takes anything.
         | Interrupted of interruption : Interruption
         /// It finds nothing, and parks again, asleep, for a new wake:
-        /// `parked` is its park, made again, which no arrival has chosen.
+        /// `parked` is its park for that sleep, which no arrival has chosen.
         | SleepsAgain of parked : ParkedSyscall<'Address>
 
     /// What the datagram receive `parked`, which `thread` is asleep in and
@@ -4000,24 +4086,34 @@ module UnixReadWrite =
         | SleepTarget.EndedByClose _ ->
             // Measured on Darwin 27.0.0 (`udp-sleepers.c` V11 and V12): a
             // close the drain of the socket ends answers EBADF.
-            Ok WokenDatagramReceive.EndedByClose
+            Ok (WokenDatagramReceive.Fails UnixError.EBADF)
         | SleepTarget.Waiting (reader, fd) ->
 
         let socketId = parkedDatagramSocket syscall thread reader system
         let receiver = UnixMachineState.datagramReceiver socketId system.Machine
 
-        if DatagramReceiver.answers receiver then
+        if receiveWokenByDeadline thread parked.Deadline system then
+            Ok (WokenDatagramReceive.Fails UnixError.EAGAIN)
+        elif DatagramReceiver.answers receiver then
             match SyscallInterruption.beforeCompleting thread system with
             | Error refusal -> Error refusal
             | Ok (SyscallInterruption.Completion.Interrupted interruption) ->
                 Ok (WokenDatagramReceive.Interrupted interruption)
             | Ok SyscallInterruption.Completion.Completes -> Ok (WokenDatagramReceive.Completes (reader, fd, socketId))
+        elif receiveTimedOut parked.Deadline system then
+            Ok (WokenDatagramReceive.Fails UnixError.EAGAIN)
         else
 
         match SyscallInterruption.ofPark thread system with
         | Error refusal -> Error refusal
         | Ok (Some interruption) -> Ok (WokenDatagramReceive.Interrupted interruption)
-        | Ok None -> ParkedSyscall.DatagramReceive parked |> WokenDatagramReceive.SleepsAgain |> Ok
+        | Ok None ->
+            { parked with
+                Deadline = nextReceiveDeadline socketId parked.Deadline system
+            }
+            |> ParkedSyscall.DatagramReceive
+            |> WokenDatagramReceive.SleepsAgain
+            |> Ok
 
     let private finishDatagramRead<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
@@ -4041,8 +4137,7 @@ module UnixReadWrite =
 
         match wokenDatagramReceive "finishRead" thread parked system with
         | Error refusal -> Error (ReadRefusal.Interruption refusal)
-        | Ok WokenDatagramReceive.EndedByClose ->
-            Ok (ReadOutcome.Answered (ReadAnswer.Failed UnixError.EBADF), finished)
+        | Ok (WokenDatagramReceive.Fails error) -> Ok (ReadOutcome.Answered (ReadAnswer.Failed error), finished)
         | Ok (WokenDatagramReceive.Interrupted interruption) ->
             Ok (ReadOutcome.Interrupted, OwedReturns.interrupt thread interruption finished)
         | Ok (WokenDatagramReceive.SleepsAgain parkedAgain) ->
@@ -8881,6 +8976,7 @@ module UnixReadWrite =
                     thread
                     fd
                     descriptionId
+                    socketId
                     (TransferBuffer.Single buffer)
                     count
                     (ParkedDatagramReceiveCall.ReceiveFrom (
@@ -8945,7 +9041,7 @@ module UnixReadWrite =
 
         match wokenDatagramReceive "finishRecvFrom" thread parked system with
         | Error refusal -> Error (ReceiveRefusal.Interruption refusal)
-        | Ok WokenDatagramReceive.EndedByClose -> answered (RecvFromAnswer.Failed UnixError.EBADF) finished
+        | Ok (WokenDatagramReceive.Fails error) -> answered (RecvFromAnswer.Failed error) finished
         | Ok (WokenDatagramReceive.Interrupted interruption) ->
             Ok (CallProgress.Answered (RecvFromOutcome.Interrupted, OwedReturns.interrupt thread interruption finished))
         | Ok (WokenDatagramReceive.SleepsAgain parkedAgain) ->
@@ -9646,6 +9742,7 @@ module UnixReadWrite =
                                 thread
                                 fd
                                 descriptionId
+                                socketId
                                 (TransferBuffer.Vectors vectors)
                                 count
                                 (ParkedDatagramReceiveCall.ReceiveMessage (flags.Peek, flags.Truncate, message))
@@ -10071,8 +10168,8 @@ module UnixReadWrite =
 
             match wokenDatagramReceive "finishRecvMsg" thread parked system with
             | Error refusal -> Error (ReceiveRefusal.Interruption refusal)
-            | Ok WokenDatagramReceive.EndedByClose ->
-                answered (RecvMsgOutcome.Answered (RecvMsgAnswer.Failed UnixError.EBADF)) finished
+            | Ok (WokenDatagramReceive.Fails error) ->
+                answered (RecvMsgOutcome.Answered (RecvMsgAnswer.Failed error)) finished
             | Ok (WokenDatagramReceive.Interrupted interruption) ->
                 answered RecvMsgOutcome.Interrupted (OwedReturns.interrupt thread interruption finished)
             | Ok (WokenDatagramReceive.SleepsAgain parkedAgain) ->

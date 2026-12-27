@@ -552,12 +552,21 @@ module UnixConnection =
             | SimulatedUnixFlavour.Darwin
             | SimulatedUnixFlavour.Linux -> listener.Options.Linger
 
+        // Measured (`docs/probes/socket-timeout`, section I): Linux's server
+        // end has the listener's timeouts as they were when the connection
+        // completed, and Darwin's has none.
+        let receiveTimeout =
+            match flavour with
+            | SimulatedUnixFlavour.Linux -> listener.Options.ReceiveTimeout
+            | SimulatedUnixFlavour.Darwin -> SocketTimeout.Unlimited
+
         {
             Connection = connection
             ReuseAddress = listener.ReuseAddress
             Options =
                 { listener.Options with
                     Linger = linger
+                    ReceiveTimeout = receiveTimeout
                 }
         }
 
@@ -2684,6 +2693,16 @@ module UnixConnection =
                 // Measured (`docs/probes/accept4-flags`, section D):
                 // `SOCK_NONBLOCK` is the new socket's, so the call sleeps, and
                 // the socket it hands over on waking has the flags.
+                //
+                // Measured (`docs/probes/socket-timeout`, section R):
+                // SO_RCVTIMEO bounds a Linux accept, and a Darwin one ignores
+                // it.
+                let deadline =
+                    match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
+                    | SimulatedUnixFlavour.Linux ->
+                        SocketTimeout.deadline system.Scheduling.NanosecondsSinceBoot socket.Options.ReceiveTimeout
+                    | SimulatedUnixFlavour.Darwin -> None
+
                 let parked =
                     ParkedSyscall.Accept
                         {
@@ -2692,6 +2711,7 @@ module UnixConnection =
                             DeclaredLength = declaredLength
                             NewSocketNonBlocking = acceptFlags.AsksNonBlocking
                             NewSocketCloseOnExec = acceptFlags.AsksCloseOnExec
+                            Deadline = deadline
                         }
 
                 Ok (AcceptOutcome.WouldBlock (WakeCondition.ofPark parked), Parking.parkWaiting thread parked system)
@@ -2765,12 +2785,12 @@ module UnixConnection =
     /// When the listener's description is blocking and its queue is empty,
     /// the caller's thread sleeps until a connection is queued, and the client
     /// finishes the call with `finishAccept` once the thread is woken (see
-    /// "What every client does" in the README). The thread waits for ever:
-    /// `SO_RCVTIMEO`, which bounds such a wait on Linux (but not on Darwin), is
-    /// an option that `setsockopt` refuses to set. When several threads sleep
-    /// on one listener, a connection wakes the one that went to sleep first
-    /// (see `UnixWait.wake`). The kernel does not look at the destination
-    /// before the thread sleeps.
+    /// "What every client does" in the README). Under Linux the listener's
+    /// `SO_RCVTIMEO`, if it has one as the thread goes to sleep, bounds the
+    /// wait, and the call then fails with `EAGAIN`; a Darwin accept ignores it.
+    /// When several threads sleep on one listener, a connection wakes the one
+    /// that went to sleep first (see `UnixWait.wake`). The kernel does not look
+    /// at the destination before the thread sleeps.
     ///
     /// Under Darwin, closing the descriptor through which a sleeping accept was
     /// made ends every accept asleep on the listener, whichever descriptor it
@@ -2936,7 +2956,14 @@ module UnixConnection =
             | Error refusal -> Error (AcceptRefusal.Interruption refusal)
             | Ok (Some interruption) ->
                 Ok (AcceptOutcome.Interrupted, OwedReturns.interrupt thread interruption finished)
+            // Measured on Linux 6.18.5 (`docs/probes/first-wake`, the
+            // accept-timed rows), in either order: a connection beats a passed
+            // deadline, and so does a signal, unlike a receive's. Only a Linux
+            // accept has a deadline.
+            | Ok None when WakeCondition.deadlinePassed parked.Deadline system.Scheduling ->
+                Ok (AcceptOutcome.Failed UnixError.EAGAIN, finished)
             | Ok None ->
+                // The deadline bounds the whole call, so it stands.
                 let parkedAgain = ParkedSyscall.Accept parked
 
                 Ok (

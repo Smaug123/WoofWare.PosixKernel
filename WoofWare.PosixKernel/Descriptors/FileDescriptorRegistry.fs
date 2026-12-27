@@ -219,6 +219,35 @@ type SocketLinger =
         Hundredths : int64
     }
 
+/// How long a call that sleeps on a socket waits before it gives up: a
+/// socket's `SO_RCVTIMEO`.
+[<RequireQualifiedAccess>]
+type SocketTimeout =
+    /// It waits for ever: what a socket starts with, and what setting `{0, 0}`
+    /// says.
+    | Unlimited
+    /// It gives up, with `EAGAIN`, after this many microseconds: more than 0,
+    /// and few enough to count in nanoseconds in an `int64`.
+    | After of microseconds : int64
+
+[<RequireQualifiedAccess>]
+module internal SocketTimeout =
+    /// The instant, in nanoseconds since boot, at which a sleep begun at `now`
+    /// under `timeout` gives up, if it ever does. One that lies past the last
+    /// instant the clock can represent is that instant.
+    let deadline (now : int64) (timeout : SocketTimeout) : int64 option =
+        match timeout with
+        | SocketTimeout.Unlimited -> None
+        | SocketTimeout.After microseconds ->
+            let nanoseconds = Checked.(*) microseconds 1000L
+
+            Some (
+                if now > System.Int64.MaxValue - nanoseconds then
+                    System.Int64.MaxValue
+                else
+                    now + nanoseconds
+            )
+
 /// Socket options that `setsockopt(2)` sets and `getsockopt(2)` reads. The
 /// socket keeps `SO_REUSEADDR` in `SocketDescription.ReuseAddress` and
 /// `IPV6_V6ONLY` in its `SocketAddressing` instead.
@@ -237,13 +266,16 @@ type SocketOptions =
         /// abortive: a reset. `UnixSocket.setsockopt` states the rules in
         /// full, including the closes that this library refuses.
         Linger : SocketLinger
+        /// `SO_RCVTIMEO`, which bounds a receive that sleeps on the socket, and
+        /// a Linux accept. A Darwin accept ignores it.
+        ReceiveTimeout : SocketTimeout
     }
 
 [<RequireQualifiedAccess>]
 module internal SocketOptions =
     /// What a socket starts with on both kernels, measured: every option off,
-    /// and a linger time of zero. `IPV6_V6ONLY` is not here but in the
-    /// socket's `SocketAddressing`.
+    /// a linger time of zero, and no timeout. `IPV6_V6ONLY` is not here but in
+    /// the socket's `SocketAddressing`.
     let initial : SocketOptions =
         {
             NoDelay = false
@@ -252,6 +284,7 @@ module internal SocketOptions =
                     Enabled = false
                     Hundredths = 0L
                 }
+            ReceiveTimeout = SocketTimeout.Unlimited
         }
 
 /// A completed connection waiting in a listener's accept queue, with the options
@@ -273,7 +306,8 @@ type QueuedConnection =
         ReuseAddress : bool
         /// The other options the accepted socket will hold: the listener's when
         /// the connection completed, except that under Darwin a listener
-        /// lingering for no time gave it a linger of 120 seconds.
+        /// lingering for no time gave it a linger of 120 seconds, and none
+        /// gives it a timeout.
         Options : SocketOptions
     }
 
