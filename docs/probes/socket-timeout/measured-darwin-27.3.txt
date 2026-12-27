@@ -1,0 +1,148 @@
+O SOL_SOCKET=0xffff SO_RCVTIMEO=0x1006 SO_SNDTIMEO=0x1005 sizeof(timeval)=16
+O tcp default rcv                              set=0 0; get=0 0 {0, 0} len=16
+O tcp default snd                              set=0 0; get=0 0 {0, 0} len=16
+O rcv 7s then {0, 1}                           set=0 0; get=0 0 {0, 1} len=16
+O snd 7s then {0, 1}                           set=0 0; get=0 0 {0, 1} len=16
+O rcv 7s then {0, 1000}                        set=0 0; get=0 0 {0, 1000} len=16
+O snd 7s then {0, 1000}                        set=0 0; get=0 0 {0, 1000} len=16
+O rcv 7s then {0, 3000}                        set=0 0; get=0 0 {0, 3000} len=16
+O snd 7s then {0, 3000}                        set=0 0; get=0 0 {0, 3000} len=16
+O rcv 7s then {0, 5000}                        set=0 0; get=0 0 {0, 5000} len=16
+O snd 7s then {0, 5000}                        set=0 0; get=0 0 {0, 5000} len=16
+O rcv 7s then {0, 10000}                       set=0 0; get=0 0 {0, 10000} len=16
+O snd 7s then {0, 10000}                       set=0 0; get=0 0 {0, 10000} len=16
+O rcv 7s then {0, 999000}                      set=0 0; get=0 0 {0, 999000} len=16
+O snd 7s then {0, 999000}                      set=0 0; get=0 0 {0, 999000} len=16
+O rcv 7s then {1, 1000}                        set=0 0; get=0 0 {1, 1000} len=16
+O snd 7s then {1, 1000}                        set=0 0; get=0 0 {1, 1000} len=16
+O rcv 7s then {1, 999999}                      set=0 0; get=0 0 {1, 999999} len=16
+O snd 7s then {1, 999999}                      set=0 0; get=0 0 {1, 999999} len=16
+O rcv 7s then {2147483, 647000}                set=0 0; get=0 0 {2147483, 647000} len=16
+O snd 7s then {2147483, 647000}                set=0 0; get=0 0 {2147483, 647000} len=16
+O rcv 7s then {0, 0}                           set=0 0; get=0 0 {0, 0} len=16
+O snd 7s then {0, 0}                           set=0 0; get=0 0 {0, 0} len=16
+O rcv 7s then {-1, 0}                          set=-1 EDOM; get=0 0 {7, 0} len=16
+O snd 7s then {-1, 0}                          set=-1 EDOM; get=0 0 {7, 0} len=16
+O rcv 7s then {0, -1}                          set=-1 EDOM; get=0 0 {7, 0} len=16
+O snd 7s then {0, -1}                          set=-1 EDOM; get=0 0 {7, 0} len=16
+O rcv 7s then {0, 1000000}                     set=-1 EDOM; get=0 0 {7, 0} len=16
+O snd 7s then {0, 1000000}                     set=-1 EDOM; get=0 0 {7, 0} len=16
+O rcv 7s then {9223372036854775807, 0}         set=0 0; get=0 0 {9223372036854775807, 0} len=16
+O snd 7s then {9223372036854775807, 0}         set=0 0; get=0 0 {9223372036854775807, 0} len=16
+O rcv 7s then {3, 0} at length 0               set=-1 EINVAL; get=0 0 {7, 0} len=16
+O get at length 0                             get=0 0 len=0 wrote=0
+O rcv 7s then {3, 0} at length 4               set=-1 EINVAL; get=0 0 {7, 0} len=16
+O get at length 4                             get=0 0 len=4 wrote=4
+O rcv 7s then {3, 0} at length 8               set=-1 EINVAL; get=0 0 {7, 0} len=16
+O get at length 8                             get=0 0 len=8 wrote=8
+O rcv 7s then {3, 0} at length 15              set=-1 EINVAL; get=0 0 {7, 0} len=16
+O get at length 15                            get=0 0 len=15 wrote=15
+O rcv 7s then {3, 0} at length 17              set=0 0; get=0 0 {3, 0} len=16
+O get at length 17                            get=0 0 len=16 wrote=16
+O rcv 7s then {3, 0} at length 32              set=0 0; get=0 0 {3, 0} len=16
+O get at length 32                            get=0 0 len=16 wrote=16
+O udp default rcv                              set=0 0; get=0 0 {0, 0} len=16
+O udp default snd                              set=0 0; get=0 0 {0, 0} len=16
+L set tcp real: 0=EINVAL/7 0x3=EINVAL/7 0x4=EINVAL/7 0x8=EINVAL/7 0xc=EINVAL/7 0xf=EINVAL/7 0x10=0/3 0x11=0/3 0x7fffffff=0/3 0x80000000=0/3 0xffffffff=0/3
+L get tcp real: 0=0/0 0x3=0/0x3 0x4=0/0x4 0x8=0/0x8 0xc=0/0xc 0xf=0/0xf 0x10=0/0x10 0x11=0/0x10 0x7fffffff=0/0x10 0x80000000=0/0x10 0xffffffff=0/0x10
+L set tcp null: 0=EINVAL/7 0x3=EFAULT/7 0x4=EFAULT/7 0x8=EFAULT/7 0xc=EFAULT/7 0xf=EFAULT/7 0x10=EFAULT/7 0x11=EFAULT/7 0x7fffffff=EFAULT/7 0x80000000=EFAULT/7 0xffffffff=EFAULT/7
+L get tcp null: 0=0/0 0x3=0/0 0x4=0/0 0x8=0/0 0xc=0/0 0xf=0/0 0x10=0/0 0x11=0/0 0x7fffffff=0/0 0x80000000=0/0 0xffffffff=0/0
+L set tcp unmapped: 0=EINVAL/7 0x3=EINVAL/7 0x4=EINVAL/7 0x8=EINVAL/7 0xc=EINVAL/7 0xf=EINVAL/7 0x10=EFAULT/7 0x11=EFAULT/7 0x7fffffff=EFAULT/7 0x80000000=EFAULT/7 0xffffffff=EFAULT/7
+L get tcp unmapped: 0=0/0 0x3=EFAULT/0x3 0x4=EFAULT/0x4 0x8=EFAULT/0x8 0xc=EFAULT/0xc 0xf=EFAULT/0xf 0x10=EFAULT/0x10 0x11=EFAULT/0x11 0x7fffffff=EFAULT/0x7fffffff 0x80000000=EFAULT/0x80000000 0xffffffff=EFAULT/0xffffffff
+L set tcp6 real: 0=EINVAL/7 0x3=EINVAL/7 0x4=EINVAL/7 0x8=EINVAL/7 0xc=EINVAL/7 0xf=EINVAL/7 0x10=0/3 0x11=0/3 0x7fffffff=0/3 0x80000000=0/3 0xffffffff=0/3
+L get tcp6 real: 0=0/0 0x3=0/0x3 0x4=0/0x4 0x8=0/0x8 0xc=0/0xc 0xf=0/0xf 0x10=0/0x10 0x11=0/0x10 0x7fffffff=0/0x10 0x80000000=0/0x10 0xffffffff=0/0x10
+L set tcp6 null: 0=EINVAL/7 0x3=EFAULT/7 0x4=EFAULT/7 0x8=EFAULT/7 0xc=EFAULT/7 0xf=EFAULT/7 0x10=EFAULT/7 0x11=EFAULT/7 0x7fffffff=EFAULT/7 0x80000000=EFAULT/7 0xffffffff=EFAULT/7
+L get tcp6 null: 0=0/0 0x3=0/0 0x4=0/0 0x8=0/0 0xc=0/0 0xf=0/0 0x10=0/0 0x11=0/0 0x7fffffff=0/0 0x80000000=0/0 0xffffffff=0/0
+L set tcp6 unmapped: 0=EINVAL/7 0x3=EINVAL/7 0x4=EINVAL/7 0x8=EINVAL/7 0xc=EINVAL/7 0xf=EINVAL/7 0x10=EFAULT/7 0x11=EFAULT/7 0x7fffffff=EFAULT/7 0x80000000=EFAULT/7 0xffffffff=EFAULT/7
+L get tcp6 unmapped: 0=0/0 0x3=EFAULT/0x3 0x4=EFAULT/0x4 0x8=EFAULT/0x8 0xc=EFAULT/0xc 0xf=EFAULT/0xf 0x10=EFAULT/0x10 0x11=EFAULT/0x11 0x7fffffff=EFAULT/0x7fffffff 0x80000000=EFAULT/0x80000000 0xffffffff=EFAULT/0xffffffff
+L set udp real: 0=EINVAL/7 0x3=EINVAL/7 0x4=EINVAL/7 0x8=EINVAL/7 0xc=EINVAL/7 0xf=EINVAL/7 0x10=0/3 0x11=0/3 0x7fffffff=0/3 0x80000000=0/3 0xffffffff=0/3
+L get udp real: 0=0/0 0x3=0/0x3 0x4=0/0x4 0x8=0/0x8 0xc=0/0xc 0xf=0/0xf 0x10=0/0x10 0x11=0/0x10 0x7fffffff=0/0x10 0x80000000=0/0x10 0xffffffff=0/0x10
+L set udp null: 0=EINVAL/7 0x3=EFAULT/7 0x4=EFAULT/7 0x8=EFAULT/7 0xc=EFAULT/7 0xf=EFAULT/7 0x10=EFAULT/7 0x11=EFAULT/7 0x7fffffff=EFAULT/7 0x80000000=EFAULT/7 0xffffffff=EFAULT/7
+L get udp null: 0=0/0 0x3=0/0 0x4=0/0 0x8=0/0 0xc=0/0 0xf=0/0 0x10=0/0 0x11=0/0 0x7fffffff=0/0 0x80000000=0/0 0xffffffff=0/0
+L set udp unmapped: 0=EINVAL/7 0x3=EINVAL/7 0x4=EINVAL/7 0x8=EINVAL/7 0xc=EINVAL/7 0xf=EINVAL/7 0x10=EFAULT/7 0x11=EFAULT/7 0x7fffffff=EFAULT/7 0x80000000=EFAULT/7 0xffffffff=EFAULT/7
+L get udp unmapped: 0=0/0 0x3=EFAULT/0x3 0x4=EFAULT/0x4 0x8=EFAULT/0x8 0xc=EFAULT/0xc 0xf=EFAULT/0xf 0x10=EFAULT/0x10 0x11=EFAULT/0x11 0x7fffffff=EFAULT/0x7fffffff 0x80000000=EFAULT/0x80000000 0xffffffff=EFAULT/0xffffffff
+L set udp6 real: 0=EINVAL/7 0x3=EINVAL/7 0x4=EINVAL/7 0x8=EINVAL/7 0xc=EINVAL/7 0xf=EINVAL/7 0x10=0/3 0x11=0/3 0x7fffffff=0/3 0x80000000=0/3 0xffffffff=0/3
+L get udp6 real: 0=0/0 0x3=0/0x3 0x4=0/0x4 0x8=0/0x8 0xc=0/0xc 0xf=0/0xf 0x10=0/0x10 0x11=0/0x10 0x7fffffff=0/0x10 0x80000000=0/0x10 0xffffffff=0/0x10
+L set udp6 null: 0=EINVAL/7 0x3=EFAULT/7 0x4=EFAULT/7 0x8=EFAULT/7 0xc=EFAULT/7 0xf=EFAULT/7 0x10=EFAULT/7 0x11=EFAULT/7 0x7fffffff=EFAULT/7 0x80000000=EFAULT/7 0xffffffff=EFAULT/7
+L get udp6 null: 0=0/0 0x3=0/0 0x4=0/0 0x8=0/0 0xc=0/0 0xf=0/0 0x10=0/0 0x11=0/0 0x7fffffff=0/0 0x80000000=0/0 0xffffffff=0/0
+L set udp6 unmapped: 0=EINVAL/7 0x3=EINVAL/7 0x4=EINVAL/7 0x8=EINVAL/7 0xc=EINVAL/7 0xf=EINVAL/7 0x10=EFAULT/7 0x11=EFAULT/7 0x7fffffff=EFAULT/7 0x80000000=EFAULT/7 0xffffffff=EFAULT/7
+L get udp6 unmapped: 0=0/0 0x3=EFAULT/0x3 0x4=EFAULT/0x4 0x8=EFAULT/0x8 0xc=EFAULT/0xc 0xf=EFAULT/0xf 0x10=EFAULT/0x10 0x11=EFAULT/0x11 0x7fffffff=EFAULT/0x7fffffff 0x80000000=EFAULT/0x80000000 0xffffffff=EFAULT/0xffffffff
+L set unix real: 0=EINVAL/7 0x3=EINVAL/7 0x4=EINVAL/7 0x8=EINVAL/7 0xc=EINVAL/7 0xf=EINVAL/7 0x10=0/3 0x11=0/3 0x7fffffff=0/3 0x80000000=0/3 0xffffffff=0/3
+L get unix real: 0=0/0 0x3=0/0x3 0x4=0/0x4 0x8=0/0x8 0xc=0/0xc 0xf=0/0xf 0x10=0/0x10 0x11=0/0x10 0x7fffffff=0/0x10 0x80000000=0/0x10 0xffffffff=0/0x10
+L set unix null: 0=EINVAL/7 0x3=EFAULT/7 0x4=EFAULT/7 0x8=EFAULT/7 0xc=EFAULT/7 0xf=EFAULT/7 0x10=EFAULT/7 0x11=EFAULT/7 0x7fffffff=EFAULT/7 0x80000000=EFAULT/7 0xffffffff=EFAULT/7
+L get unix null: 0=0/0 0x3=0/0 0x4=0/0 0x8=0/0 0xc=0/0 0xf=0/0 0x10=0/0 0x11=0/0 0x7fffffff=0/0 0x80000000=0/0 0xffffffff=0/0
+L set unix unmapped: 0=EINVAL/7 0x3=EINVAL/7 0x4=EINVAL/7 0x8=EINVAL/7 0xc=EINVAL/7 0xf=EINVAL/7 0x10=EFAULT/7 0x11=EFAULT/7 0x7fffffff=EFAULT/7 0x80000000=EFAULT/7 0xffffffff=EFAULT/7
+L get unix unmapped: 0=0/0 0x3=EFAULT/0x3 0x4=EFAULT/0x4 0x8=EFAULT/0x8 0xc=EFAULT/0xc 0xf=EFAULT/0xf 0x10=EFAULT/0x10 0x11=EFAULT/0x11 0x7fffffff=EFAULT/0x7fffffff 0x80000000=EFAULT/0x80000000 0xffffffff=EFAULT/0xffffffff
+L set unixdg real: 0=EINVAL/7 0x3=EINVAL/7 0x4=EINVAL/7 0x8=EINVAL/7 0xc=EINVAL/7 0xf=EINVAL/7 0x10=0/3 0x11=0/3 0x7fffffff=0/3 0x80000000=0/3 0xffffffff=0/3
+L get unixdg real: 0=0/0 0x3=0/0x3 0x4=0/0x4 0x8=0/0x8 0xc=0/0xc 0xf=0/0xf 0x10=0/0x10 0x11=0/0x10 0x7fffffff=0/0x10 0x80000000=0/0x10 0xffffffff=0/0x10
+L set unixdg null: 0=EINVAL/7 0x3=EFAULT/7 0x4=EFAULT/7 0x8=EFAULT/7 0xc=EFAULT/7 0xf=EFAULT/7 0x10=EFAULT/7 0x11=EFAULT/7 0x7fffffff=EFAULT/7 0x80000000=EFAULT/7 0xffffffff=EFAULT/7
+L get unixdg null: 0=0/0 0x3=0/0 0x4=0/0 0x8=0/0 0xc=0/0 0xf=0/0 0x10=0/0 0x11=0/0 0x7fffffff=0/0 0x80000000=0/0 0xffffffff=0/0
+L set unixdg unmapped: 0=EINVAL/7 0x3=EINVAL/7 0x4=EINVAL/7 0x8=EINVAL/7 0xc=EINVAL/7 0xf=EINVAL/7 0x10=EFAULT/7 0x11=EFAULT/7 0x7fffffff=EFAULT/7 0x80000000=EFAULT/7 0xffffffff=EFAULT/7
+L get unixdg unmapped: 0=0/0 0x3=EFAULT/0x3 0x4=EFAULT/0x4 0x8=EFAULT/0x8 0xc=EFAULT/0xc 0xf=EFAULT/0xf 0x10=EFAULT/0x10 0x11=EFAULT/0x11 0x7fffffff=EFAULT/0x7fffffff 0x80000000=EFAULT/0x80000000 0xffffffff=EFAULT/0xffffffff
+L the last four bytes set to 01010101: 0
+L get {3, 500000}, apart: 0 030000000000000020a1070000000000aaaaaaaaaaaaaaaa
+L get {3, 500000}, length cell on the value: 0 100000000000000020a1070000000000aaaaaaaaaaaaaaaa
+L after both ends shut both ways               set=-1 EINVAL; get=0 0 {0, 0} len=16
+I rcv: 1s/2s at connect, 5s/6s at accept       set=0 0; get=0 0 {0, 0} len=16
+I snd: 1s/2s at connect, 5s/6s at accept       set=0 0; get=0 0 {0, 0} len=16
+I rcv: 3s/4s throughout                        set=0 0; get=0 0 {0, 0} len=16
+I snd: 3s/4s throughout                        set=0 0; get=0 0 {0, 0} len=16
+R tcp read                         -1 EAGAIN                                took_ms= 201
+R tcp readv                        -1 EAGAIN                                took_ms= 202
+R tcp recv                         -1 EAGAIN                                took_ms= 202
+R tcp recv(PEEK)                   -1 EAGAIN                                took_ms= 202
+R tcp recvfrom                     -1 EAGAIN                                took_ms= 201
+R tcp recvmsg                      -1 EAGAIN                                took_ms= 201
+R udp read                         -1 EAGAIN                                took_ms= 202
+R udp readv                        -1 EAGAIN                                took_ms= 202
+R udp recv                         -1 EAGAIN                                took_ms= 202
+R udp recv(PEEK)                   -1 EAGAIN                                took_ms= 201
+R udp recvfrom                     -1 EAGAIN                                took_ms= 202
+R udp recvmsg                      -1 EAGAIN                                took_ms= 202
+R accept                           -1 EINTR                                 took_ms=1001
+R tcp read under SO_SNDTIMEO alone -1 EINTR                                 took_ms= 603
+W full write                       -1 EAGAIN                                took_ms= 202
+W full writev                      -1 EAGAIN                                took_ms= 202
+W full send                        -1 EAGAIN                                took_ms= 202
+W full sendmsg                     -1 EAGAIN                                took_ms= 202
+W full sendfile                    -1 EAGAIN (len out: 0)                   took_ms= 200
+W part write                       part                                     took_ms= 201
+W part writev                      part                                     took_ms= 203
+W part send                        part                                     took_ms= 203
+W part sendmsg                     part                                     took_ms= 204
+W part sendfile                    -1 EAGAIN (len out: part)                took_ms= 203
+T1 write                           part                                     took_ms=1107
+T1 sendmsg                         part                                     took_ms=1103
+T1 sendfile                        -1 EAGAIN (len out: part)                took_ms=1295
+T2 tcp first                       bytes                                    took_ms= 161
+T2 tcp second, 20 ms later         -1 EAGAIN                                took_ms= 392
+T2 udp first                       bytes                                    took_ms= 166
+T2 udp second, 20 ms later         -1 EAGAIN                                took_ms= 389
+M tcp first                        -1 EAGAIN                                took_ms= 602
+M udp first                        -1 EAGAIN                                took_ms= 602
+M tcp, data for one at 200 first   bytes                                    took_ms= 219
+M tcp, data for one at 200 second  -1 EAGAIN                                took_ms= 306
+M udp, data for one at 200 first   bytes                                    took_ms= 209
+M udp, data for one at 200 second  -1 EAGAIN                                took_ms= 299
+S read tcp handled=1               -1 EINTR                                 took_ms= 106
+S read udp handled=1               -1 EINTR                                 took_ms= 107
+S recvmsg tcp handled=1            -1 EINTR                                 took_ms= 110
+S recvmsg udp handled=1            -1 EINTR                                 took_ms= 109
+S accept handled=1                 -1 EINTR                                 took_ms= 107
+S write full handled=1             -1 EINTR                                 took_ms= 104
+S write part handled=1             part                                     took_ms= 108
+S sendmsg full handled=1           -1 EINTR                                 took_ms= 110
+S sendmsg part handled=1           part                                     took_ms= 110
+S sendfile full handled=1          -1 EINTR (len out: 0)                    took_ms= 107
+S sendfile part handled=1          -1 EINTR (len out: part)                 took_ms= 106
+S SA_RESTART read tcp handled=1    -1 EAGAIN                                took_ms= 412
+S SA_RESTART read udp handled=1    -1 EAGAIN                                took_ms= 404
+S SA_RESTART recvmsg tcp handled=1 -1 EAGAIN                                took_ms= 408
+S SA_RESTART recvmsg udp handled=1 -1 EAGAIN                                took_ms= 408
+S SA_RESTART accept handled=1      -1 EINTR                                 took_ms=1018
+S SA_RESTART write full handled=1  -1 EAGAIN                                took_ms= 407
+S SA_RESTART write part handled=1  part                                     took_ms= 107
+S SA_RESTART sendmsg full handled=1 -1 EAGAIN                                took_ms= 406
+S SA_RESTART sendmsg part handled=1 part                                     took_ms= 107
+S SA_RESTART sendfile full handled=1 -1 EAGAIN (len out: 0)                   took_ms= 408
+S SA_RESTART sendfile part handled=1 -1 EAGAIN (len out: 0)                   took_ms= 405

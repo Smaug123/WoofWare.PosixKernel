@@ -23,6 +23,11 @@
 //   sendfile-part  a sendfile() of a file of 16 MiB to a connected loopback TCP
 //              socket whose peer reads nothing, some of it sent
 //   poll       poll() of the empty pipe's read end for POLLIN
+//   accept-timed, tcp-read-timed, tcp-write-timed  accept, tcp-read and
+//              tcp-write, the socket with a timeout of 100 ms
+//              (SO_RCVTIMEO, or SO_SNDTIMEO for the write)
+//   udp-read-timed  read() of 1 byte from a bound loopback UDP socket with
+//              nothing queued, with the same SO_RCVTIMEO
 //   events     Linux: epoll_wait() for 1 event on an epoll instance holding
 //              the TCP socket for EPOLLIN; Darwin: kevent() for 1 event on a
 //              kqueue holding EVFILT_READ of the TCP socket
@@ -34,9 +39,9 @@
 //             the peer's receive buffer read empty
 //   signal    pthread_kill(F, SIGUSR1), caught by a handler installed
 //             without SA_RESTART, so that EINTR is seen
-//   deadline  the call's timeout passing (poll and events only, made with a
+//   deadline  the call's timeout passing (poll and events, made with a
 //             timeout of 100 ms in a row that has this event, and with none
-//             otherwise)
+//             otherwise; and the timed calls)
 //   drain     Darwin only: close() of the kqueue's only descriptor, which
 //             ends a kevent asleep on it (`kqueue-kevent.c` section E)
 //   close     the far end going: for read, the pipe's write end closed (end
@@ -73,7 +78,8 @@
 // the second arrived while F, woken, had not yet run. Where the deadline is
 // the second event, `held` also requires that the first woke F before the
 // deadline (`woken-by`, in ms since F made its call; `first-at` is when the
-// first event was made). Darwin's close of a kqueue, and of a pipe's read end
+// first event was made), as it does in every row of a timed call whose first
+// event is not the deadline. Darwin's close of a kqueue, and of a pipe's read end
 // under a sleeping writer, waits for the sleeper to leave its call, so for
 // those as the second event `held` is read as the close begins; as the first,
 // no trial can hold. Each row runs 10 trials; the summary line after them
@@ -110,6 +116,23 @@
 // Linux, run alone with the argument `call=sendfile`; their outputs are
 // measured-darwin-27.3-uid501-sendfile.txt and
 // measured-linux-6.18.5-aarch64-uid0-sendfile.txt.
+//
+// The timed rows, which run only if the argument names them, were measured
+// 2026-12-27 on Darwin 27.3.0 and the same Linux, with the argument `-timed`;
+// their outputs are measured-darwin-27.3-uid501-timed.txt and
+// measured-linux-6.18.5-aarch64-uid0-timed.txt. In the held trials:
+//
+//   Linux: the state as the sleeper runs decides, whatever the order. A read
+//     answers its bytes or datagram, then EAGAIN for the deadline, then EINTR.
+//     An accept answers the connection, then EINTR, then EAGAIN. A write
+//     answers EAGAIN for the deadline ahead of the room and of the signal, and
+//     EINTR ahead of the room.
+//   Darwin, a read: what woke the sleeper decides between the deadline and
+//     the rest. Woken by the deadline: EAGAIN, whatever comes after. Woken by
+//     its own event or the signal before the deadline: as with no timeout,
+//     however late it runs.
+//   Darwin, a write: too few trials held to say.
+//   Darwin, accept: has no deadline, so no trial with it first held.
 //
 //   Darwin, accept, flock, read, write, tcp-read, tcp-write: EINTR, in both
 //     orders of the call's own event and the signal, and of the far end's
@@ -158,6 +181,7 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/types.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
@@ -216,8 +240,8 @@ static void set_nonblocking(int fd, int on)
     if (fcntl(fd, F_SETFL, on ? flags | O_NONBLOCK : flags & ~O_NONBLOCK) != 0) die("F_SETFL");
 }
 
-enum call { C_ACCEPT, C_FLOCK, C_READ, C_WRITE, C_TCP_READ, C_TCP_WRITE, C_POLL, C_EVENTS, C_SENDFILE, C_SENDFILE_PART };
-static const char *call_names[] = { "accept", "flock", "read", "write", "tcp-read", "tcp-write", "poll", "events", "sendfile", "sendfile-part" };
+enum call { C_ACCEPT, C_FLOCK, C_READ, C_WRITE, C_TCP_READ, C_TCP_WRITE, C_POLL, C_EVENTS, C_SENDFILE, C_SENDFILE_PART, C_ACCEPT_TIMED, C_TCP_READ_TIMED, C_UDP_READ_TIMED, C_TCP_WRITE_TIMED };
+static const char *call_names[] = { "accept", "flock", "read", "write", "tcp-read", "tcp-write", "poll", "events", "sendfile", "sendfile-part", "accept-timed", "tcp-read-timed", "udp-read-timed", "tcp-write-timed" };
 
 enum event { E_OWN, E_SIGNAL, E_DEADLINE, E_DRAIN, E_CLOSE, E_SHUT };
 static const char *event_names[] = { "own", "signal", "deadline", "drain", "close", "shut" };
@@ -333,10 +357,36 @@ static void drain_spinning(int fd, int rounds)
     }
 }
 
+static void set_timeout(int fd, int option)
+{
+    struct timeval tv = { 0, TIMEOUT_MS * 1000 };
+    if (setsockopt(fd, SOL_SOCKET, option, &tv, sizeof tv) != 0) die("setsockopt timeout");
+}
+
 static void set_up(const struct row *row)
 {
     if (pipe(empty_pipe) != 0) die("pipe");
     switch (row->call) {
+    case C_ACCEPT_TIMED:
+        listener = loopback_listener(&listener_address);
+        set_timeout(listener, SO_RCVTIMEO);
+        break;
+    case C_UDP_READ_TIMED: {
+        struct sockaddr_in address;
+        memset(&address, 0, sizeof address);
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        tcp_mine = socket(AF_INET, SOCK_DGRAM, 0);
+        if (tcp_mine < 0) die("socket udp");
+        if (bind(tcp_mine, (struct sockaddr *)&address, sizeof address) != 0) die("bind udp");
+        socklen_t length = sizeof address;
+        if (getsockname(tcp_mine, (struct sockaddr *)&address, &length) != 0) die("getsockname udp");
+        tcp_peer = socket(AF_INET, SOCK_DGRAM, 0);
+        if (tcp_peer < 0) die("socket udp");
+        if (connect(tcp_peer, (struct sockaddr *)&address, sizeof address) != 0) die("connect udp");
+        set_timeout(tcp_mine, SO_RCVTIMEO);
+        break;
+    }
     case C_WRITE:
         if (pipe(full_pipe) != 0) die("pipe");
         fill(full_pipe[1]);
@@ -353,7 +403,9 @@ static void set_up(const struct row *row)
     }
     case C_ACCEPT: listener = loopback_listener(&listener_address); break;
     case C_TCP_READ:
+    case C_TCP_READ_TIMED:
     case C_TCP_WRITE:
+    case C_TCP_WRITE_TIMED:
     case C_SENDFILE:
     case C_SENDFILE_PART:
     case C_EVENTS: {
@@ -363,7 +415,9 @@ static void set_up(const struct row *row)
         tcp_peer = accept(l, NULL, NULL);
         if (tcp_peer < 0) die("accept");
         close(l);
-        if (row->call == C_TCP_WRITE || row->call == C_SENDFILE) fill(tcp_mine);
+        if (row->call == C_TCP_WRITE || row->call == C_TCP_WRITE_TIMED || row->call == C_SENDFILE) fill(tcp_mine);
+        if (row->call == C_TCP_READ_TIMED) set_timeout(tcp_mine, SO_RCVTIMEO);
+        if (row->call == C_TCP_WRITE_TIMED) set_timeout(tcp_mine, SO_SNDTIMEO);
         if (is_sendfile(row)) {
             char path[64];
             snprintf(path, sizeof path, "/tmp/first-wake-file.XXXXXX");
@@ -407,11 +461,15 @@ static void *sleep_in_call(void *arg)
     atomic_store(&s->entered, 1);
     int r = 0;
     switch (row->call) {
+    case C_ACCEPT_TIMED:
     case C_ACCEPT: r = accept(listener, NULL, NULL); break;
     case C_FLOCK: r = flock(lock_waiter, LOCK_EX); break;
     case C_READ: r = (int)read(empty_pipe[0], buffer, 1); break;
     case C_WRITE: r = (int)write(full_pipe[1], buffer, 1); break;
+    case C_TCP_READ_TIMED:
+    case C_UDP_READ_TIMED:
     case C_TCP_READ: r = (int)read(tcp_mine, buffer, 1); break;
+    case C_TCP_WRITE_TIMED:
     case C_TCP_WRITE: r = (int)write(tcp_mine, buffer, sizeof buffer); break;
     case C_SENDFILE:
     case C_SENDFILE_PART: {
@@ -529,6 +587,7 @@ static void own_event(const struct row *row)
 {
     char byte = 'x';
     switch (row->call) {
+    case C_ACCEPT_TIMED:
     case C_ACCEPT: connect_to(&listener_address); break;
     case C_FLOCK:
         if (flock(lock_holder, LOCK_UN) != 0) die("unlock");
@@ -539,11 +598,14 @@ static void own_event(const struct row *row)
         break;
     case C_WRITE: drain_spinning(full_pipe[0], 1); break;
     case C_TCP_READ:
+    case C_TCP_READ_TIMED:
+    case C_UDP_READ_TIMED:
     case C_EVENTS:
         if (write(tcp_peer, &byte, 1) != 1) die("send own");
         break;
     case C_SENDFILE:
     case C_SENDFILE_PART:
+    case C_TCP_WRITE_TIMED:
     case C_TCP_WRITE: drain_spinning(tcp_peer, 30); break;
     }
 }
@@ -770,9 +832,10 @@ static struct outcome run_trial(const struct row *row)
     unsigned long long after = times_run(front);
     o.held = before == middle && !returned_before_second
              && (second_waits || (middle == after && !atomic_load(&front->returned)));
-    // The first event must have woken the sleeper before its deadline, where
-    // the deadline comes second.
-    if (row->second == E_DEADLINE && o.woken_ms >= TIMEOUT_MS) o.held = 0;
+    // The first event must have woken the sleeper before its deadline, unless
+    // it is the deadline, which must have come.
+    int timed = has_deadline(row) || row->call >= C_ACCEPT_TIMED;
+    if (row->first == E_DEADLINE ? o.woken_ms < TIMEOUT_MS : timed && o.woken_ms >= TIMEOUT_MS) o.held = 0;
 
     let_go();
 
@@ -813,11 +876,12 @@ static void describe(char *out, size_t size, const struct row *row, int returned
     else if (ret < 0)
         snprintf(out, size, "%s",
                  err == EINTR        ? "EINTR"
+                 : err == EAGAIN     ? "EAGAIN"
                  : err == EBADF      ? "EBADF"
                  : err == EPIPE      ? "EPIPE"
                  : err == ECONNRESET ? "ECONNRESET"
                                      : strerror(err));
-    else if (row->call == C_ACCEPT)
+    else if (row->call == C_ACCEPT || row->call == C_ACCEPT_TIMED)
         snprintf(out, size, "accepted");
     else
         snprintf(out, size, "%d", ret);
@@ -981,6 +1045,18 @@ int main(int argc, char **argv)
     }
 
     // Only when asked for: their output is another file.
+    if (only && strstr(only, "timed")) {
+        static const enum call timed_sockets[] = { C_ACCEPT_TIMED, C_TCP_READ_TIMED, C_UDP_READ_TIMED, C_TCP_WRITE_TIMED };
+        static const enum event pairs[][2] = { { E_DEADLINE, E_OWN }, { E_DEADLINE, E_SIGNAL }, { E_OWN, E_SIGNAL } };
+        for (size_t i = 0; i < 4; i++)
+            for (size_t j = 0; j < 3; j++) {
+                struct row a = { timed_sockets[i], 1, pairs[j][0], pairs[j][1] };
+                struct row b = { timed_sockets[i], 1, pairs[j][1], pairs[j][0] };
+                run_row(&a);
+                run_row(&b);
+            }
+    }
+
     if (!only || !strstr(only, "sendfile")) return 0;
 
     static const enum call files[] = { C_SENDFILE, C_SENDFILE_PART };

@@ -17,6 +17,16 @@ module OptionValue =
     let ofLinger (onOff : int) (linger : int) : ImmutableArray<byte> =
         ImmutableArray.CreateRange (Array.append (BitConverter.GetBytes onOff) (BitConverter.GetBytes linger))
 
+    /// The sixteen bytes of a `struct timeval` of `microseconds`, not negative:
+    /// Linux's two eight-byte fields, which on Darwin are eight bytes, four,
+    /// and four of padding.
+    let ofTimeval (microseconds : int64) : ImmutableArray<byte> =
+        ImmutableArray.CreateRange (
+            Array.append
+                (BitConverter.GetBytes (microseconds / 1_000_000L))
+                (BitConverter.GetBytes (microseconds % 1_000_000L))
+        )
+
     /// A whole C `int` copied out, or `None` for any other number of bytes.
     let (|Int|_|) (copied : ImmutableArray<byte>) : int option =
         if copied.Length = 4 then

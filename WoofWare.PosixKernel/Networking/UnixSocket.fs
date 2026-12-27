@@ -327,6 +327,19 @@ type internal SocketOptionRefusal =
     /// tick rate (`CONFIG_HZ`) and cut to an `int`, and the tick rate is a fact
     /// of the kernel's build that this library does not model.
     | NegativeLingerTime of socket : SocketId * seconds : int
+    /// A `SO_RCVTIMEO` set to a timeout this library cannot hold: more than
+    /// an `int64` of nanoseconds, or, under Linux, a negative one, or one
+    /// that is not a whole number of milliseconds.
+    ///
+    /// Linux rounds a timeout up to its tick (`CONFIG_HZ`), a fact of the
+    /// kernel's build that this library does not model. No tick in common use
+    /// is shorter than a millisecond, and one of a millisecond leaves a whole
+    /// number of them as it is.
+    | UnmodelledTimeout of socket : SocketId * seconds : int64 * microseconds : int64
+    /// A Linux `getsockopt` of a `SO_RCVTIMEO` that is not a whole number of
+    /// seconds. What it reads back is the timeout rounded up to the kernel's
+    /// tick, so depends on the tick unless it is a whole number of seconds.
+    | TimeoutReadBack of socket : SocketId * microseconds : int64
     /// A Linux `SO_REUSEADDR` set changing the flag of a connected TCP socket
     /// whose end is in `TIME_WAIT`: its FIN, made before the peer's had
     /// arrived, has arrived, and so has the peer's.
@@ -359,7 +372,7 @@ module internal SocketOptionRefusal =
         match refusal with
         | SocketOptionRefusal.Buffer refusal -> BufferRefusal.describe refusal
         | SocketOptionRefusal.UnmodelledOption (socket, level, optionName) ->
-            $"socket %O{socket} was asked about option %d{optionName} at level %d{level}. This kernel models SO_REUSEADDR, SO_LINGER (and Darwin's SO_LINGER_SEC) at SOL_SOCKET, TCP_NODELAY at IPPROTO_TCP and IPV6_V6ONLY at IPPROTO_IPV6 for setsockopt(2) and getsockopt(2), and SO_ERROR, SO_TYPE, SO_ACCEPTCONN and Linux's SO_DOMAIN and SO_PROTOCOL at SOL_SOCKET for getsockopt(2) alone. A real kernel either knows this option, in which case its value is socket state nothing here holds, or answers an errno nobody has measured for it; ENOPROTOOPT would be a guess either way. Model the option before asking for it."
+            $"socket %O{socket} was asked about option %d{optionName} at level %d{level}. This kernel models SO_REUSEADDR, SO_RCVTIMEO, SO_LINGER (and Darwin's SO_LINGER_SEC) at SOL_SOCKET, TCP_NODELAY at IPPROTO_TCP and IPV6_V6ONLY at IPPROTO_IPV6 for setsockopt(2) and getsockopt(2), and SO_ERROR, SO_TYPE, SO_ACCEPTCONN and Linux's SO_DOMAIN and SO_PROTOCOL at SOL_SOCKET for getsockopt(2) alone. A real kernel either knows this option, in which case its value is socket state nothing here holds, or answers an errno nobody has measured for it; ENOPROTOOPT would be a guess either way. Model the option before asking for it."
         | SocketOptionRefusal.SetOfFixedOption (socket, level, optionName) ->
             $"socket %O{socket} was asked to set option %d{optionName} at level %d{level}, which states a fact about the socket that nothing changes. A real kernel answers ENOPROTOOPT, but this library has not measured whether it does so before or after it looks at the option's value and length, so it cannot say which failure a call with several has."
         | SocketOptionRefusal.LinuxReuseAddressInTimeWait socket ->
@@ -368,6 +381,10 @@ module internal SocketOptionRefusal =
             $"socket %O{socket} is a dual-mode IPv6 socket whose refused connect gave back a port no bind(2) chose, and the call would set IPV6_V6ONLY. Linux takes it (measured), leaving an IPv6-only socket that still holds the v4-mapped address its connect resolved, which this kernel cannot represent."
         | SocketOptionRefusal.NegativeLingerTime (socket, seconds) ->
             $"socket %O{socket} was asked to linger for %d{seconds} seconds. Linux reads l_linger as unsigned and stores its largest timeout for this, and what getsockopt(2) then reads back is that timeout over the kernel's tick rate, CONFIG_HZ, which this library does not model."
+        | SocketOptionRefusal.UnmodelledTimeout (socket, seconds, microseconds) ->
+            $"socket %O{socket} was asked to give up a receive after %d{seconds} seconds and %d{microseconds} microseconds. This library holds a timeout of at most Int64.MaxValue nanoseconds. Linux rounds one up to its tick, CONFIG_HZ, which this library does not model, so there it holds only whole milliseconds, which a tick of a millisecond leaves alone; nor does it model a Linux socket given a negative timeout, which never waits."
+        | SocketOptionRefusal.TimeoutReadBack (socket, microseconds) ->
+            $"socket %O{socket} has a receive timeout of %d{microseconds} microseconds, and Linux reads back a timeout rounded up to its tick, CONFIG_HZ, which this library does not model. Only a whole number of seconds reads back the same whatever the tick."
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : SocketOptionRefusal) : RefusalKind =
@@ -376,6 +393,8 @@ module internal SocketOptionRefusal =
         | SocketOptionRefusal.SetOfFixedOption _ -> RefusalKind.Unmodelled
         | SocketOptionRefusal.Buffer refusal -> BufferRefusal.kind refusal
         | SocketOptionRefusal.NegativeLingerTime _ -> RefusalKind.Unmodelled
+        | SocketOptionRefusal.UnmodelledTimeout _ -> RefusalKind.Unmodelled
+        | SocketOptionRefusal.TimeoutReadBack _ -> RefusalKind.Unmodelled
         | SocketOptionRefusal.LinuxReuseAddressInTimeWait _ -> RefusalKind.Unmodelled
         | SocketOptionRefusal.Ipv6OnlyOnGivenBackPort _ -> RefusalKind.Unmodelled
 
@@ -435,14 +454,15 @@ module internal ProcSocketInfoRefusal =
 [<RequireQualifiedAccess>]
 type internal SetSockOptAdmission =
     /// Answered without the value's contents deciding anything: unread, or for
-    /// Linux's `SO_LINGER` with a length from 4 to 7, an `int` read and then
-    /// ignored. Always a failure, for the same reason
+    /// Linux's `SO_LINGER` with a length from 4 to 7, and its `SO_RCVTIMEO`
+    /// with one from 4 to 15, an `int` read and then ignored. Always a failure, for the same reason
     /// `SockaddrCopyAdmission.Answered` is.
     | Answered of error : UnixError
     /// The copy is reached: it takes exactly `length` bytes from the start of
     /// the caller's value buffer, whatever length the caller declared. They are
-    /// a C `int`, or for `SO_LINGER` a `struct linger` of two, in the simulated
-    /// machine's byte order (`SimulatedUnixPlatform.encodeCInt`).
+    /// a C `int`, for `SO_LINGER` a `struct linger` of two, or for `SO_RCVTIMEO`
+    /// a `struct timeval`, in the simulated machine's byte order
+    /// (`SimulatedUnixPlatform.encodeCInt`).
     | Transfer of length : int
     /// The call goes on without reading the value buffer at all: Linux's
     /// `IPV6_V6ONLY` through a null pointer, which it takes as 0 (measured).
@@ -480,8 +500,9 @@ type internal GetSockOptAdmission =
 /// and the cell overlap, the bytes they share end as the kernel leaves them.
 ///
 /// `copiedOut` is the start of the option's value, cut to the length that the
-/// process declared. The value is a C `int`, or for `SO_LINGER` a
-/// `struct linger`, in the simulated machine's byte order. When `copiedOut`
+/// process declared. The value is a C `int`, for `SO_LINGER` a
+/// `struct linger`, or for `SO_RCVTIMEO` a `struct timeval`, in the simulated
+/// machine's byte order. When `copiedOut`
 /// is empty, the value buffer stays as it was, the length stored is 0, and
 /// the order makes no difference.
 [<RequireQualifiedAccess ; NoComparison>]
@@ -671,8 +692,9 @@ module PausedSetSockOpt =
     /// Which bytes of the process's value buffer the kernel copies, and so
     /// which bytes `UnixSocket.setsockoptWithValue` takes. They start at the
     /// beginning of the buffer and are the size of the option's value,
-    /// whatever length the process declared: a C `int`, or for `SO_LINGER` a
-    /// `struct linger` of two `int`s, in the simulated machine's byte order
+    /// whatever length the process declared: a C `int`, for `SO_LINGER` a
+    /// `struct linger` of two `int`s, or for `SO_RCVTIMEO` a `struct timeval`,
+    /// in the simulated machine's byte order
     /// (`SimulatedUnixPlatform.encodeCInt`).
     let copyRange<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (paused : PausedSetSockOpt<'Thread, 'Handler, 'Address>)
@@ -2423,11 +2445,17 @@ module UnixSocket =
         tryGetpeername caller fd destination declaredLength system
         |> Refusal.orRaise "UnixSocket.getpeername" GetSockNameRefusal.kind GetSockNameRefusal.describe
 
-    /// `sizeof(int)`: the size of every option's value here but `SO_LINGER`'s.
+    /// `sizeof(int)`: the size of every option's value here but `SO_LINGER`'s
+    /// and `SO_RCVTIMEO`'s.
     let private optionIntSize : int = 4
 
     /// `sizeof(struct linger)`: two `int`s, `l_onoff` then `l_linger`, on both.
     let private lingerSize : int = 8
+
+    /// `sizeof(struct timeval)` on both: `tv_sec` in the first eight bytes, and
+    /// `tv_usec` from the ninth, which is eight bytes on Linux and four on
+    /// Darwin, with four of padding.
+    let private timevalSize : int = 16
 
     /// The options this kernel models, each named once its number has been
     /// decoded under the simulated platform.
@@ -2443,6 +2471,8 @@ module UnixSocket =
         | Linger
         /// Darwin's `SO_LINGER_SEC`: `SO_LINGER` in seconds.
         | LingerSeconds
+        /// `SO_RCVTIMEO`.
+        | ReceiveTimeout
         /// `SO_TYPE`, which `getsockopt(2)` reads and nothing sets, as with the
         /// three below.
         | Type
@@ -2457,6 +2487,7 @@ module UnixSocket =
         match option with
         | ModelledOption.Linger
         | ModelledOption.LingerSeconds -> lingerSize
+        | ModelledOption.ReceiveTimeout -> timevalSize
         | ModelledOption.ReuseAddress
         | ModelledOption.Error
         | ModelledOption.NoDelay
@@ -2481,6 +2512,8 @@ module UnixSocket =
                 Some ModelledOption.Linger
             elif Some optionName = SimulatedUnixPlatform.lingerSecondsOption platform then
                 Some ModelledOption.LingerSeconds
+            elif optionName = SimulatedUnixPlatform.receiveTimeoutOption platform then
+                Some ModelledOption.ReceiveTimeout
             elif optionName = SimulatedUnixPlatform.socketTypeOption platform then
                 Some ModelledOption.Type
             elif optionName = SimulatedUnixPlatform.acceptsConnectionsOption platform then
@@ -2558,6 +2591,7 @@ module UnixSocket =
         | ModelledOption.Error
         | ModelledOption.Linger
         | ModelledOption.LingerSeconds
+        | ModelledOption.ReceiveTimeout
         | ModelledOption.Type
         | ModelledOption.Domain
         | ModelledOption.Protocol -> None
@@ -2731,15 +2765,18 @@ module UnixSocket =
         // Darwin's IPv6 layer takes exactly an `int` for IPV6_V6ONLY, and every
         // other option here at least its size, all before it copies anything.
         // Linux's socket layer first takes an `int` for every option it holds,
-        // and only then asks `SO_LINGER` for the rest of its `struct linger`:
-        // so a length from 4 to 7 through a faulting buffer answers EFAULT
-        // there, and through real storage EINVAL. Measured at every length
-        // from 0 to 9, at 16, and at 2^31 and its neighbours.
+        // and only then asks `SO_LINGER` for the rest of its `struct linger`,
+        // and `SO_RCVTIMEO` for that of its `struct timeval`: so a length from
+        // 4 to 7 through a faulting buffer answers EFAULT there, and through
+        // real storage EINVAL. Measured at every length from 0 to 9, at 16, and
+        // at 2^31 and its neighbours, and for `SO_RCVTIMEO` at lengths from 0
+        // to 17 and the same (`docs/probes/socket-timeout`, section L).
         let screenedLength, fullLength =
             match flavour, option with
             | SimulatedUnixFlavour.Darwin, ModelledOption.Ipv6Only -> optionLength = uint32 size, true
             | SimulatedUnixFlavour.Darwin, _ -> optionLength >= uint32 size, true
-            | SimulatedUnixFlavour.Linux, (ModelledOption.Linger | ModelledOption.LingerSeconds) ->
+            | SimulatedUnixFlavour.Linux,
+              (ModelledOption.Linger | ModelledOption.LingerSeconds | ModelledOption.ReceiveTimeout) ->
                 optionLength >= uint32 optionIntSize, optionLength >= uint32 size
             | SimulatedUnixFlavour.Linux, _ -> optionLength >= uint32 size, true
 
@@ -2931,6 +2968,57 @@ module UnixSocket =
                             Error (Ok UnixError.EDOM)
                         else
                             stored (int64 (int16 (linger * scale)))
+                | ModelledOption.ReceiveTimeout ->
+                    let bytes =
+                        match copied with
+                        | Some bytes -> bytes
+                        | None ->
+                            failwith
+                                "UnixSocket.setsockopt: SO_RCVTIMEO reached its value with nothing copied, though the kernel copies one through every buffer (this is a bug in this library)."
+
+                    let seconds = SimulatedUnixPlatform.decodeInt64 platform bytes 0
+
+                    // Darwin's is an `int`, whose padding it ignores (measured,
+                    // `docs/probes/socket-timeout`, section L).
+                    let microseconds =
+                        match flavour with
+                        | SimulatedUnixFlavour.Linux -> SimulatedUnixPlatform.decodeInt64 platform bytes 8
+                        | SimulatedUnixFlavour.Darwin -> int64 (SimulatedUnixPlatform.decodeCInt platform bytes 8)
+
+                    let stored (timeout : SocketTimeout) =
+                        Ok
+                            { socket with
+                                Options =
+                                    { socket.Options with
+                                        ReceiveTimeout = timeout
+                                    }
+                            }
+
+                    // Whether the timeout fits in an `int64` of nanoseconds.
+                    let fits =
+                        let nanosecondsPerSecond = 1_000_000_000L
+                        let whole = System.Int64.MaxValue / nanosecondsPerSecond
+
+                        seconds < whole
+                        || (seconds = whole
+                            && microseconds * 1000L <= System.Int64.MaxValue % nanosecondsPerSecond)
+
+                    let unmodelled =
+                        Error (Error (SocketOptionRefusal.UnmodelledTimeout (socketId, seconds, microseconds)))
+
+                    // Measured (`docs/probes/socket-timeout`, section O).
+                    if microseconds < 0L || microseconds >= 1_000_000L then
+                        Error (Ok UnixError.EDOM)
+                    elif seconds < 0L then
+                        match flavour with
+                        | SimulatedUnixFlavour.Darwin -> Error (Ok UnixError.EDOM)
+                        | SimulatedUnixFlavour.Linux -> unmodelled
+                    elif seconds = 0L && microseconds = 0L then
+                        stored SocketTimeout.Unlimited
+                    elif not fits || (flavour = SimulatedUnixFlavour.Linux && microseconds % 1000L <> 0L) then
+                        unmodelled
+                    else
+                        stored (SocketTimeout.After (seconds * 1_000_000L + microseconds))
 
             match changed with
             | Error (Ok error) -> Ok (SetSockOptAnswer.Failed error, system)
@@ -3114,6 +3202,26 @@ module UnixSocket =
             let linger = socket.Options.Linger
             let enabled = flag linger.Enabled 1
 
+            let timeval (microseconds : int64) : ImmutableArray<byte> =
+                // Darwin's `int` of microseconds, and its padding, which reads
+                // back as zero (measured), are Linux's eight bytes: the
+                // presets are all little-endian.
+                Array.append
+                    (SimulatedUnixPlatform.encodeInt64 platform (microseconds / 1_000_000L))
+                    (SimulatedUnixPlatform.encodeInt64 platform (microseconds % 1_000_000L))
+                |> ImmutableArray.CreateRange
+
+            // What a copy-out of the value is refused for: Linux reports a
+            // timeout rounded up to its tick, which only a whole second is
+            // whatever the tick.
+            let copyOutRefusal : SocketOptionRefusal option =
+                match flavour, option, socket.Options.ReceiveTimeout with
+                | SimulatedUnixFlavour.Linux, ModelledOption.ReceiveTimeout, SocketTimeout.After microseconds when
+                    microseconds % 1_000_000L <> 0L
+                    ->
+                    Some (SocketOptionRefusal.TimeoutReadBack (socketId, microseconds))
+                | _ -> None
+
             let encoded, system =
                 match option with
                 | ModelledOption.ReuseAddress ->
@@ -3149,6 +3257,10 @@ module UnixSocket =
                     | SimulatedUnixFlavour.Linux -> ints [ enabled ; int (linger.Hundredths / 100L) ], system
                     | SimulatedUnixFlavour.Darwin -> ints [ enabled ; int linger.Hundredths ], system
                 | ModelledOption.LingerSeconds -> ints [ enabled ; int (linger.Hundredths / 100L) ], system
+                | ModelledOption.ReceiveTimeout ->
+                    match socket.Options.ReceiveTimeout with
+                    | SocketTimeout.Unlimited -> timeval 0L, system
+                    | SocketTimeout.After microseconds -> timeval microseconds, system
                 | ModelledOption.Type -> ints [ typeNumber socket ], system
                 | ModelledOption.AcceptsConnections -> ints [ flag (isListening socket) 1 ], system
                 | ModelledOption.Domain -> ints [ familyNumber platform socket ], system
@@ -3284,7 +3396,10 @@ module UnixSocket =
                 Ok (GetSockOptAnswer.Failed (UnixError.EFAULT, overwritten), system)
             | UserBuffer.Opaque -> Error (SocketOptionRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
             | UserBuffer.Addressless -> Error (SocketOptionRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
-            | UserBuffer.Mapped _ -> Ok (reported (ImmutableArray.Create (encoded, 0, count)), system)
+            | UserBuffer.Mapped _ ->
+                match copyOutRefusal with
+                | Some refusal -> Error refusal
+                | None -> Ok (reported (ImmutableArray.Create (encoded, 0, count)), system)
 
         match tryAdmitGetSockOpt fd level optionName value length system with
         | Error refusal ->
@@ -3554,6 +3669,25 @@ module UnixSocket =
     ///   seconds); a set turning lingering on answers EDOM, changing nothing,
     ///   unless the time is between 0 and 32767 hundredths, and every other
     ///   set stores the time cut to sixteen bits, whatever `l_onoff` is.
+    /// - `SO_RCVTIMEO` takes a `struct timeval`, sixteen bytes on both, whose
+    ///   `tv_usec` is eight bytes on Linux and four on Darwin, and `{0, 0}`
+    ///   means no timeout (`docs/probes/socket-timeout`). A `tv_usec` outside
+    ///   0 to 999999 answers EDOM, and so does a negative `tv_sec` on Darwin.
+    ///   Refused: a timeout of more than `Int64.MaxValue` nanoseconds; and on
+    ///   Linux, a negative `tv_sec`, and a timeout that is not a whole number
+    ///   of milliseconds, which Linux rounds up to its tick, a fact of the
+    ///   kernel's build that this library does not model.
+    ///
+    /// `SO_RCVTIMEO` bounds each call that goes to sleep receiving from the
+    /// socket, and on Linux in `accept`, from then on; one already asleep keeps
+    /// the timeout it has. The timeout is counted on Linux from when the call was
+    /// made, and on Darwin from when it last went to sleep, which a receive does
+    /// again when another takes what woke it. Its passing wakes the thread, and
+    /// the call's finishing function says what the call then answers: EAGAIN if
+    /// nothing else has happened, and otherwise what `finishRead` and
+    /// `UnixConnection.finishAccept` say. On Linux a signal that interrupts a
+    /// call with a timeout ends it with EINTR even under a handler installed
+    /// with `SA_RESTART`.
     ///
     /// `TCP_NODELAY` has no observable effect, since a loopback transfer is
     /// delivered at once whatever its size. `SO_LINGER`'s effect on `close`
@@ -3739,6 +3873,10 @@ module UnixSocket =
     ///   `l_linger` is the time in seconds on Linux, in hundredths of a second
     ///   on Darwin, and in seconds through Darwin's `SO_LINGER_SEC` (the
     ///   hundredths over 100, rounded toward zero).
+    /// - `SO_RCVTIMEO` is a `struct timeval`, `{0, 0}` for no timeout. Linux
+    ///   reads back the timeout rounded up to its tick, which this library does
+    ///   not model, so there only a whole number of seconds is reported, and
+    ///   copying out any other is refused.
     /// - `SO_ERROR` is the raw ECONNREFUSED that a refused connection left
     ///   pending (`SocketPhase.Refused RefusalError.Pending`), the raw error
     ///   that a reset left pending on a connected socket, the raw ECONNREFUSED

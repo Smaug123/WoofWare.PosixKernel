@@ -1,0 +1,265 @@
+# Darwin 27.3.0 arm64, uid 501
+darwin call=accept-timed sleepers=1 order=deadline,own trial=0 first-at=45ms woken-by=1045ms woken=0 held=1 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=deadline,own trial=1 first-at=29ms woken-by=1029ms woken=0 held=1 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=deadline,own trial=2 first-at=31ms woken-by=1032ms woken=0 held=1 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=deadline,own trial=3 first-at=52ms woken-by=1052ms woken=0 held=1 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=deadline,own trial=4 first-at=20ms woken-by=1020ms woken=0 held=1 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=deadline,own trial=5 first-at=73ms woken-by=1073ms woken=0 held=1 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=deadline,own trial=6 first-at=94ms woken-by=1094ms woken=0 held=0 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=deadline,own trial=7 first-at=36ms woken-by=1037ms woken=0 held=1 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=deadline,own trial=8 first-at=31ms woken-by=1031ms woken=0 held=1 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=deadline,own trial=9 first-at=12ms woken-by=1012ms woken=0 held=1 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=deadline,own summary held=0/10 unheld: [front=accepted]x10
+darwin call=accept-timed sleepers=1 order=own,deadline trial=0 first-at=32ms woken-by=40ms woken=1 held=1 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=own,deadline trial=1 first-at=22ms woken-by=53ms woken=1 held=1 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=own,deadline trial=2 first-at=30ms woken-by=106ms woken=1 held=0 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=own,deadline trial=3 first-at=34ms woken-by=59ms woken=1 held=1 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=own,deadline trial=4 first-at=32ms woken-by=58ms woken=1 held=1 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=own,deadline trial=5 first-at=16ms woken-by=223ms woken=0 held=0 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=own,deadline trial=6 first-at=26ms woken-by=32ms woken=1 held=1 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=own,deadline trial=7 first-at=28ms woken-by=28ms woken=1 held=0 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=own,deadline trial=8 first-at=42ms woken-by=101ms woken=1 held=0 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=own,deadline trial=9 first-at=23ms woken-by=40ms woken=1 held=1 front=accepted h1=0
+darwin call=accept-timed sleepers=1 order=own,deadline summary held=6/10 [front=accepted]x6 unheld: [front=accepted]x4
+darwin call=accept-timed sleepers=1 order=deadline,signal trial=0 first-at=19ms woken-by=1019ms woken=0 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=deadline,signal trial=1 first-at=28ms woken-by=1029ms woken=0 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=deadline,signal trial=2 first-at=59ms woken-by=1059ms woken=0 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=deadline,signal trial=3 first-at=36ms woken-by=1037ms woken=0 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=deadline,signal trial=4 first-at=22ms woken-by=1022ms woken=0 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=deadline,signal trial=5 first-at=28ms woken-by=1028ms woken=0 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=deadline,signal trial=6 first-at=31ms woken-by=1032ms woken=0 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=deadline,signal trial=7 first-at=28ms woken-by=1028ms woken=0 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=deadline,signal trial=8 first-at=103ms woken-by=1103ms woken=0 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=deadline,signal trial=9 first-at=80ms woken-by=1080ms woken=0 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=deadline,signal summary held=0/10 unheld: [front=EINTR]x10
+darwin call=accept-timed sleepers=1 order=signal,deadline trial=0 first-at=58ms woken-by=58ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,deadline trial=1 first-at=36ms woken-by=36ms woken=1 held=0 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,deadline trial=2 first-at=12ms woken-by=12ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,deadline trial=3 first-at=28ms woken-by=28ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,deadline trial=4 first-at=34ms woken-by=34ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,deadline trial=5 first-at=12ms woken-by=12ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,deadline trial=6 first-at=22ms woken-by=22ms woken=1 held=0 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,deadline trial=7 first-at=33ms woken-by=33ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,deadline trial=8 first-at=43ms woken-by=43ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,deadline trial=9 first-at=20ms woken-by=20ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,deadline summary held=8/10 [front=EINTR]x8 unheld: [front=EINTR]x2
+darwin call=accept-timed sleepers=1 order=own,signal trial=0 first-at=30ms woken-by=101ms woken=1 held=0 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=own,signal trial=1 first-at=33ms woken-by=57ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=own,signal trial=2 first-at=32ms woken-by=32ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=own,signal trial=3 first-at=12ms woken-by=25ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=own,signal trial=4 first-at=13ms woken-by=26ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=own,signal trial=5 first-at=20ms woken-by=31ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=own,signal trial=6 first-at=27ms woken-by=30ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=own,signal trial=7 first-at=22ms woken-by=45ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=own,signal trial=8 first-at=41ms woken-by=120ms woken=1 held=0 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=own,signal trial=9 first-at=17ms woken-by=70ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=own,signal summary held=8/10 [front=EINTR]x8 unheld: [front=EINTR]x2
+darwin call=accept-timed sleepers=1 order=signal,own trial=0 first-at=16ms woken-by=16ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,own trial=1 first-at=25ms woken-by=25ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,own trial=2 first-at=18ms woken-by=26ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,own trial=3 first-at=31ms woken-by=31ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,own trial=4 first-at=46ms woken-by=46ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,own trial=5 first-at=88ms woken-by=88ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,own trial=6 first-at=55ms woken-by=55ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,own trial=7 first-at=58ms woken-by=58ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,own trial=8 first-at=37ms woken-by=37ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,own trial=9 first-at=39ms woken-by=39ms woken=1 held=1 front=EINTR h1=1
+darwin call=accept-timed sleepers=1 order=signal,own summary held=10/10 [front=EINTR]x10 unheld:
+darwin call=tcp-read-timed sleepers=1 order=deadline,own trial=0 first-at=50ms woken-by=106ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=tcp-read-timed sleepers=1 order=deadline,own trial=1 first-at=35ms woken-by=105ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=tcp-read-timed sleepers=1 order=deadline,own trial=2 first-at=19ms woken-by=109ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=tcp-read-timed sleepers=1 order=deadline,own trial=3 first-at=56ms woken-by=128ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=tcp-read-timed sleepers=1 order=deadline,own trial=4 first-at=23ms woken-by=109ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=tcp-read-timed sleepers=1 order=deadline,own trial=5 first-at=75ms woken-by=103ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=tcp-read-timed sleepers=1 order=deadline,own trial=6 first-at=19ms woken-by=113ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=tcp-read-timed sleepers=1 order=deadline,own trial=7 first-at=33ms woken-by=107ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=tcp-read-timed sleepers=1 order=deadline,own trial=8 first-at=50ms woken-by=100ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=tcp-read-timed sleepers=1 order=deadline,own trial=9 first-at=73ms woken-by=101ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=tcp-read-timed sleepers=1 order=deadline,own summary held=10/10 [front=EAGAIN]x10 unheld:
+darwin call=tcp-read-timed sleepers=1 order=own,deadline trial=0 first-at=88ms woken-by=102ms woken=1 held=0 front=1 h1=0
+darwin call=tcp-read-timed sleepers=1 order=own,deadline trial=1 first-at=25ms woken-by=26ms woken=1 held=1 front=1 h1=0
+darwin call=tcp-read-timed sleepers=1 order=own,deadline trial=2 first-at=16ms woken-by=88ms woken=1 held=1 front=1 h1=0
+darwin call=tcp-read-timed sleepers=1 order=own,deadline trial=3 first-at=101ms woken-by=101ms woken=1 held=0 front=EAGAIN h1=0
+darwin call=tcp-read-timed sleepers=1 order=own,deadline trial=4 first-at=69ms woken-by=96ms woken=1 held=1 front=1 h1=0
+darwin call=tcp-read-timed sleepers=1 order=own,deadline trial=5 first-at=16ms woken-by=234ms woken=0 held=0 front=1 h1=0
+darwin call=tcp-read-timed sleepers=1 order=own,deadline trial=6 first-at=52ms woken-by=95ms woken=1 held=1 front=1 h1=0
+darwin call=tcp-read-timed sleepers=1 order=own,deadline trial=7 first-at=30ms woken-by=30ms woken=1 held=1 front=1 h1=0
+darwin call=tcp-read-timed sleepers=1 order=own,deadline trial=8 first-at=28ms woken-by=54ms woken=1 held=1 front=1 h1=0
+darwin call=tcp-read-timed sleepers=1 order=own,deadline trial=9 first-at=23ms woken-by=32ms woken=1 held=0 front=1 h1=0
+darwin call=tcp-read-timed sleepers=1 order=own,deadline summary held=6/10 [front=1]x6 unheld: [front=1]x3 [front=EAGAIN]x1
+darwin call=tcp-read-timed sleepers=1 order=deadline,signal trial=0 first-at=66ms woken-by=111ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=tcp-read-timed sleepers=1 order=deadline,signal trial=1 first-at=54ms woken-by=113ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=tcp-read-timed sleepers=1 order=deadline,signal trial=2 first-at=12ms woken-by=110ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=tcp-read-timed sleepers=1 order=deadline,signal trial=3 first-at=39ms woken-by=1039ms woken=0 held=0 front=EAGAIN h1=0
+darwin call=tcp-read-timed sleepers=1 order=deadline,signal trial=4 first-at=90ms woken-by=142ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=tcp-read-timed sleepers=1 order=deadline,signal trial=5 first-at=82ms woken-by=101ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=tcp-read-timed sleepers=1 order=deadline,signal trial=6 first-at=53ms woken-by=1053ms woken=0 held=0 front=EAGAIN h1=0
+darwin call=tcp-read-timed sleepers=1 order=deadline,signal trial=7 first-at=112ms woken-by=112ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=tcp-read-timed sleepers=1 order=deadline,signal trial=8 first-at=22ms woken-by=112ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=tcp-read-timed sleepers=1 order=deadline,signal trial=9 first-at=116ms woken-by=116ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=tcp-read-timed sleepers=1 order=deadline,signal summary held=8/10 [front=EAGAIN]x8 unheld: [front=EAGAIN]x2
+darwin call=tcp-read-timed sleepers=1 order=signal,deadline trial=0 first-at=108ms woken-by=108ms woken=1 held=0 front=EAGAIN h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,deadline trial=1 first-at=46ms woken-by=46ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,deadline trial=2 first-at=52ms woken-by=52ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,deadline trial=3 first-at=30ms woken-by=30ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,deadline trial=4 first-at=35ms woken-by=35ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,deadline trial=5 first-at=20ms woken-by=20ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,deadline trial=6 first-at=26ms woken-by=26ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,deadline trial=7 first-at=19ms woken-by=19ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,deadline trial=8 first-at=19ms woken-by=19ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,deadline trial=9 first-at=41ms woken-by=41ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,deadline summary held=6/10 [front=EINTR]x6 unheld: [front=EAGAIN]x1 [front=EINTR]x3
+darwin call=tcp-read-timed sleepers=1 order=own,signal trial=0 first-at=37ms woken-by=66ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=own,signal trial=1 first-at=12ms woken-by=12ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=own,signal trial=2 first-at=25ms woken-by=26ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=own,signal trial=3 first-at=37ms woken-by=52ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=own,signal trial=4 first-at=12ms woken-by=32ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=own,signal trial=5 first-at=37ms woken-by=57ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=own,signal trial=6 first-at=22ms woken-by=33ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=own,signal trial=7 first-at=28ms woken-by=36ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=own,signal trial=8 first-at=35ms woken-by=50ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=own,signal trial=9 first-at=42ms woken-by=82ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=own,signal summary held=9/10 [front=EINTR]x9 unheld: [front=EINTR]x1
+darwin call=tcp-read-timed sleepers=1 order=signal,own trial=0 first-at=25ms woken-by=44ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,own trial=1 first-at=13ms woken-by=13ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,own trial=2 first-at=21ms woken-by=21ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,own trial=3 first-at=12ms woken-by=12ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,own trial=4 first-at=27ms woken-by=27ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,own trial=5 first-at=40ms woken-by=40ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,own trial=6 first-at=42ms woken-by=42ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,own trial=7 first-at=27ms woken-by=27ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,own trial=8 first-at=20ms woken-by=20ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,own trial=9 first-at=83ms woken-by=83ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-read-timed sleepers=1 order=signal,own summary held=9/10 [front=EINTR]x9 unheld: [front=EINTR]x1
+darwin call=udp-read-timed sleepers=1 order=deadline,own trial=0 first-at=12ms woken-by=116ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=udp-read-timed sleepers=1 order=deadline,own trial=1 first-at=63ms woken-by=109ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=udp-read-timed sleepers=1 order=deadline,own trial=2 first-at=16ms woken-by=117ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=udp-read-timed sleepers=1 order=deadline,own trial=3 first-at=22ms woken-by=104ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=udp-read-timed sleepers=1 order=deadline,own trial=4 first-at=12ms woken-by=108ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=udp-read-timed sleepers=1 order=deadline,own trial=5 first-at=23ms woken-by=1023ms woken=0 held=0 front=EAGAIN h1=0
+darwin call=udp-read-timed sleepers=1 order=deadline,own trial=6 first-at=38ms woken-by=112ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=udp-read-timed sleepers=1 order=deadline,own trial=7 first-at=100ms woken-by=114ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=udp-read-timed sleepers=1 order=deadline,own trial=8 first-at=106ms woken-by=106ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=udp-read-timed sleepers=1 order=deadline,own trial=9 first-at=113ms woken-by=113ms woken=1 held=1 front=EAGAIN h1=0
+darwin call=udp-read-timed sleepers=1 order=deadline,own summary held=9/10 [front=EAGAIN]x9 unheld: [front=EAGAIN]x1
+darwin call=udp-read-timed sleepers=1 order=own,deadline trial=0 first-at=95ms woken-by=107ms woken=1 held=0 front=1 h1=0
+darwin call=udp-read-timed sleepers=1 order=own,deadline trial=1 first-at=56ms woken-by=76ms woken=1 held=1 front=1 h1=0
+darwin call=udp-read-timed sleepers=1 order=own,deadline trial=2 first-at=68ms woken-by=86ms woken=1 held=1 front=1 h1=0
+darwin call=udp-read-timed sleepers=1 order=own,deadline trial=3 first-at=40ms woken-by=47ms woken=1 held=1 front=1 h1=0
+darwin call=udp-read-timed sleepers=1 order=own,deadline trial=4 first-at=47ms woken-by=69ms woken=1 held=1 front=1 h1=0
+darwin call=udp-read-timed sleepers=1 order=own,deadline trial=5 first-at=90ms woken-by=102ms woken=1 held=0 front=1 h1=0
+darwin call=udp-read-timed sleepers=1 order=own,deadline trial=6 first-at=63ms woken-by=63ms woken=1 held=0 front=1 h1=0
+darwin call=udp-read-timed sleepers=1 order=own,deadline trial=7 first-at=93ms woken-by=99ms woken=1 held=1 front=1 h1=0
+darwin call=udp-read-timed sleepers=1 order=own,deadline trial=8 first-at=17ms woken-by=18ms woken=1 held=0 front=1 h1=0
+darwin call=udp-read-timed sleepers=1 order=own,deadline trial=9 first-at=39ms woken-by=42ms woken=1 held=1 front=1 h1=0
+darwin call=udp-read-timed sleepers=1 order=own,deadline summary held=6/10 [front=1]x6 unheld: [front=1]x4
+darwin call=udp-read-timed sleepers=1 order=deadline,signal trial=0 first-at=90ms woken-by=111ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=udp-read-timed sleepers=1 order=deadline,signal trial=1 first-at=45ms woken-by=119ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=udp-read-timed sleepers=1 order=deadline,signal trial=2 first-at=46ms woken-by=115ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=udp-read-timed sleepers=1 order=deadline,signal trial=3 first-at=13ms woken-by=107ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=udp-read-timed sleepers=1 order=deadline,signal trial=4 first-at=66ms woken-by=100ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=udp-read-timed sleepers=1 order=deadline,signal trial=5 first-at=33ms woken-by=102ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=udp-read-timed sleepers=1 order=deadline,signal trial=6 first-at=96ms woken-by=107ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=udp-read-timed sleepers=1 order=deadline,signal trial=7 first-at=81ms woken-by=103ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=udp-read-timed sleepers=1 order=deadline,signal trial=8 first-at=47ms woken-by=113ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=udp-read-timed sleepers=1 order=deadline,signal trial=9 first-at=113ms woken-by=113ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=udp-read-timed sleepers=1 order=deadline,signal summary held=10/10 [front=EAGAIN]x10 unheld:
+darwin call=udp-read-timed sleepers=1 order=signal,deadline trial=0 first-at=35ms woken-by=35ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,deadline trial=1 first-at=22ms woken-by=22ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,deadline trial=2 first-at=37ms woken-by=37ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,deadline trial=3 first-at=46ms woken-by=46ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,deadline trial=4 first-at=38ms woken-by=38ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,deadline trial=5 first-at=16ms woken-by=16ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,deadline trial=6 first-at=25ms woken-by=25ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,deadline trial=7 first-at=35ms woken-by=35ms woken=1 held=0 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,deadline trial=8 first-at=21ms woken-by=21ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,deadline trial=9 first-at=16ms woken-by=16ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,deadline summary held=9/10 [front=EINTR]x9 unheld: [front=EINTR]x1
+darwin call=udp-read-timed sleepers=1 order=own,signal trial=0 first-at=24ms woken-by=36ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=own,signal trial=1 first-at=35ms woken-by=49ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=own,signal trial=2 first-at=22ms woken-by=22ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=own,signal trial=3 first-at=81ms woken-by=316ms woken=0 held=0 front=1 h1=0
+darwin call=udp-read-timed sleepers=1 order=own,signal trial=4 first-at=21ms woken-by=58ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=own,signal trial=5 first-at=12ms woken-by=19ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=own,signal trial=6 first-at=32ms woken-by=50ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=own,signal trial=7 first-at=12ms woken-by=27ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=own,signal trial=8 first-at=18ms woken-by=37ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=own,signal trial=9 first-at=26ms woken-by=26ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=own,signal summary held=9/10 [front=EINTR]x9 unheld: [front=1]x1
+darwin call=udp-read-timed sleepers=1 order=signal,own trial=0 first-at=36ms woken-by=36ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,own trial=1 first-at=42ms woken-by=42ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,own trial=2 first-at=39ms woken-by=39ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,own trial=3 first-at=26ms woken-by=26ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,own trial=4 first-at=16ms woken-by=16ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,own trial=5 first-at=22ms woken-by=22ms woken=1 held=0 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,own trial=6 first-at=31ms woken-by=31ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,own trial=7 first-at=24ms woken-by=24ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,own trial=8 first-at=17ms woken-by=17ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,own trial=9 first-at=30ms woken-by=30ms woken=1 held=1 front=EINTR h1=1
+darwin call=udp-read-timed sleepers=1 order=signal,own summary held=9/10 [front=EINTR]x9 unheld: [front=EINTR]x1
+darwin call=tcp-write-timed sleepers=1 order=deadline,own trial=0 first-at=12ms woken-by=24ms woken=1 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=deadline,own trial=1 first-at=49ms woken-by=49ms woken=1 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=deadline,own trial=2 first-at=42ms woken-by=42ms woken=1 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=deadline,own trial=3 first-at=178ms woken-by=178ms woken=1 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=deadline,own trial=4 first-at=145ms woken-by=145ms woken=1 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=deadline,own trial=5 first-at=171ms woken-by=171ms woken=1 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=deadline,own trial=6 first-at=24ms woken-by=24ms woken=1 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=deadline,own trial=7 first-at=15ms woken-by=39ms woken=1 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=deadline,own trial=8 first-at=27ms woken-by=110ms woken=1 held=0 front=EAGAIN h1=0
+darwin call=tcp-write-timed sleepers=1 order=deadline,own trial=9 first-at=25ms woken-by=25ms woken=1 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=deadline,own summary held=0/10 unheld: [front=1000]x9 [front=EAGAIN]x1
+darwin call=tcp-write-timed sleepers=1 order=own,deadline trial=0 first-at=17ms woken-by=422ms woken=0 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=own,deadline trial=1 first-at=91ms woken-by=417ms woken=0 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=own,deadline trial=2 first-at=27ms woken-by=438ms woken=0 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=own,deadline trial=3 first-at=26ms woken-by=310ms woken=0 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=own,deadline trial=4 first-at=33ms woken-by=115ms woken=1 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=own,deadline trial=5 first-at=47ms woken-by=135ms woken=1 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=own,deadline trial=6 first-at=26ms woken-by=127ms woken=1 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=own,deadline trial=7 first-at=28ms woken-by=182ms woken=1 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=own,deadline trial=8 first-at=12ms woken-by=131ms woken=1 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=own,deadline trial=9 first-at=12ms woken-by=171ms woken=1 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=own,deadline summary held=0/10 unheld: [front=1000]x10
+darwin call=tcp-write-timed sleepers=1 order=deadline,signal trial=0 first-at=23ms woken-by=23ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=deadline,signal trial=1 first-at=124ms woken-by=124ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=tcp-write-timed sleepers=1 order=deadline,signal trial=2 first-at=38ms woken-by=132ms woken=1 held=1 front=EAGAIN h1=1
+darwin call=tcp-write-timed sleepers=1 order=deadline,signal trial=3 first-at=12ms woken-by=47ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=deadline,signal trial=4 first-at=20ms woken-by=20ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=deadline,signal trial=5 first-at=34ms woken-by=34ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=deadline,signal trial=6 first-at=20ms woken-by=20ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=deadline,signal trial=7 first-at=39ms woken-by=39ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=deadline,signal trial=8 first-at=45ms woken-by=45ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=deadline,signal trial=9 first-at=12ms woken-by=15ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=deadline,signal summary held=2/10 [front=EAGAIN]x2 unheld: [front=EINTR]x8
+darwin call=tcp-write-timed sleepers=1 order=signal,deadline trial=0 first-at=25ms woken-by=25ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,deadline trial=1 first-at=56ms woken-by=56ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,deadline trial=2 first-at=12ms woken-by=12ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,deadline trial=3 first-at=142ms woken-by=142ms woken=1 held=0 front=EAGAIN h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,deadline trial=4 first-at=143ms woken-by=143ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,deadline trial=5 first-at=165ms woken-by=165ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,deadline trial=6 first-at=69ms woken-by=69ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,deadline trial=7 first-at=44ms woken-by=44ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,deadline trial=8 first-at=126ms woken-by=126ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,deadline trial=9 first-at=169ms woken-by=169ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,deadline summary held=4/10 [front=EINTR]x4 unheld: [front=EAGAIN]x1 [front=EINTR]x5
+darwin call=tcp-write-timed sleepers=1 order=own,signal trial=0 first-at=24ms woken-by=207ms woken=1 held=0 front=EAGAIN h1=1
+darwin call=tcp-write-timed sleepers=1 order=own,signal trial=1 first-at=87ms woken-by=444ms woken=0 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=own,signal trial=2 first-at=17ms woken-by=343ms woken=0 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=own,signal trial=3 first-at=99ms woken-by=470ms woken=0 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=own,signal trial=4 first-at=108ms woken-by=158ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=own,signal trial=5 first-at=16ms woken-by=130ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=own,signal trial=6 first-at=20ms woken-by=309ms woken=0 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=own,signal trial=7 first-at=49ms woken-by=227ms woken=1 held=0 front=1000 h1=0
+darwin call=tcp-write-timed sleepers=1 order=own,signal trial=8 first-at=21ms woken-by=166ms woken=1 held=0 front=1000 h1=1
+darwin call=tcp-write-timed sleepers=1 order=own,signal trial=9 first-at=29ms woken-by=169ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=own,signal summary held=0/10 unheld: [front=EAGAIN]x1 [front=1000]x6 [front=EINTR]x3
+darwin call=tcp-write-timed sleepers=1 order=signal,own trial=0 first-at=34ms woken-by=34ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,own trial=1 first-at=18ms woken-by=19ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,own trial=2 first-at=16ms woken-by=16ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,own trial=3 first-at=48ms woken-by=48ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,own trial=4 first-at=17ms woken-by=17ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,own trial=5 first-at=31ms woken-by=31ms woken=1 held=1 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,own trial=6 first-at=29ms woken-by=29ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,own trial=7 first-at=12ms woken-by=12ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,own trial=8 first-at=22ms woken-by=22ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,own trial=9 first-at=161ms woken-by=161ms woken=1 held=0 front=EINTR h1=1
+darwin call=tcp-write-timed sleepers=1 order=signal,own summary held=2/10 [front=EINTR]x2 unheld: [front=EINTR]x8

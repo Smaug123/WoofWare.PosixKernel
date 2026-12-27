@@ -423,6 +423,11 @@ module WakeCondition =
         // parked on.
         let ended = WakeCondition.Primitive WakePrimitive.EndedByClose
 
+        let timeout (deadline : SocketDeadline) : WakeCondition list =
+            SocketDeadline.instant deadline
+            |> Option.map (WakePrimitive.DeadlinePassed >> WakeCondition.Primitive)
+            |> Option.toList
+
         let own : WakeCondition list =
             match parked with
             | ParkedSyscall.Flock parked ->
@@ -484,9 +489,9 @@ module WakeCondition =
                 match accept.Listener with
                 | SleepTarget.EndedByClose _ -> [ ended ]
                 | SleepTarget.Waiting (listener, _) ->
-                    // No deadline: `SO_RCVTIMEO`, which bounds a Linux accept, is an
-                    // option `setsockopt` refuses to set.
-                    [ WakeCondition.Primitive (WakePrimitive.AcceptQueueNonEmpty listener) ; ended ]
+                    WakeCondition.Primitive (WakePrimitive.AcceptQueueNonEmpty listener)
+                    :: ended
+                    :: timeout accept.Deadline
             | ParkedSyscall.PipeRead read ->
                 match read.Reader with
                 | SleepTarget.EndedByClose _ -> [ ended ]
@@ -510,15 +515,14 @@ module WakeCondition =
                 match read.Socket with
                 | SleepTarget.EndedByClose _ -> [ ended ]
                 | SleepTarget.Waiting (reader, _) ->
-                    // No deadline: `SO_RCVTIMEO`, which would bound the wait, is
-                    // an option `setsockopt` refuses to set.
-                    [ WakeCondition.Primitive (WakePrimitive.ConnectionReadable reader) ; ended ]
+                    WakeCondition.Primitive (WakePrimitive.ConnectionReadable reader)
+                    :: ended
+                    :: timeout read.Deadline
             | ParkedSyscall.ConnectionWrite write ->
                 match write.Socket with
                 | SleepTarget.EndedByClose _ -> [ ended ]
                 | SleepTarget.Waiting (writer, _) ->
-                    // No deadline, as for a read: `setsockopt` refuses to set
-                    // `SO_SNDTIMEO`.
+                    // No deadline: `setsockopt` refuses to set `SO_SNDTIMEO`.
                     [
                         WakeCondition.Primitive (WakePrimitive.ConnectionWritable (writer, write.Count - write.Written))
                         ended
@@ -571,8 +575,9 @@ module WakeCondition =
                 match receive.Socket with
                 | SleepTarget.EndedByClose _ -> [ ended ]
                 | SleepTarget.Waiting (reader, _) ->
-                    // No deadline: `setsockopt` refuses to set `SO_RCVTIMEO`.
-                    [ WakeCondition.Primitive (WakePrimitive.DatagramReceivable reader) ; ended ]
+                    WakeCondition.Primitive (WakePrimitive.DatagramReceivable reader)
+                    :: ended
+                    :: timeout receive.Deadline
             // A signal alone, while it is reserved: what a datagram send waits
             // for joins this when something parks a thread in one.
             | ParkedSyscall.DatagramSend _ -> []

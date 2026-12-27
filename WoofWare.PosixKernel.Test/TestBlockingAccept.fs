@@ -224,6 +224,7 @@ module TestBlockingAccept =
                                         DeclaredLength = declaredLength
                                         NewSocketNonBlocking = false
                                         NewSocketCloseOnExec = false
+                                        Deadline = SocketDeadline.Never
                                     }
                             Ordinal = (Kernel.machine system).NextParkOrdinal
                             State = ParkState.Asleep
@@ -634,6 +635,7 @@ module TestBlockingAccept =
                                 DeclaredLength = (Some 16u)
                                 NewSocketNonBlocking = false
                                 NewSocketCloseOnExec = false
+                                Deadline = SocketDeadline.Never
                             })
                         system
                 )
@@ -1047,6 +1049,8 @@ module TestBlockingAccept =
         | ReuseAddress of bool
         | NoDelay of bool
         | Linger of onOff : bool * time : int
+        /// `SO_RCVTIMEO`, 0 being no timeout.
+        | ReceiveTimeout of milliseconds : int
 
     /// The options a socket holds that `accept(2)` gives the socket it makes.
     type private HeldOptions =
@@ -1067,6 +1071,7 @@ module TestBlockingAccept =
                             Enabled = false
                             Hundredths = 0L
                         }
+                    ReceiveTimeout = SocketTimeout.Unlimited
                 }
         }
 
@@ -1110,12 +1115,36 @@ module TestBlockingAccept =
                         Linger = linger
                     }
             }
+        | OptionChange.ReceiveTimeout milliseconds ->
+            { held with
+                Options =
+                    { held.Options with
+                        ReceiveTimeout =
+                            if milliseconds = 0 then
+                                SocketTimeout.Unlimited
+                            else
+                                SocketTimeout.After (int64 milliseconds * 1000L)
+                    }
+            }
 
     /// What the socket accepted for a connection holds, the connection having
     /// completed while its listener held `held`: the same, except that under
-    /// Darwin a linger of no time is 120 seconds. Measured
-    /// (`docs/plans/2026-10-08-tcp-shutdown-linger/queued-options.c`).
+    /// Darwin a linger of no time is 120 seconds and there is no timeout.
+    /// Measured
+    /// (`docs/plans/2026-10-08-tcp-shutdown-linger/queued-options.c`, and
+    /// `docs/probes/socket-timeout` section I).
     let private completedUnder (linux : bool) (held : HeldOptions) : HeldOptions =
+        let held =
+            if linux then
+                held
+            else
+                { held with
+                    Options =
+                        { held.Options with
+                            ReceiveTimeout = SocketTimeout.Unlimited
+                        }
+                }
+
         if not linux && held.Options.Linger.Enabled && held.Options.Linger.Hundredths = 0L then
             { held with
                 Options =
@@ -1142,6 +1171,8 @@ module TestBlockingAccept =
         | Wake
         | Finish of thread : int
         | SetOption of fd : int * change : OptionChange
+        /// Time passes.
+        | Advance of milliseconds : int
 
     type private AcceptPark =
         {
@@ -1153,6 +1184,8 @@ module TestBlockingAccept =
             Woken : bool
             /// A connection was queued as the client woke it.
             WokenByConnection : bool
+            /// When the accept gives up, in milliseconds since the run began.
+            Deadline : int option
         }
 
     /// What has become of a client's connect.
@@ -1189,6 +1222,8 @@ module TestBlockingAccept =
             Drained : bool
             /// Whether the listening socket still exists.
             Alive : bool
+            /// Milliseconds since the run began.
+            Now : int
         }
 
     /// Whether something still holds the listener: a descriptor, or an accept
@@ -1275,11 +1310,12 @@ module TestBlockingAccept =
                 Gen.map OptionChange.ReuseAddress flag
                 Gen.map OptionChange.NoDelay flag
                 Gen.map2 (fun onOff time -> OptionChange.Linger (onOff, time)) flag (Gen.choose (0, 3))
+                Gen.map OptionChange.ReceiveTimeout (Gen.elements [ 0 ; 10 ; 20 ])
             ]
 
     /// `weights` are the frequencies of an accept, a connect, a close, a dup, a
-    /// signal, a wake, a finish and an option's change; descriptors are drawn
-    /// from 3 to `highestFd`.
+    /// signal, a wake, a finish and an option's change, time passing as often
+    /// as an option changes; descriptors are drawn from 3 to `highestFd`.
     let private acceptOpGenWeighted (highestFd : int) (weights : int * int * int * int * int * int * int * int) =
         let accepts, connects, closes, dups, signals, wakes, finishes, sets = weights
         let thread = Gen.elements acceptThreads
@@ -1295,6 +1331,7 @@ module TestBlockingAccept =
                 wakes, Gen.constant AcceptOp.Wake
                 finishes, Gen.map AcceptOp.Finish thread
                 sets, Gen.map2 (fun fd change -> AcceptOp.SetOption (fd, change)) fd optionChangeGen
+                sets, Gen.map AcceptOp.Advance (Gen.elements [ 5 ; 10 ; 20 ])
             ]
 
     let private acceptOpGen : Gen<AcceptOp> =
@@ -1361,7 +1398,13 @@ module TestBlockingAccept =
                     Clients = Map.empty
                     Drained = false
                     Alive = true
+                    Now = 0
                 }
+
+            let timedOut (park : AcceptPark) : bool =
+                match park.Deadline with
+                | Some deadline -> reference.Now >= deadline
+                | None -> false
 
             let answered (thread : int) (r : AcceptReference) =
                 { r with
@@ -1389,6 +1432,10 @@ module TestBlockingAccept =
                         SimulatedUnixPlatform.socketOptionLevel platform,
                         SimulatedUnixPlatform.lingerOption platform,
                         OptionValue.ofLinger (if onOff then 1 else 0) time
+                    | OptionChange.ReceiveTimeout milliseconds ->
+                        SimulatedUnixPlatform.socketOptionLevel platform,
+                        SimulatedUnixPlatform.receiveTimeoutOption platform,
+                        OptionValue.ofTimeval (int64 milliseconds * 1000L)
 
                 let supplied =
                     match
@@ -1496,7 +1543,8 @@ module TestBlockingAccept =
                     | AcceptOp.Finish index ->
                         pick (fun t -> Map.tryFind t reference.Parks |> Option.exists (fun p -> p.Woken)) index
                         |> Option.map AcceptOp.Finish
-                    | AcceptOp.Wake -> Some op
+                    | AcceptOp.Wake
+                    | AcceptOp.Advance _ -> Some op
 
                 match resolved with
                 | None -> ()
@@ -1542,6 +1590,12 @@ module TestBlockingAccept =
                                             Ordinal = reference.NextOrdinal
                                             Woken = false
                                             WokenByConnection = false
+                                            Deadline =
+                                                match reference.ListenerOptions.Options.ReceiveTimeout with
+                                                | SocketTimeout.After microseconds when linux ->
+                                                    Some (reference.Now + int (microseconds / 1000L))
+                                                | SocketTimeout.After _
+                                                | SocketTimeout.Unlimited -> None
                                         }
                                         reference.Parks
                                 NextOrdinal = reference.NextOrdinal + 1
@@ -1675,6 +1729,13 @@ module TestBlockingAccept =
                         { reference with
                             Signalled = Set.add thread reference.Signalled
                         }
+                | AcceptOp.Advance milliseconds ->
+                    system <- UnixSystem.advanceClock (int64 milliseconds * 1_000_000L) system
+
+                    reference <-
+                        { reference with
+                            Now = reference.Now + milliseconds
+                        }
                 | AcceptOp.Wake ->
                     let asleep =
                         reference.Parks |> Map.filter (fun _ park -> not park.Woken) |> Map.toList
@@ -1701,6 +1762,7 @@ module TestBlockingAccept =
                             park.Through.IsNone
                             || Set.contains thread reference.Signalled
                             || first = Some thread
+                            || timedOut park
                         )
                         |> List.sortBy (fun (_, park) -> park.Ordinal)
                         |> List.map fst
@@ -1775,6 +1837,9 @@ module TestBlockingAccept =
                         | Ok (AcceptOutcome.Accepted (accepted, _), after) ->
                             cover $"%s{flavourName} finish: a connection"
 
+                            if timedOut park then
+                                cover "Linux finish: a connection beside a passed deadline"
+
                             settle
                                 (acceptedHead reference)
                                 (dropAccepted where (List.head reference.Queue) accepted after)
@@ -1789,9 +1854,17 @@ module TestBlockingAccept =
                         // more.
                         match Interruptions.handled (Callers.thread thread after) after with
                         | Ok (call, after) ->
+                            if park.Deadline.IsSome then
+                                cover "Linux finish: EINTR for an accept with a timeout"
+
+                            if timedOut park then
+                                cover "Linux finish: EINTR beside a passed deadline"
+
+                            // An accept with a timeout never restarts
+                            // (`docs/probes/socket-timeout`, section S).
                             call
                             |> shouldEqual (
-                                if restart then
+                                if restart && park.Deadline.IsNone then
                                     InterruptedCall.Restarts
                                 else
                                     InterruptedCall.FailsWithEintr
@@ -1799,7 +1872,13 @@ module TestBlockingAccept =
 
                             settle reference after
                         | Error refusal -> failwith $"%s{where ()}: the return refused %A{refusal}"
-                    | Some _, Ok (AcceptOutcome.WouldBlock _, after) when not signalled ->
+                    | Some _, Ok (AcceptOutcome.Failed UnixError.EAGAIN, after) when not signalled && timedOut park ->
+                        cover "Linux finish: EAGAIN"
+                        settle reference after
+                    | Some _, Ok (AcceptOutcome.WouldBlock _, after) when not signalled && not (timedOut park) ->
+                        if park.Deadline.IsSome then
+                            cover "Linux finish: sleeps again with its deadline"
+
                         system <- after
 
                         reference <-
@@ -1832,6 +1911,16 @@ module TestBlockingAccept =
                 match UnixSystem.checkInvariants system with
                 | [] -> ()
                 | defects -> failwith $"%s{where ()}: %A{defects}"
+
+                let deadlines =
+                    reference.Parks
+                    |> Map.toList
+                    |> List.choose (fun (_, park) -> if park.Woken then None else park.Deadline)
+                    |> List.filter (fun _ -> linux)
+                    |> List.map (fun deadline -> int64 deadline * 1_000_000L)
+                    |> List.sort
+
+                UnixWait.deadlines system |> List.sort |> shouldEqual deadlines
 
                 // Every park agrees with the reference's.
                 for thread in acceptThreads do
@@ -1890,11 +1979,32 @@ module TestBlockingAccept =
                 AcceptOp.Finish 0
             ]
 
+        // An accept with a timeout, woken by a connection that another accept
+        // takes before it is finished.
+        let beatenOpening : AcceptOp list =
+            [
+                AcceptOp.SetOption (3, OptionChange.ReceiveTimeout 20)
+                AcceptOp.Accept (0, 3)
+                AcceptOp.Advance 5
+                AcceptOp.Connect
+                AcceptOp.Wake
+                AcceptOp.Accept (0, 3)
+                AcceptOp.Finish 0
+            ]
+
         let gen =
             gen {
                 let! platform = platformGen
                 let! restart = ArbMap.defaults |> ArbMap.generate<bool>
-                let! opening = Gen.frequency [ 3, Gen.constant [] ; 1, Gen.constant releasingOpening ]
+
+                let! opening =
+                    Gen.frequency
+                        [
+                            6, Gen.constant []
+                            2, Gen.constant releasingOpening
+                            1, Gen.constant beatenOpening
+                        ]
+
                 let! length = Gen.choose (0, 60)
                 let! ops = Gen.listOfLength length acceptOpGen
                 return platform, restart, opening @ ops
@@ -1942,6 +2052,11 @@ module TestBlockingAccept =
                 "Darwin set: an option changed with connections queued"
                 "Darwin accept: an option changed since the connection completed"
                 "Darwin accept: a linger of no time made 120 seconds"
+                "Linux finish: EAGAIN"
+                "Linux finish: EINTR for an accept with a timeout"
+                "Linux finish: EINTR beside a passed deadline"
+                "Linux finish: a connection beside a passed deadline"
+                "Linux finish: sleeps again with its deadline"
             ]
 
         let missing = required |> List.filter (fun label -> count label = 0)
@@ -1974,6 +2089,7 @@ module TestBlockingAccept =
                         DeclaredLength = (Some 16u)
                         NewSocketNonBlocking = false
                         NewSocketCloseOnExec = false
+                        Deadline = SocketDeadline.Never
                     })
                 system
 
@@ -1998,6 +2114,7 @@ module TestBlockingAccept =
                     DeclaredLength = (Some 16u)
                     NewSocketNonBlocking = false
                     NewSocketCloseOnExec = false
+                    Deadline = SocketDeadline.Never
                 })
         |> UnixSystem.checkInvariants
         |> shouldEqual [ UnixSystemDefect.ParkedOnAbsentDescription (Callers.ofDefault 1, absent) ]
@@ -2121,25 +2238,3 @@ module TestBlockingAccept =
 
         UnixSystem.checkInvariants asleepOnDrained
         |> shouldEqual [ UnixSystemDefect.ParkedOnDrainedSocket (Callers.ofDefault 1, listener) ]
-
-    /// `SO_RCVTIMEO` bounds a blocking accept on Linux, answering EAGAIN at the
-    /// timeout (`blocking-accept.c`, section E1; Darwin's accept ignores it).
-    /// The park has no deadline because this option cannot be set. The numbers
-    /// are each flavour's `<sys/socket.h>`, as the probe printed them.
-    [<Test>]
-    let ``SO_RCVTIMEO, which would bound the wait on Linux, cannot be set`` () : unit =
-        for platform, level, option in
-            [
-                SimulatedUnixPlatform.linuxX64, 1, 20
-                SimulatedUnixPlatform.macOsArm64, 0xffff, 0x1006
-            ] do
-            SimulatedUnixPlatform.socketOptionLevel platform |> shouldEqual level
-            let fd, system = world platform
-
-            let socketId =
-                match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
-                | Some (OpenFileTarget.Socket socketId) -> socketId
-                | other -> failwith $"expected a socket, got %A{other}"
-
-            Lone.UnixSocket.tryAdmitSetSockOpt fd level option (UserBuffer.Mapped ()) 16u system
-            |> shouldEqual (Error (SocketOptionRefusal.UnmodelledOption (socketId, level, option)))

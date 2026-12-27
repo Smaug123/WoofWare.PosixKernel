@@ -219,6 +219,52 @@ type SocketLinger =
         Hundredths : int64
     }
 
+/// How long a call that sleeps on a socket waits: a socket's `SO_RCVTIMEO`.
+[<RequireQualifiedAccess>]
+type SocketTimeout =
+    /// It waits for ever: what a socket starts with, and what setting `{0, 0}`
+    /// says.
+    | Unlimited
+    /// It stops waiting after this many microseconds: more than 0, and few
+    /// enough to count in nanoseconds in an `int64`.
+    | After of microseconds : int64
+
+/// When a call asleep on a socket stops waiting, by the socket's timeout.
+[<RequireQualifiedAccess>]
+type SocketDeadline =
+    /// Never: the socket had no timeout.
+    | Never
+    /// At this instant, in nanoseconds since boot.
+    | At of nanosecondsSinceBoot : int64
+    /// The socket had a timeout, but it ends past the last instant the clock can
+    /// represent (`Int64.MaxValue` nanoseconds since boot), so it never passes,
+    /// and `UnixWait.deadlines` holds no deadline for it. It is a call with a
+    /// timeout all the same: under Linux, a signal whose handler was installed
+    /// with `SA_RESTART` still ends it with `EINTR`.
+    | BeyondClock
+
+[<RequireQualifiedAccess>]
+module internal SocketDeadline =
+    /// The instant at which the call gives up, if the clock ever reaches it.
+    let instant (deadline : SocketDeadline) : int64 option =
+        match deadline with
+        | SocketDeadline.At instant -> Some instant
+        | SocketDeadline.Never
+        | SocketDeadline.BeyondClock -> None
+
+    /// When a sleep begun at `now`, in nanoseconds since boot, under `timeout`
+    /// gives up.
+    let ofTimeout (now : int64) (timeout : SocketTimeout) : SocketDeadline =
+        match timeout with
+        | SocketTimeout.Unlimited -> SocketDeadline.Never
+        | SocketTimeout.After microseconds ->
+            let nanoseconds = Checked.(*) microseconds 1000L
+
+            if now > System.Int64.MaxValue - nanoseconds then
+                SocketDeadline.BeyondClock
+            else
+                SocketDeadline.At (now + nanoseconds)
+
 /// Socket options that `setsockopt(2)` sets and `getsockopt(2)` reads. The
 /// socket keeps `SO_REUSEADDR` in `SocketDescription.ReuseAddress` and
 /// `IPV6_V6ONLY` in its `SocketAddressing` instead.
@@ -237,13 +283,16 @@ type SocketOptions =
         /// abortive: a reset. `UnixSocket.setsockopt` states the rules in
         /// full, including the closes that this library refuses.
         Linger : SocketLinger
+        /// `SO_RCVTIMEO`, which bounds a receive that sleeps on the socket, and
+        /// a Linux accept. A Darwin accept ignores it.
+        ReceiveTimeout : SocketTimeout
     }
 
 [<RequireQualifiedAccess>]
 module internal SocketOptions =
     /// What a socket starts with on both kernels, measured: every option off,
-    /// and a linger time of zero. `IPV6_V6ONLY` is not here but in the
-    /// socket's `SocketAddressing`.
+    /// a linger time of zero, and no timeout. `IPV6_V6ONLY` is not here but in
+    /// the socket's `SocketAddressing`.
     let initial : SocketOptions =
         {
             NoDelay = false
@@ -252,6 +301,7 @@ module internal SocketOptions =
                     Enabled = false
                     Hundredths = 0L
                 }
+            ReceiveTimeout = SocketTimeout.Unlimited
         }
 
 /// A completed connection waiting in a listener's accept queue, with the options
@@ -273,7 +323,8 @@ type QueuedConnection =
         ReuseAddress : bool
         /// The other options the accepted socket will hold: the listener's when
         /// the connection completed, except that under Darwin a listener
-        /// lingering for no time gave it a linger of 120 seconds.
+        /// lingering for no time gave it a linger of 120 seconds, and none
+        /// gives it a timeout.
         Options : SocketOptions
     }
 

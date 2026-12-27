@@ -9,8 +9,8 @@ open NUnit.Framework
 open WoofWare.PosixKernel
 
 /// `setsockopt(2)` and `getsockopt(2)` of every option the model holds --
-/// `SO_REUSEADDR`, `TCP_NODELAY`, `IPV6_V6ONLY`, `SO_LINGER` and Darwin's
-/// `SO_LINGER_SEC` -- put to the kernel running the suite and to the model of
+/// `SO_REUSEADDR`, `TCP_NODELAY`, `IPV6_V6ONLY`, `SO_LINGER`, Darwin's
+/// `SO_LINGER_SEC` and `SO_RCVTIMEO` -- put to the kernel running the suite and to the model of
 /// the same flavour, on the same random inputs.
 ///
 /// Each host falsifies its own column live: macOS locally, Linux in CI. A Mac's
@@ -21,7 +21,7 @@ open WoofWare.PosixKernel
 /// distinguishes -- a closed descriptor, a pipe, a fresh socket of every
 /// domain and kind the flavour creates; real storage, a null pointer, and a
 /// reserved `PROT_NONE` page; every length at the boundaries of `sizeof(int)`,
-/// of `sizeof(struct linger)`, and of the signed and unsigned readings of a
+/// of `sizeof(struct linger)` and `sizeof(struct timeval)`, and of the signed and unsigned readings of a
 /// `socklen_t`; and values at the edges of what each kernel stores. Only a
 /// fresh socket's phases are reachable from here, which is why `TestSockOpt`
 /// and `TestSocketOptions` carry the others as measured literals.
@@ -76,6 +76,7 @@ module TestSockOptAgainstHost =
         | Ipv6Only
         | Linger
         | LingerSeconds
+        | ReceiveTimeout
 
     [<RequireQualifiedAccess>]
     type private Buffer =
@@ -95,9 +96,12 @@ module TestSockOptAgainstHost =
             match SimulatedUnixPlatform.lingerSecondsOption platform with
             | Some name -> SimulatedUnixPlatform.socketOptionLevel platform, name
             | None -> failwith $"%O{platform} has no SO_LINGER_SEC"
+        | Option.ReceiveTimeout ->
+            SimulatedUnixPlatform.socketOptionLevel platform, SimulatedUnixPlatform.receiveTimeoutOption platform
 
     let private valueSize (option : Option) : int =
         match option with
+        | Option.ReceiveTimeout -> 16
         | Option.Linger
         | Option.LingerSeconds -> 8
         | Option.ReuseAddress
@@ -110,6 +114,7 @@ module TestSockOptAgainstHost =
             yield Option.NoDelay
             yield Option.Ipv6Only
             yield Option.Linger
+            yield Option.ReceiveTimeout
             if (SimulatedUnixPlatform.lingerSecondsOption platform).IsSome then
                 yield Option.LingerSeconds
         ]
@@ -136,7 +141,9 @@ module TestSockOptAgainstHost =
             7u
             8u
             9u
+            15u
             16u
+            17u
             0x7fff_ffffu
             0x8000_0000u
             0xffff_fffeu
@@ -178,11 +185,56 @@ module TestSockOptAgainstHost =
 
     /// The bytes a caller's value buffer holds: two `int`s, of which an
     /// `int`-sized option reads the first.
-    let private valueGen : Gen<byte[]> =
+    let private intsGen : Gen<byte[]> =
         Gen.map2
             (fun (a : int) (b : int) -> Array.append (BitConverter.GetBytes a) (BitConverter.GetBytes b))
             intGen
             intGen
+
+    /// The bytes of a `struct timeval` with four bytes of padding, which are
+    /// the top half of Linux's `tv_usec`: around the edges of what each kernel
+    /// takes, and of what this library holds.
+    let private timevalGen : Gen<byte[]> =
+        let seconds =
+            Gen.elements
+                [
+                    0L
+                    1L
+                    2147483L
+                    -1L
+                    9223372035L
+                    9223372036L
+                    Int64.MaxValue
+                    Int64.MinValue
+                ]
+
+        let microseconds =
+            Gen.elements [ 0 ; 1 ; 999 ; 1000 ; 5000 ; 500_000 ; 999_999 ; 1_000_000 ; -1 ]
+
+        let padding = Gen.frequency [ 4, Gen.constant 0 ; 1, Gen.elements [ 1 ; -1 ] ]
+
+        Gen.map3
+            (fun (seconds : int64) (microseconds : int) (padding : int) ->
+                Array.concat
+                    [
+                        BitConverter.GetBytes seconds
+                        BitConverter.GetBytes microseconds
+                        BitConverter.GetBytes padding
+                    ]
+            )
+            seconds
+            microseconds
+            padding
+
+    /// The bytes a caller's value buffer holds for a call about `option`.
+    let private valueGen (option : Option) : Gen<byte[]> =
+        match option with
+        | Option.ReceiveTimeout -> timevalGen
+        | Option.ReuseAddress
+        | Option.NoDelay
+        | Option.Ipv6Only
+        | Option.Linger
+        | Option.LingerSeconds -> intsGen
 
     /// The address the model is given for a faulting buffer. The host's own is
     /// `faultingPage`, which differs between hosts; the model decides only by
@@ -294,31 +346,45 @@ module TestSockOptAgainstHost =
     /// What a read through real buffers of the option's size answers, on the
     /// host: the errno, and the bytes and length on success.
     let private hostReadBack (fd : int) (level : int) (name : int) : int * byte[] =
-        let storage = Marshal.AllocHGlobal 12
+        let storage = Marshal.AllocHGlobal 20
 
         try
-            for i in 0..7 do
+            for i in 0..15 do
                 Marshal.WriteByte (storage, i, 0x5auy)
 
-            Marshal.WriteInt32 (storage, 8, 8)
+            Marshal.WriteInt32 (storage, 16, 16)
             Marshal.SetLastPInvokeError 0
 
-            if HostCalls.getSockOptPointer (fd, level, name, storage, storage + 8n) <> 0 then
+            if HostCalls.getSockOptPointer (fd, level, name, storage, storage + 16n) <> 0 then
                 Marshal.GetLastPInvokeError (), [||]
             else
-                let length = Marshal.ReadInt32 (storage, 8)
+                let length = Marshal.ReadInt32 (storage, 16)
                 let bytes = Array.zeroCreate<byte> length
                 Marshal.Copy (storage, bytes, 0, length)
                 0, bytes
         finally
             Marshal.FreeHGlobal storage
 
+    /// Whether the model's refusal is one it states for this input, rather than
+    /// a disagreement: Linux's negative linger time, and a timeout this library
+    /// cannot hold, or cannot say what Linux reads back for.
+    let private isStatedRefusal (refusal : SocketOptionRefusal) : bool =
+        match refusal with
+        | SocketOptionRefusal.NegativeLingerTime _
+        | SocketOptionRefusal.UnmodelledTimeout _
+        | SocketOptionRefusal.TimeoutReadBack _ -> true
+        | SocketOptionRefusal.UnmodelledOption _
+        | SocketOptionRefusal.SetOfFixedOption _
+        | SocketOptionRefusal.Buffer _
+        | SocketOptionRefusal.LinuxReuseAddressInTimeWait _
+        | SocketOptionRefusal.Ipv6OnlyOnGivenBackPort _ -> false
+
     let private modelReadBack
         (fd : int)
         (level : int)
         (name : int)
         (system : UnixSystem<int, string, unit>)
-        : int * byte[]
+        : (int * byte[]) option
         =
         let platform = UnixSystem.platform system
 
@@ -326,14 +392,15 @@ module TestSockOptAgainstHost =
             match
                 Lone.UnixSocket.tryAdmitGetSockOpt fd level name (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) system
             with
-            | Ok GetSockOptAdmission.ReadLength -> Some 8u
+            | Ok GetSockOptAdmission.ReadLength -> Some 16u
             | _ -> None
 
         match
             Lone.UnixSocket.tryGetsockoptLength fd level name (UserBuffer.Mapped ()) (UserBuffer.Mapped ()) read system
         with
-        | Ok (GetSockOptAnswer.Reported (OptionValue.Copied copied), _) -> 0, Seq.toArray copied
-        | Ok (GetSockOptAnswer.Failed (error, _), _) -> errnoOf platform error, [||]
+        | Ok (GetSockOptAnswer.Reported (OptionValue.Copied copied), _) -> Some (0, Seq.toArray copied)
+        | Ok (GetSockOptAnswer.Failed (error, _), _) -> Some (errnoOf platform error, [||])
+        | Error refusal when isStatedRefusal refusal -> None
         | Error refusal -> failwith $"reading the model back was refused: %s{SocketOptionRefusal.describe refusal}"
 
     let private onHost (test : SimulatedUnixPlatform -> unit) : unit =
@@ -343,18 +410,6 @@ module TestSockOptAgainstHost =
 
             test (HostPlatform.platformOf flavour)
         )
-
-    /// Whether the model's refusal is one it states for this input, rather than
-    /// a disagreement: Linux's negative linger time, which this library will
-    /// not answer.
-    let private isStatedRefusal (refusal : SocketOptionRefusal) : bool =
-        match refusal with
-        | SocketOptionRefusal.NegativeLingerTime _ -> true
-        | SocketOptionRefusal.UnmodelledOption _
-        | SocketOptionRefusal.SetOfFixedOption _
-        | SocketOptionRefusal.Buffer _
-        | SocketOptionRefusal.LinuxReuseAddressInTimeWait _
-        | SocketOptionRefusal.Ipv6OnlyOnGivenBackPort _ -> false
 
     // ------------------------------------------------------------ the corpus text
 
@@ -404,6 +459,7 @@ module TestSockOptAgainstHost =
         | Option.Ipv6Only -> "v6only"
         | Option.Linger -> "linger"
         | Option.LingerSeconds -> "lingersec"
+        | Option.ReceiveTimeout -> "rcvtimeo"
 
     let private parseOption (text : string) : Option =
         match text with
@@ -412,6 +468,7 @@ module TestSockOptAgainstHost =
         | "v6only" -> Option.Ipv6Only
         | "linger" -> Option.Linger
         | "lingersec" -> Option.LingerSeconds
+        | "rcvtimeo" -> Option.ReceiveTimeout
         | other -> failwith $"not an option: %s{other}"
 
     let private writeBuffer (buffer : Buffer) : string =
@@ -477,7 +534,7 @@ module TestSockOptAgainstHost =
             Name = "setsockoptSequence"
             Inputs =
                 fun platform ->
-                    let step =
+                    let step (option : Option) =
                         Gen.map3
                             (fun buffer length value ->
                                 {
@@ -488,19 +545,21 @@ module TestSockOptAgainstHost =
                             )
                             bufferGen
                             lengthGen
-                            valueGen
+                            (valueGen option)
 
-                    Gen.map3
-                        (fun target option steps ->
-                            {
-                                Target = target
-                                Option = option
-                                Steps = steps
-                            }
-                        )
-                        (Gen.elements (targets platform))
-                        (Gen.elements (options platform))
-                        (Gen.listOf step |> Gen.resize 4)
+                    Gen.elements (options platform)
+                    |> Gen.bind (fun option ->
+                        Gen.map2
+                            (fun target steps ->
+                                {
+                                    Target = target
+                                    Option = option
+                                    Steps = steps
+                                }
+                            )
+                            (Gen.elements (targets platform))
+                            (Gen.listOf (step option) |> Gen.resize 4)
+                    )
             Count = 2000
             WriteInput =
                 fun sequence ->
@@ -608,13 +667,13 @@ module TestSockOptAgainstHost =
                             Some $"%s{describe}: the model answered %d{modelErrno}, this kernel %d{answer.SetErrno}"
                         else
 
-                        let modelRead = modelReadBack modelFd level name system
                         let hostRead = answer.ReadErrno, answer.Read
 
-                        if modelRead <> hostRead then
+                        match modelReadBack modelFd level name system with
+                        | Some modelRead when modelRead <> hostRead ->
                             Some $"%s{describe}: the model reads back %A{modelRead}, this kernel %A{hostRead}"
-                        else
-                            go (index + 1) rest system
+                        | Some _
+                        | None -> go (index + 1) rest system
 
                     if answers.Length <> sequence.Steps.Length then
                         Some $"%d{sequence.Steps.Length} steps, but %d{answers.Length} answers"
@@ -665,9 +724,12 @@ module TestSockOptAgainstHost =
             Name = "getsockopt"
             Inputs =
                 fun platform ->
-                    Gen.zip
-                        (Gen.zip (Gen.elements (targets platform)) (Gen.elements (options platform)))
-                        (Gen.zip (Gen.zip bufferGen bufferGen) (Gen.zip lengthGen (Gen.optionOf valueGen)))
+                    Gen.elements (options platform)
+                    |> Gen.bind (fun option ->
+                        Gen.zip
+                            (Gen.zip (Gen.elements (targets platform)) (Gen.constant option))
+                            (Gen.zip (Gen.zip bufferGen bufferGen) (Gen.zip lengthGen (Gen.optionOf (valueGen option))))
+                    )
                     |> Gen.map (fun ((target, option), ((valueBuffer, lengthBuffer), (declaredLength, prior))) ->
                         {
                             Target = target
@@ -849,9 +911,11 @@ module TestSockOptAgainstHost =
                                 read
                                 system
                         with
+                        | Error refusal when isStatedRefusal refusal -> Error None
                         | Error refusal ->
-                            Error
+                            Some
                                 $"%s{describe}: the model refused (%s{SocketOptionRefusal.describe refusal}) where this kernel answered errno %d{answer.Errno}"
+                            |> Error
                         | Ok (GetSockOptAnswer.Failed (error, overwritten), _) ->
                             Ok (
                                 errnoOf platform error,
@@ -866,7 +930,7 @@ module TestSockOptAgainstHost =
                     let host = answer.Errno, answer.Value, answer.Length
 
                     match model with
-                    | Error disagreement -> Some disagreement
+                    | Error disagreement -> disagreement
                     | Ok model when model <> host ->
                         Some $"%s{describe}: the model predicts %A{model}, this kernel did %A{host}"
                     | Ok _ -> None

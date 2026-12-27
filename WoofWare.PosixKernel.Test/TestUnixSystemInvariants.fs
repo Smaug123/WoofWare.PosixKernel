@@ -630,6 +630,7 @@ module TestUnixSystemInvariants =
                     Buffer = TransferBuffer.Single (UserBuffer.Mapped ())
                     Count = 16
                     Call = ParkedDatagramReceiveCall.Receive false
+                    Deadline = SocketDeadline.Never
                 }
             ParkedSyscall.ConnectionRead
                 {
@@ -638,6 +639,7 @@ module TestUnixSystemInvariants =
                     Count = 1
                     Call = TcpReceiveCall.Read
                     Message = None
+                    Deadline = SocketDeadline.Never
                 }
             ParkedSyscall.ConnectionWrite
                 {

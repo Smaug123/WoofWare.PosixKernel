@@ -14,6 +14,8 @@ System.Array::CopyTo
 System.Array::get_MaxLength
 System.Buffers.Binary.BinaryPrimitives::ReadInt32BigEndian
 System.Buffers.Binary.BinaryPrimitives::ReadInt32LittleEndian
+System.Buffers.Binary.BinaryPrimitives::ReadInt64BigEndian
+System.Buffers.Binary.BinaryPrimitives::ReadInt64LittleEndian
 System.Buffers.Binary.BinaryPrimitives::ReadUInt16BigEndian
 System.Buffers.Binary.BinaryPrimitives::ReadUInt16LittleEndian
 System.Buffers.Binary.BinaryPrimitives::ReadUInt32BigEndian
@@ -21,6 +23,8 @@ System.Buffers.Binary.BinaryPrimitives::ReadUInt32LittleEndian
 System.Buffers.Binary.BinaryPrimitives::ReadUInt64BigEndian
 System.Buffers.Binary.BinaryPrimitives::WriteInt32BigEndian
 System.Buffers.Binary.BinaryPrimitives::WriteInt32LittleEndian
+System.Buffers.Binary.BinaryPrimitives::WriteInt64BigEndian
+System.Buffers.Binary.BinaryPrimitives::WriteInt64LittleEndian
 System.Buffers.Binary.BinaryPrimitives::WriteUInt16BigEndian
 System.Buffers.Binary.BinaryPrimitives::WriteUInt16LittleEndian
 System.Buffers.Binary.BinaryPrimitives::WriteUInt32BigEndian

@@ -1853,6 +1853,14 @@ module SimulatedUnixPlatform =
         | SimulatedUnixFlavour.Linux -> None
         | SimulatedUnixFlavour.Darwin -> Some 0x1080
 
+    /// `SO_RCVTIMEO`, at `socketOptionLevel`, in the platform's own numbering:
+    /// 20 on Linux, `0x1006` on Darwin. Measured. Its value is a
+    /// `struct timeval`.
+    let receiveTimeoutOption (platform : SimulatedUnixPlatform) : int =
+        match flavour platform with
+        | SimulatedUnixFlavour.Linux -> 20
+        | SimulatedUnixFlavour.Darwin -> 0x1006
+
     /// Whether a multi-byte integer the process stores — `sa_family` in a
     /// `struct sockaddr`, a socket option's `int` — has its least significant
     /// byte first.
@@ -1956,6 +1964,28 @@ module SimulatedUnixPlatform =
             BinaryPrimitives.ReadInt32LittleEndian span
         else
             BinaryPrimitives.ReadInt32BigEndian span
+
+    /// A C 64-bit integer, such as a `time_t`, as the eight bytes the process
+    /// holds.
+    let internal encodeInt64 (platform : SimulatedUnixPlatform) (value : int64) : byte[] =
+        let bytes = Array.zeroCreate<byte> 8
+
+        if machineIsLittleEndian platform then
+            BinaryPrimitives.WriteInt64LittleEndian (System.Span<byte> bytes, value)
+        else
+            BinaryPrimitives.WriteInt64BigEndian (System.Span<byte> bytes, value)
+
+        bytes
+
+    /// The C 64-bit integer in the eight bytes of `bytes` from `offset`, as
+    /// `encodeInt64` lays one out.
+    let internal decodeInt64 (platform : SimulatedUnixPlatform) (bytes : ImmutableArray<byte>) (offset : int) : int64 =
+        let span = bytes.AsSpan().Slice (offset, 8)
+
+        if machineIsLittleEndian platform then
+            BinaryPrimitives.ReadInt64LittleEndian span
+        else
+            BinaryPrimitives.ReadInt64BigEndian span
 
     /// A C `uint32_t` in the machine's own byte order, as `sin6_scope_id` is
     /// stored, read from the four bytes of `span`.
