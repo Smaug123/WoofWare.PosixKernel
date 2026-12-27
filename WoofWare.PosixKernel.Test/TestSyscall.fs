@@ -160,6 +160,8 @@ module TestSyscall =
             "UnixDescriptor.flockAcquire", finisher
             "UnixConnection.finishAccept", finisher
             "UnixPoll.finishPoll", finisher
+            "UnixSelect.finishSelect", finisher
+            "UnixSelect.select", "`Syscall.Select` is reserved for it, and `step` does not make it yet"
             "UnixPoll.finishEpollWait", finisher
             "UnixKqueue.finishKevent", finisher
             "UnixReadWrite.finishRead", finisher

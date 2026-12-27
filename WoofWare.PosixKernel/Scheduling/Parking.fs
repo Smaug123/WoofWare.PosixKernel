@@ -153,6 +153,7 @@ module internal Parking =
         | WakePrimitive.KqueueDrained _
         | WakePrimitive.KqueueEventDeliverable _
         | WakePrimitive.KqueuePollReportable
+        | WakePrimitive.SelectReportable
         | WakePrimitive.DescriptorReady _
         | WakePrimitive.DeadlinePassed _
         | WakePrimitive.SignalDeliverable

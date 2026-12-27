@@ -269,6 +269,7 @@ module TestWakeCondition =
         | WakePrimitive.KqueueDrained _
         | WakePrimitive.KqueueEventDeliverable _
         | WakePrimitive.KqueuePollReportable
+        | WakePrimitive.SelectReportable
         | WakePrimitive.DescriptorReady _
         | WakePrimitive.AcceptQueueNonEmpty _
         | WakePrimitive.PipeHasBytes _
@@ -500,6 +501,7 @@ module TestWakeCondition =
                         | WakePrimitive.KqueueDrained _
                         | WakePrimitive.KqueueEventDeliverable _
                         | WakePrimitive.KqueuePollReportable
+                        | WakePrimitive.SelectReportable
                         | WakePrimitive.DescriptorReady _
                         | WakePrimitive.AcceptQueueNonEmpty _
                         | WakePrimitive.PipeHasBytes _

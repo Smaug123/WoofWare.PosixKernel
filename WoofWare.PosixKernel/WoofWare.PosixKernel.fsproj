@@ -118,6 +118,7 @@
     <Compile Include="Networking\UnixSocket.fs"/>
     <Compile Include="Readiness\Readiness.fs"/>
     <Compile Include="Readiness\KqueuePoll.fs"/>
+    <Compile Include="Readiness\DarwinSelect.fs"/>
     <Compile Include="Networking\DatagramDelivery.fs"/>
     <Compile Include="Descriptors\ObjectLifetime.fs"/>
     <Compile Include="Scheduling\SyscallInterruption.fs"/>
@@ -127,6 +128,7 @@
     <Compile Include="Scheduling\UnixFutex.fs"/>
     <Compile Include="Networking\UnixConnection.fs"/>
     <Compile Include="Readiness\UnixPoll.fs"/>
+    <Compile Include="Readiness\UnixSelect.fs"/>
     <Compile Include="Readiness\UnixKqueue.fs"/>
     <Compile Include="Processes\UnixThreadLifecycle.fs"/>
     <Compile Include="Descriptors\UnixDescriptor.fs"/>

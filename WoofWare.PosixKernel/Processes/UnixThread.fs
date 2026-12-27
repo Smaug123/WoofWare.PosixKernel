@@ -481,21 +481,40 @@ type ParkedInotifyRead<'Address> =
         Count : int
     }
 
-/// One thread's in-flight `select(2)` or `pselect(2)`: the state the call fixed
-/// when it was entered.
+/// One descriptor a `select(2)` watches, and the sets it is in: those it was asked
+/// for in, or those it was found ready in.
+type internal SelectedDescriptor =
+    {
+        /// The descriptor's number.
+        Fd : int
+        /// What it named when the call looked it up, which the call holds.
+        Description : OpenFileDescriptionId
+        /// In `readfds`.
+        ForReading : bool
+        /// In `writefds`.
+        ForWriting : bool
+        /// In `errorfds`.
+        ForErrors : bool
+    }
+
+/// One thread's in-flight `select(2)`: the state the call fixed when it was
+/// entered. Only a Darwin call sleeps: a Linux one is refused.
 ///
 /// Its representation is internal, so a later version may change what it
 /// holds without breaking a client; a client reads a select's wait through
-/// `WakeCondition.ofPark`, and builds none. Nothing in this version makes one:
-/// see `ParkedSyscall.Select`.
+/// `WakeCondition.ofPark`, and builds none.
 type ParkedSelect =
     internal
         {
-            // What the two flavours' parks must hold beyond this is not
-            // settled: Darwin's call ends with EBADF when a selected
-            // descriptor is closed, Linux's sleeps on and reports it, and
-            // Darwin's readiness for each set is unmeasured
-            // (`docs/probes/select-park`).
+            /// The descriptors watched, in ascending order of number, each once.
+            Selected : SelectedDescriptor list
+            /// Which of `readfds`, `writefds` and `errorfds` were not null.
+            Given : struct (bool * bool * bool)
+            /// How many bytes of each set the call copies in and out.
+            SetBytes : int
+            /// Whether a close of a descriptor it watches has ended the call, with
+            /// `EBADF`.
+            Ended : bool
             /// The instant, in nanoseconds since boot, at which the call stops
             /// waiting and returns 0; or `None` for a call with a null timeout.
             Deadline : int64 option
@@ -752,12 +771,12 @@ type ParkedSyscall<'Address> =
     /// A blocking `read(2)` of an inotify instance, waiting for a record or for
     /// a signal with a handler. Holds the instance (`ParkedInotifyRead.Instance`).
     | InotifyRead of ParkedInotifyRead<'Address>
-    /// `select(2)` or `pselect(2)`, waiting for a descriptor in one of its sets
-    /// to be ready, for its deadline, or for a signal with a handler.
+    /// Darwin's `select(2)`, waiting for a descriptor in one of its sets to be
+    /// ready, for a close of one, for its deadline, or for a signal with a
+    /// handler.
     ///
-    /// Reserved: nothing parks a thread in it yet, and no finishing call answers
-    /// one. `UnixSystem.checkInvariants` reports a thread parked in it as a
-    /// defect.
+    /// Nothing parks a Linux thread in it, and `UnixSystem.checkInvariants`
+    /// reports one parked in it as a defect.
     | Select of ParkedSelect
     /// `sigwait(3)`, `sigwaitinfo(2)` or `sigtimedwait(2)`: waiting for a
     /// signal in its set to be pending, for its deadline if it has one, or,
@@ -816,7 +835,8 @@ module ParkedSyscall =
     /// kernel is concerned, before the close did.
     ///
     /// A Linux `poll` holds every description it watches, as Linux's holds each
-    /// file whose wait queue it sleeps on; a Darwin one holds none.
+    /// file whose wait queue it sleeps on; a Darwin one holds none. A Darwin
+    /// `select` holds every description it watches, until a close ends it.
     let descriptions (parked : ParkedSyscall<'Address>) : OpenFileDescriptionId list =
         match parked with
         | ParkedSyscall.EpollWait wait -> [ wait.Epoll ]
@@ -851,9 +871,13 @@ module ParkedSyscall =
         | ParkedSyscall.Sleep _ -> []
         | ParkedSyscall.FifoOpen fifoOpen -> [ fifoOpen.Opener ]
         | ParkedSyscall.InotifyRead read -> [ read.Instance ]
-        // Reserved, and holding nothing yet: Linux's will hold the description
-        // behind each selected descriptor, as its `poll` does.
-        | ParkedSyscall.Select _ -> []
+        // Darwin's `selcount` takes a reference to each descriptor's file, which
+        // the call keeps until it returns.
+        | ParkedSyscall.Select select ->
+            if select.Ended then
+                []
+            else
+                select.Selected |> List.map _.Description
         | ParkedSyscall.SignalWait _ -> []
         // Measured under Linux (`docs/probes/datagram-park`, row R3): a close
         // of the descriptor leaves a sleeping receive holding the socket.

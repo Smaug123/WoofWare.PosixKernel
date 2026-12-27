@@ -1,0 +1,67 @@
+# Darwin 27.3.0 arm64, uid 501
+darwin call=select sleepers=1 order=own,signal trial=0 first-at=55ms woken-by=55ms woken=1 held=0 front=EINTR h1=1
+darwin call=select sleepers=1 order=own,signal trial=1 first-at=35ms woken-by=35ms woken=1 held=0 front=EINTR h1=1
+darwin call=select sleepers=1 order=own,signal trial=2 first-at=71ms woken-by=101ms woken=1 held=1 front=EINTR h1=1
+darwin call=select sleepers=1 order=own,signal trial=3 first-at=63ms woken-by=63ms woken=1 held=0 front=1 h1=0
+darwin call=select sleepers=1 order=own,signal trial=4 first-at=24ms woken-by=24ms woken=1 held=1 front=EINTR h1=1
+darwin call=select sleepers=1 order=own,signal trial=5 first-at=13ms woken-by=13ms woken=1 held=1 front=EINTR h1=1
+darwin call=select sleepers=1 order=own,signal trial=6 first-at=102ms woken-by=102ms woken=1 held=1 front=EINTR h1=1
+darwin call=select sleepers=1 order=own,signal trial=7 first-at=175ms woken-by=175ms woken=1 held=1 front=EINTR h1=1
+darwin call=select sleepers=1 order=own,signal trial=8 first-at=35ms woken-by=35ms woken=1 held=0 front=EINTR h1=1
+darwin call=select sleepers=1 order=own,signal trial=9 first-at=112ms woken-by=112ms woken=1 held=1 front=EINTR h1=1
+darwin call=select sleepers=1 order=own,signal summary held=6/10 [front=EINTR]x6 unheld: [front=EINTR]x3 [front=1]x1
+darwin call=select sleepers=1 order=signal,own trial=0 first-at=131ms woken-by=131ms woken=1 held=1 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,own trial=1 first-at=17ms woken-by=17ms woken=1 held=1 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,own trial=2 first-at=14ms woken-by=14ms woken=1 held=0 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,own trial=3 first-at=43ms woken-by=43ms woken=1 held=1 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,own trial=4 first-at=14ms woken-by=14ms woken=1 held=1 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,own trial=5 first-at=223ms woken-by=223ms woken=1 held=1 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,own trial=6 first-at=38ms woken-by=370ms woken=0 held=0 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,own trial=7 first-at=32ms woken-by=32ms woken=1 held=1 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,own trial=8 first-at=17ms woken-by=17ms woken=1 held=1 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,own trial=9 first-at=118ms woken-by=118ms woken=1 held=0 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,own summary held=7/10 [front=EINTR]x7 unheld: [front=EINTR]x3
+darwin call=select sleepers=1 order=deadline,own trial=0 first-at=76ms woken-by=278ms woken=1 held=1 front=0 h1=0
+darwin call=select sleepers=1 order=deadline,own trial=1 first-at=128ms woken-by=261ms woken=1 held=1 front=0 h1=0
+darwin call=select sleepers=1 order=deadline,own trial=2 first-at=24ms woken-by=264ms woken=1 held=1 front=0 h1=0
+darwin call=select sleepers=1 order=deadline,own trial=3 first-at=32ms woken-by=206ms woken=1 held=1 front=0 h1=0
+darwin call=select sleepers=1 order=deadline,own trial=4 first-at=134ms woken-by=291ms woken=1 held=1 front=0 h1=0
+darwin call=select sleepers=1 order=deadline,own trial=5 first-at=27ms woken-by=257ms woken=1 held=1 front=0 h1=0
+darwin call=select sleepers=1 order=deadline,own trial=6 first-at=39ms woken-by=296ms woken=1 held=1 front=0 h1=0
+darwin call=select sleepers=1 order=deadline,own trial=7 first-at=23ms woken-by=260ms woken=1 held=1 front=0 h1=0
+darwin call=select sleepers=1 order=deadline,own trial=8 first-at=24ms woken-by=305ms woken=1 held=1 front=0 h1=0
+darwin call=select sleepers=1 order=deadline,own trial=9 first-at=23ms woken-by=1023ms woken=0 held=0 front=0 h1=0
+darwin call=select sleepers=1 order=deadline,own summary held=9/10 [front=0]x9 unheld: [front=0]x1
+darwin call=select sleepers=1 order=own,deadline trial=0 first-at=61ms woken-by=61ms woken=1 held=1 front=1 h1=0
+darwin call=select sleepers=1 order=own,deadline trial=1 first-at=27ms woken-by=27ms woken=1 held=0 front=1 h1=0
+darwin call=select sleepers=1 order=own,deadline trial=2 first-at=48ms woken-by=48ms woken=1 held=1 front=1 h1=0
+darwin call=select sleepers=1 order=own,deadline trial=3 first-at=21ms woken-by=21ms woken=1 held=1 front=1 h1=0
+darwin call=select sleepers=1 order=own,deadline trial=4 first-at=27ms woken-by=27ms woken=1 held=0 front=1 h1=0
+darwin call=select sleepers=1 order=own,deadline trial=5 first-at=165ms woken-by=165ms woken=1 held=0 front=1 h1=0
+darwin call=select sleepers=1 order=own,deadline trial=6 first-at=27ms woken-by=27ms woken=1 held=1 front=1 h1=0
+darwin call=select sleepers=1 order=own,deadline trial=7 first-at=121ms woken-by=121ms woken=1 held=0 front=1 h1=0
+darwin call=select sleepers=1 order=own,deadline trial=8 first-at=108ms woken-by=108ms woken=1 held=0 front=1 h1=0
+darwin call=select sleepers=1 order=own,deadline trial=9 first-at=47ms woken-by=47ms woken=1 held=1 front=1 h1=0
+darwin call=select sleepers=1 order=own,deadline summary held=5/10 [front=1]x5 unheld: [front=1]x5
+darwin call=select sleepers=1 order=deadline,signal trial=0 first-at=37ms woken-by=284ms woken=1 held=1 front=0 h1=1
+darwin call=select sleepers=1 order=deadline,signal trial=1 first-at=29ms woken-by=243ms woken=1 held=1 front=0 h1=1
+darwin call=select sleepers=1 order=deadline,signal trial=2 first-at=57ms woken-by=297ms woken=1 held=1 front=0 h1=1
+darwin call=select sleepers=1 order=deadline,signal trial=3 first-at=14ms woken-by=212ms woken=1 held=1 front=0 h1=1
+darwin call=select sleepers=1 order=deadline,signal trial=4 first-at=50ms woken-by=267ms woken=1 held=1 front=0 h1=1
+darwin call=select sleepers=1 order=deadline,signal trial=5 first-at=58ms woken-by=298ms woken=1 held=1 front=0 h1=1
+darwin call=select sleepers=1 order=deadline,signal trial=6 first-at=112ms woken-by=296ms woken=1 held=1 front=0 h1=1
+darwin call=select sleepers=1 order=deadline,signal trial=7 first-at=49ms woken-by=128ms woken=1 held=1 front=0 h1=1
+darwin call=select sleepers=1 order=deadline,signal trial=8 first-at=33ms woken-by=293ms woken=1 held=1 front=0 h1=1
+darwin call=select sleepers=1 order=deadline,signal trial=9 first-at=41ms woken-by=249ms woken=1 held=1 front=0 h1=1
+darwin call=select sleepers=1 order=deadline,signal summary held=10/10 [front=0]x10 unheld:
+darwin call=select sleepers=1 order=signal,deadline trial=0 first-at=98ms woken-by=98ms woken=1 held=1 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,deadline trial=1 first-at=20ms woken-by=20ms woken=1 held=0 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,deadline trial=2 first-at=101ms woken-by=101ms woken=1 held=0 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,deadline trial=3 first-at=20ms woken-by=20ms woken=1 held=0 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,deadline trial=4 first-at=82ms woken-by=82ms woken=1 held=1 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,deadline trial=5 first-at=128ms woken-by=128ms woken=1 held=0 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,deadline trial=6 first-at=47ms woken-by=77ms woken=1 held=1 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,deadline trial=7 first-at=25ms woken-by=25ms woken=1 held=1 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,deadline trial=8 first-at=20ms woken-by=20ms woken=1 held=1 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,deadline trial=9 first-at=145ms woken-by=145ms woken=1 held=0 front=EINTR h1=1
+darwin call=select sleepers=1 order=signal,deadline summary held=5/10 [front=EINTR]x5 unheld: [front=EINTR]x5

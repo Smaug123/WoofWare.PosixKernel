@@ -1598,6 +1598,11 @@ WoofWare.PosixKernel.FinishedDatagramReceive`3.Tag [property]: [read-only] int
 WoofWare.PosixKernel.FinishedDatagramSend`3 inherit obj
 WoofWare.PosixKernel.FinishedFifoOpen`3 inherit obj
 WoofWare.PosixKernel.FinishedSelect`3 inherit obj
+WoofWare.PosixKernel.FinishedSelect`3..ctor [constructor]: (WoofWare.PosixKernel.SelectOutcome, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)
+WoofWare.PosixKernel.FinishedSelect`3.get_SelectOutcome [method]: unit -> WoofWare.PosixKernel.SelectOutcome
+WoofWare.PosixKernel.FinishedSelect`3.get_SelectSystem [method]: unit -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.FinishedSelect`3.SelectOutcome [property]: [read-only] WoofWare.PosixKernel.SelectOutcome
+WoofWare.PosixKernel.FinishedSelect`3.SelectSystem [property]: [read-only] WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.FinishedSignalWait`3 inherit obj
 WoofWare.PosixKernel.FinishedSleep`3 inherit obj
 WoofWare.PosixKernel.FlockMode inherit obj, implements WoofWare.PosixKernel.FlockMode System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.FlockMode System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 2 cases
@@ -3855,6 +3860,9 @@ WoofWare.PosixKernel.PausedRecvMsgVectors inherit obj
 WoofWare.PosixKernel.PausedRecvMsgVectors.count [static method]: WoofWare.PosixKernel.PausedRecvMsgVectors<'Thread, 'Handler, 'Address> -> int
 WoofWare.PosixKernel.PausedRecvMsgVectors`3 inherit obj
 WoofWare.PosixKernel.PausedRename`3 inherit obj
+WoofWare.PosixKernel.PausedSelect inherit obj
+WoofWare.PosixKernel.PausedSelect.setBytes [static method]: WoofWare.PosixKernel.PausedSelect<'Thread, 'Handler, 'Address> -> int
+WoofWare.PosixKernel.PausedSelect`3 inherit obj
 WoofWare.PosixKernel.PausedSend inherit obj
 WoofWare.PosixKernel.PausedSend.copyRange [static method]: WoofWare.PosixKernel.PausedSend<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.CopyRange
 WoofWare.PosixKernel.PausedSend`3 inherit obj
@@ -4275,10 +4283,12 @@ WoofWare.PosixKernel.ProtectedFilesModule.off [static property]: [read-only] Woo
 WoofWare.PosixKernel.PSelectArguments inherit obj, implements WoofWare.PosixKernel.PSelectArguments System.IEquatable, System.Collections.IStructuralEquatable
 WoofWare.PosixKernel.PSelectArguments.Equals [method]: (WoofWare.PosixKernel.PSelectArguments, System.Collections.IEqualityComparer) -> bool
 WoofWare.PosixKernel.QueuedConnection inherit obj, implements WoofWare.PosixKernel.QueuedConnection System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.QueuedConnection System.IComparable, System.IComparable, System.Collections.IStructuralComparable
-WoofWare.PosixKernel.QueuedConnection..ctor [constructor]: (WoofWare.PosixKernel.ConnectionId, bool, WoofWare.PosixKernel.SocketOptions)
+WoofWare.PosixKernel.QueuedConnection..ctor [constructor]: (WoofWare.PosixKernel.ConnectionId, bool, WoofWare.PosixKernel.SocketOptions, bool)
 WoofWare.PosixKernel.QueuedConnection.Connection [property]: [read-only] WoofWare.PosixKernel.ConnectionId
+WoofWare.PosixKernel.QueuedConnection.Drained [property]: [read-only] bool
 WoofWare.PosixKernel.QueuedConnection.Equals [method]: (WoofWare.PosixKernel.QueuedConnection, System.Collections.IEqualityComparer) -> bool
 WoofWare.PosixKernel.QueuedConnection.get_Connection [method]: unit -> WoofWare.PosixKernel.ConnectionId
+WoofWare.PosixKernel.QueuedConnection.get_Drained [method]: unit -> bool
 WoofWare.PosixKernel.QueuedConnection.get_Options [method]: unit -> WoofWare.PosixKernel.SocketOptions
 WoofWare.PosixKernel.QueuedConnection.get_ReuseAddress [method]: unit -> bool
 WoofWare.PosixKernel.QueuedConnection.Options [property]: [read-only] WoofWare.PosixKernel.SocketOptions
@@ -4765,8 +4775,62 @@ WoofWare.PosixKernel.SeedEntryModule.get_defaultPermsForDirectory [static method
 WoofWare.PosixKernel.SeedEntryModule.get_defaultPermsForRegularFile [static method]: unit -> WoofWare.PosixKernel.PermissionBits
 WoofWare.PosixKernel.SeedEntryModule.get_symlinkCreatorsUmask [static method]: unit -> WoofWare.PosixKernel.PermissionBits
 WoofWare.PosixKernel.SeedEntryModule.symlinkCreatorsUmask [static property]: [read-only] WoofWare.PosixKernel.PermissionBits
+WoofWare.PosixKernel.SelectAnswer inherit obj, implements WoofWare.PosixKernel.SelectAnswer System.IEquatable, System.Collections.IStructuralEquatable - union type with 2 cases
+WoofWare.PosixKernel.SelectAnswer+Failed inherit WoofWare.PosixKernel.SelectAnswer
+WoofWare.PosixKernel.SelectAnswer+Failed.error [property]: [read-only] WoofWare.PosixKernel.UnixError
+WoofWare.PosixKernel.SelectAnswer+Failed.get_error [method]: unit -> WoofWare.PosixKernel.UnixError
+WoofWare.PosixKernel.SelectAnswer+Reported inherit WoofWare.PosixKernel.SelectAnswer
+WoofWare.PosixKernel.SelectAnswer+Reported.count [property]: [read-only] int
+WoofWare.PosixKernel.SelectAnswer+Reported.get_count [method]: unit -> int
+WoofWare.PosixKernel.SelectAnswer+Reported.get_sets [method]: unit -> WoofWare.PosixKernel.SelectSets
+WoofWare.PosixKernel.SelectAnswer+Reported.sets [property]: [read-only] WoofWare.PosixKernel.SelectSets
+WoofWare.PosixKernel.SelectAnswer+Tags inherit obj
+WoofWare.PosixKernel.SelectAnswer+Tags.Failed [static field]: int = 1
+WoofWare.PosixKernel.SelectAnswer+Tags.Reported [static field]: int = 0
+WoofWare.PosixKernel.SelectAnswer.Equals [method]: (WoofWare.PosixKernel.SelectAnswer, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.SelectAnswer.get_IsFailed [method]: unit -> bool
+WoofWare.PosixKernel.SelectAnswer.get_IsReported [method]: unit -> bool
+WoofWare.PosixKernel.SelectAnswer.get_Tag [method]: unit -> int
+WoofWare.PosixKernel.SelectAnswer.IsFailed [property]: [read-only] bool
+WoofWare.PosixKernel.SelectAnswer.IsReported [property]: [read-only] bool
+WoofWare.PosixKernel.SelectAnswer.NewFailed [static method]: WoofWare.PosixKernel.UnixError -> WoofWare.PosixKernel.SelectAnswer
+WoofWare.PosixKernel.SelectAnswer.NewReported [static method]: (int, WoofWare.PosixKernel.SelectSets) -> WoofWare.PosixKernel.SelectAnswer
+WoofWare.PosixKernel.SelectAnswer.Tag [property]: [read-only] int
 WoofWare.PosixKernel.SelectArguments inherit obj, implements WoofWare.PosixKernel.SelectArguments System.IEquatable, System.Collections.IStructuralEquatable
 WoofWare.PosixKernel.SelectArguments.Equals [method]: (WoofWare.PosixKernel.SelectArguments, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.SelectOutcome inherit obj, implements WoofWare.PosixKernel.SelectOutcome System.IEquatable, System.Collections.IStructuralEquatable - union type with 3 cases
+WoofWare.PosixKernel.SelectOutcome+Answered inherit WoofWare.PosixKernel.SelectOutcome
+WoofWare.PosixKernel.SelectOutcome+Answered.answer [property]: [read-only] WoofWare.PosixKernel.SelectAnswer
+WoofWare.PosixKernel.SelectOutcome+Answered.get_answer [method]: unit -> WoofWare.PosixKernel.SelectAnswer
+WoofWare.PosixKernel.SelectOutcome+Tags inherit obj
+WoofWare.PosixKernel.SelectOutcome+Tags.Answered [static field]: int = 0
+WoofWare.PosixKernel.SelectOutcome+Tags.Interrupted [static field]: int = 2
+WoofWare.PosixKernel.SelectOutcome+Tags.WouldBlock [static field]: int = 1
+WoofWare.PosixKernel.SelectOutcome+WouldBlock inherit WoofWare.PosixKernel.SelectOutcome
+WoofWare.PosixKernel.SelectOutcome+WouldBlock.condition [property]: [read-only] WoofWare.PosixKernel.WakeCondition
+WoofWare.PosixKernel.SelectOutcome+WouldBlock.get_condition [method]: unit -> WoofWare.PosixKernel.WakeCondition
+WoofWare.PosixKernel.SelectOutcome.Equals [method]: (WoofWare.PosixKernel.SelectOutcome, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.SelectOutcome.get_Interrupted [static method]: unit -> WoofWare.PosixKernel.SelectOutcome
+WoofWare.PosixKernel.SelectOutcome.get_IsAnswered [method]: unit -> bool
+WoofWare.PosixKernel.SelectOutcome.get_IsInterrupted [method]: unit -> bool
+WoofWare.PosixKernel.SelectOutcome.get_IsWouldBlock [method]: unit -> bool
+WoofWare.PosixKernel.SelectOutcome.get_Tag [method]: unit -> int
+WoofWare.PosixKernel.SelectOutcome.Interrupted [static property]: [read-only] WoofWare.PosixKernel.SelectOutcome
+WoofWare.PosixKernel.SelectOutcome.IsAnswered [property]: [read-only] bool
+WoofWare.PosixKernel.SelectOutcome.IsInterrupted [property]: [read-only] bool
+WoofWare.PosixKernel.SelectOutcome.IsWouldBlock [property]: [read-only] bool
+WoofWare.PosixKernel.SelectOutcome.NewAnswered [static method]: WoofWare.PosixKernel.SelectAnswer -> WoofWare.PosixKernel.SelectOutcome
+WoofWare.PosixKernel.SelectOutcome.NewWouldBlock [static method]: WoofWare.PosixKernel.WakeCondition -> WoofWare.PosixKernel.SelectOutcome
+WoofWare.PosixKernel.SelectOutcome.Tag [property]: [read-only] int
+WoofWare.PosixKernel.SelectSets inherit obj, implements WoofWare.PosixKernel.SelectSets System.IEquatable, System.Collections.IStructuralEquatable
+WoofWare.PosixKernel.SelectSets..ctor [constructor]: (System.Byte System.Collections.Immutable.ImmutableArray, System.Byte System.Collections.Immutable.ImmutableArray, System.Byte System.Collections.Immutable.ImmutableArray)
+WoofWare.PosixKernel.SelectSets.Equals [method]: (WoofWare.PosixKernel.SelectSets, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.SelectSets.ErrorSet [property]: [read-only] System.Byte System.Collections.Immutable.ImmutableArray
+WoofWare.PosixKernel.SelectSets.get_ErrorSet [method]: unit -> System.Byte System.Collections.Immutable.ImmutableArray
+WoofWare.PosixKernel.SelectSets.get_ReadSet [method]: unit -> System.Byte System.Collections.Immutable.ImmutableArray
+WoofWare.PosixKernel.SelectSets.get_WriteSet [method]: unit -> System.Byte System.Collections.Immutable.ImmutableArray
+WoofWare.PosixKernel.SelectSets.ReadSet [property]: [read-only] System.Byte System.Collections.Immutable.ImmutableArray
+WoofWare.PosixKernel.SelectSets.WriteSet [property]: [read-only] System.Byte System.Collections.Immutable.ImmutableArray
 WoofWare.PosixKernel.SendFileAnswer inherit obj, implements WoofWare.PosixKernel.SendFileAnswer System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.SendFileAnswer System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 2 cases
 WoofWare.PosixKernel.SendFileAnswer+Completed inherit WoofWare.PosixKernel.SendFileAnswer
 WoofWare.PosixKernel.SendFileAnswer+Completed.get_sent [method]: unit -> System.Int64
@@ -8641,6 +8705,30 @@ WoofWare.PosixKernel.TimestampRange.IsSeconds64 [property]: [read-only] bool
 WoofWare.PosixKernel.TimestampRange.Nanoseconds64 [static property]: [read-only] WoofWare.PosixKernel.TimestampRange
 WoofWare.PosixKernel.TimestampRange.Seconds64 [static property]: [read-only] WoofWare.PosixKernel.TimestampRange
 WoofWare.PosixKernel.TimestampRange.Tag [property]: [read-only] int
+WoofWare.PosixKernel.TimevalArgument inherit obj, implements WoofWare.PosixKernel.TimevalArgument System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.TimevalArgument System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 3 cases
+WoofWare.PosixKernel.TimevalArgument+Readable inherit WoofWare.PosixKernel.TimevalArgument
+WoofWare.PosixKernel.TimevalArgument+Readable.get_microseconds [method]: unit -> int
+WoofWare.PosixKernel.TimevalArgument+Readable.get_seconds [method]: unit -> System.Int64
+WoofWare.PosixKernel.TimevalArgument+Readable.microseconds [property]: [read-only] int
+WoofWare.PosixKernel.TimevalArgument+Readable.seconds [property]: [read-only] System.Int64
+WoofWare.PosixKernel.TimevalArgument+Tags inherit obj
+WoofWare.PosixKernel.TimevalArgument+Tags.Null [static field]: int = 0
+WoofWare.PosixKernel.TimevalArgument+Tags.Readable [static field]: int = 1
+WoofWare.PosixKernel.TimevalArgument+Tags.Unreadable [static field]: int = 2
+WoofWare.PosixKernel.TimevalArgument.Equals [method]: (WoofWare.PosixKernel.TimevalArgument, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.TimevalArgument.get_IsNull [method]: unit -> bool
+WoofWare.PosixKernel.TimevalArgument.get_IsReadable [method]: unit -> bool
+WoofWare.PosixKernel.TimevalArgument.get_IsUnreadable [method]: unit -> bool
+WoofWare.PosixKernel.TimevalArgument.get_Null [static method]: unit -> WoofWare.PosixKernel.TimevalArgument
+WoofWare.PosixKernel.TimevalArgument.get_Tag [method]: unit -> int
+WoofWare.PosixKernel.TimevalArgument.get_Unreadable [static method]: unit -> WoofWare.PosixKernel.TimevalArgument
+WoofWare.PosixKernel.TimevalArgument.IsNull [property]: [read-only] bool
+WoofWare.PosixKernel.TimevalArgument.IsReadable [property]: [read-only] bool
+WoofWare.PosixKernel.TimevalArgument.IsUnreadable [property]: [read-only] bool
+WoofWare.PosixKernel.TimevalArgument.NewReadable [static method]: (System.Int64, int) -> WoofWare.PosixKernel.TimevalArgument
+WoofWare.PosixKernel.TimevalArgument.Null [static property]: [read-only] WoofWare.PosixKernel.TimevalArgument
+WoofWare.PosixKernel.TimevalArgument.Tag [property]: [read-only] int
+WoofWare.PosixKernel.TimevalArgument.Unreadable [static property]: [read-only] WoofWare.PosixKernel.TimevalArgument
 WoofWare.PosixKernel.TmpfsMount inherit obj, implements WoofWare.PosixKernel.TmpfsMount System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.TmpfsMount System.IComparable, System.IComparable, System.Collections.IStructuralComparable
 WoofWare.PosixKernel.TmpfsMount..ctor [constructor]: WoofWare.PosixKernel.FileSystemId
 WoofWare.PosixKernel.TmpfsMount.Equals [method]: (WoofWare.PosixKernel.TmpfsMount, System.Collections.IEqualityComparer) -> bool
@@ -9791,6 +9879,10 @@ WoofWare.PosixKernel.UnixScheduling inherit obj
 WoofWare.PosixKernel.UnixScheduling.dispatch [static method]: 'Thread WoofWare.PosixKernel.Caller -> WoofWare.PosixKernel.CpuId -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.UnixScheduling.getcpu [static method]: 'Thread WoofWare.PosixKernel.Caller -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.GetCpuAnswer
 WoofWare.PosixKernel.UnixScheduling.runningOn [static method]: 'Thread WoofWare.PosixKernel.Caller -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.CpuId option
+WoofWare.PosixKernel.UnixSelect inherit obj
+WoofWare.PosixKernel.UnixSelect.finishSelect [static method]: 'Thread WoofWare.PosixKernel.Caller -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> (WoofWare.PosixKernel.SelectOutcome * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)
+WoofWare.PosixKernel.UnixSelect.select [static method]: 'Thread WoofWare.PosixKernel.Caller -> int -> 'Address WoofWare.PosixKernel.UserBuffer -> 'Address WoofWare.PosixKernel.UserBuffer -> 'Address WoofWare.PosixKernel.UserBuffer -> WoofWare.PosixKernel.TimevalArgument -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.CallProgress<WoofWare.PosixKernel.PausedSelect<'Thread, 'Handler, 'Address>, (WoofWare.PosixKernel.SelectOutcome * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)>
+WoofWare.PosixKernel.UnixSelect.selectWithSets [static method]: WoofWare.PosixKernel.SelectSets -> WoofWare.PosixKernel.PausedSelect<'Thread, 'Handler, 'Address> -> (WoofWare.PosixKernel.SelectOutcome * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)
 WoofWare.PosixKernel.UnixSignal inherit obj
 WoofWare.PosixKernel.UnixSignal.finishSigsuspend [static method]: 'Thread WoofWare.PosixKernel.Caller -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> (WoofWare.PosixKernel.SigsuspendOutcome * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)
 WoofWare.PosixKernel.UnixSignal.kill [static method]: 'Thread WoofWare.PosixKernel.Caller -> int -> int -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.ProcessFate<WoofWare.PosixKernel.KillAnswer, 'Thread, 'Handler, 'Address>
@@ -10194,7 +10286,7 @@ WoofWare.PosixKernel.WakeCondition.NewPrimitive [static method]: WoofWare.PosixK
 WoofWare.PosixKernel.WakeCondition.Tag [property]: [read-only] int
 WoofWare.PosixKernel.WakeConditionModule inherit obj
 WoofWare.PosixKernel.WakeConditionModule.ofPark [static method]: 'Address WoofWare.PosixKernel.ParkedSyscall -> WoofWare.PosixKernel.WakeCondition
-WoofWare.PosixKernel.WakePrimitive inherit obj, implements WoofWare.PosixKernel.WakePrimitive System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.WakePrimitive System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 23 cases
+WoofWare.PosixKernel.WakePrimitive inherit obj, implements WoofWare.PosixKernel.WakePrimitive System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.WakePrimitive System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 24 cases
 WoofWare.PosixKernel.WakePrimitive+AcceptQueueHasRoom inherit WoofWare.PosixKernel.WakePrimitive
 WoofWare.PosixKernel.WakePrimitive+AcceptQueueHasRoom.get_listener [method]: unit -> WoofWare.PosixKernel.SocketId
 WoofWare.PosixKernel.WakePrimitive+AcceptQueueHasRoom.listener [property]: [read-only] WoofWare.PosixKernel.SocketId
@@ -10289,6 +10381,7 @@ WoofWare.PosixKernel.WakePrimitive+Tags.PipeHasRoom [static field]: int = 9
 WoofWare.PosixKernel.WakePrimitive+Tags.PipeReadEndClosed [static field]: int = 10
 WoofWare.PosixKernel.WakePrimitive+Tags.PipeReadWhileNonBlocking [static field]: int = 11
 WoofWare.PosixKernel.WakePrimitive+Tags.PipeWriteEndClosed [static field]: int = 8
+WoofWare.PosixKernel.WakePrimitive+Tags.SelectReportable [static field]: int = 23
 WoofWare.PosixKernel.WakePrimitive+Tags.SignalDeliverable [static field]: int = 16
 WoofWare.PosixKernel.WakePrimitive.EndedByClose [static property]: [read-only] WoofWare.PosixKernel.WakePrimitive
 WoofWare.PosixKernel.WakePrimitive.Equals [method]: (WoofWare.PosixKernel.WakePrimitive, System.Collections.IEqualityComparer) -> bool
@@ -10317,8 +10410,10 @@ WoofWare.PosixKernel.WakePrimitive.get_IsPipeHasRoom [method]: unit -> bool
 WoofWare.PosixKernel.WakePrimitive.get_IsPipeReadEndClosed [method]: unit -> bool
 WoofWare.PosixKernel.WakePrimitive.get_IsPipeReadWhileNonBlocking [method]: unit -> bool
 WoofWare.PosixKernel.WakePrimitive.get_IsPipeWriteEndClosed [method]: unit -> bool
+WoofWare.PosixKernel.WakePrimitive.get_IsSelectReportable [method]: unit -> bool
 WoofWare.PosixKernel.WakePrimitive.get_IsSignalDeliverable [method]: unit -> bool
 WoofWare.PosixKernel.WakePrimitive.get_KqueuePollReportable [static method]: unit -> WoofWare.PosixKernel.WakePrimitive
+WoofWare.PosixKernel.WakePrimitive.get_SelectReportable [static method]: unit -> WoofWare.PosixKernel.WakePrimitive
 WoofWare.PosixKernel.WakePrimitive.get_SignalDeliverable [static method]: unit -> WoofWare.PosixKernel.WakePrimitive
 WoofWare.PosixKernel.WakePrimitive.get_Tag [method]: unit -> int
 WoofWare.PosixKernel.WakePrimitive.IsAcceptQueueHasRoom [property]: [read-only] bool
@@ -10343,6 +10438,7 @@ WoofWare.PosixKernel.WakePrimitive.IsPipeHasRoom [property]: [read-only] bool
 WoofWare.PosixKernel.WakePrimitive.IsPipeReadEndClosed [property]: [read-only] bool
 WoofWare.PosixKernel.WakePrimitive.IsPipeReadWhileNonBlocking [property]: [read-only] bool
 WoofWare.PosixKernel.WakePrimitive.IsPipeWriteEndClosed [property]: [read-only] bool
+WoofWare.PosixKernel.WakePrimitive.IsSelectReportable [property]: [read-only] bool
 WoofWare.PosixKernel.WakePrimitive.IsSignalDeliverable [property]: [read-only] bool
 WoofWare.PosixKernel.WakePrimitive.KqueuePollReportable [static property]: [read-only] WoofWare.PosixKernel.WakePrimitive
 WoofWare.PosixKernel.WakePrimitive.NewAcceptQueueHasRoom [static method]: WoofWare.PosixKernel.SocketId -> WoofWare.PosixKernel.WakePrimitive
@@ -10364,6 +10460,7 @@ WoofWare.PosixKernel.WakePrimitive.NewPipeHasRoom [static method]: (WoofWare.Pos
 WoofWare.PosixKernel.WakePrimitive.NewPipeReadEndClosed [static method]: WoofWare.PosixKernel.OpenFileDescriptionId -> WoofWare.PosixKernel.WakePrimitive
 WoofWare.PosixKernel.WakePrimitive.NewPipeReadWhileNonBlocking [static method]: (WoofWare.PosixKernel.OpenFileDescriptionId, System.Int64) -> WoofWare.PosixKernel.WakePrimitive
 WoofWare.PosixKernel.WakePrimitive.NewPipeWriteEndClosed [static method]: WoofWare.PosixKernel.OpenFileDescriptionId -> WoofWare.PosixKernel.WakePrimitive
+WoofWare.PosixKernel.WakePrimitive.SelectReportable [static property]: [read-only] WoofWare.PosixKernel.WakePrimitive
 WoofWare.PosixKernel.WakePrimitive.SignalDeliverable [static property]: [read-only] WoofWare.PosixKernel.WakePrimitive
 WoofWare.PosixKernel.WakePrimitive.Tag [property]: [read-only] int
 WoofWare.PosixKernel.WatchDescriptor inherit obj, implements WoofWare.PosixKernel.WatchDescriptor System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.WatchDescriptor System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 1 cases

@@ -138,7 +138,8 @@ type ClockNanosleepArguments =
 ///
 /// Its representation is internal, so a later version may change what it
 /// holds without breaking a client; a client builds none. Nothing in this
-/// version makes one: see `Syscall.Select`.
+/// version makes one: see `Syscall.Select`. `UnixSelect.select` makes Darwin's
+/// call.
 [<NoComparison>]
 type SelectArguments =
     // What it holds is the design of the select (`docs/design/select-park-options.md`).
@@ -619,7 +620,8 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
     /// `poll(2)`, as `UnixPoll.poll` makes it, then `UnixPoll.pollWithEntries`
     /// of the first `nfds` entries the array holds.
     | Poll of fds : CopiedArgument<'Address, PollEntry list> * nfds : uint32 * milliseconds : int
-    /// `select(2)`. Reserved: see `SelectArguments`.
+    /// `select(2)`. Reserved: see `SelectArguments`. `UnixSelect.select` makes
+    /// Darwin's call.
     | Select of arguments : SelectArguments
     /// `pselect(2)`. Reserved: see `PSelectArguments`.
     | PSelect of arguments : PSelectArguments

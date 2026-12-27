@@ -331,6 +331,10 @@ type QueuedConnection =
         /// lingering for no time gave it a linger of 120 seconds, and none
         /// gives it a timeout.
         Options : SocketOptions
+        /// Whether the accepted socket will be drained
+        /// (`SocketDescription.Drained`): whether the listener was when the
+        /// connection completed.
+        Drained : bool
     }
 
 /// What `listen(2)` gave a socket: the backlog it was called with, and the
@@ -628,8 +632,12 @@ type SocketDescription =
         /// Under Darwin, whether a close has drained the socket: xnu's
         /// `SS_DRAINING`, which a close of a descriptor sets when an `accept(2)`,
         /// a read or write of a connection, or a receive on a UDP socket, is
-        /// asleep through it, ending every such call asleep on the socket,
-        /// through whichever descriptor.
+        /// asleep through it, or a sleeping `select(2)` watches it. That ends
+        /// every such accept, read, write or receive asleep on the socket, through
+        /// whichever descriptor, but only the selects that watch the descriptor
+        /// closed: one that watches a duplicate of it sleeps on. A socket is
+        /// drained from its `accept(2)`, too, if the listener was drained when the
+        /// connection completed.
         /// Never under Linux, whose close ends no call.
         ///
         /// It lasts for the socket's life. On a listener, a second `listen(2)`
@@ -4570,6 +4578,13 @@ module FileDescriptorRegistry =
     /// Every live file descriptor, and the description each names.
     let fds (registry : FileDescriptorRegistry) : Map<int, OpenFileDescriptionId> =
         registry.Descriptors.Fds |> Map.map (fun _ entry -> entry.Description)
+
+    /// The highest live descriptor, or `None` when none is live.
+    let internal highest (registry : FileDescriptorRegistry) : int option =
+        if registry.Descriptors.Fds.IsEmpty then
+            None
+        else
+            Some (fst (Map.maxKeyValue registry.Descriptors.Fds))
 
     /// The flags of the descriptor `fd`, if `fd` is live: what
     /// `fcntl(F_GETFD)` reports.

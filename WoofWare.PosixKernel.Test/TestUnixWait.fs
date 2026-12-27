@@ -577,10 +577,24 @@ module TestUnixWait =
                         Deadline = deadline
                     }
 
-                ParkedSyscall.Select
-                    {
-                        Deadline = deadline
-                    }
+                for ended in [ false ; true ] do
+                    ParkedSyscall.Select
+                        {
+                            Selected =
+                                [
+                                    {
+                                        Fd = 3
+                                        Description = description
+                                        ForReading = true
+                                        ForWriting = false
+                                        ForErrors = false
+                                    }
+                                ]
+                            Given = struct (true, false, false)
+                            SetBytes = 4
+                            Ended = ended
+                            Deadline = deadline
+                        }
 
                 ParkedSyscall.SignalWait
                     {

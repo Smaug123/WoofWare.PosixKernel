@@ -369,6 +369,14 @@ module TestCloseDrainMeasured =
         | Ok (WriteStep.WouldBlock (_, after)) -> State.Asleep, after
         | other -> failwith $"a write came to %A{other}"
 
+    let private ofSelect (outcome : Result<SelectOutcome * UnixSystem<int, string, unit>, SelectRefusal>) =
+        match outcome with
+        | Ok (SelectOutcome.Answered (SelectAnswer.Reported (count, _)), after) -> State.Count (int64 count), after
+        | Ok (SelectOutcome.Answered (SelectAnswer.Failed error), after) ->
+            State.Failed (string<UnixError> error), after
+        | Ok (SelectOutcome.WouldBlock _, after) -> State.Asleep, after
+        | other -> failwith $"a select came to %A{other}"
+
     /// A write's bytes: 1000 of them, or for `Big` more than the buffers hold.
     let private bytesFor (kind : Kind) (system : UnixSystem<int, string, unit>) : ImmutableArray<byte> =
         match kind with
@@ -407,8 +415,8 @@ module TestCloseDrainMeasured =
         | Kind.Big ->
             WriteOutcomes.admitThenWriteAs caller fd (UserBuffer.Mapped ()) (bytesFor kind system) system
             |> ofWrite
-        | Kind.Poll
-        | Kind.Select -> failwith $"no row with a %A{kind} sleeper is replayed"
+        | Kind.Select -> SelectCall.trySelect caller [ fd ] [] [] None system |> ofSelect
+        | Kind.Poll -> failwith $"no row with a %A{kind} sleeper is replayed"
 
     /// Every woken sleeper's call finished, until none is woken. Which of
     /// several woken calls runs first is the client's choice, and this one
@@ -443,6 +451,7 @@ module TestCloseDrainMeasured =
                         | Kind.Read
                         | Kind.Recv
                         | Kind.Peek -> UnixReadWrite.tryFinishRead caller system |> ofRead
+                        | Kind.Select -> UnixSelect.tryFinishSelect caller system |> ofSelect
                         | kind ->
                             let bytes = bytesFor kind system
 
@@ -652,13 +661,12 @@ module TestCloseDrainMeasured =
     /// Rows that the library cannot be run through, and why.
     let private unreplayed (flavour : SimulatedUnixFlavour) (name : string) : bool =
         match flavour, name with
-        // A poll and a select asleep through the closed descriptor: what the
-        // close does to the dup's reader is replayed, but no state of the
-        // library has a select asleep (`ParkedSyscall.Select` is reserved),
-        // and a Darwin poll asleep is a kqueue registration, which the
-        // library's close drops without draining anything either way.
-        | _, "T19"
-        | _, "T20" -> true
+        // A poll asleep through the closed descriptor: a Darwin one is a kqueue
+        // registration, which the library's close drops without draining
+        // anything either way.
+        | _, "T19" -> true
+        // Linux's select is not modelled.
+        | SimulatedUnixFlavour.Linux, "T20" -> true
         // Whether Linux's 8 MiB write had finished 100 ms after the room it
         // was given depends on how fast the host moved it.
         | SimulatedUnixFlavour.Linux, "T21" -> true
