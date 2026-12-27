@@ -350,6 +350,7 @@
     <Compile Include="TestDispositionBeforeReturn.fs" />
     <Compile Include="TestFirstWake.fs" />
     <Compile Include="TestSocketTimeout.fs" />
+    <Compile Include="TestSocketExtras.fs" />
     <Compile Include="TestKeventMeasured.fs" />
     <Compile Include="TestKeventRegistration.fs" />
     <Compile Include="TestKqueueOwner.fs" />
@@ -480,6 +481,9 @@
     <EmbeddedResource Include="..\docs\probes\first-wake\measured-darwin-27.0-uid501.txt" LogicalName="WoofWare.PosixKernel.Test.first-wake.darwin.txt" />
     <EmbeddedResource Include="..\docs\probes\first-wake\measured-linux-6.18.5-aarch64-uid0-timed.txt" LogicalName="WoofWare.PosixKernel.Test.first-wake-timed.linux.txt" />
     <EmbeddedResource Include="..\docs\probes\first-wake\measured-darwin-27.3-uid501-timed.txt" LogicalName="WoofWare.PosixKernel.Test.first-wake-timed.darwin.txt" />
+    <!-- docs/probes/socket-extras, which `TestSocketExtras` replays. -->
+    <EmbeddedResource Include="..\docs\probes\socket-extras\measured-linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.socket-extras.linux.txt" />
+    <EmbeddedResource Include="..\docs\probes\socket-extras\measured-darwin-27.3.txt" LogicalName="WoofWare.PosixKernel.Test.socket-extras.darwin.txt" />
     <!-- docs/probes/socket-timeout, which `TestSocketTimeout` replays. -->
     <EmbeddedResource Include="..\docs\probes\socket-timeout\measured-linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.socket-timeout.linux.txt" />
     <EmbeddedResource Include="..\docs\probes\socket-timeout\measured-darwin-27.3.txt" LogicalName="WoofWare.PosixKernel.Test.socket-timeout.darwin.txt" />

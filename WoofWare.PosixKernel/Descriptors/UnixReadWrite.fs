@@ -590,8 +590,9 @@ type internal ReceiveRefusal =
     /// buffer, the source's buffer, or its length cell.
     | Buffer of BufferRefusal
     /// The flag word holds `flags`, which this kernel does not model for the
-    /// call: it models `MSG_PEEK`, `MSG_DONTWAIT` and `MSG_NOSIGNAL`, and on
-    /// `recvfrom(2)` `MSG_TRUNC`.
+    /// call: it models `MSG_PEEK`, `MSG_DONTWAIT` and `MSG_NOSIGNAL`, on
+    /// `recvfrom(2)` and `recvmsg(2)` `MSG_TRUNC`, and on a Linux `recvmsg(2)`
+    /// `MSG_ERRQUEUE`.
     | UnmodelledFlags of flags : MessageFlag list
     /// A count above `INT_MAX`, which no measurement has passed to `recv(2)`.
     | UnmeasuredCount of count : uint64
@@ -641,7 +642,7 @@ module internal ReceiveRefusal =
         | ReceiveRefusal.Buffer refusal -> BufferRefusal.describe refusal
         | ReceiveRefusal.UnmodelledFlags flags ->
             let named = flags |> List.map MessageFlag.describe |> String.concat ", "
-            $"the flag word holds %s{named}, which this kernel does not model for the call: it models MSG_PEEK, MSG_DONTWAIT and MSG_NOSIGNAL, and on recvfrom(2) MSG_TRUNC, which recvmsg(2) takes too except from a Linux connection."
+            $"the flag word holds %s{named}, which this kernel does not model for the call: it models MSG_PEEK, MSG_DONTWAIT and MSG_NOSIGNAL, on recvfrom(2) MSG_TRUNC, which recvmsg(2) takes too except from a Linux connection, and on a Linux recvmsg(2) MSG_ERRQUEUE, with or without any of those."
         | ReceiveRefusal.MessageBuffer refusal -> $"its struct msghdr: %s{BufferRefusal.describe refusal}"
         | ReceiveRefusal.VectorArrayBuffer refusal -> $"its iovec array: %s{BufferRefusal.describe refusal}"
         | ReceiveRefusal.HeaderBuffer refusal -> $"its name or control buffer: %s{BufferRefusal.describe refusal}"
@@ -7888,6 +7889,24 @@ module UnixReadWrite =
         && (SocketTable.receivesDatagrams socket
             || (SocketPhase.connectionEnd socket.Phase).IsSome)
 
+    /// Whether `recvmsg` with `flags` is modelled on `socketId`: on any TCP or UDP
+    /// socket for one that takes from the error queue, and otherwise where
+    /// `carriesMessages` says.
+    let private takesMessages<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (flags : ReceiveFlags)
+        (socketId : SocketId)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : bool
+        =
+        if flags.ErrorQueue then
+            match (UnixMachineState.socket socketId system.Machine).Domain with
+            | SocketDomain.Inet
+            | SocketDomain.Inet6 -> true
+            | SocketDomain.Unix -> false
+        else
+            carriesMessages socketId system
+
     /// The range `gathered` of the bytes of `vectors`, gathered in order, as a
     /// range of each iovec's own bytes beside its base (`CopyRange.acrossVectors`).
     /// Every length is a cut one, so fits an `int`.
@@ -9783,7 +9802,7 @@ module UnixReadWrite =
         let failed (error : UnixError) =
             Ok (CallProgress.Answered (RecvMsgOutcome.Answered (RecvMsgAnswer.Failed error), system))
 
-        match ReceiveFlags.decode flavour message.Flags with
+        match ReceiveFlags.decodeMessage flavour message.Flags with
         | Error unmodelled -> Error (ReceiveRefusal.UnmodelledFlags unmodelled)
         | Ok flags ->
 
@@ -9799,8 +9818,14 @@ module UnixReadWrite =
 
         let socket = UnixMachineState.socket socketId system.Machine
 
-        if not (carriesMessages socketId system) then
+        if not (takesMessages flags socketId system) then
             Error (ReceiveRefusal.UnmodelledReceiveMessage (socketId, socket.Domain, socket.Kind))
+        elif flags.ErrorQueue then
+            // Nothing that fills a socket's error queue can be set here, and an
+            // empty one never waits (measured, `docs/probes/socket-extras`
+            // section Q: with or without `MSG_DONTWAIT`, whatever other flags,
+            // and whether or not an error or data waits).
+            failed UnixError.EAGAIN
         else
 
         let count = oneCallsWorth platform (uint64 total)
@@ -9907,9 +9932,9 @@ module UnixReadWrite =
         =
         let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
 
-        match ReceiveFlags.decode flavour flags with
+        match ReceiveFlags.decodeMessage flavour flags with
         | Error unmodelled -> Error (ReceiveRefusal.UnmodelledFlags unmodelled)
-        | Ok _ ->
+        | Ok decoded ->
 
         let failed (error : UnixError) =
             Ok (CallProgress.Answered (RecvMsgOutcome.Answered (RecvMsgAnswer.Failed error), system))
@@ -9937,7 +9962,7 @@ module UnixReadWrite =
         | SimulatedUnixFlavour.Linux ->
             match socketOf fd system with
             | Error error -> failed error
-            | Ok (_, _, socketId) when not (carriesMessages socketId system) ->
+            | Ok (_, _, socketId) when not (takesMessages decoded socketId system) ->
                 let socket = UnixMachineState.socket socketId system.Machine
                 Error (ReceiveRefusal.UnmodelledReceiveMessage (socketId, socket.Domain, socket.Kind))
             | Ok _ -> header ()
@@ -10001,10 +10026,16 @@ module UnixReadWrite =
     ///
     /// A header that the client can read is taken to be one the call can write.
     ///
-    /// Refused: a socket that is neither an IPv4 UDP one nor an IPv4 stream
-    /// socket that is an end of a connection; every flag but `MSG_PEEK`,
-    /// `MSG_DONTWAIT`, `MSG_TRUNC` and `MSG_NOSIGNAL`, with `MSG_TRUNC` on a
-    /// Linux connection; and, but for a datagram Linux takes or either peeks at
+    /// With Linux's `MSG_ERRQUEUE` the call takes from the error queue instead of
+    /// receiving. Nothing that fills one can be set here, so once past those
+    /// checks it is `EAGAIN` at once, on any TCP or UDP socket, and leaves a
+    /// pending error pending.
+    ///
+    /// Refused: but for `MSG_ERRQUEUE`, a socket that is neither an IPv4 UDP one
+    /// nor an IPv4 stream socket that is an end of a connection; every flag but
+    /// `MSG_PEEK`, `MSG_DONTWAIT`, `MSG_TRUNC`, `MSG_NOSIGNAL` and Linux's
+    /// `MSG_ERRQUEUE`, with `MSG_TRUNC` on a Linux connection but without
+    /// `MSG_ERRQUEUE`; and, but for a datagram Linux takes or either peeks at
     /// whose first iovec is `UserBuffer.Unmapped`, a receive of bytes for an
     /// iovec that is not real storage (`UserBuffer.Mapped`). So is a Darwin call
     /// that received with a name or a control buffer that is

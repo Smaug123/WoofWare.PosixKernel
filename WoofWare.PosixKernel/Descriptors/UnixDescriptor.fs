@@ -632,6 +632,51 @@ module internal BytesAvailableRefusal =
         | BytesAvailableRefusal.Buffer refusal -> BufferRefusal.kind refusal
         | BytesAvailableRefusal.UnmodelledTarget _ -> RefusalKind.Unmodelled
 
+/// What `ioctl(fd, SIOCATMARK, &mark)` answered.
+[<RequireQualifiedAccess>]
+type OutOfBandMarkAnswer =
+    /// The process's call returns 0. This library has stored nothing: the
+    /// client stores `mark` in the process's `int` at the destination, as a C
+    /// `int` in the simulated machine's byte order
+    /// (`SimulatedUnixPlatform.encodeCInt`). See "What every client does" in
+    /// the README.
+    | Reported of mark : int
+    /// The process's call returns -1 and sets errno to `error`. The
+    /// destination stays as it was.
+    | Failed of error : UnixError
+
+/// Why this kernel will not answer an `ioctl(SIOCATMARK)`.
+[<RequireQualifiedAccess>]
+type internal OutOfBandMarkRefusal =
+    /// The destination has no answer at the copy.
+    | Buffer of BufferRefusal
+    /// A Linux socket that is not a TCP one. A UDP one's answer, an error either
+    /// way, depends on how much the process could read at the destination past the
+    /// `int`, which a `UserBuffer` does not say; and a Unix-domain one's on the
+    /// release and on whether the kernel was built with `CONFIG_AF_UNIX_OOB`.
+    | LinuxSocketNotTcp of socket : SocketId * domain : SocketDomain * kind : SocketKind
+    /// A Linux epoll instance, whose answer depends on the release.
+    | LinuxEpoll of fd : int
+
+[<RequireQualifiedAccess>]
+module internal OutOfBandMarkRefusal =
+    /// What this kernel knows about why it cannot answer. The client supplies
+    /// its own half: which entry point asked.
+    let describe (refusal : OutOfBandMarkRefusal) : string =
+        match refusal with
+        | OutOfBandMarkRefusal.Buffer refusal -> BufferRefusal.describe refusal
+        | OutOfBandMarkRefusal.LinuxSocketNotTcp (socket, domain, kind) ->
+            $"socket %O{socket} is an %O{domain} %O{kind} one. For a UDP socket Linux reads 40 bytes at the destination, and answers EFAULT where it cannot and ENOTTY where it can (measured, docs/probes/socket-extras), and this library is not told how many there are; for a Unix-domain one the answer varies with the release and with whether it was built with CONFIG_AF_UNIX_OOB: 0, ENOTTY or EOPNOTSUPP."
+        | OutOfBandMarkRefusal.LinuxEpoll fd ->
+            $"fd %d{fd} names an epoll instance, for which Linux answers ENOTTY or, from the release that gave epoll ioctls of its own, EINVAL."
+
+    /// Which exception a public entry point raises this refusal as.
+    let kind (refusal : OutOfBandMarkRefusal) : RefusalKind =
+        match refusal with
+        | OutOfBandMarkRefusal.Buffer refusal -> BufferRefusal.kind refusal
+        | OutOfBandMarkRefusal.LinuxSocketNotTcp _
+        | OutOfBandMarkRefusal.LinuxEpoll _ -> RefusalKind.Unmodelled
+
 /// The settings of a terminal, which `tcgetattr(3)` writes into the
 /// process's `struct termios`.
 ///
@@ -2411,6 +2456,92 @@ module UnixDescriptor =
         =
         tryBytesAvailable caller fd destination system
         |> Refusal.orRaise "UnixDescriptor.bytesAvailable" BytesAvailableRefusal.kind BytesAvailableRefusal.describe
+
+    /// `tryOutOfBandMark` once `Entry` has admitted its caller.
+    let private tryOutOfBandMarkIn<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (fd : int)
+        (destination : UserBuffer<'Address>)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : Result<OutOfBandMarkAnswer, OutOfBandMarkRefusal>
+        =
+        // Measured, `docs/probes/socket-extras` section A.
+        match FileDescriptorRegistry.tryFindTarget fd (UnixSystemState.fileDescriptors system) with
+        | None -> Ok (OutOfBandMarkAnswer.Failed UnixError.EBADF)
+        | Some (OpenFileTarget.File _)
+        | Some (OpenFileTarget.Directory _)
+        | Some (OpenFileTarget.Pipe _)
+        | Some (OpenFileTarget.Inotify _)
+        | Some (OpenFileTarget.Kqueue _) -> Ok (OutOfBandMarkAnswer.Failed UnixError.ENOTTY)
+        | Some (OpenFileTarget.Epoll _) -> Error (OutOfBandMarkRefusal.LinuxEpoll fd)
+        | Some (OpenFileTarget.CharacterDevice (_, device, _)) ->
+            Ok (OutOfBandMarkAnswer.Failed (CharacterDevice.unrecognisedIoctl device))
+        | Some (OpenFileTarget.Fifo (inode, _)) -> ReservedFifo.fail "UnixDescriptor.outOfBandMark" inode
+        | Some (OpenFileTarget.Socket socketId) ->
+
+        let socket = UnixMachineState.socket socketId system.Machine
+        let flavour = SimulatedUnixPlatform.flavour system.Machine.UnixPlatform
+
+        match flavour, socket.Domain, socket.Kind with
+        | SimulatedUnixFlavour.Linux, SocketDomain.Unix, _
+        | SimulatedUnixFlavour.Linux, _, SocketKind.Datagram
+        | SimulatedUnixFlavour.Linux, _, SocketKind.SeqPacket ->
+            Error (OutOfBandMarkRefusal.LinuxSocketNotTcp (socketId, socket.Domain, socket.Kind))
+        | SimulatedUnixFlavour.Linux, (SocketDomain.Inet | SocketDomain.Inet6), SocketKind.Stream
+        | SimulatedUnixFlavour.Darwin, _, _ ->
+
+        match destination with
+        | UserBuffer.Unmapped _ -> Ok (OutOfBandMarkAnswer.Failed UnixError.EFAULT)
+        | UserBuffer.Opaque -> Error (OutOfBandMarkRefusal.Buffer BufferRefusal.OpaqueAtTransfer)
+        | UserBuffer.Addressless -> Error (OutOfBandMarkRefusal.Buffer BufferRefusal.AddresslessAtTransfer)
+        // No out-of-band byte is ever sent, `MSG_OOB` being refused.
+        | UserBuffer.Mapped _ -> Ok (OutOfBandMarkAnswer.Reported 0)
+
+    /// `outOfBandMark`, with a refusal answered as the `Error` rather than raised.
+    let internal tryOutOfBandMark<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (destination : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : Result<OutOfBandMarkAnswer, OutOfBandMarkRefusal>
+        =
+        Entry.call
+            "UnixDescriptor.outOfBandMark"
+            CallerRequirement.Running
+            caller
+            Shape.answer
+            (tryOutOfBandMarkIn fd destination)
+            system
+
+    /// `ioctl(fd, SIOCATMARK, &mark)`, which `sockatmark(3)` makes: whether the
+    /// next byte a read of the socket `fd` names would take is the one sent out
+    /// of band.
+    ///
+    /// `destination` is the client's description of the process's `int` (see
+    /// `UserBuffer`), which the client stores the answer in; this library stores
+    /// nothing, and the call changes nothing.
+    ///
+    /// No out-of-band byte can be sent here, so a TCP socket reports 0 in every
+    /// state, and on Darwin so does every other socket. For either, an unmapped
+    /// destination is `EFAULT`.
+    ///
+    /// A descriptor that is not open is `EBADF`. One that is not a socket is
+    /// `ENOTTY`, but for a device whatever its driver answers: under Linux,
+    /// `ENOTTY` for `/dev/null` and `EINVAL` for `/dev/urandom`. Those come ahead
+    /// of anything about the destination.
+    ///
+    /// Refused on Linux: a socket that is not a TCP one, and an epoll instance.
+    let outOfBandMark<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (caller : Caller<'Thread>)
+        (fd : int)
+        (destination : UserBuffer<'Address>)
+        (system : UnixSystem<'Thread, 'Handler, 'Address>)
+        : OutOfBandMarkAnswer
+        =
+        tryOutOfBandMark caller fd destination system
+        |> Refusal.orRaise "UnixDescriptor.outOfBandMark" OutOfBandMarkRefusal.kind OutOfBandMarkRefusal.describe
 
     /// The errno a `FICLONE` from `source` to `destination` fails with: no
     /// filesystem this kernel answers for can share contents.

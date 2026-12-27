@@ -120,6 +120,10 @@ module TestStepOracle =
             UnixDescriptor.tryBytesAvailable caller fd destination system
             |> Result.map SteppedCall.BytesAvailable
             |> Result.mapError SyscallRefusal.BytesAvailable
+        | Syscall.OutOfBandMark (fd, destination) ->
+            UnixDescriptor.tryOutOfBandMark caller fd destination system
+            |> Result.map SteppedCall.OutOfBandMark
+            |> Result.mapError SyscallRefusal.OutOfBandMark
         | Syscall.FileClone (destination, source) ->
             UnixDescriptor.tryFileClone caller destination source system
             |> Result.map SteppedCall.FileClone
@@ -2402,6 +2406,8 @@ module TestStepOracle =
                 let! vectorArray = copiedGen (Gen.constant (ImmutableArray.CreateRange vectors))
                 return Syscall.WriteV (fd, vectorArray, count)
             }
+            "OutOfBandMark",
+            Gen.map2 (fun fd destination -> Syscall.OutOfBandMark (fd, destination)) socketFd userBufferGen
             "Spawn",
             Gen.zip (Gen.elements [ 1 ; 2 ; 2 ; 0 ]) (Gen.elements [ CpuId 0 ; CpuId 0 ; CpuId 1 ; CpuId 64 ])
             |> Gen.map Syscall.Spawn

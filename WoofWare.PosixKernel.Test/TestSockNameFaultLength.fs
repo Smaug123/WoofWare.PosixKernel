@@ -724,9 +724,42 @@ module TestSockNameFaultLength =
             Set.ofList [ level, number 1 "SO_RCVTIMEO" ; level, number 2 "SO_SNDTIMEO" ]
         | other -> failwith $"not the probe's header: %A{other}"
 
+    /// Linux's `TCP_FASTOPEN`, by the number `docs/probes/socket-extras` recorded,
+    /// whose last length row measured that a get stores the length first and then
+    /// the value: with the length cell on the value, it holds the value afterwards.
+    let private measuredWithSocketExtras (platform : SimulatedUnixPlatform) : Set<int * int> =
+        match SimulatedUnixPlatform.flavour platform with
+        | SimulatedUnixFlavour.Darwin -> Set.empty
+        | SimulatedUnixFlavour.Linux ->
+
+        use stream =
+            Assembly.GetExecutingAssembly().GetManifestResourceStream
+                "WoofWare.PosixKernel.Test.socket-extras.linux.txt"
+
+        use reader = new StreamReader (stream)
+        let lines = reader.ReadToEnd().Split '\n' |> Array.toList
+
+        lines
+        |> List.filter (fun line -> line.StartsWith ("F!\toverlapped, 0x4\trv=0 - cell=0 ", StringComparison.Ordinal))
+        |> List.length
+        |> shouldEqual 1
+
+        match lines.Head.Split [| '\t' ; ' ' |] with
+        | fields when fields.[0] = "#" ->
+            let number (name : string) : int =
+                fields
+                |> Array.pick (fun field ->
+                    match field.Split '=' with
+                    | [| found ; value |] when found = name -> Some (Convert.ToInt32 (value, 16))
+                    | _ -> None
+                )
+
+            Set.singleton (number "IPPROTO_TCP", number "TCP_FASTOPEN")
+        | other -> failwith $"not the probe's header: %A{other}"
+
     /// The options the model answers a getsockopt of are exactly the ones each
-    /// recording, or the socket-type or socket-timeout probe, measured the store
-    /// order of: any
+    /// recording, or the socket-type, socket-timeout or socket-extras probe,
+    /// measured the store order of: any
     /// other is refused as unmodelled, so the model states no order that was not
     /// measured.
     [<Test>]
@@ -772,6 +805,7 @@ module TestSockNameFaultLength =
                 )
                 |> Set.union (measuredWithSocketType platform)
                 |> Set.union (measuredWithSocketTimeout platform)
+                |> Set.union (measuredWithSocketExtras platform)
 
             (recording.Resource, answered) |> shouldEqual (recording.Resource, recorded)
 

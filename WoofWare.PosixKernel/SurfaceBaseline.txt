@@ -3332,6 +3332,25 @@ WoofWare.PosixKernel.OsThreadId inherit System.ValueType, implements WoofWare.Po
 WoofWare.PosixKernel.OsThreadId.Equals [method]: (WoofWare.PosixKernel.OsThreadId, System.Collections.IEqualityComparer) -> bool
 WoofWare.PosixKernel.OsThreadIdModule inherit obj
 WoofWare.PosixKernel.OsThreadIdModule.toUInt64 [static method]: WoofWare.PosixKernel.OsThreadId -> System.UInt64
+WoofWare.PosixKernel.OutOfBandMarkAnswer inherit obj, implements WoofWare.PosixKernel.OutOfBandMarkAnswer System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.OutOfBandMarkAnswer System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 2 cases
+WoofWare.PosixKernel.OutOfBandMarkAnswer+Failed inherit WoofWare.PosixKernel.OutOfBandMarkAnswer
+WoofWare.PosixKernel.OutOfBandMarkAnswer+Failed.error [property]: [read-only] WoofWare.PosixKernel.UnixError
+WoofWare.PosixKernel.OutOfBandMarkAnswer+Failed.get_error [method]: unit -> WoofWare.PosixKernel.UnixError
+WoofWare.PosixKernel.OutOfBandMarkAnswer+Reported inherit WoofWare.PosixKernel.OutOfBandMarkAnswer
+WoofWare.PosixKernel.OutOfBandMarkAnswer+Reported.get_mark [method]: unit -> int
+WoofWare.PosixKernel.OutOfBandMarkAnswer+Reported.mark [property]: [read-only] int
+WoofWare.PosixKernel.OutOfBandMarkAnswer+Tags inherit obj
+WoofWare.PosixKernel.OutOfBandMarkAnswer+Tags.Failed [static field]: int = 1
+WoofWare.PosixKernel.OutOfBandMarkAnswer+Tags.Reported [static field]: int = 0
+WoofWare.PosixKernel.OutOfBandMarkAnswer.Equals [method]: (WoofWare.PosixKernel.OutOfBandMarkAnswer, System.Collections.IEqualityComparer) -> bool
+WoofWare.PosixKernel.OutOfBandMarkAnswer.get_IsFailed [method]: unit -> bool
+WoofWare.PosixKernel.OutOfBandMarkAnswer.get_IsReported [method]: unit -> bool
+WoofWare.PosixKernel.OutOfBandMarkAnswer.get_Tag [method]: unit -> int
+WoofWare.PosixKernel.OutOfBandMarkAnswer.IsFailed [property]: [read-only] bool
+WoofWare.PosixKernel.OutOfBandMarkAnswer.IsReported [property]: [read-only] bool
+WoofWare.PosixKernel.OutOfBandMarkAnswer.NewFailed [static method]: WoofWare.PosixKernel.UnixError -> WoofWare.PosixKernel.OutOfBandMarkAnswer
+WoofWare.PosixKernel.OutOfBandMarkAnswer.NewReported [static method]: int -> WoofWare.PosixKernel.OutOfBandMarkAnswer
+WoofWare.PosixKernel.OutOfBandMarkAnswer.Tag [property]: [read-only] int
 WoofWare.PosixKernel.OwnerChangeRule inherit obj, implements WoofWare.PosixKernel.OwnerChangeRule System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.PosixKernel.OwnerChangeRule System.IComparable, System.IComparable, System.Collections.IStructuralComparable - union type with 2 cases
 WoofWare.PosixKernel.OwnerChangeRule+Tags inherit obj
 WoofWare.PosixKernel.OwnerChangeRule+Tags.ClearsSetIdFromNonDirectories [static field]: int = 0
@@ -5414,6 +5433,7 @@ WoofWare.PosixKernel.SimulatedUnixPlatformModule.encodeCInt [static method]: Woo
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.encodeInternetSockaddr [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.Ipv4Endpoint -> System.Byte []
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.encodeInternetV6Sockaddr [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.Ipv6Endpoint -> System.Byte []
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.encodeSockaddrFamily [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> int -> System.Byte []
+WoofWare.PosixKernel.SimulatedUnixPlatformModule.fastOpenOption [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> int option
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.finalNameTrailingSeparator [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.TrailingSeparatorPolicy
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.flavour [static method]: WoofWare.PosixKernel.SimulatedUnixPlatform -> WoofWare.PosixKernel.SimulatedUnixFlavour
 WoofWare.PosixKernel.SimulatedUnixPlatformModule.get_clockTicksPerSecond [static method]: unit -> int
@@ -5903,7 +5923,7 @@ WoofWare.PosixKernel.StartingPointRules.get_NonDirectory [method]: unit -> WoofW
 WoofWare.PosixKernel.StartingPointRules.NonDirectory [property]: [read-only] WoofWare.PosixKernel.NonDirectoryDescriptorRule
 WoofWare.PosixKernel.SteppedCall inherit obj
 WoofWare.PosixKernel.SteppedCall.system [static method]: WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
-WoofWare.PosixKernel.SteppedCall`3 inherit obj - union type with 132 cases
+WoofWare.PosixKernel.SteppedCall`3 inherit obj - union type with 133 cases
 WoofWare.PosixKernel.SteppedCall`3+Accept inherit WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3+Accept.get_outcome [method]: unit -> WoofWare.PosixKernel.AcceptOutcome
 WoofWare.PosixKernel.SteppedCall`3+Accept.get_system [method]: unit -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
@@ -6220,6 +6240,9 @@ WoofWare.PosixKernel.SteppedCall`3+OpenAt.get_outcome [method]: unit -> WoofWare
 WoofWare.PosixKernel.SteppedCall`3+OpenAt.get_system [method]: unit -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3+OpenAt.outcome [property]: [read-only] WoofWare.PosixKernel.OpenOutcome
 WoofWare.PosixKernel.SteppedCall`3+OpenAt.system [property]: [read-only] WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.SteppedCall`3+OutOfBandMark inherit WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.SteppedCall`3+OutOfBandMark.answer [property]: [read-only] WoofWare.PosixKernel.OutOfBandMarkAnswer
+WoofWare.PosixKernel.SteppedCall`3+OutOfBandMark.get_answer [method]: unit -> WoofWare.PosixKernel.OutOfBandMarkAnswer
 WoofWare.PosixKernel.SteppedCall`3+Pause inherit WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3+Pause.get_outcome [method]: unit -> WoofWare.PosixKernel.SigsuspendOutcome
 WoofWare.PosixKernel.SteppedCall`3+Pause.get_system [method]: unit -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>
@@ -6520,6 +6543,7 @@ WoofWare.PosixKernel.SteppedCall`3+Tags.MkNodAt [static field]: int = 40
 WoofWare.PosixKernel.SteppedCall`3+Tags.Nanosleep [static field]: int = 101
 WoofWare.PosixKernel.SteppedCall`3+Tags.Open [static field]: int = 32
 WoofWare.PosixKernel.SteppedCall`3+Tags.OpenAt [static field]: int = 33
+WoofWare.PosixKernel.SteppedCall`3+Tags.OutOfBandMark [static field]: int = 132
 WoofWare.PosixKernel.SteppedCall`3+Tags.Pause [static field]: int = 94
 WoofWare.PosixKernel.SteppedCall`3+Tags.Pipe2 [static field]: int = 62
 WoofWare.PosixKernel.SteppedCall`3+Tags.Poll [static field]: int = 73
@@ -6685,6 +6709,7 @@ WoofWare.PosixKernel.SteppedCall`3.get_IsMkNodAt [method]: unit -> bool
 WoofWare.PosixKernel.SteppedCall`3.get_IsNanosleep [method]: unit -> bool
 WoofWare.PosixKernel.SteppedCall`3.get_IsOpen [method]: unit -> bool
 WoofWare.PosixKernel.SteppedCall`3.get_IsOpenAt [method]: unit -> bool
+WoofWare.PosixKernel.SteppedCall`3.get_IsOutOfBandMark [method]: unit -> bool
 WoofWare.PosixKernel.SteppedCall`3.get_IsPause [method]: unit -> bool
 WoofWare.PosixKernel.SteppedCall`3.get_IsPipe2 [method]: unit -> bool
 WoofWare.PosixKernel.SteppedCall`3.get_IsPoll [method]: unit -> bool
@@ -6818,6 +6843,7 @@ WoofWare.PosixKernel.SteppedCall`3.IsMkNodAt [property]: [read-only] bool
 WoofWare.PosixKernel.SteppedCall`3.IsNanosleep [property]: [read-only] bool
 WoofWare.PosixKernel.SteppedCall`3.IsOpen [property]: [read-only] bool
 WoofWare.PosixKernel.SteppedCall`3.IsOpenAt [property]: [read-only] bool
+WoofWare.PosixKernel.SteppedCall`3.IsOutOfBandMark [property]: [read-only] bool
 WoofWare.PosixKernel.SteppedCall`3.IsPause [property]: [read-only] bool
 WoofWare.PosixKernel.SteppedCall`3.IsPipe2 [property]: [read-only] bool
 WoofWare.PosixKernel.SteppedCall`3.IsPoll [property]: [read-only] bool
@@ -6950,6 +6976,7 @@ WoofWare.PosixKernel.SteppedCall`3.NewMkNodAt [static method]: (WoofWare.PosixKe
 WoofWare.PosixKernel.SteppedCall`3.NewNanosleep [static method]: WoofWare.PosixKernel.SteppedNanosleep<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3.NewOpen [static method]: (WoofWare.PosixKernel.OpenOutcome, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3.NewOpenAt [static method]: (WoofWare.PosixKernel.OpenOutcome, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.SteppedCall`3.NewOutOfBandMark [static method]: WoofWare.PosixKernel.OutOfBandMarkAnswer -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3.NewPause [static method]: (WoofWare.PosixKernel.SigsuspendOutcome, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3.NewPipe2 [static method]: (WoofWare.PosixKernel.Pipe2Answer, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.SteppedCall`3.NewPoll [static method]: (WoofWare.PosixKernel.PollOutcome, WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>) -> WoofWare.PosixKernel.SteppedCall<'Thread, 'Handler, 'Address>
@@ -7098,7 +7125,7 @@ WoofWare.PosixKernel.SymlinkTargetModule.toByteString [static method]: WoofWare.
 WoofWare.PosixKernel.SymlinkTargetModule.toEscaped [static method]: WoofWare.PosixKernel.SymlinkTarget -> string
 WoofWare.PosixKernel.SymlinkTargetModule.toUnixPath [static method]: WoofWare.PosixKernel.SymlinkTarget -> WoofWare.PosixKernel.UnixPath
 WoofWare.PosixKernel.SymlinkTargetModule.tryToString [static method]: WoofWare.PosixKernel.SymlinkTarget -> string option
-WoofWare.PosixKernel.Syscall`3 inherit obj, implements WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address> System.IEquatable, System.Collections.IStructuralEquatable - union type with 132 cases
+WoofWare.PosixKernel.Syscall`3 inherit obj, implements WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address> System.IEquatable, System.Collections.IStructuralEquatable - union type with 133 cases
 WoofWare.PosixKernel.Syscall`3+Accept inherit WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3+Accept.declaredLength [property]: [read-only] System.UInt32 option
 WoofWare.PosixKernel.Syscall`3+Accept.destination [property]: [read-only] 'Address WoofWare.PosixKernel.UserBuffer
@@ -7517,6 +7544,11 @@ WoofWare.PosixKernel.Syscall`3+OpenAt.get_mode [method]: unit -> int
 WoofWare.PosixKernel.Syscall`3+OpenAt.get_path [method]: unit -> WoofWare.PosixKernel.PathArgumentBytes
 WoofWare.PosixKernel.Syscall`3+OpenAt.mode [property]: [read-only] int
 WoofWare.PosixKernel.Syscall`3+OpenAt.path [property]: [read-only] WoofWare.PosixKernel.PathArgumentBytes
+WoofWare.PosixKernel.Syscall`3+OutOfBandMark inherit WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.Syscall`3+OutOfBandMark.destination [property]: [read-only] 'Address WoofWare.PosixKernel.UserBuffer
+WoofWare.PosixKernel.Syscall`3+OutOfBandMark.fd [property]: [read-only] int
+WoofWare.PosixKernel.Syscall`3+OutOfBandMark.get_destination [method]: unit -> 'Address WoofWare.PosixKernel.UserBuffer
+WoofWare.PosixKernel.Syscall`3+OutOfBandMark.get_fd [method]: unit -> int
 WoofWare.PosixKernel.Syscall`3+Pipe2 inherit WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3+Pipe2.destination [property]: [read-only] 'Address WoofWare.PosixKernel.UserBuffer
 WoofWare.PosixKernel.Syscall`3+Pipe2.flags [property]: [read-only] int
@@ -7905,6 +7937,7 @@ WoofWare.PosixKernel.Syscall`3+Tags.MkNodAt [static field]: int = 40
 WoofWare.PosixKernel.Syscall`3+Tags.Nanosleep [static field]: int = 101
 WoofWare.PosixKernel.Syscall`3+Tags.Open [static field]: int = 32
 WoofWare.PosixKernel.Syscall`3+Tags.OpenAt [static field]: int = 33
+WoofWare.PosixKernel.Syscall`3+Tags.OutOfBandMark [static field]: int = 132
 WoofWare.PosixKernel.Syscall`3+Tags.Pause [static field]: int = 94
 WoofWare.PosixKernel.Syscall`3+Tags.Pipe2 [static field]: int = 62
 WoofWare.PosixKernel.Syscall`3+Tags.Poll [static field]: int = 73
@@ -8082,6 +8115,7 @@ WoofWare.PosixKernel.Syscall`3.get_IsMkNodAt [method]: unit -> bool
 WoofWare.PosixKernel.Syscall`3.get_IsNanosleep [method]: unit -> bool
 WoofWare.PosixKernel.Syscall`3.get_IsOpen [method]: unit -> bool
 WoofWare.PosixKernel.Syscall`3.get_IsOpenAt [method]: unit -> bool
+WoofWare.PosixKernel.Syscall`3.get_IsOutOfBandMark [method]: unit -> bool
 WoofWare.PosixKernel.Syscall`3.get_IsPause [method]: unit -> bool
 WoofWare.PosixKernel.Syscall`3.get_IsPipe2 [method]: unit -> bool
 WoofWare.PosixKernel.Syscall`3.get_IsPoll [method]: unit -> bool
@@ -8223,6 +8257,7 @@ WoofWare.PosixKernel.Syscall`3.IsMkNodAt [property]: [read-only] bool
 WoofWare.PosixKernel.Syscall`3.IsNanosleep [property]: [read-only] bool
 WoofWare.PosixKernel.Syscall`3.IsOpen [property]: [read-only] bool
 WoofWare.PosixKernel.Syscall`3.IsOpenAt [property]: [read-only] bool
+WoofWare.PosixKernel.Syscall`3.IsOutOfBandMark [property]: [read-only] bool
 WoofWare.PosixKernel.Syscall`3.IsPause [property]: [read-only] bool
 WoofWare.PosixKernel.Syscall`3.IsPipe2 [property]: [read-only] bool
 WoofWare.PosixKernel.Syscall`3.IsPoll [property]: [read-only] bool
@@ -8350,6 +8385,7 @@ WoofWare.PosixKernel.Syscall`3.NewMkNodAt [static method]: (int, WoofWare.PosixK
 WoofWare.PosixKernel.Syscall`3.NewNanosleep [static method]: WoofWare.PosixKernel.NanosleepArguments -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3.NewOpen [static method]: (WoofWare.PosixKernel.PathArgumentBytes, int, int) -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3.NewOpenAt [static method]: (int, WoofWare.PosixKernel.PathArgumentBytes, int, int) -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
+WoofWare.PosixKernel.Syscall`3.NewOutOfBandMark [static method]: (int, 'Address WoofWare.PosixKernel.UserBuffer) -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3.NewPipe2 [static method]: ('Address WoofWare.PosixKernel.UserBuffer, int) -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3.NewPoll [static method]: (WoofWare.PosixKernel.CopiedArgument<'Address, WoofWare.PosixKernel.PollEntry list>, System.UInt32, int) -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
 WoofWare.PosixKernel.Syscall`3.NewPosixFAdvise [static method]: (int, System.Int64, System.Int64, int) -> WoofWare.PosixKernel.Syscall<'Thread, 'Handler, 'Address>
@@ -8772,6 +8808,7 @@ WoofWare.PosixKernel.UnixDescriptor.fsync [static method]: 'Thread WoofWare.Posi
 WoofWare.PosixKernel.UnixDescriptor.ftruncate [static method]: 'Thread WoofWare.PosixKernel.Caller -> int -> System.Int64 -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> (WoofWare.PosixKernel.SyscallAnswer * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)
 WoofWare.PosixKernel.UnixDescriptor.isNonBlocking [static method]: 'Thread WoofWare.PosixKernel.Caller -> int -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> bool option
 WoofWare.PosixKernel.UnixDescriptor.lseek [static method]: 'Thread WoofWare.PosixKernel.Caller -> int -> System.Int64 -> int -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> (WoofWare.PosixKernel.SyscallAnswer * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)
+WoofWare.PosixKernel.UnixDescriptor.outOfBandMark [static method]: 'Thread WoofWare.PosixKernel.Caller -> int -> 'Address WoofWare.PosixKernel.UserBuffer -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.OutOfBandMarkAnswer
 WoofWare.PosixKernel.UnixDescriptor.posixFadvise [static method]: 'Thread WoofWare.PosixKernel.Caller -> int -> System.Int64 -> System.Int64 -> int -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> WoofWare.PosixKernel.FileAdviceAnswer
 WoofWare.PosixKernel.UnixDescriptor.preallocate [static method]: 'Thread WoofWare.PosixKernel.Caller -> int -> System.Int64 -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> (WoofWare.PosixKernel.SyscallAnswer * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)
 WoofWare.PosixKernel.UnixDescriptor.setNonBlocking [static method]: 'Thread WoofWare.PosixKernel.Caller -> int -> bool -> WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address> -> (WoofWare.PosixKernel.SetNonBlockingAnswer * WoofWare.PosixKernel.UnixSystem<'Thread, 'Handler, 'Address>)

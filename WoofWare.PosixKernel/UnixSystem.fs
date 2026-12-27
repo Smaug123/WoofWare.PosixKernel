@@ -19,6 +19,7 @@ type internal SyscallRefusal<'Thread, 'Address> =
     | PosixFAdvise of PosixFadviseRefusal
     | Close of CloseRefusal<'Thread>
     | BytesAvailable of BytesAvailableRefusal
+    | OutOfBandMark of OutOfBandMarkRefusal
     | FileClone of FileCloneRefusal
     | GetGroups of GetGroupsRefusal
     | Stat of StatRefusal
@@ -143,6 +144,7 @@ module internal SyscallRefusal =
         | SyscallRefusal.PosixFAdvise refusal -> $"posix_fadvise: %s{PosixFadviseRefusal.describe refusal}"
         | SyscallRefusal.Close refusal -> $"close: %s{CloseRefusal.describe refusal}"
         | SyscallRefusal.BytesAvailable refusal -> $"ioctl(FIONREAD): %s{BytesAvailableRefusal.describe refusal}"
+        | SyscallRefusal.OutOfBandMark refusal -> $"ioctl(SIOCATMARK): %s{OutOfBandMarkRefusal.describe refusal}"
         | SyscallRefusal.FileClone refusal -> $"ioctl(FICLONE): %s{FileCloneRefusal.describe refusal}"
         | SyscallRefusal.GetGroups refusal -> $"getgroups: %s{GetGroupsRefusal.describe refusal}"
         | SyscallRefusal.Stat refusal -> $"stat: %s{StatRefusal.describe refusal}"
@@ -263,6 +265,7 @@ module internal SyscallRefusal =
         | SyscallRefusal.PosixFAdvise inner -> PosixFadviseRefusal.kind inner
         | SyscallRefusal.Close inner -> CloseRefusal.kind inner
         | SyscallRefusal.BytesAvailable inner -> BytesAvailableRefusal.kind inner
+        | SyscallRefusal.OutOfBandMark inner -> OutOfBandMarkRefusal.kind inner
         | SyscallRefusal.FileClone inner -> FileCloneRefusal.kind inner
         | SyscallRefusal.GetGroups inner -> GetGroupsRefusal.kind inner
         | SyscallRefusal.Stat inner -> StatRefusal.kind inner
@@ -1828,6 +1831,10 @@ module UnixSystem =
             UnixDescriptor.tryBytesAvailable caller fd destination system
             |> Result.map SteppedCall.BytesAvailable
             |> Result.mapError SyscallRefusal.BytesAvailable
+        | Syscall.OutOfBandMark (fd, destination) ->
+            UnixDescriptor.tryOutOfBandMark caller fd destination system
+            |> Result.map SteppedCall.OutOfBandMark
+            |> Result.mapError SyscallRefusal.OutOfBandMark
         | Syscall.FileClone (destination, source) ->
             UnixDescriptor.tryFileClone caller destination source system
             |> Result.map SteppedCall.FileClone

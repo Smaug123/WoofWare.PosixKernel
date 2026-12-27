@@ -1,0 +1,96 @@
+A	tcp4 unbound	rv=0 - mark=0
+A	tcp4 unbound, to address 8	rv=-1 EFAULT
+A	tcp4 bound	rv=0 - mark=0
+A	tcp4 bound, to address 8	rv=-1 EFAULT
+A	tcp4 listening	rv=0 - mark=0
+A	tcp4 listening, to address 8	rv=-1 EFAULT
+A	tcp4 connected	rv=0 - mark=0
+A	tcp4 connected, to address 8	rv=-1 EFAULT
+A	tcp4 accepted	rv=0 - mark=0
+A	tcp4 accepted, to address 8	rv=-1 EFAULT
+A	tcp4 data waiting	rv=0 - mark=0
+A	tcp4 data waiting, to address 8	rv=-1 EFAULT
+A	tcp4 peer shut down writing	rv=0 - mark=0
+A	tcp4 peer shut down writing, to address 8	rv=-1 EFAULT
+A	tcp4 own write side shut down	rv=0 - mark=0
+A	tcp4 own write side shut down, to address 8	rv=-1 EFAULT
+A	tcp4 both ends shut down	rv=0 - mark=0
+A	tcp4 both ends shut down, to address 8	rv=-1 EFAULT
+A	tcp4 reset by peer	rv=0 - mark=0
+A	tcp4 reset by peer, to address 8	rv=-1 EFAULT
+A	tcp4 refused	rv=0 - mark=0
+A	tcp4 refused, to address 8	rv=-1 EFAULT
+A	tcp6 unbound	rv=0 - mark=0
+A	tcp6 unbound, to address 8	rv=-1 EFAULT
+A	tcp6 bound	rv=0 - mark=0
+A	tcp6 bound, to address 8	rv=-1 EFAULT
+A	tcp6 listening	rv=0 - mark=0
+A	tcp6 listening, to address 8	rv=-1 EFAULT
+A	tcp6 connected	rv=0 - mark=0
+A	tcp6 connected, to address 8	rv=-1 EFAULT
+A	tcp6 accepted	rv=0 - mark=0
+A	tcp6 accepted, to address 8	rv=-1 EFAULT
+A	tcp6 data waiting	rv=0 - mark=0
+A	tcp6 data waiting, to address 8	rv=-1 EFAULT
+A	tcp6 peer shut down writing	rv=0 - mark=0
+A	tcp6 peer shut down writing, to address 8	rv=-1 EFAULT
+A	tcp6 own write side shut down	rv=0 - mark=0
+A	tcp6 own write side shut down, to address 8	rv=-1 EFAULT
+A	tcp6 both ends shut down	rv=0 - mark=0
+A	tcp6 both ends shut down, to address 8	rv=-1 EFAULT
+A	tcp6 reset by peer	rv=0 - mark=0
+A	tcp6 reset by peer, to address 8	rv=-1 EFAULT
+A	tcp6 refused	rv=0 - mark=0
+A	tcp6 refused, to address 8	rv=-1 EFAULT
+A	udp4 unbound	rv=0 - mark=0
+A	udp4 unbound, to address 8	rv=-1 EFAULT
+A	udp4 bound, a datagram waiting	rv=0 - mark=0
+A	udp4 bound, a datagram waiting, to address 8	rv=-1 EFAULT
+A	udp4 connected	rv=0 - mark=0
+A	udp4 connected, to address 8	rv=-1 EFAULT
+A	udp4 an error pending	rv=0 - mark=0
+A	udp4 an error pending, to address 8	rv=-1 EFAULT
+A	udp6 unbound	rv=0 - mark=0
+A	udp6 unbound, to address 8	rv=-1 EFAULT
+A	udp6 bound, a datagram waiting	rv=0 - mark=0
+A	udp6 bound, a datagram waiting, to address 8	rv=-1 EFAULT
+A	udp6 connected	rv=0 - mark=0
+A	udp6 connected, to address 8	rv=-1 EFAULT
+A	udp6 an error pending	rv=0 - mark=0
+A	udp6 an error pending, to address 8	rv=-1 EFAULT
+A	unix stream unconnected	rv=0 - mark=0
+A	unix stream unconnected, to address 8	rv=-1 EFAULT
+A	unix datagram unconnected	rv=0 - mark=0
+A	unix datagram unconnected, to address 8	rv=-1 EFAULT
+A!	tcp4 unbound, 0 bytes there	rv=-1 EFAULT
+A!	tcp4 unbound, 3 bytes there	rv=-1 EFAULT
+A!	tcp4 unbound, 4 bytes there	rv=0 -
+A!	tcp4 unbound, 39 bytes there	rv=0 -
+A!	tcp4 unbound, 40 bytes there	rv=0 -
+A!	udp4 unbound, 0 bytes there	rv=-1 EFAULT
+A!	udp4 unbound, 3 bytes there	rv=-1 EFAULT
+A!	udp4 unbound, 4 bytes there	rv=0 -
+A!	udp4 unbound, 39 bytes there	rv=0 -
+A!	udp4 unbound, 40 bytes there	rv=0 -
+A	unix stream pair	rv=0 - mark=0
+A	unix stream pair, to address 8	rv=-1 EFAULT
+A	unix datagram pair	rv=0 - mark=0
+A	unix datagram pair, to address 8	rv=-1 EFAULT
+A	pipe read end	rv=-1 ENOTTY mark=0x55
+A	pipe read end, to address 8	rv=-1 ENOTTY
+A	pipe write end	rv=-1 ENOTTY mark=0x55
+A	pipe write end, to address 8	rv=-1 ENOTTY
+A	directory	rv=-1 ENOTTY mark=0x55
+A	directory, to address 8	rv=-1 ENOTTY
+A	/dev/null	rv=-1 ENODEV mark=0x55
+A	/dev/null, to address 8	rv=-1 ENODEV
+A	/dev/urandom	rv=-1 ENODEV mark=0x55
+A	/dev/urandom, to address 8	rv=-1 ENODEV
+A	fifo	rv=0 - mark=0
+A	fifo, to address 8	rv=-1 EFAULT
+A	kqueue	rv=-1 ENOTTY mark=0x55
+A	kqueue, to address 8	rv=-1 ENOTTY
+A	regular file	rv=-1 ENOTTY mark=0x55
+A	regular file, to address 8	rv=-1 ENOTTY
+A	closed descriptor	rv=-1 EBADF mark=0x55
+A	closed descriptor, to address 8	rv=-1 EBADF
