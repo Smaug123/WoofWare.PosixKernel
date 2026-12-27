@@ -29,6 +29,11 @@ type internal SyscallInterruptionRefusal =
     /// reading the word at its address again, which only the caller can read;
     /// and a caller making the call again gives it a later deadline.
     | FutexRestartKeepsDeadline
+    /// A Darwin receive asleep on a socket with an `SO_RCVTIMEO` was woken by
+    /// its deadline and by something else, both having come by the time
+    /// `UnixWait.wake` woke it. Darwin answers whichever came first, and what
+    /// woke the thread does not say which did.
+    | DeadlineBesideWake
 
 [<RequireQualifiedAccess>]
 module internal SyscallInterruptionRefusal =
@@ -46,6 +51,8 @@ module internal SyscallInterruptionRefusal =
             "a signal woke a thread asleep in a syscall, and by the time the syscall was finished the thread would take no signal as it returned to user mode: another thread had discarded the signal, or the thread blocked it. Whether the syscall then ends with EINTR or sleeps on is unmeasured."
         | SyscallInterruptionRefusal.FutexRestartKeepsDeadline ->
             "a signal woke a thread asleep in a futex wait with a relative timeout, and by the time the call was finished the thread would take no signal as it returned to user mode. Linux restarts such a wait with its first deadline, reading the word at its address again; only the caller can read that word, and a caller making the call again with its own arguments gives the wait a later deadline."
+        | SyscallInterruptionRefusal.DeadlineBesideWake ->
+            "a thread asleep in a receive on a socket with an SO_RCVTIMEO was woken both by its deadline and by something else: something to receive, or a signal. Darwin answers whichever came first, and both had come by the time UnixWait.wake woke the thread, so what woke it does not say which did."
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : SyscallInterruptionRefusal) : RefusalKind =
@@ -55,6 +62,7 @@ module internal SyscallInterruptionRefusal =
         | SyscallInterruptionRefusal.SignalBesideCompletion _ -> RefusalKind.Unmodelled
         | SyscallInterruptionRefusal.WakingSignalGone -> RefusalKind.Unmodelled
         | SyscallInterruptionRefusal.FutexRestartKeepsDeadline -> RefusalKind.Unmodelled
+        | SyscallInterruptionRefusal.DeadlineBesideWake -> RefusalKind.Unmodelled
 
 /// Why this library will not answer a `sigsuspend(2)` or `pause(2)`, or the
 /// finishing of one: something it does not model, rather than an error a

@@ -2775,23 +2775,28 @@ module UnixReadWrite =
     /// Measured on Darwin 27.3.0 (`docs/probes/first-wake`, the timed rows): a
     /// receive its deadline woke answers `EAGAIN` whatever comes before it
     /// runs, leaving it queued, and one that something else woke first does
-    /// not, however late it runs. Where the deadline and something else had
-    /// both come by one wake, the deadline is taken as the earlier: it is an
-    /// instant that had passed by then. A Linux receive looks for something to
+    /// not, however late it runs. Where one wake found both, which came first
+    /// is not known, and this refuses. A Linux receive looks for something to
     /// answer first (`receiveTimedOut`).
     let private receiveWokenByDeadline<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (deadline : int64 option)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
-        : bool
+        : Result<bool, SyscallInterruptionRefusal>
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform, deadline with
         | SimulatedUnixFlavour.Darwin, Some deadline ->
-            SyscallInterruption.wokenBy thread system
-            |> Set.contains (WakePrimitive.DeadlinePassed deadline)
+            let fired = SyscallInterruption.wokenBy thread system
+
+            if not (Set.contains (WakePrimitive.DeadlinePassed deadline) fired) then
+                Ok false
+            elif Set.count fired = 1 then
+                Ok true
+            else
+                Error SyscallInterruptionRefusal.DeadlineBesideWake
         | SimulatedUnixFlavour.Darwin, None
-        | SimulatedUnixFlavour.Linux, _ -> false
+        | SimulatedUnixFlavour.Linux, _ -> Ok false
 
     /// Whether a woken receive that was to give up at `deadline`, and has found
     /// nothing to answer, does so now, ahead of any signal.
@@ -3949,9 +3954,12 @@ module UnixReadWrite =
         let timedOut () =
             Ok (ReadOutcome.Answered (ReadAnswer.Failed UnixError.EAGAIN), finished)
 
-        if receiveWokenByDeadline thread parked.Deadline system then
-            timedOut ()
-        elif TcpTransfer.readAnswers connectionEnd transfer then
+        match receiveWokenByDeadline thread parked.Deadline system with
+        | Error refusal -> Error (ReadRefusal.Interruption refusal)
+        | Ok true -> timedOut ()
+        | Ok false ->
+
+        if TcpTransfer.readAnswers connectionEnd transfer then
             // Measured on Linux 6.18.5 (`tcp-blocking.c`, section D-read): a
             // reader woken by bytes and signalled, held off the CPU until both
             // had happened, answered the bytes in 40 trials of 40, whichever
@@ -4092,9 +4100,12 @@ module UnixReadWrite =
         let socketId = parkedDatagramSocket syscall thread reader system
         let receiver = UnixMachineState.datagramReceiver socketId system.Machine
 
-        if receiveWokenByDeadline thread parked.Deadline system then
-            Ok (WokenDatagramReceive.Fails UnixError.EAGAIN)
-        elif DatagramReceiver.answers receiver then
+        match receiveWokenByDeadline thread parked.Deadline system with
+        | Error refusal -> Error refusal
+        | Ok true -> Ok (WokenDatagramReceive.Fails UnixError.EAGAIN)
+        | Ok false ->
+
+        if DatagramReceiver.answers receiver then
             match SyscallInterruption.beforeCompleting thread system with
             | Error refusal -> Error refusal
             | Ok (SyscallInterruption.Completion.Interrupted interruption) ->

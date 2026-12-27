@@ -27,6 +27,7 @@
 #include <netinet/in.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,8 +44,12 @@
 static char *big;
 static int file_fd;
 
-static volatile sig_atomic_t handled = 0;
-static void on_usr1(int sig) { (void)sig; handled++; }
+// Lock-free, so that the handler may write it.
+static atomic_int handled = 0;
+#if ATOMIC_INT_LOCK_FREE != 2
+#error "a handler needs a lock-free atomic_int"
+#endif
+static void on_usr1(int sig) { (void)sig; atomic_fetch_add(&handled, 1); }
 
 static double now_ms(void)
 {
@@ -203,7 +208,7 @@ struct worker {
     long result, sent;
     int error;
     double started, took;
-    volatile int done;
+    atomic_int done;
 };
 
 static void *work(void *p)
@@ -215,7 +220,7 @@ static void *work(void *p)
     w->error = w->result < 0 ? errno : 0;
     double ended = now_ms();
     w->took = ended - w->started;
-    w->done = 1;
+    atomic_store(&w->done, 1);
     return NULL;
 }
 
@@ -233,10 +238,10 @@ static void start(struct worker *w, enum call call, int fd, size_t count)
 static void finish(struct worker *w, int limit)
 {
     double end = now_ms() + limit;
-    while (!w->done && now_ms() < end) sleep_ms(2);
-    if (!w->done) {
+    while (!atomic_load(&w->done) && now_ms() < end) sleep_ms(2);
+    if (!atomic_load(&w->done)) {
         install(0);
-        while (!w->done) { pthread_kill(w->thread, SIGUSR1); sleep_ms(5); }
+        while (!atomic_load(&w->done)) { pthread_kill(w->thread, SIGUSR1); sleep_ms(5); }
     }
     pthread_join(w->thread, NULL);
 }
@@ -497,7 +502,7 @@ static void section_t(void)
         tcp_pair(&a, &b);
         set_timeout(a, SO_SNDTIMEO, 250);
         start(&w, call, a, BIG);
-        for (int i = 0; i < 8 && !w.done; i++) { sleep_ms(100); drain(b); }
+        for (int i = 0; i < 8 && !atomic_load(&w.done); i++) { sleep_ms(100); drain(b); }
         finish(&w, 1500);
         snprintf(row, sizeof row, "T1 %s", call_name[call]);
         report(row, &w);
@@ -581,12 +586,12 @@ static void section_s(void)
                     set_timeout(a, SO_RCVTIMEO, 300);
                 }
                 install(restart);
-                handled = 0;
+                atomic_store(&handled, 0);
                 start(&w, call, a, sending ? (variant ? BIG : 4096) : 0);
                 sleep_ms(100);
                 pthread_kill(w.thread, SIGUSR1);
                 sleep_ms(5);
-                int handled_early = handled;
+                int handled_early = atomic_load(&handled);
                 finish(&w, 900);
                 snprintf(row, sizeof row, "S %s%s%s handled=%d", restart ? "SA_RESTART " : "", call_name[call],
                          call == ACCEPT ? "" : sending ? (variant ? " part" : " full") : (variant ? " udp" : " tcp"),

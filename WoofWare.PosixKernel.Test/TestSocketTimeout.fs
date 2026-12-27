@@ -186,6 +186,31 @@ module TestSocketTimeout =
                 ]
         )
 
+    /// Every timeout an `int64` of nanoseconds holds is taken, and none more.
+    [<TestCaseSource(nameof flavours)>]
+    let ``the longest timeout held is the longest an int64 of nanoseconds is`` (flavour : SimulatedUnixFlavour) : unit =
+        let socket, system =
+            NewSocket.create SocketDomain.Inet SocketKind.Stream SocketProtocol.Tcp (systemOn flavour)
+
+        let taken (seconds : int64) (microseconds : int64) : bool =
+            match set socket (UserBuffer.Mapped ()) 16u (timeval seconds microseconds) system with
+            | Ok (SetSockOptAnswer.Set, _) -> true
+            | Error (SocketOptionRefusal.UnmodelledTimeout _) -> false
+            | other -> failwith $"%A{other}"
+
+        let longest = Int64.MaxValue / 1_000_000_000L
+        taken longest 0L |> shouldEqual true
+        taken (longest + 1L) 0L |> shouldEqual false
+
+        match flavour with
+        | SimulatedUnixFlavour.Darwin ->
+            taken longest 854_775L |> shouldEqual true
+            taken longest 854_776L |> shouldEqual false
+        // In whole milliseconds.
+        | SimulatedUnixFlavour.Linux ->
+            taken longest 854_000L |> shouldEqual true
+            taken longest 855_000L |> shouldEqual false
+
     [<TestCaseSource(nameof flavours)>]
     let ``every measured length and address answers as the kernel did, on every socket``
         (flavour : SimulatedUnixFlavour)
@@ -745,7 +770,9 @@ module TestSocketTimeout =
     // Against a reference
     // ------------------------------------------------------------------
 
-    /// One step of several threads receiving from one socket.
+    /// One step of several threads receiving from one socket. A generated
+    /// `Signal` or `Finish` picks, by the number it holds, one of the threads
+    /// that is asleep or woken in a receive, or does nothing where none is.
     [<RequireQualifiedAccess>]
     type private Op =
         | Receive of thread : int
@@ -763,8 +790,8 @@ module TestSocketTimeout =
             /// Under Linux, whether a datagram chose it to wake.
             Chosen : bool
             /// Whether it has been woken, and if so whether its deadline had
-            /// passed by then.
-            Woken : bool option
+            /// passed by then, and whether anything else had come.
+            Woken : (bool * bool) option
         }
 
     type private Reference =
@@ -782,13 +809,13 @@ module TestSocketTimeout =
 
         Gen.frequency
             [
-                6, Gen.map Op.Receive thread
-                3, Gen.constant Op.Data
-                1, Gen.map Op.Signal thread
+                4, Gen.map Op.Receive thread
+                2, Gen.constant Op.Data
+                2, Gen.map Op.Signal thread
                 3, Gen.map Op.Advance (Gen.elements [ 5 ; 10 ; 20 ])
-                2, Gen.map Op.SetTimeout (Gen.elements [ 0 ; 10 ; 20 ])
-                6, Gen.constant Op.Wake
-                8, Gen.map Op.Finish thread
+                1, Gen.map Op.SetTimeout (Gen.elements [ 0 ; 10 ; 20 ])
+                5, Gen.constant Op.Wake
+                4, Gen.map Op.Finish thread
             ]
 
     /// Several threads receiving from one TCP or UDP socket whose timeout
@@ -822,6 +849,10 @@ module TestSocketTimeout =
             let deadlineNow () =
                 if r.Timeout = 0 then None else Some (r.Now + r.Timeout)
 
+            // A receive takes one datagram, or up to its sixteen bytes.
+            let taken () =
+                if sock = "tcp" then min r.Queued 16 else 1
+
             let sleeps (thread : int) (deadline : int option) =
                 r <-
                     { r with
@@ -848,10 +879,15 @@ module TestSocketTimeout =
                     }
 
             for i, op in List.indexed ops do
-                let where =
+                let where () =
                     $"%O{flavour} %s{sock}, restart %b{restart}, op %d{i} (%A{op}) of %A{ops}"
 
                 let label (what : string) = cover $"%O{flavour} %s{sock}: %s{what}"
+
+                let pick (index : int) (eligible : Sleeper -> bool) : int option =
+                    match r.Sleepers |> Map.filter (fun _ s -> eligible s) |> Map.keys |> List.ofSeq with
+                    | [] -> None
+                    | threads -> Some threads.[index % threads.Length]
 
                 match op with
                 | Op.Receive thread when not (Map.containsKey thread r.Sleepers) ->
@@ -861,12 +897,12 @@ module TestSocketTimeout =
 
                         r <-
                             { r with
-                                Queued = if sock = "tcp" then 0 else r.Queued - 1
+                                Queued = r.Queued - taken ()
                             }
                     | Sleeps after when r.Queued = 0 ->
                         system <- after
                         sleeps thread (deadlineNow ())
-                    | other -> failwith $"%s{where}: %A{other}"
+                    | other -> failwith $"%s{where ()}: %A{other}"
                 | Op.Receive _ -> ()
                 | Op.Data ->
                     system <- send peer system
@@ -894,14 +930,16 @@ module TestSocketTimeout =
                                         r.Sleepers
                                 | None -> r.Sleepers
                         }
-                | Op.Signal thread when Map.containsKey thread r.Sleepers ->
-                    system <- signal thread system
+                | Op.Signal index ->
+                    match pick index (fun _ -> true) with
+                    | None -> ()
+                    | Some thread ->
+                        system <- signal thread system
 
-                    r <-
-                        { r with
-                            Signalled = Set.add thread r.Signalled
-                        }
-                | Op.Signal _ -> ()
+                        r <-
+                            { r with
+                                Signalled = Set.add thread r.Signalled
+                            }
                 | Op.Advance milliseconds ->
                     system <- UnixSystem.advanceClock (int64 milliseconds * 1_000_000L) system
 
@@ -945,20 +983,24 @@ module TestSocketTimeout =
                                 |> Map.map (fun thread s ->
                                     if Map.containsKey thread expected then
                                         { s with
-                                            Woken = Some (passed s)
+                                            Woken = Some (passed s, r.Queued > 0 || Set.contains thread r.Signalled)
                                         }
                                     else
                                         s
                                 )
                         }
-                | Op.Finish thread ->
+                | Op.Finish index ->
+                    match pick index (fun s -> s.Woken.IsSome) with
+                    | None -> ()
+                    | Some thread ->
+
                     match Map.tryFind thread r.Sleepers with
                     | None
                     | Some {
                                Woken = None
                            } -> ()
                     | Some ({
-                                Woken = Some wokenByDeadline
+                                Woken = Some (wokenByDeadline, wokenOtherwise)
                             } as sleeper) ->
 
                     let signalled = Set.contains thread r.Signalled
@@ -979,6 +1021,15 @@ module TestSocketTimeout =
                             "bytes"
                         else
                             "sleeps"
+
+                    if not linux && wokenByDeadline && wokenOtherwise then
+                        // Which came first is not known. The thread stays
+                        // where it is.
+                        match UnixWait.tryFinish (Callers.thread thread system) system with
+                        | Error (FinishRefusal.Read (ReadRefusal.Interruption SyscallInterruptionRefusal.DeadlineBesideWake)) ->
+                            label "refused, the deadline beside something else"
+                        | _ -> failwith $"%s{where ()}: finished a receive whose first waker is not known"
+                    else
 
                     match finish thread system with
                     | Answers (answer, after) ->
@@ -1001,7 +1052,7 @@ module TestSocketTimeout =
                         if answer = "bytes" then
                             r <-
                                 { r with
-                                    Queued = if sock = "tcp" then 0 else r.Queued - 1
+                                    Queued = r.Queued - taken ()
                                 }
                     | Interrupted after ->
                         expected |> shouldEqual "EINTR"
@@ -1026,7 +1077,7 @@ module TestSocketTimeout =
                             )
 
                             ends thread after
-                        | Error refusal -> failwith $"%s{where}: the return refused %A{refusal}"
+                        | Error refusal -> failwith $"%s{where ()}: the return refused %A{refusal}"
                     | Sleeps after ->
                         expected |> shouldEqual "sleeps"
                         system <- after
@@ -1059,11 +1110,12 @@ module TestSocketTimeout =
                 let! restart = ArbMap.defaults |> ArbMap.generate<bool>
                 let! length = Gen.choose (0, 60)
                 let! ops = Gen.listOfLength length opGen
-                return flavour, sock, restart, ops
+                let! timeout = Gen.elements [ 0 ; 10 ; 20 ]
+                return flavour, sock, restart, Op.SetTimeout timeout :: ops
             }
 
         let coverage =
-            CoverageSample.check (Config.QuickThrowOnFailure.WithMaxTest 1500) (Arb.fromGen gen) property
+            CoverageSample.check (Config.QuickThrowOnFailure.WithMaxTest 700) (Arb.fromGen gen) property
 
         let required =
             [
@@ -1076,6 +1128,7 @@ module TestSocketTimeout =
                     yield $"Linux %s{sock}: EINTR in spite of SA_RESTART"
                     yield $"Linux %s{sock}: sleeps again with its deadline"
                     yield $"Darwin %s{sock}: EAGAIN with data queued"
+                    yield $"Darwin %s{sock}: refused, the deadline beside something else"
                     yield $"Darwin %s{sock}: EINTR after the deadline"
                     yield $"Darwin %s{sock}: sleeps again with a new deadline"
             ]

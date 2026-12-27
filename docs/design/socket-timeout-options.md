@@ -1,6 +1,6 @@
 # `SO_RCVTIMEO` and `SO_SNDTIMEO`: options
 
-*Design note, 2026-12-27, at `origin/main` `44986a4c`. The probe is `docs/probes/socket-timeout/socket-timeout.c`, run three times on Darwin 27.3.0 (arm64, uid 501) and Linux 6.18.5 (aarch64, `CONFIG_HZ=250`, root in Apple's `container`); the last run of each is beside it. Between runs only these moved: which of two Darwin UDP receivers got the datagram (T2), the timings of a `sendfile` that sent some, and, on Linux, whether a connection filled for a "full" row had since found room by itself, in which case the call answered at once and its row shows nothing. Linux source is v6.18, XNU source is `apple-oss-distributions/xnu` `main`. Patrick agreed options A of section 3 and "refuse" of section 4 the same day.*
+*Design note, 2026-12-27, at `origin/main` `44986a4c`. The probe is `docs/probes/socket-timeout/socket-timeout.c`, run four times on Darwin 27.3.0 (arm64, uid 501) and Linux 6.18.5 (aarch64, `CONFIG_HZ=250`, root in Apple's `container`); the last run of each is beside it. Between runs only these moved: which of two Darwin UDP receivers got the datagram (T2), the timings of a `sendfile` that sent some, and, on Linux, whether a connection filled for a "full" row had since found room by itself, in which case the call answered at once and its row shows nothing. Linux source is v6.18, XNU source is `apple-oss-distributions/xnu` `main`. Patrick agreed options A of section 3 and "refuse" of section 4 the same day.*
 
 ## 1. What was measured
 

@@ -2994,6 +2994,15 @@ module UnixSocket =
                                     }
                             }
 
+                    // Whether the timeout fits in an `int64` of nanoseconds.
+                    let fits =
+                        let nanosecondsPerSecond = 1_000_000_000L
+                        let whole = System.Int64.MaxValue / nanosecondsPerSecond
+
+                        seconds < whole
+                        || (seconds = whole
+                            && microseconds * 1000L <= System.Int64.MaxValue % nanosecondsPerSecond)
+
                     let unmodelled =
                         Error (Error (SocketOptionRefusal.UnmodelledTimeout (socketId, seconds, microseconds)))
 
@@ -3006,11 +3015,7 @@ module UnixSocket =
                         | SimulatedUnixFlavour.Linux -> unmodelled
                     elif seconds = 0L && microseconds = 0L then
                         stored SocketTimeout.Unlimited
-                    elif
-                        // A whole second to spare, so that the microseconds fit.
-                        seconds >= System.Int64.MaxValue / 1_000_000_000L
-                        || (flavour = SimulatedUnixFlavour.Linux && microseconds % 1000L <> 0L)
-                    then
+                    elif not fits || (flavour = SimulatedUnixFlavour.Linux && microseconds % 1000L <> 0L) then
                         unmodelled
                     else
                         stored (SocketTimeout.After (seconds * 1_000_000L + microseconds))
@@ -3671,7 +3676,9 @@ module UnixSocket =
     /// the timeout it has. The call fails with EAGAIN once the timeout has
     /// passed: on Linux since the call was made, and on Darwin since it last
     /// went to sleep, which a receive does again when another takes what woke
-    /// it. On Linux a signal ends such a call with EINTR even under a handler
+    /// it, except that a Darwin receive is refused where its timeout and
+    /// something else had both come by the time `UnixWait.wake` woke it, since
+    /// Darwin answers the first of them. On Linux a signal ends such a call with EINTR even under a handler
     /// installed with `SA_RESTART`.
     ///
     /// `TCP_NODELAY` has no observable effect, since a loopback transfer is
