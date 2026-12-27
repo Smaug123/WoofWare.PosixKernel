@@ -89,6 +89,20 @@ module TestSocketTimeout =
         SockOptCalls.get fd level name buffer (UserBuffer.Mapped ()) length system
         |> Result.map fst
 
+    /// The option's number, as the probe printed it from each flavour's headers.
+    [<TestCaseSource(nameof flavours)>]
+    let ``the option is numbered as each flavour's headers say`` (flavour : SimulatedUnixFlavour) : unit =
+        let m =
+            measured flavour
+            |> starting "O SOL_SOCKET="
+            |> List.exactlyOne
+            |> fun line -> Regex.Match (line, @"^O SOL_SOCKET=0x(\w+) SO_RCVTIMEO=0x(\w+) ")
+
+        m.Success |> shouldEqual true
+
+        numbers (systemOn flavour)
+        |> shouldEqual (Convert.ToInt32 (m.Groups.[1].Value, 16), Convert.ToInt32 (m.Groups.[2].Value, 16))
+
     let private timeval (seconds : int64) (microseconds : int64) : ImmutableArray<byte> =
         ImmutableArray.CreateRange (Array.append (BitConverter.GetBytes seconds) (BitConverter.GetBytes microseconds))
 
