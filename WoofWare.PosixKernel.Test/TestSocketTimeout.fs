@@ -336,6 +336,16 @@ module TestSocketTimeout =
 
         match set socket (UserBuffer.Mapped ()) 16u (timeval 3L 500000L) system with
         | Ok (SetSockOptAnswer.Set, system) ->
+            // Both store the value first and then the length: the probe's cell,
+            // on the value, held the length afterwards.
+            let whole = ReceiveTimeout.set 3000 socket system
+
+            match get socket (UserBuffer.Mapped ()) 16u whole with
+            | Ok (GetSockOptAnswer.Reported (GetSockOptStores.ValueThenLength _)) ->
+                (only "L get {3, 500000}, length cell on the value: 0 ").Contains ": 0 10000000"
+                |> shouldEqual true
+            | other -> failwith $"%A{other}"
+
             match flavour, get socket (UserBuffer.Mapped ()) 16u system with
             | SimulatedUnixFlavour.Linux, Error (SocketOptionRefusal.TimeoutReadBack _) -> ()
             | SimulatedUnixFlavour.Darwin, Ok (GetSockOptAnswer.Reported (GetSockOptStores.ValueThenLength bytes)) ->

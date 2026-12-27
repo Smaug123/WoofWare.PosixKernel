@@ -683,8 +683,40 @@ module TestSockNameFaultLength =
         )
         |> Set.ofList
 
+    /// `SO_RCVTIMEO`, by the numbers `docs/probes/socket-timeout` recorded, whose
+    /// section L measured that a get stores the value first and then the length:
+    /// with the length cell on the value's first four bytes, those hold the
+    /// length, 16, afterwards.
+    let private measuredWithSocketTimeout (platform : SimulatedUnixPlatform) : Set<int * int> =
+        let label =
+            match SimulatedUnixPlatform.flavour platform with
+            | SimulatedUnixFlavour.Linux -> "linux"
+            | SimulatedUnixFlavour.Darwin -> "darwin"
+
+        use stream =
+            Assembly.GetExecutingAssembly().GetManifestResourceStream
+                $"WoofWare.PosixKernel.Test.socket-timeout.%s{label}.txt"
+
+        use reader = new StreamReader (stream)
+        let lines = reader.ReadToEnd().Split '\n' |> Array.toList
+
+        let after (prefix : string) : string =
+            lines
+            |> List.filter (fun line -> line.StartsWith (prefix, StringComparison.Ordinal))
+            |> List.exactlyOne
+            |> fun line -> line.Substring prefix.Length
+
+        let overlapped = after "L get {3, 500000}, length cell on the value: 0 "
+        overlapped.Substring (0, 8) |> shouldEqual "10000000"
+
+        // `O SOL_SOCKET=0x.. SO_RCVTIMEO=0x.. ...`
+        match (after "O SOL_SOCKET=0x").Split " SO_RCVTIMEO=0x" with
+        | [| level ; rest |] -> Set.singleton (Convert.ToInt32 (level, 16), Convert.ToInt32 (rest.Split(' ').[0], 16))
+        | other -> failwith $"not the probe's header: %A{other}"
+
     /// The options the model answers a getsockopt of are exactly the ones each
-    /// recording, or the socket-type probe, measured the store order of: any
+    /// recording, or the socket-type or socket-timeout probe, measured the store
+    /// order of: any
     /// other is refused as unmodelled, so the model states no order that was not
     /// measured.
     [<Test>]
@@ -729,6 +761,7 @@ module TestSockNameFaultLength =
                     level, name
                 )
                 |> Set.union (measuredWithSocketType platform)
+                |> Set.union (measuredWithSocketTimeout platform)
 
             (recording.Resource, answered) |> shouldEqual (recording.Resource, recorded)
 
