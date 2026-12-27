@@ -555,10 +555,10 @@ module UnixConnection =
         // Measured (`docs/probes/socket-timeout`, section I): Linux's server
         // end has the listener's timeouts as they were when the connection
         // completed, and Darwin's has none.
-        let receiveTimeout =
+        let receiveTimeout, sendTimeout =
             match flavour with
-            | SimulatedUnixFlavour.Linux -> listener.Options.ReceiveTimeout
-            | SimulatedUnixFlavour.Darwin -> SocketTimeout.Unlimited
+            | SimulatedUnixFlavour.Linux -> listener.Options.ReceiveTimeout, listener.Options.SendTimeout
+            | SimulatedUnixFlavour.Darwin -> SocketTimeout.Unlimited, SocketTimeout.Unlimited
 
         {
             Connection = connection
@@ -567,6 +567,7 @@ module UnixConnection =
                 { listener.Options with
                     Linger = linger
                     ReceiveTimeout = receiveTimeout
+                    SendTimeout = sendTimeout
                 }
         }
 

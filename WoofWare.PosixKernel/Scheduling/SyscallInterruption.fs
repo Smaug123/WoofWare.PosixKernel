@@ -29,8 +29,8 @@ type internal SyscallInterruptionRefusal =
     /// reading the word at its address again, which only the caller can read;
     /// and a caller making the call again gives it a later deadline.
     | FutexRestartKeepsDeadline
-    /// A Darwin receive asleep on a socket with an `SO_RCVTIMEO` was woken by
-    /// its deadline and by something else, both having come by the time
+    /// A Darwin receive, write or `sendfile` asleep on a socket with a timeout
+    /// (`SO_RCVTIMEO` or `SO_SNDTIMEO`) was woken by its deadline and by something else, both having come by the time
     /// `UnixWait.wake` woke it. Darwin answers whichever came first, and what
     /// woke the thread does not say which did.
     | DeadlineBesideWake
@@ -52,7 +52,7 @@ module internal SyscallInterruptionRefusal =
         | SyscallInterruptionRefusal.FutexRestartKeepsDeadline ->
             "a signal woke a thread asleep in a futex wait with a relative timeout, and by the time the call was finished the thread would take no signal as it returned to user mode. Linux restarts such a wait with its first deadline, reading the word at its address again; only the caller can read that word, and a caller making the call again with its own arguments gives the wait a later deadline."
         | SyscallInterruptionRefusal.DeadlineBesideWake ->
-            "a thread asleep in a receive on a socket with an SO_RCVTIMEO was woken both by its deadline and by something else: something to receive, or a signal. Darwin answers whichever came first, and both had come by the time UnixWait.wake woke the thread, so what woke it does not say which did."
+            "a thread asleep in a call on a socket with a timeout, SO_RCVTIMEO or SO_SNDTIMEO, was woken both by its deadline and by something else: something to receive, room to send, a reset, or a signal. Darwin answers whichever came first, and both had come by the time UnixWait.wake woke the thread, so what woke it does not say which did."
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : SyscallInterruptionRefusal) : RefusalKind =
@@ -132,9 +132,10 @@ module SyscallInterruption =
         //
         // Measured on Linux 6.18.5 and Darwin 27.3.0
         // (`docs/probes/socket-timeout`, section S): a receive with
-        // `SO_RCVTIMEO` set answers EINTR under Linux either way, and so does
-        // its accept (`sock_intr_errno`); under Darwin the receive restarts,
-        // with a whole new timeout. A Darwin accept ignores the option, so has
+        // `SO_RCVTIMEO` set answers EINTR under Linux either way, and so do
+        // its accept and, with `SO_SNDTIMEO` set, a write that has taken
+        // nothing (`sock_intr_errno`); under Darwin the receive, the write and
+        // the `sendfile` restart, with a whole new timeout. A Darwin accept ignores the option, so has
         // no deadline.
         //
         // Measured on Linux 6.18.5 and Darwin 27.0.0 (`pipe-blocking.c`,
@@ -147,9 +148,8 @@ module SyscallInterruption =
         // Measured on Linux 6.18.5 and Darwin 27.0.0 (`tcp-blocking.c`,
         // sections R-eintr, R-restart and W-empty): the same of a `read` of a
         // connected socket with nothing to answer, and of a `write` to one that
-        // had taken nothing. `SO_SNDTIMEO`, under which Linux's
-        // `sock_intr_errno` answers EINTR for the write, cannot be set.
-        let receive (flavour : SimulatedUnixFlavour) (deadline : SocketDeadline) : SignalRestartRule =
+        // had taken nothing, with no timeout.
+        let timed (flavour : SimulatedUnixFlavour) (deadline : SocketDeadline) : SignalRestartRule =
             match flavour, deadline with
             | SimulatedUnixFlavour.Linux, (SocketDeadline.At _ | SocketDeadline.BeyondClock) ->
                 SignalRestartRule.FailsWithEintr
@@ -158,13 +158,13 @@ module SyscallInterruption =
 
         match parked with
         // Only Linux makes an accept with a deadline.
-        | ParkedSyscall.Accept accept -> receive SimulatedUnixFlavour.Linux accept.Deadline
-        | ParkedSyscall.ConnectionRead read -> receive flavour read.Deadline
-        | ParkedSyscall.DatagramReceive datagram -> receive flavour datagram.Deadline
+        | ParkedSyscall.Accept accept -> timed SimulatedUnixFlavour.Linux accept.Deadline
+        | ParkedSyscall.ConnectionRead read -> timed flavour read.Deadline
+        | ParkedSyscall.DatagramReceive datagram -> timed flavour datagram.Deadline
+        | ParkedSyscall.ConnectionWrite write -> timed flavour write.Deadline
         | ParkedSyscall.Flock _
         | ParkedSyscall.PipeRead _
-        | ParkedSyscall.PipeWrite _
-        | ParkedSyscall.ConnectionWrite _ -> SignalRestartRule.RestartsUnderSaRestart
+        | ParkedSyscall.PipeWrite _ -> SignalRestartRule.RestartsUnderSaRestart
         // Measured on Linux 6.18.5 and Darwin 27.3.0 (`docs/probes/sendfile`,
         // the A rows), of a `sendfile` that had sent nothing; and on Darwin of
         // one that had sent some, where Linux's returns their count, which its
@@ -431,11 +431,11 @@ module SyscallInterruption =
         match flavour, parked with
         | _, ParkedSyscall.Accept accept -> restartsWithoutTimeout accept.Deadline
         | _, ParkedSyscall.ConnectionRead read -> restartsWithoutTimeout read.Deadline
+        | _, ParkedSyscall.ConnectionWrite write -> restartsWithoutTimeout write.Deadline
         | _, ParkedSyscall.SigSuspend
         | _, ParkedSyscall.Flock _
         | _, ParkedSyscall.PipeRead _
-        | _, ParkedSyscall.PipeWrite _
-        | _, ParkedSyscall.ConnectionWrite _ -> UnhandledInterruption.Ends InterruptedCall.Restarts
+        | _, ParkedSyscall.PipeWrite _ -> UnhandledInterruption.Ends InterruptedCall.Restarts
         | SimulatedUnixFlavour.Linux, ParkedSyscall.InotifyRead _ -> UnhandledInterruption.Ends InterruptedCall.Restarts
         | SimulatedUnixFlavour.Linux, ParkedSyscall.Poll poll ->
             match poll.Deadline with

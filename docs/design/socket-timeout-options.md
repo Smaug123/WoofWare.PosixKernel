@@ -1,6 +1,6 @@
 # `SO_RCVTIMEO` and `SO_SNDTIMEO`: options
 
-*Design note, 2026-12-27, at `origin/main` `44986a4c`. The probe is `docs/probes/socket-timeout/socket-timeout.c`, run four times on Darwin 27.3.0 (arm64, uid 501) and Linux 6.18.5 (aarch64, `CONFIG_HZ=250`, root in Apple's `container`); the last run of each is beside it. Between runs only these moved: which of two Darwin UDP receivers got the datagram (T2), the timings of a `sendfile` that sent some, and, on Linux, whether a connection filled for a "full" row had since found room by itself, in which case the call answered at once and its row shows nothing. Linux source is v6.18, XNU source is `apple-oss-distributions/xnu` `main`. Patrick agreed options A of section 3 and "refuse" of section 4 the same day.*
+*Design note, 2026-12-27, at `origin/main` `44986a4c`. The probe is `docs/probes/socket-timeout/socket-timeout.c`, run several times on Darwin 27.3.0 (arm64, uid 501) and Linux 6.18.5 (aarch64, `CONFIG_HZ=250`, root in Apple's `container`); the last run of each is beside it. Between runs only these moved: which of two Darwin UDP receivers got the datagram (T2), the timings of a `sendfile` that sent some, and, on Linux, whether a connection filled for a "full" row had since found room by itself, in which case the call answered at once and its row shows nothing. Linux source is v6.18, XNU source is `apple-oss-distributions/xnu` `main`. Patrick agreed options A of section 3 and "refuse" of section 4 the same day.*
 
 ## 1. What was measured
 
@@ -26,7 +26,7 @@
 - **Darwin's** is as its write: each sleep is bounded. It fails with `EAGAIN` and reports the count through `len`.
 - **Linux's** sends the file as a series of `sendmsg`s of at most sixteen pages, and each has a whole timeout of its own (`splice_to_socket`, `fs/splice.c`). One of those that times out having put some in is followed by another. So a `sendfile` with a timeout of 200 ms and a peer that reads nothing took 813 ms, and how long it takes depends on how the kernel cut the file up.
 
-Which wins when a timeout, and data, room or a signal, have both come before the sleeper runs is `docs/probes/first-wake`, its timed rows. Linux decides from the state when it runs, whatever the order: a receive answers data, then the timeout, then the signal; a write answers the timeout, then the signal, then the room; an accept answers a connection, then the signal, then the timeout. A Darwin receive answers whichever woke the sleeper: one its deadline woke is `EAGAIN` whatever has come since, and one something else woke is not. Too few trials of a Darwin write held to say.
+Which wins when a timeout, and data, room or a signal, have both come before the sleeper runs is `docs/probes/first-wake`, its timed rows. Linux decides from the state when it runs, whatever the order: a receive answers data, then the timeout, then the signal; a write answers the timeout, then the signal, then the room; an accept answers a connection, then the signal, then the timeout. A Darwin receive answers whichever woke the sleeper: one its deadline woke is `EAGAIN` whatever has come since, and one something else woke is not. A Darwin write and `sendfile` do the same with room and a peer's reset, and a Linux write answers a reset ahead of all three.
 
 ## 2. What follows for any design
 

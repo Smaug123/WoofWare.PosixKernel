@@ -1819,6 +1819,12 @@ type internal SendFileRefusal =
     /// The file changed length while the call slept, so that it would now send
     /// `now` bytes in all rather than `was`.
     | SourceResized of inode : InodeNumber * was : int64 * now : int64
+    /// A Linux call that would sleep on a socket with an `SO_SNDTIMEO`. Linux
+    /// sends the file as a series of messages, each with a whole timeout of its
+    /// own (measured, `docs/probes/socket-timeout` sections W and T), so when
+    /// the call gives up depends on how it cut the file up, which is not
+    /// modelled.
+    | LinuxSendTimeout of socket : SocketId
     /// What a write to the socket is refused for.
     | Socket of WriteRefusal
 
@@ -1838,6 +1844,8 @@ module internal SendFileRefusal =
             $"the call would send %d{count} bytes, more than this kernel moves in one call."
         | SendFileRefusal.SourceResized (inode, was, now) ->
             $"inode %O{inode}, the file the call sends, changed length while the call slept, so that it would now send %d{now} bytes rather than %d{was}. A real kernel has read some way ahead of what the socket has taken, how far depending on its buffers, and so may send bytes the file no longer holds."
+        | SendFileRefusal.LinuxSendTimeout socket ->
+            $"the call would sleep on socket %O{socket}, which has an SO_SNDTIMEO. Linux sends a file as a series of messages, each with a whole timeout of its own, so when the call gives up depends on how it cuts the file up, which this kernel does not model."
         | SendFileRefusal.Socket refusal -> WriteRefusal.describe refusal
 
     /// Which exception a public entry point raises this refusal as.
@@ -1847,7 +1855,8 @@ module internal SendFileRefusal =
         | SendFileRefusal.UnmodelledInput _
         | SendFileRefusal.UnmodelledSocket _
         | SendFileRefusal.TooLong _
-        | SendFileRefusal.SourceResized _ -> RefusalKind.Unmodelled
+        | SendFileRefusal.SourceResized _
+        | SendFileRefusal.LinuxSendTimeout _ -> RefusalKind.Unmodelled
         | SendFileRefusal.Socket refusal -> WriteRefusal.kind refusal
 
 /// Where a `sendfile(2)` sends, once every check of its descriptors has passed.
@@ -2739,27 +2748,29 @@ module UnixReadWrite =
         | Fault of socket : SocketId
         | Buffer of BufferRefusal
 
-    /// When a receive that goes to sleep on the socket `socketId` now gives up,
-    /// if it ever does: the socket's `SO_RCVTIMEO` from now.
-    let private receiveDeadline<'Thread, 'Handler, 'Address
+    /// When a call that goes to sleep on the socket `socketId` now gives up, if
+    /// it ever does: the socket's `timeout`, its `SO_RCVTIMEO` for a receive and
+    /// its `SO_SNDTIMEO` for a send, from now.
+    let private sleepDeadline<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (timeout : SocketOptions -> SocketTimeout)
         (socketId : SocketId)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : SocketDeadline
         =
-        SocketDeadline.ofTimeout
-            system.Scheduling.NanosecondsSinceBoot
-            (UnixMachineState.socket socketId system.Machine).Options.ReceiveTimeout
+        (UnixMachineState.socket socketId system.Machine).Options
+        |> timeout
+        |> SocketDeadline.ofTimeout system.Scheduling.NanosecondsSinceBoot
 
-    /// When a receive asleep on the socket `socketId`, which a wake has left
-    /// with nothing to answer, gives up once it goes back to sleep, where it
-    /// was to give up at `deadline`.
+    /// When a call woken on the socket `socketId`, and not done, gives up once
+    /// it goes back to sleep, where it was to give up at `deadline`.
     ///
     /// Measured (`docs/probes/socket-timeout`, sections T and M): a Linux
-    /// `SO_RCVTIMEO` bounds the whole call, as it was when the call was made,
-    /// and a Darwin one each sleep, as it is when the sleep starts.
-    let private nextReceiveDeadline<'Thread, 'Handler, 'Address
+    /// timeout bounds the whole call, as it was when the call was made, and a
+    /// Darwin one each sleep, as it is when the sleep starts.
+    let private nextSleepDeadline<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (timeout : SocketOptions -> SocketTimeout)
         (socketId : SocketId)
         (deadline : SocketDeadline)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
@@ -2767,18 +2778,19 @@ module UnixReadWrite =
         =
         match SimulatedUnixPlatform.flavour system.Machine.UnixPlatform with
         | SimulatedUnixFlavour.Linux -> deadline
-        | SimulatedUnixFlavour.Darwin -> receiveDeadline socketId system
+        | SimulatedUnixFlavour.Darwin -> sleepDeadline timeout socketId system
 
-    /// Whether a woken receive that was to give up at `deadline` does so before
-    /// it looks for anything to answer.
+    /// Whether a woken call that was to give up at `deadline` does so before it
+    /// looks for anything else.
     ///
     /// Measured on Darwin 27.3.0 (`docs/probes/first-wake`, the timed rows): a
-    /// receive its deadline woke answers `EAGAIN` whatever comes before it
-    /// runs, leaving it queued, and one that something else woke first does
-    /// not, however late it runs. Where one wake found both, which came first
-    /// is not known, and this refuses. A Linux receive looks for something to
-    /// answer first (`receiveTimedOut`).
-    let private receiveWokenByDeadline<'Thread, 'Handler, 'Address
+    /// receive, write or `sendfile` its deadline woke answers `EAGAIN` whatever
+    /// comes before it runs, leaving bytes queued, room untaken or a reset's
+    /// error pending, and one that something else woke first does not, however
+    /// late it runs. Where one wake found both, which came first is not known,
+    /// and this refuses. A Linux call decides from the state it finds
+    /// (`timedOut`).
+    let private wokenByDeadline<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (deadline : SocketDeadline)
@@ -2798,13 +2810,15 @@ module UnixReadWrite =
         | SimulatedUnixFlavour.Darwin, (SocketDeadline.Never | SocketDeadline.BeyondClock)
         | SimulatedUnixFlavour.Linux, _ -> Ok false
 
-    /// Whether a woken receive that was to give up at `deadline`, and has found
-    /// nothing to answer, does so now, ahead of any signal.
+    /// Whether a woken Linux call that was to give up at `deadline` does so now,
+    /// ahead of any signal.
     ///
     /// Measured on Linux 6.18.5 (`docs/probes/first-wake`, the timed rows), in
-    /// either order: what there is to answer beats a passed deadline, which
-    /// beats a signal. Under Darwin only `receiveWokenByDeadline` ends one.
-    let private receiveTimedOut<'Thread, 'Handler, 'Address
+    /// either order: a passed deadline beats a signal, and a receive answers
+    /// what there is to answer ahead of it, where a write answers it ahead of
+    /// the room, but not of a reset. Under Darwin only `wokenByDeadline` ends
+    /// one.
+    let private timedOut<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (deadline : SocketDeadline)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
@@ -2877,7 +2891,7 @@ module UnixReadWrite =
                             Count = count
                             Call = call
                             Message = message
-                            Deadline = receiveDeadline socketId system
+                            Deadline = sleepDeadline _.ReceiveTimeout socketId system
                         }
 
                 Ok (
@@ -3009,7 +3023,7 @@ module UnixReadWrite =
                     Buffer = buffer
                     Count = count
                     Call = call
-                    Deadline = receiveDeadline socketId system
+                    Deadline = sleepDeadline _.ReceiveTimeout socketId system
                 }
 
         WakeCondition.ofPark parked, Parking.parkWaiting thread parked system
@@ -3951,12 +3965,12 @@ module UnixReadWrite =
         let transfer = (UnixMachineState.connection connectionId system.Machine).Transfer
         let finished = UnixParkState.unpark thread system
 
-        let timedOut () =
+        let givesUp () =
             Ok (ReadOutcome.Answered (ReadAnswer.Failed UnixError.EAGAIN), finished)
 
-        match receiveWokenByDeadline thread parked.Deadline system with
+        match wokenByDeadline thread parked.Deadline system with
         | Error refusal -> Error (ReadRefusal.Interruption refusal)
-        | Ok true -> timedOut ()
+        | Ok true -> givesUp ()
         | Ok false ->
 
         if TcpTransfer.readAnswers connectionEnd transfer then
@@ -4008,8 +4022,8 @@ module UnixReadWrite =
                 | TransferCopy.Faults
                 | TransferCopy.FaultsPartWay -> Error (ReadRefusal.ConnectionFault socketId)
                 | TransferCopy.Refused refusal -> Error (ReadRefusal.Buffer refusal)
-        elif receiveTimedOut parked.Deadline system then
-            timedOut ()
+        elif timedOut parked.Deadline system then
+            givesUp ()
         else
 
         // Measured on both (`tcp-blocking.c`, sections R-eintr and
@@ -4024,7 +4038,7 @@ module UnixReadWrite =
             let parkedAgain =
                 ParkedSyscall.ConnectionRead
                     { parked with
-                        Deadline = nextReceiveDeadline socketId parked.Deadline system
+                        Deadline = nextSleepDeadline _.ReceiveTimeout socketId parked.Deadline system
                     }
 
             Ok (
@@ -4100,7 +4114,7 @@ module UnixReadWrite =
         let socketId = parkedDatagramSocket syscall thread reader system
         let receiver = UnixMachineState.datagramReceiver socketId system.Machine
 
-        match receiveWokenByDeadline thread parked.Deadline system with
+        match wokenByDeadline thread parked.Deadline system with
         | Error refusal -> Error refusal
         | Ok true -> Ok (WokenDatagramReceive.Fails UnixError.EAGAIN)
         | Ok false ->
@@ -4111,7 +4125,7 @@ module UnixReadWrite =
             | Ok (SyscallInterruption.Completion.Interrupted interruption) ->
                 Ok (WokenDatagramReceive.Interrupted interruption)
             | Ok SyscallInterruption.Completion.Completes -> Ok (WokenDatagramReceive.Completes (reader, fd, socketId))
-        elif receiveTimedOut parked.Deadline system then
+        elif timedOut parked.Deadline system then
             Ok (WokenDatagramReceive.Fails UnixError.EAGAIN)
         else
 
@@ -4120,7 +4134,7 @@ module UnixReadWrite =
         | Ok (Some interruption) -> Ok (WokenDatagramReceive.Interrupted interruption)
         | Ok None ->
             { parked with
-                Deadline = nextReceiveDeadline socketId parked.Deadline system
+                Deadline = nextSleepDeadline _.ReceiveTimeout socketId parked.Deadline system
             }
             |> ParkedSyscall.DatagramReceive
             |> WokenDatagramReceive.SleepsAgain
@@ -5020,7 +5034,7 @@ module UnixReadWrite =
 
     /// `thread` asleep in `call`, writing `count` bytes to `connectionEnd` of
     /// `connectionId` through `writer`, made through the descriptor `fd`, the
-    /// first `written` of them taken already.
+    /// first `written` of them taken already, giving up at `deadline`.
     let private parkConnectionWrite<'Answer, 'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
@@ -5030,6 +5044,7 @@ module UnixReadWrite =
         (buffer : TransferBuffer<'Address>)
         (count : int)
         (written : int)
+        (deadline : SocketDeadline)
         (connectionId : ConnectionId)
         (connectionEnd : ConnectionEnd)
         (system : ProcessView<'Thread, 'Handler, 'Address>)
@@ -5043,6 +5058,7 @@ module UnixReadWrite =
                     Count = count
                     Written = written
                     Call = call
+                    Deadline = deadline
                 }
 
         parkSending thread parked connectionId connectionEnd system
@@ -5093,6 +5109,22 @@ module UnixReadWrite =
         }
         |> SocketWake.signalTransfer connectionId wakes
 
+    /// The socket the open file description `description`, which a write to a
+    /// connection goes through, names.
+    let private writtenSocket<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
+        (description : OpenFileDescriptionId)
+        (system : ProcessView<'Thread, 'Handler, 'Address>)
+        : SocketId
+        =
+        match OpenFileTable.tryFind description system.Machine.OpenFiles with
+        | Some {
+                   Target = OpenFileTarget.Socket socketId
+               } -> socketId
+        | found ->
+            failwith
+                $"UnixReadWrite: a connection write goes through open file description %O{description}, which is %A{found} rather than a live socket's (this is a bug in this library)."
+
     /// Whether a close has drained the socket the open file description
     /// `description` names (`SocketDescription.Drained`).
     let private socketDrainedThrough<'Thread, 'Handler, 'Address
@@ -5101,13 +5133,7 @@ module UnixReadWrite =
         (system : ProcessView<'Thread, 'Handler, 'Address>)
         : bool
         =
-        match OpenFileTable.tryFind description system.Machine.OpenFiles with
-        | Some {
-                   Target = OpenFileTarget.Socket socketId
-               } -> (UnixMachineState.socket socketId system.Machine).Drained
-        | found ->
-            failwith
-                $"UnixReadWrite: a connection write goes through open file description %O{description}, which is %A{found} rather than a live socket's (this is a bug in this library)."
+        (UnixMachineState.socket (writtenSocket description system) system.Machine).Drained
 
     /// A blocking `call` by `thread`, of `count` bytes from `buffer` to
     /// `connectionEnd` of `connectionId` through `writer` and `fd`, once it has
@@ -5143,7 +5169,9 @@ module UnixReadWrite =
 
             WriteStep.Returns (WriteAnswer.Failed UnixError.EBADF, system)
         else
-            parkConnectionWrite thread call writer fd buffer count taken connectionId connectionEnd system
+            let deadline = sleepDeadline _.SendTimeout (writtenSocket writer system) system
+
+            parkConnectionWrite thread call writer fd buffer count taken deadline connectionId connectionEnd system
 
     /// What `call` by `thread`, through the descriptor `fd` and the description
     /// `descriptionId`, of `count` bytes (one call's worth) to `connectionEnd`
@@ -5213,8 +5241,10 @@ module UnixReadWrite =
         // Nothing is copied before the write sleeps, so the buffer is not
         // looked at until there is room.
         | ConnectionWriteStep.Sleeps transfer ->
+            let deadline = sleepDeadline _.SendTimeout socketId system
+
             withTransfer transfer
-            |> parkConnectionWrite thread call descriptionId fd buffer count 0 connectionId connectionEnd
+            |> parkConnectionWrite thread call descriptionId fd buffer count 0 deadline connectionId connectionEnd
             |> Ok
 
     /// What a `write` or `pwrite` of `count` bytes at `offset` into the file
@@ -5726,6 +5756,19 @@ module UnixReadWrite =
                         system.Machine
             }
 
+        // The count the write has taken, or with nothing taken `EAGAIN`
+        // (measured, `docs/probes/socket-timeout` section W).
+        let givesUp (system : ProcessView<'Thread, 'Handler, 'Address>) =
+            if parked.Written > 0 then
+                answered (WriteAnswer.Completed (int64 parked.Written)) system
+            else
+                answered (WriteAnswer.Failed UnixError.EAGAIN) system
+
+        match wokenByDeadline thread parked.Deadline system with
+        | Error refusal -> Error (WriteRefusal.Interruption refusal)
+        | Ok true -> givesUp finished
+        | Ok false ->
+
         // The end can send no more: a reset reached it, or its own
         // `shutdown(SHUT_WR)` (or `SHUT_RDWR`) shut its send side.
         let cannotSend =
@@ -5776,6 +5819,13 @@ module UnixReadWrite =
             | step ->
                 failwith
                     $"UnixReadWrite.finishWrite: socket %O{socketId}'s end can send no more, and a write there takes bytes (%A{step}) (this is a bug in this library)."
+        elif timedOut parked.Deadline system then
+            let wakes, after =
+                TcpTransfer.writeTimedOut connectionEnd (parked.Written > 0) transfer
+
+            withTransfer after finished
+            |> SocketWake.signalTransfer connectionId wakes
+            |> givesUp
         else
 
         let step = connectionWriteStep connectionEnd false remaining transfer
@@ -5837,8 +5887,18 @@ module UnixReadWrite =
             | TransferCopy.Faults
             | TransferCopy.FaultsPartWay -> Error (WriteRefusal.ConnectionFault socketId)
             | TransferCopy.Refused refusal -> Error (WriteRefusal.Buffer refusal)
-        | None when nonBlockingNow writer system -> Error (WriteRefusal.ConnectionBecameNonBlocking socketId)
         | None ->
+
+        // No signal is there to interrupt the write, but one that woke it and
+        // has gone since may have been, and what a timed one then does is
+        // unmeasured.
+        match SyscallInterruption.ofPark thread system with
+        | Error refusal -> Error (WriteRefusal.Interruption refusal)
+        | Ok (Some interruption) ->
+            failwith
+                $"UnixReadWrite.finishWrite: no signal interrupts thread %O{thread}'s write, and SyscallInterruption.ofPark says one does (%A{interruption}) (this is a bug in this library)."
+        | Ok None when nonBlockingNow writer system -> Error (WriteRefusal.ConnectionBecameNonBlocking socketId)
+        | Ok None ->
             let after =
                 match step with
                 | ConnectionWriteStep.Sleeps after -> after
@@ -5855,6 +5915,7 @@ module UnixReadWrite =
                     parked.Buffer
                     parked.Count
                     parked.Written
+                    (nextSleepDeadline _.SendTimeout socketId parked.Deadline system)
                     connectionId
                     connectionEnd
                     (withTransfer after system)
@@ -5900,6 +5961,7 @@ module UnixReadWrite =
                     parked.Buffer
                     parked.Count
                     written
+                    (nextSleepDeadline _.SendTimeout socketId parked.Deadline system)
                     connectionId
                     connectionEnd
                     system
@@ -7032,6 +7094,20 @@ module UnixReadWrite =
     ///   description has become non-blocking.
     /// - **A close has ended it**, under Darwin: `EBADF`, whatever it had
     ///   taken.
+    /// - **Its deadline has ended it** (`ParkedConnectionWrite.Deadline`, from
+    ///   the socket's `SO_SNDTIMEO`): the count it had taken, or `EAGAIN` if
+    ///   none. Under Linux that is when the deadline has passed by now, which
+    ///   beats a signal and room but not a reset, and a write that sleeps again
+    ///   keeps its deadline. Under Darwin it is when its deadline alone woke it,
+    ///   whatever has come since; one that something else woke is as one with
+    ///   no timeout, and if it sleeps again has a new deadline from the option
+    ///   as it then is; and one that a single wake found both its deadline and
+    ///   something else for is refused, since Darwin answers whichever came
+    ///   first.
+    ///
+    /// If a signal woke a write with a timeout and has gone since, and nothing
+    /// else ends the write or gives it room, it is refused: what a real one then
+    /// does is unmeasured.
     ///
     /// `caller` must be parked in a `write` or a `send`, and woken
     /// (`UnixWait.wake`). A `sendmsg` is finished by `finishSendMsg` instead, and
@@ -12109,7 +12185,23 @@ module UnixReadWrite =
             elif nonBlockingNow writer system then
                 Error (SendFileRefusal.Socket (WriteRefusal.ConnectionBecameNonBlocking socketId))
             else
-                Ok (parkSending thread (ParkedSyscall.SendFile send) connectionId connectionEnd system)
+
+            // Asked at every sleep: a piece of the file sent after the option
+            // changed has the new timeout under either flavour.
+            let deadline = sleepDeadline _.SendTimeout socketId system
+
+            match flavour, deadline with
+            | SimulatedUnixFlavour.Linux, (SocketDeadline.At _ | SocketDeadline.BeyondClock) ->
+                Error (SendFileRefusal.LinuxSendTimeout socketId)
+            | SimulatedUnixFlavour.Linux, SocketDeadline.Never
+            | SimulatedUnixFlavour.Darwin, _ ->
+                let parked =
+                    ParkedSyscall.SendFile
+                        { send with
+                            Deadline = deadline
+                        }
+
+                Ok (parkSending thread parked connectionId connectionEnd system)
 
         let transfer = (UnixMachineState.connection connectionId system.Machine).Transfer
 
@@ -12289,6 +12381,7 @@ module UnixReadWrite =
                     Asked = count
                     ToSend = int toSend
                     Sent = 0
+                    Deadline = SocketDeadline.Never
                 }
                 system
             |> Result.map (sendFileFate 0)
@@ -12344,9 +12437,13 @@ module UnixReadWrite =
     /// that had sent some answers their count instead, though it takes the error
     /// or raises the signal all the same.
     ///
+    /// The socket's `SO_SNDTIMEO` bounds each sleep of a Darwin call, which then
+    /// fails with `EAGAIN`, its count beside it.
+    ///
     /// Fails with `UnmodelledException` for an output that is no TCP socket, but
-    /// for those either flavour's descriptor checks turn away, and for a Linux
-    /// call for the bytes of a device other than `/dev/null`.
+    /// for those either flavour's descriptor checks turn away, for a Linux
+    /// call for the bytes of a device other than `/dev/null`, and for a Linux
+    /// call that would sleep on a socket with an `SO_SNDTIMEO`.
     let sendfile<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (caller : Caller<'Thread>)
         (outFd : int)
@@ -12397,6 +12494,16 @@ module UnixReadWrite =
 
         let interrupted (interruption : Interruption) =
             Ok (WriteStep.Interrupted (OwedReturns.interrupt thread interruption (returning system)))
+
+        // Only a Darwin call has a deadline (measured,
+        // `docs/probes/socket-timeout` sections W and T, and
+        // `docs/probes/first-wake`, the sendfile-timed rows): EAGAIN, with the
+        // count it has sent beside it.
+        match wokenByDeadline thread send.Deadline system with
+        | Error refusal -> Error (interruption refusal)
+        | Ok true ->
+            Ok (WriteStep.Returns (SendFileAnswer.Failed (UnixError.EAGAIN, int64 send.Sent), returning system))
+        | Ok false ->
 
         let transfer = (UnixMachineState.connection connectionId system.Machine).Transfer
 
@@ -12473,10 +12580,17 @@ module UnixReadWrite =
     /// A reset, or the shutdown of the socket's send side, ends it as `sendfile`
     /// describes. A signal ends a Linux call that has sent some with their
     /// count, and any other with `SendFileOutcome.Interrupted`. A Darwin close of
-    /// the descriptor it was made through ends it with `EBADF`.
+    /// the descriptor it was made through ends it with `EBADF`. A Darwin call that
+    /// its deadline alone woke (`ParkedSendFile.Deadline`) fails with `EAGAIN`,
+    /// its count beside it, whatever has come since; one that something else
+    /// woke is as one with no timeout, and if it sleeps again has a new deadline
+    /// from the socket's `SO_SNDTIMEO` as it then is.
     ///
     /// Fails with `UnmodelledException` if the file's length has changed how
-    /// many bytes the call sends since it was made.
+    /// many bytes the call sends since it was made; if one wake found both a
+    /// Darwin call's deadline and something else for it, since Darwin answers
+    /// whichever came first; and if a Linux call would sleep again on a socket
+    /// given an `SO_SNDTIMEO` since it was made (see `sendfile`).
     ///
     /// `caller` must be parked in a `sendfile`, and woken (`UnixWait.wake`);
     /// this fails with `InvalidOperationException` for any other call.

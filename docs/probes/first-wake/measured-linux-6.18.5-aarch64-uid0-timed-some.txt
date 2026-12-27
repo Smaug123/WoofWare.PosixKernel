@@ -1,0 +1,360 @@
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=1,pushed,raised=1,edge=0 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=8ms woken-by=8ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=1,pushed,raised=1,edge=0]x1 [front=same,left=0,raised=0,edge=1]x9 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x10 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x9 [front=same,left=1,raised=0,edge=1]x1 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x9 [front=same,left=1,raised=0,edge=1]x1 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=8ms woken-by=9ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=7ms woken-by=8ms woken=1 held=1 front=same,left=1,pushed,raised=1,edge=0 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=1,pushed,raised=1,edge=0 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=8ms woken-by=9ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x7 [front=same,left=1,pushed,raised=1,edge=0]x2 [front=same,left=1,raised=0,edge=1]x1 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=8ms woken-by=8ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=8ms woken-by=8ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=6ms woken-by=8ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=8ms woken-by=8ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=8ms woken-by=8ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=8ms woken-by=9ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x8 [front=same,left=1,raised=0,edge=1]x2 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=8ms woken-by=8ms woken=1 held=1 front=same,left=1,pushed,raised=1,edge=0 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=8ms woken-by=9ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=8ms woken-by=9ms woken=1 held=1 front=same,left=1,pushed,raised=1,edge=0 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=1,pushed,raised=1,edge=0 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=8ms woken-by=8ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=1,pushed,raised=1,edge=0]x3 [front=same,left=1,raised=0,edge=1]x2 [front=same,left=0,raised=0,edge=1]x5 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=1,pushed,raised=1,edge=0 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=1,pushed,raised=1,edge=0 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=5ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=1,pushed,raised=1,edge=0 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=1,pushed,raised=1,edge=0 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=1,raised=0,edge=1]x2 [front=same,left=1,pushed,raised=1,edge=0]x4 [front=same,left=0,raised=0,edge=1]x4 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=1,pushed,raised=1,edge=0 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=8ms woken-by=9ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x6 [front=same,left=1,pushed,raised=1,edge=0]x1 [front=same,left=1,raised=0,edge=1]x3 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x7 [front=same,left=1,raised=0,edge=1]x3 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=7ms woken-by=8ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=8ms woken-by=8ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=8ms woken-by=8ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=1,pushed,raised=1,edge=0 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x9 [front=same,left=1,pushed,raised=1,edge=0]x1 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x7 [front=same,left=1,raised=0,edge=1]x3 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x10 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x10 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x10 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=1,pushed,raised=1,edge=0 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x9 [front=same,left=1,pushed,raised=1,edge=0]x1 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=8ms woken-by=8ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x10 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x9 [front=same,left=1,raised=0,edge=1]x1 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x10 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=1,pushed,raised=1,edge=0 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=8ms woken-by=8ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x8 [front=same,left=1,raised=0,edge=1]x1 [front=same,left=1,pushed,raised=1,edge=0]x1 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x9 [front=same,left=1,raised=0,edge=1]x1 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x10 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x10 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x10 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=1,pushed,raised=1,edge=0 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=1,pushed,raised=1,edge=0]x1 [front=same,left=0,raised=0,edge=1]x9 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x10 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=1,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x9 [front=same,left=1,raised=0,edge=1]x1 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x10 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x10 unheld:
+# Linux 6.18.5 aarch64, uid 0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=0 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=1 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=2 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=3 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=4 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=5 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=6 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=7 first-at=6ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=8 first-at=7ms woken-by=7ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline trial=9 first-at=6ms woken-by=6ms woken=1 held=1 front=same,left=0,raised=0,edge=1 h1=0
+linux call=tcp-write-part-timed sleepers=1 order=some,deadline summary held=10/10 [front=same,left=0,raised=0,edge=1]x10 unheld:

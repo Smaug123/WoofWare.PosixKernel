@@ -10,7 +10,7 @@ open WoofWare.PosixKernel
 
 /// `setsockopt(2)` and `getsockopt(2)` of every option the model holds --
 /// `SO_REUSEADDR`, `TCP_NODELAY`, `IPV6_V6ONLY`, `SO_LINGER`, Darwin's
-/// `SO_LINGER_SEC` and `SO_RCVTIMEO` -- put to the kernel running the suite and to the model of
+/// `SO_LINGER_SEC`, `SO_RCVTIMEO` and `SO_SNDTIMEO` -- put to the kernel running the suite and to the model of
 /// the same flavour, on the same random inputs.
 ///
 /// Each host falsifies its own column live: macOS locally, Linux in CI. A Mac's
@@ -77,6 +77,7 @@ module TestSockOptAgainstHost =
         | Linger
         | LingerSeconds
         | ReceiveTimeout
+        | SendTimeout
 
     [<RequireQualifiedAccess>]
     type private Buffer =
@@ -98,10 +99,13 @@ module TestSockOptAgainstHost =
             | None -> failwith $"%O{platform} has no SO_LINGER_SEC"
         | Option.ReceiveTimeout ->
             SimulatedUnixPlatform.socketOptionLevel platform, SimulatedUnixPlatform.receiveTimeoutOption platform
+        | Option.SendTimeout ->
+            SimulatedUnixPlatform.socketOptionLevel platform, SimulatedUnixPlatform.sendTimeoutOption platform
 
     let private valueSize (option : Option) : int =
         match option with
-        | Option.ReceiveTimeout -> 16
+        | Option.ReceiveTimeout
+        | Option.SendTimeout -> 16
         | Option.Linger
         | Option.LingerSeconds -> 8
         | Option.ReuseAddress
@@ -115,6 +119,7 @@ module TestSockOptAgainstHost =
             yield Option.Ipv6Only
             yield Option.Linger
             yield Option.ReceiveTimeout
+            yield Option.SendTimeout
             if (SimulatedUnixPlatform.lingerSecondsOption platform).IsSome then
                 yield Option.LingerSeconds
         ]
@@ -229,7 +234,8 @@ module TestSockOptAgainstHost =
     /// The bytes a caller's value buffer holds for a call about `option`.
     let private valueGen (option : Option) : Gen<byte[]> =
         match option with
-        | Option.ReceiveTimeout -> timevalGen
+        | Option.ReceiveTimeout
+        | Option.SendTimeout -> timevalGen
         | Option.ReuseAddress
         | Option.NoDelay
         | Option.Ipv6Only
@@ -460,6 +466,7 @@ module TestSockOptAgainstHost =
         | Option.Linger -> "linger"
         | Option.LingerSeconds -> "lingersec"
         | Option.ReceiveTimeout -> "rcvtimeo"
+        | Option.SendTimeout -> "sndtimeo"
 
     let private parseOption (text : string) : Option =
         match text with
@@ -469,6 +476,7 @@ module TestSockOptAgainstHost =
         | "linger" -> Option.Linger
         | "lingersec" -> Option.LingerSeconds
         | "rcvtimeo" -> Option.ReceiveTimeout
+        | "sndtimeo" -> Option.SendTimeout
         | other -> failwith $"not an option: %s{other}"
 
     let private writeBuffer (buffer : Buffer) : string =

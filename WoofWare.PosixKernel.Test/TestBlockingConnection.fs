@@ -3290,27 +3290,6 @@ module TestBlockingConnection =
             | Error (WriteRefusal.ConnectionBecameNonBlocking _) -> ()
             | other -> failwith $"%O{platform}: %A{other}"
 
-    /// `SO_SNDTIMEO` would bound a sleeping write; its park has no deadline
-    /// because the option cannot be set. The numbers are each flavour's
-    /// `<sys/socket.h>`.
-    [<Test>]
-    let ``SO_SNDTIMEO, which would bound a sleeping write, cannot be set`` () : unit =
-        for platform, option in
-            [
-                SimulatedUnixPlatform.linuxX64, 21
-                SimulatedUnixPlatform.macOsArm64, 0x1005
-            ] do
-            let client, _, system = pair (systemOn platform false)
-            let level = SimulatedUnixPlatform.socketOptionLevel platform
-
-            let socketId =
-                match FileDescriptorRegistry.tryFindTarget client (Lone.fileDescriptors system) with
-                | Some (OpenFileTarget.Socket socketId) -> socketId
-                | other -> failwith $"%A{other}"
-
-            Lone.UnixSocket.tryAdmitSetSockOpt client level option (UserBuffer.Mapped ()) 16u system
-            |> shouldEqual (Error (SocketOptionRefusal.UnmodelledOption (socketId, level, option)))
-
     /// The invariants a park on a connection keeps.
     [<Test>]
     let ``checkInvariants reports a connection park no call could make`` () : unit =
@@ -3364,6 +3343,7 @@ module TestBlockingConnection =
                     Count = 10
                     Written = 10
                     Call = TcpSendCall.Write
+                    Deadline = SocketDeadline.Never
                 }
 
         UnixSystem.checkInvariants (ForgedPark.onAbsent 1 write system)
@@ -3391,6 +3371,7 @@ module TestBlockingConnection =
                     Count = 10
                     Written = 0
                     Call = TcpSendCall.SendMsg false
+                    Deadline = SocketDeadline.Never
                 }
 
         for lengths in [ [ 10UL ] ; [ 0UL ; 4UL ; 0UL ; 6UL ] ] do
@@ -3423,6 +3404,7 @@ module TestBlockingConnection =
                     Count = 10
                     Written = 0
                     Call = call
+                    Deadline = SocketDeadline.Never
                 }
 
         let reading (call : TcpReceiveCall) (buffer : TransferBuffer<unit>) =

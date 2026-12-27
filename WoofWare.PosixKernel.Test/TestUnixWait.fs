@@ -678,6 +678,7 @@ module TestUnixWait =
                         Count = 2
                         Written = 1
                         Call = TcpSendCall.Write
+                        Deadline = SocketDeadline.Never
                     }
 
                 ParkedSyscall.SendFile
@@ -689,6 +690,7 @@ module TestUnixWait =
                         Asked = 2L
                         ToSend = 2
                         Sent = 1
+                        Deadline = SocketDeadline.Never
                     }
 
             ParkedSyscall.SigSuspend

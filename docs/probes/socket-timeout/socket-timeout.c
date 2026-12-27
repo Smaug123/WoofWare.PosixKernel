@@ -18,8 +18,12 @@
 //   T  whether the timeout bounds the call or each of its sleeps. T1: 250 ms,
 //      the peer empties the connection every 100 ms, eight times. T2: two
 //      receivers on one socket, 250 ms, and data for one of them at 150 ms
+//   P  a write of 100000 bytes into a full connection, with a timeout of
+//      300 ms, whose peer reads a few bytes at 150 ms: how long it took, and
+//      whether it had taken any
 //   M  the option changed under a sleeping receive: 600 ms to 100 ms at 50 ms,
-//      with and without another receiver taking data at 200 ms
+//      with and without another receiver taking data at 200 ms; and the same
+//      under a sleeping write, whose peer empties the connection at 200 ms
 //   S  a caught signal at 100 ms into a call with a timeout of 300 ms
 #define _GNU_SOURCE
 #include <errno.h>
@@ -400,17 +404,19 @@ static void section_l(void)
     int set = setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, junk, sizeof junk);
     int error = set == 0 ? 0 : errno;
     printf("L the last four bytes set to 01010101: %s\n", err_name(error));
-    for (int i = 0; i < 2; i++) {
-        must(setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv) == 0, "setsockopt");
+    for (int i = 0; i < 4; i++) {
+        int option = i < 2 ? SO_RCVTIMEO : SO_SNDTIMEO;
+        must(setsockopt(s, SOL_SOCKET, option, &tv, sizeof tv) == 0, "setsockopt");
         memset(room, 0xaa, sizeof room);
-        // With i == 1 the length cell is the first four bytes of the value.
+        // With i odd the length cell is the first four bytes of the value.
         socklen_t len = sizeof tv;
         unsigned char apart[sizeof len];
-        unsigned char *cell = i == 0 ? apart : room;
+        unsigned char *cell = i % 2 == 0 ? apart : room;
         memcpy(cell, &len, sizeof len);
-        int got = get_bytes(s, SO_RCVTIMEO, room, cell);
+        int got = get_bytes(s, option, room, cell);
         error = got == 0 ? 0 : errno;
-        printf("L get {3, 500000}, %s: %s ", i == 0 ? "apart" : "length cell on the value", err_name(error));
+        const char *name = err_name(error);
+        printf("L get %s {3, 500000}, %s: %s ", i < 2 ? "rcv" : "snd", i % 2 == 0 ? "apart" : "length cell on the value", name);
         hex(room, sizeof room);
         printf("\n");
     }
@@ -542,6 +548,28 @@ static void section_t(void)
     }
 }
 
+static void section_p(void)
+{
+    static const size_t reads[] = { 0, 1, 1000, 2047, 2048, 4096, 16384, 65536 };
+    struct worker w;
+    char row[96];
+    static char sink[65536];
+    for (size_t i = 0; i < sizeof reads / sizeof reads[0]; i++) {
+        int a, b;
+        tcp_pair(&a, &b);
+        fill(a);
+        set_timeout(a, SO_SNDTIMEO, 300);
+        start(&w, WRITE, a, 100000);
+        sleep_ms(150);
+        ssize_t got = reads[i] == 0 ? 0 : recv(b, sink, reads[i], MSG_DONTWAIT);
+        finish(&w, 1500);
+        snprintf(row, sizeof row, "P the peer reads %zd at 150 ms", got);
+        report(row, &w);
+        close(a);
+        close(b);
+    }
+}
+
 static void section_m(void)
 {
     struct worker w, v;
@@ -570,6 +598,23 @@ static void section_m(void)
             close(b);
         }
     }
+}
+
+static void section_m_send(void)
+{
+    struct worker w;
+    int a, b;
+    tcp_pair(&a, &b);
+    set_timeout(a, SO_SNDTIMEO, 600);
+    start(&w, WRITE, a, BIG);
+    sleep_ms(50);
+    set_timeout(a, SO_SNDTIMEO, 100);
+    sleep_ms(150);
+    drain(b);
+    finish(&w, 1500);
+    report("M write, room at 200", &w);
+    close(a);
+    close(b);
 }
 
 static void section_s(void)
@@ -619,7 +664,7 @@ static void section_s(void)
 
 int main(int argc, char **argv)
 {
-    const char *which = argc > 1 ? argv[1] : "OLIRWTMS";
+    const char *which = argc > 1 ? argv[1] : "OLIRWTPMS";
     signal(SIGPIPE, SIG_IGN);
     alarm(60);
     install(0);
@@ -636,7 +681,8 @@ int main(int argc, char **argv)
     if (strchr(which, 'R')) section_r();
     if (strchr(which, 'W')) section_w();
     if (strchr(which, 'T')) section_t();
-    if (strchr(which, 'M')) section_m();
+    if (strchr(which, 'P')) section_p();
+    if (strchr(which, 'M')) { section_m(); section_m_send(); }
     if (strchr(which, 'S')) section_s();
     return 0;
 }

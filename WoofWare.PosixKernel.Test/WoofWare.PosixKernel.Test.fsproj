@@ -51,7 +51,7 @@
     <Compile Include="HostFileSystemType.fs" />
     <Compile Include="HostStat.fs" />
     <Compile Include="ReuseAddress.fs" />
-    <Compile Include="ReceiveTimeout.fs" />
+    <Compile Include="SocketTimeouts.fs" />
     <Compile Include="PathText.fs" />
     <Compile Include="OpenFlagWords.fs" />
     <Compile Include="MaskHow.fs" />

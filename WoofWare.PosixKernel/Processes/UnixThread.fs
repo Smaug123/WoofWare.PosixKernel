@@ -357,6 +357,11 @@ type ParkedConnectionWrite<'Address> =
         Written : int
         /// Which call it is.
         Call : TcpSendCall
+        /// When the call stops waiting: from the socket's `SO_SNDTIMEO` as the
+        /// call was made, under Linux, and under Darwin as it last went to
+        /// sleep. The thread wakes then, and `UnixReadWrite.finishWrite` says
+        /// what the call answers.
+        Deadline : SocketDeadline
     }
 
 /// One thread's in-flight blocking `sendfile(2)` to a connected stream socket
@@ -385,6 +390,12 @@ type ParkedSendFile =
         /// How many of them, from the start, the connection has taken already:
         /// less than `ToSend`.
         Sent : int
+        /// When a Darwin call stops waiting, from the socket's `SO_SNDTIMEO` as
+        /// it last went to sleep. The thread wakes then, and
+        /// `UnixReadWrite.finishSendFile` says what the call answers. Always
+        /// `SocketDeadline.Never` under Linux, where a call that would sleep
+        /// under a timeout is refused.
+        Deadline : SocketDeadline
     }
 
 /// What an interrupted sleep reports of the time it had left: whether

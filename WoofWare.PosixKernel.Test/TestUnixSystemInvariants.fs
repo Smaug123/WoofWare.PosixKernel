@@ -648,6 +648,7 @@ module TestUnixSystemInvariants =
                     Count = 2
                     Written = 1
                     Call = TcpSendCall.Write
+                    Deadline = SocketDeadline.Never
                 }
         ]
 
