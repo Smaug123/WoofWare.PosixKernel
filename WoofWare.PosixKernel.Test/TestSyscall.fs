@@ -140,6 +140,7 @@ module TestSyscall =
             "UnixReadWrite.sendfile", "SendFile"
             "UnixReadWrite.readv", "ReadV"
             "UnixReadWrite.writev", "WriteV"
+            "UnixDescriptor.outOfBandMark", "OutOfBandMark"
             "UnixThreadLifecycle.spawn", "Spawn"
             "UnixThreadLifecycle.exitThread", "ExitThread"
             "UnixThreadLifecycle.exitGroup", "ExitGroup"
@@ -317,6 +318,7 @@ module TestSyscall =
             "SendFile"
             "ReadV"
             "WriteV"
+            "OutOfBandMark"
             "Spawn"
             "ExitThread"
             "ExitGroup"
@@ -392,7 +394,7 @@ module TestSyscall =
         let cases = caseOfFunction |> List.map snd
 
         cases |> List.distinct |> shouldEqual cases
-        List.length cases |> shouldEqual 124
+        List.length cases |> shouldEqual 125
         List.length reserved |> shouldEqual 8
 
         Set.intersect (Set.ofList cases) (Set.ofList reserved) |> shouldEqual Set.empty
@@ -400,7 +402,7 @@ module TestSyscall =
         Set.union (Set.ofList cases) (Set.ofList reserved)
         |> shouldEqual (Set.ofList syscallCaseNames)
 
-        List.length syscallCaseNames |> shouldEqual 132
+        List.length syscallCaseNames |> shouldEqual 133
 
     [<Test>]
     let ``SteppedCall's cases are Syscall's, in the same order`` () : unit =

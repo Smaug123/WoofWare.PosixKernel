@@ -510,8 +510,8 @@ type GetSockOptStores =
     // Measured on Linux 6.12.111, 6.17.13 and 6.18.5 and Darwin 27.2.0
     // (docs/probes/overlapping-output-order): Darwin stores the value first
     // for every option; Linux stores the value first for SO_REUSEADDR,
-    // SO_ERROR and SO_LINGER, and the length first for TCP_NODELAY and
-    // IPV6_V6ONLY.
+    // SO_ERROR and SO_LINGER, and the length first for TCP_NODELAY,
+    // TCP_FASTOPEN (docs/probes/socket-extras) and IPV6_V6ONLY.
     /// The kernel stores the value, then the length, so the length wins the
     /// bytes the two share.
     | ValueThenLength of copiedOut : ImmutableArray<byte>
@@ -2484,6 +2484,8 @@ module UnixSocket =
         | Domain
         /// Linux's `SO_PROTOCOL`.
         | Protocol
+        /// Linux's `TCP_FASTOPEN`, which `getsockopt(2)` alone models.
+        | FastOpen
 
     let private optionSize (option : ModelledOption) : int =
         match option with
@@ -2498,7 +2500,8 @@ module UnixSocket =
         | ModelledOption.Type
         | ModelledOption.AcceptsConnections
         | ModelledOption.Domain
-        | ModelledOption.Protocol -> optionIntSize
+        | ModelledOption.Protocol
+        | ModelledOption.FastOpen -> optionIntSize
 
     let private decodeOption
         (platform : SimulatedUnixPlatform)
@@ -2534,6 +2537,11 @@ module UnixSocket =
             && optionName = SimulatedUnixPlatform.noDelayOption platform
         then
             Some ModelledOption.NoDelay
+        elif
+            level = SimulatedUnixPlatform.tcpOptionLevel platform
+            && Some optionName = SimulatedUnixPlatform.fastOpenOption platform
+        then
+            Some ModelledOption.FastOpen
         elif
             level = SimulatedUnixPlatform.ipv6OptionLevel platform
             && optionName = SimulatedUnixPlatform.ipv6OnlyOption platform
@@ -2607,6 +2615,9 @@ module UnixSocket =
             match flavour with
             | SimulatedUnixFlavour.Linux -> None
             | SimulatedUnixFlavour.Darwin -> Some UnixError.ENOPROTOOPT
+        // Linux's, for `FastOpen`, are those of the level (measured,
+        // `docs/probes/socket-extras` section F).
+        | ModelledOption.FastOpen
         | ModelledOption.NoDelay ->
             match socket.Domain, socket.Kind, flavour with
             | (SocketDomain.Inet | SocketDomain.Inet6), SocketKind.Stream, _ -> None
@@ -2719,7 +2730,8 @@ module UnixSocket =
 
         match decodeOption platform level optionName with
         | None
-        | Some ModelledOption.Error -> Error (SocketOptionRefusal.UnmodelledOption (socketId, level, optionName))
+        | Some (ModelledOption.Error | ModelledOption.FastOpen) ->
+            Error (SocketOptionRefusal.UnmodelledOption (socketId, level, optionName))
         | Some (ModelledOption.Type | ModelledOption.AcceptsConnections | ModelledOption.Domain | ModelledOption.Protocol) ->
             Error (SocketOptionRefusal.SetOfFixedOption (socketId, level, optionName))
         | Some option ->
@@ -2861,7 +2873,8 @@ module UnixSocket =
                 | ModelledOption.Type
                 | ModelledOption.AcceptsConnections
                 | ModelledOption.Domain
-                | ModelledOption.Protocol ->
+                | ModelledOption.Protocol
+                | ModelledOption.FastOpen ->
                     failwith
                         $"UnixSocket.setsockopt: %A{option}, which nothing sets, passed the admission, which refuses it (this is a bug in this library)."
                 | ModelledOption.ReuseAddress ->
@@ -3282,6 +3295,12 @@ module UnixSocket =
                 | ModelledOption.AcceptsConnections -> ints [ flag (isListening socket) 1 ], system
                 | ModelledOption.Domain -> ints [ familyNumber platform socket ], system
                 | ModelledOption.Protocol -> ints [ protocolNumber socket ], system
+                // The length of a listener's queue of fast opens, which is 0
+                // until it is set (measured, `docs/probes/socket-extras` section
+                // F, in every state of a TCP socket, with
+                // `net.ipv4.tcp_fastopen` at its default of 1; a machine that
+                // sets 0x400 in it gives every listener one).
+                | ModelledOption.FastOpen -> ints [ 0 ], system
                 | ModelledOption.Error ->
                     match socket.Phase with
                     | SocketPhase.Connecting _ -> ReservedConnecting.fail "UnixSocket.getsockopt" socketId
@@ -3372,14 +3391,29 @@ module UnixSocket =
             // Linux's TCP and IPv6 layers store the length before they copy the
             // value; its socket layer, and Darwin everywhere, copy the value
             // first. Measured through overlapping buffers
-            // (docs/probes/overlapping-output-order), and through a null and an
+            // (docs/probes/overlapping-output-order, and docs/probes/socket-extras
+            // for TCP_FASTOPEN), and through a null and an
             // unmapped value buffer at lengths 1 to 16, where a value that
             // faults leaves the length stored.
             let lengthFirst =
-                match flavour, option with
-                | SimulatedUnixFlavour.Linux, (ModelledOption.NoDelay | ModelledOption.Ipv6Only) -> true
-                | SimulatedUnixFlavour.Linux, _
-                | SimulatedUnixFlavour.Darwin, _ -> false
+                match flavour with
+                | SimulatedUnixFlavour.Darwin -> false
+                | SimulatedUnixFlavour.Linux ->
+
+                match option with
+                | ModelledOption.NoDelay
+                | ModelledOption.FastOpen
+                | ModelledOption.Ipv6Only -> true
+                | ModelledOption.ReuseAddress
+                | ModelledOption.Error
+                | ModelledOption.Linger
+                | ModelledOption.LingerSeconds
+                | ModelledOption.ReceiveTimeout
+                | ModelledOption.SendTimeout
+                | ModelledOption.Type
+                | ModelledOption.AcceptsConnections
+                | ModelledOption.Domain
+                | ModelledOption.Protocol -> false
 
             let reported (copiedOut : ImmutableArray<byte>) : GetSockOptAnswer =
                 if lengthFirst then
@@ -3893,6 +3927,9 @@ module UnixSocket =
     ///   reports 1 and Darwin reports the option's own number, 4.
     /// - `TCP_NODELAY` is 0 when clear; when set, Linux reports 1 and Darwin 4,
     ///   its flag's bit.
+    /// - Linux's `TCP_FASTOPEN` is 0, since setting it is refused, and this
+    ///   machine's `net.ipv4.tcp_fastopen` is the default, 1, with which no
+    ///   listener takes fast opens unless asked to.
     /// - `IPV6_V6ONLY` is 0 or 1.
     /// - `SO_LINGER` is a `struct linger` whose `l_onoff` is 0 or 1 and whose
     ///   `l_linger` is the time in seconds on Linux, in hundredths of a second

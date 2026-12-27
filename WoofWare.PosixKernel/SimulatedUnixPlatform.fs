@@ -1826,6 +1826,14 @@ module SimulatedUnixPlatform =
     /// `TCP_NODELAY`, at `tcpOptionLevel`: 1 on both. Measured.
     let noDelayOption (_ : SimulatedUnixPlatform) : int = 1
 
+    /// Linux's `TCP_FASTOPEN`, at `tcpOptionLevel`: 23. Measured. Darwin has an
+    /// option of that name, whose value means something else, which this library
+    /// does not model.
+    let fastOpenOption (platform : SimulatedUnixPlatform) : int option =
+        match flavour platform with
+        | SimulatedUnixFlavour.Linux -> Some 23
+        | SimulatedUnixFlavour.Darwin -> None
+
     /// `IPPROTO_IPV6`, the `level` at which `setsockopt(2)` and `getsockopt(2)`
     /// name IPv6's options: 41 on both. Measured.
     let ipv6OptionLevel (_ : SimulatedUnixPlatform) : int = 41

@@ -186,6 +186,12 @@ module TestCallerChecks =
                     |> ignore<BytesAvailableAnswer * UnixSystem<int, string, unit>>
                 )
             running
+                "UnixDescriptor.outOfBandMark"
+                (fun caller system ->
+                    UnixDescriptor.outOfBandMark caller 0 (UserBuffer.Mapped ()) system
+                    |> ignore<OutOfBandMarkAnswer>
+                )
+            running
                 "UnixDescriptor.fileClone"
                 (fun caller system -> UnixDescriptor.fileClone caller 0 1 system |> ignore)
             running

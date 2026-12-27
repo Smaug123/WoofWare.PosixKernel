@@ -239,17 +239,22 @@ type internal ReceiveFlags =
         /// whatever the description says.
         DontWait : bool
         /// `MSG_TRUNC`: Linux returns a datagram's whole length, however
-        /// little of it the buffer takes. Only `recvfrom(2)` models it.
+        /// little of it the buffer takes. Only `recvfrom(2)` and `recvmsg(2)`
+        /// model it.
         Truncate : bool
+        /// Linux's `MSG_ERRQUEUE`: the call takes a message from the socket's
+        /// error queue. Only `recvmsg(2)` models it.
+        ErrorQueue : bool
     }
 
 [<RequireQualifiedAccess>]
 module internal ReceiveFlags =
-    /// The flags of `word`, in `flavour`'s numbering; or every flag in it this
-    /// kernel does not model for a receive. `MSG_NOSIGNAL` is taken and
-    /// changes nothing: measured on both (`tcp-recv-send.c` section N-recv),
-    /// a receive with it answers as one without.
-    let decode (flavour : SimulatedUnixFlavour) (word : int) : Result<ReceiveFlags, MessageFlag list> =
+    let private decodeAdmitting
+        (admitsErrorQueue : bool)
+        (flavour : SimulatedUnixFlavour)
+        (word : int)
+        : Result<ReceiveFlags, MessageFlag list>
+        =
         let flags = MessageFlag.decode flavour word
 
         let unmodelled =
@@ -260,6 +265,7 @@ module internal ReceiveFlags =
                 | MessageFlag.DontWait
                 | MessageFlag.Truncate
                 | MessageFlag.NoSignal -> false
+                | MessageFlag.ErrorQueue -> not admitsErrorQueue
                 | _ -> true
             )
 
@@ -269,9 +275,22 @@ module internal ReceiveFlags =
                     Peek = List.contains MessageFlag.Peek flags
                     DontWait = List.contains MessageFlag.DontWait flags
                     Truncate = List.contains MessageFlag.Truncate flags
+                    ErrorQueue = List.contains MessageFlag.ErrorQueue flags
                 }
         else
             Error unmodelled
+
+    /// The flags of `word`, in `flavour`'s numbering; or every flag in it this
+    /// kernel does not model for a `recv(2)` or `recvfrom(2)`, `MSG_ERRQUEUE`
+    /// among them. `MSG_NOSIGNAL` is taken and changes nothing: measured on both
+    /// (`tcp-recv-send.c` section N-recv), a receive with it answers as one
+    /// without.
+    let decode (flavour : SimulatedUnixFlavour) (word : int) : Result<ReceiveFlags, MessageFlag list> =
+        decodeAdmitting false flavour word
+
+    /// `decode`, for a `recvmsg(2)`, which models `MSG_ERRQUEUE` too.
+    let decodeMessage (flavour : SimulatedUnixFlavour) (word : int) : Result<ReceiveFlags, MessageFlag list> =
+        decodeAdmitting true flavour word
 
 /// The flags of a `send(2)` this kernel models.
 type internal SendFlags =

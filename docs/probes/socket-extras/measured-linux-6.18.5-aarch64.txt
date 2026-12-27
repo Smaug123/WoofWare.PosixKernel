@@ -1,0 +1,274 @@
+#	IPPROTO_TCP=0x6 TCP_FASTOPEN=0x17 MSG_DONTWAIT=0x40 MSG_ERRQUEUE=0x2000
+#	net.ipv4.tcp_fastopen=1
+A	tcp4 unbound	rv=0 - mark=0
+A	tcp4 unbound, to address 8	rv=-1 EFAULT
+F	tcp4 unbound	rv=0 - value=0 length=4
+Q	tcp4 unbound	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp4 unbound	SO_ERROR then: -
+A	tcp4 bound	rv=0 - mark=0
+A	tcp4 bound, to address 8	rv=-1 EFAULT
+F	tcp4 bound	rv=0 - value=0 length=4
+Q	tcp4 bound	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp4 bound	SO_ERROR then: -
+A	tcp4 listening	rv=0 - mark=0
+A	tcp4 listening, to address 8	rv=-1 EFAULT
+F	tcp4 listening	rv=0 - value=0 length=4
+Q	tcp4 listening	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp4 listening	SO_ERROR then: -
+A	tcp4 connected	rv=0 - mark=0
+A	tcp4 connected, to address 8	rv=-1 EFAULT
+F	tcp4 connected	rv=0 - value=0 length=4
+Q	tcp4 connected	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp4 connected	SO_ERROR then: -
+A	tcp4 accepted	rv=0 - mark=0
+A	tcp4 accepted, to address 8	rv=-1 EFAULT
+F	tcp4 accepted	rv=0 - value=0 length=4
+Q	tcp4 accepted	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp4 accepted	SO_ERROR then: -
+A	tcp4 data waiting	rv=0 - mark=0
+A	tcp4 data waiting, to address 8	rv=-1 EFAULT
+F	tcp4 data waiting	rv=0 - value=0 length=4
+Q	tcp4 data waiting	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp4 data waiting	SO_ERROR then: -
+A	tcp4 peer shut down writing	rv=0 - mark=0
+A	tcp4 peer shut down writing, to address 8	rv=-1 EFAULT
+F	tcp4 peer shut down writing	rv=0 - value=0 length=4
+Q	tcp4 peer shut down writing	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp4 peer shut down writing	SO_ERROR then: -
+A	tcp4 own write side shut down	rv=0 - mark=0
+A	tcp4 own write side shut down, to address 8	rv=-1 EFAULT
+F	tcp4 own write side shut down	rv=0 - value=0 length=4
+Q	tcp4 own write side shut down	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp4 own write side shut down	SO_ERROR then: -
+A	tcp4 both ends shut down	rv=0 - mark=0
+A	tcp4 both ends shut down, to address 8	rv=-1 EFAULT
+F	tcp4 both ends shut down	rv=0 - value=0 length=4
+Q	tcp4 both ends shut down	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp4 both ends shut down	SO_ERROR then: -
+A	tcp4 reset by peer	rv=0 - mark=0
+A	tcp4 reset by peer, to address 8	rv=-1 EFAULT
+F	tcp4 reset by peer	rv=0 - value=0 length=4
+Q	tcp4 reset by peer	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp4 reset by peer	SO_ERROR then: ECONNRESET
+A	tcp4 refused	rv=0 - mark=0
+A	tcp4 refused, to address 8	rv=-1 EFAULT
+F	tcp4 refused	rv=0 - value=0 length=4
+Q	tcp4 refused	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp4 refused	SO_ERROR then: -
+A	tcp6 unbound	rv=0 - mark=0
+A	tcp6 unbound, to address 8	rv=-1 EFAULT
+F	tcp6 unbound	rv=0 - value=0 length=4
+Q	tcp6 unbound	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp6 unbound	SO_ERROR then: -
+A	tcp6 bound	rv=0 - mark=0
+A	tcp6 bound, to address 8	rv=-1 EFAULT
+F	tcp6 bound	rv=0 - value=0 length=4
+Q	tcp6 bound	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp6 bound	SO_ERROR then: -
+A	tcp6 listening	rv=0 - mark=0
+A	tcp6 listening, to address 8	rv=-1 EFAULT
+F	tcp6 listening	rv=0 - value=0 length=4
+Q	tcp6 listening	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp6 listening	SO_ERROR then: -
+A	tcp6 connected	rv=0 - mark=0
+A	tcp6 connected, to address 8	rv=-1 EFAULT
+F	tcp6 connected	rv=0 - value=0 length=4
+Q	tcp6 connected	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp6 connected	SO_ERROR then: -
+A	tcp6 accepted	rv=0 - mark=0
+A	tcp6 accepted, to address 8	rv=-1 EFAULT
+F	tcp6 accepted	rv=0 - value=0 length=4
+Q	tcp6 accepted	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp6 accepted	SO_ERROR then: -
+A	tcp6 data waiting	rv=0 - mark=0
+A	tcp6 data waiting, to address 8	rv=-1 EFAULT
+F	tcp6 data waiting	rv=0 - value=0 length=4
+Q	tcp6 data waiting	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp6 data waiting	SO_ERROR then: -
+A	tcp6 peer shut down writing	rv=0 - mark=0
+A	tcp6 peer shut down writing, to address 8	rv=-1 EFAULT
+F	tcp6 peer shut down writing	rv=0 - value=0 length=4
+Q	tcp6 peer shut down writing	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp6 peer shut down writing	SO_ERROR then: -
+A	tcp6 own write side shut down	rv=0 - mark=0
+A	tcp6 own write side shut down, to address 8	rv=-1 EFAULT
+F	tcp6 own write side shut down	rv=0 - value=0 length=4
+Q	tcp6 own write side shut down	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp6 own write side shut down	SO_ERROR then: -
+A	tcp6 both ends shut down	rv=0 - mark=0
+A	tcp6 both ends shut down, to address 8	rv=-1 EFAULT
+F	tcp6 both ends shut down	rv=0 - value=0 length=4
+Q	tcp6 both ends shut down	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp6 both ends shut down	SO_ERROR then: -
+A	tcp6 reset by peer	rv=0 - mark=0
+A	tcp6 reset by peer, to address 8	rv=-1 EFAULT
+F	tcp6 reset by peer	rv=0 - value=0 length=4
+Q	tcp6 reset by peer	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp6 reset by peer	SO_ERROR then: ECONNRESET
+A	tcp6 refused	rv=0 - mark=0
+A	tcp6 refused, to address 8	rv=-1 EFAULT
+F	tcp6 refused	rv=0 - value=0 length=4
+Q	tcp6 refused	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	tcp6 refused	SO_ERROR then: -
+A	udp4 unbound	rv=-1 ENOTTY mark=0x55
+A	udp4 unbound, to address 8	rv=-1 EFAULT
+F	udp4 unbound	rv=-1 EOPNOTSUPP value=1 length=4
+Q	udp4 unbound	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	udp4 unbound	SO_ERROR then: -
+A	udp4 bound, a datagram waiting	rv=-1 ENOTTY mark=0x55
+A	udp4 bound, a datagram waiting, to address 8	rv=-1 EFAULT
+F	udp4 bound, a datagram waiting	rv=-1 EOPNOTSUPP value=1 length=4
+Q	udp4 bound, a datagram waiting	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	udp4 bound, a datagram waiting	SO_ERROR then: -
+A	udp4 connected	rv=-1 ENOTTY mark=0x55
+A	udp4 connected, to address 8	rv=-1 EFAULT
+F	udp4 connected	rv=-1 EOPNOTSUPP value=1 length=4
+Q	udp4 connected	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	udp4 connected	SO_ERROR then: -
+A	udp4 an error pending	rv=-1 ENOTTY mark=0x55
+A	udp4 an error pending, to address 8	rv=-1 EFAULT
+F	udp4 an error pending	rv=-1 EOPNOTSUPP value=1 length=4
+Q	udp4 an error pending	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	udp4 an error pending	SO_ERROR then: ECONNREFUSED
+A	udp6 unbound	rv=-1 ENOTTY mark=0x55
+A	udp6 unbound, to address 8	rv=-1 EFAULT
+F	udp6 unbound	rv=-1 ENOPROTOOPT value=1 length=4
+Q	udp6 unbound	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	udp6 unbound	SO_ERROR then: -
+A	udp6 bound, a datagram waiting	rv=-1 ENOTTY mark=0x55
+A	udp6 bound, a datagram waiting, to address 8	rv=-1 EFAULT
+F	udp6 bound, a datagram waiting	rv=-1 ENOPROTOOPT value=1 length=4
+Q	udp6 bound, a datagram waiting	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	udp6 bound, a datagram waiting	SO_ERROR then: -
+A	udp6 connected	rv=-1 ENOTTY mark=0x55
+A	udp6 connected, to address 8	rv=-1 EFAULT
+F	udp6 connected	rv=-1 ENOPROTOOPT value=1 length=4
+Q	udp6 connected	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	udp6 connected	SO_ERROR then: -
+A	udp6 an error pending	rv=-1 ENOTTY mark=0x55
+A	udp6 an error pending, to address 8	rv=-1 EFAULT
+F	udp6 an error pending	rv=-1 ENOPROTOOPT value=1 length=4
+Q	udp6 an error pending	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	udp6 an error pending	SO_ERROR then: ECONNREFUSED
+A	unix stream unconnected	rv=-1 ENOTTY mark=0x55
+A	unix stream unconnected, to address 8	rv=-1 EFAULT
+F	unix stream unconnected	rv=-1 EOPNOTSUPP value=1 length=4
+Q	unix stream unconnected	rv=-1 EINVAL namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	unix stream unconnected	SO_ERROR then: -
+A	unix datagram unconnected	rv=-1 ENOTTY mark=0x55
+A	unix datagram unconnected, to address 8	rv=-1 EFAULT
+F	unix datagram unconnected	rv=-1 EOPNOTSUPP value=1 length=4
+Q	unix datagram unconnected	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	unix datagram unconnected	SO_ERROR then: -
+A!	tcp4 unbound, 0 bytes there	rv=-1 EFAULT
+A!	tcp4 unbound, 3 bytes there	rv=-1 EFAULT
+A!	tcp4 unbound, 4 bytes there	rv=0 -
+A!	tcp4 unbound, 39 bytes there	rv=0 -
+A!	tcp4 unbound, 40 bytes there	rv=0 -
+A!	udp4 unbound, 0 bytes there	rv=-1 EFAULT
+A!	udp4 unbound, 3 bytes there	rv=-1 EFAULT
+A!	udp4 unbound, 4 bytes there	rv=-1 EFAULT
+A!	udp4 unbound, 39 bytes there	rv=-1 EFAULT
+A!	udp4 unbound, 40 bytes there	rv=-1 ENOTTY
+A	unix stream pair	rv=-1 ENOTTY mark=0x55
+A	unix stream pair, to address 8	rv=-1 EFAULT
+F	unix stream pair	rv=-1 EOPNOTSUPP value=1 length=4
+Q	unix stream pair	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	unix stream pair	SO_ERROR then: -
+A	unix datagram pair	rv=-1 ENOTTY mark=0x55
+A	unix datagram pair, to address 8	rv=-1 EFAULT
+F	unix datagram pair	rv=-1 EOPNOTSUPP value=1 length=4
+Q	unix datagram pair	rv=-1 EAGAIN namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	unix datagram pair	SO_ERROR then: -
+A	pipe read end	rv=-1 ENOTTY mark=0x55
+A	pipe read end, to address 8	rv=-1 ENOTTY
+F	pipe read end	rv=-1 ENOTSOCK value=1 length=4
+Q	pipe read end	rv=-1 ENOTSOCK namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	pipe read end	SO_ERROR then: ENOTSOCK
+A	pipe write end	rv=-1 ENOTTY mark=0x55
+A	pipe write end, to address 8	rv=-1 ENOTTY
+F	pipe write end	rv=-1 ENOTSOCK value=1 length=4
+Q	pipe write end	rv=-1 ENOTSOCK namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	pipe write end	SO_ERROR then: ENOTSOCK
+A	directory	rv=-1 ENOTTY mark=0x55
+A	directory, to address 8	rv=-1 ENOTTY
+F	directory	rv=-1 ENOTSOCK value=1 length=4
+Q	directory	rv=-1 ENOTSOCK namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	directory	SO_ERROR then: ENOTSOCK
+A	/dev/null	rv=-1 ENOTTY mark=0x55
+A	/dev/null, to address 8	rv=-1 ENOTTY
+F	/dev/null	rv=-1 ENOTSOCK value=1 length=4
+Q	/dev/null	rv=-1 ENOTSOCK namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	/dev/null	SO_ERROR then: ENOTSOCK
+A	/dev/urandom	rv=-1 EINVAL mark=0x55
+A	/dev/urandom, to address 8	rv=-1 EINVAL
+F	/dev/urandom	rv=-1 ENOTSOCK value=1 length=4
+Q	/dev/urandom	rv=-1 ENOTSOCK namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	/dev/urandom	SO_ERROR then: ENOTSOCK
+A	fifo	rv=-1 ENOTTY mark=0x55
+A	fifo, to address 8	rv=-1 ENOTTY
+F	fifo	rv=-1 ENOTSOCK value=1 length=4
+Q	fifo	rv=-1 ENOTSOCK namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	fifo	SO_ERROR then: ENOTSOCK
+A	epoll	rv=-1 EINVAL mark=0x55
+A	epoll, to address 8	rv=-1 EINVAL
+F	epoll	rv=-1 ENOTSOCK value=1 length=4
+Q	epoll	rv=-1 ENOTSOCK namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	epoll	SO_ERROR then: ENOTSOCK
+A	inotify	rv=-1 ENOTTY mark=0x55
+A	inotify, to address 8	rv=-1 ENOTTY
+F	inotify	rv=-1 ENOTSOCK value=1 length=4
+Q	inotify	rv=-1 ENOTSOCK namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	inotify	SO_ERROR then: ENOTSOCK
+Q!	udp, nothing wrong	rv=-1 EAGAIN
+Q!	udp, without MSG_DONTWAIT	rv=-1 EAGAIN
+Q!	udp, with MSG_PEEK	rv=-1 EAGAIN
+Q!	udp, with MSG_TRUNC	rv=-1 EAGAIN
+Q!	udp, with MSG_NOSIGNAL	rv=-1 EAGAIN
+Q!	udp, a null header	rv=-1 EFAULT
+Q!	udp, no iovecs	rv=-1 EAGAIN
+Q!	udp, iovecs at address 8	rv=-1 EFAULT
+Q!	udp, 1025 iovecs	rv=-1 EMSGSIZE
+Q!	udp, a buffer at address 8	rv=-1 EAGAIN
+Q!	udp, an iovec of length -1	rv=-1 EINVAL
+Q!	udp, a name of length -1	rv=-1 EINVAL
+Q!	udp, a name at address 8	rv=-1 EAGAIN
+Q!	tcp, nothing wrong	rv=-1 EAGAIN
+Q!	tcp, without MSG_DONTWAIT	rv=-1 EAGAIN
+Q!	tcp, with MSG_PEEK	rv=-1 EAGAIN
+Q!	tcp, with MSG_TRUNC	rv=-1 EAGAIN
+Q!	tcp, with MSG_NOSIGNAL	rv=-1 EAGAIN
+Q!	tcp, a null header	rv=-1 EFAULT
+Q!	tcp, no iovecs	rv=-1 EAGAIN
+Q!	tcp, iovecs at address 8	rv=-1 EFAULT
+Q!	tcp, 1025 iovecs	rv=-1 EMSGSIZE
+Q!	tcp, a buffer at address 8	rv=-1 EAGAIN
+Q!	tcp, an iovec of length -1	rv=-1 EINVAL
+Q!	tcp, a name of length -1	rv=-1 EINVAL
+Q!	tcp, a name at address 8	rv=-1 EAGAIN
+F!	length 0	rv=0 - cell=0 value=aaaaaaaaaaaaaaaa
+F!	length 0x1	rv=0 - cell=0x1 value=00aaaaaaaaaaaaaa
+F!	length 0x3	rv=0 - cell=0x3 value=000000aaaaaaaaaa
+F!	length 0x4	rv=0 - cell=0x4 value=00000000aaaaaaaa
+F!	length 0x5	rv=0 - cell=0x4 value=00000000aaaaaaaa
+F!	length 0x7fffffff	rv=0 - cell=0x4 value=00000000aaaaaaaa
+F!	length 0x80000000	rv=-1 EINVAL cell=0x80000000 value=aaaaaaaaaaaaaaaa
+F!	length 0xffffffff	rv=-1 EINVAL cell=0xffffffff value=aaaaaaaaaaaaaaaa
+F!	overlapped, 0x4	rv=0 - cell=0 value=00000000aaaaaaaa
+F!	value at address 8	rv=-1 EFAULT cell=0x4
+F!	cell at address 8	rv=-1 EFAULT value=0x55
+A	regular file	rv=-1 ENOTTY mark=0x55
+A	regular file, to address 8	rv=-1 ENOTTY
+F	regular file	rv=-1 ENOTSOCK value=1 length=4
+Q	regular file	rv=-1 ENOTSOCK namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	regular file	SO_ERROR then: ENOTSOCK
+A	O_PATH	rv=-1 EBADF mark=0x55
+A	O_PATH, to address 8	rv=-1 EBADF
+F	O_PATH	rv=-1 EBADF value=1 length=4
+Q	O_PATH	rv=-1 EBADF namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	O_PATH	SO_ERROR then: EBADF
+A	closed descriptor	rv=-1 EBADF mark=0x55
+A	closed descriptor, to address 8	rv=-1 EBADF
+F	closed descriptor	rv=-1 EBADF value=1 length=4
+Q	closed descriptor	rv=-1 EBADF namelen=128 controllen=144 flags=0x55 name untouched control untouched
+Q	closed descriptor	SO_ERROR then: EBADF

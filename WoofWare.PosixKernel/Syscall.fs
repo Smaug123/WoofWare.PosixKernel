@@ -794,6 +794,9 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
     /// `UnixReadWrite.writevWithBytes` of their bytes: of real storage, at least
     /// as many iovecs as the call copies, which is `count` where it copies any.
     | WriteV of fd : int * vectors : CopiedArgument<'Address, ImmutableArray<SentVector<'Address>>> * count : int
+    /// `ioctl(fd, SIOCATMARK, destination)`, as `UnixDescriptor.outOfBandMark`
+    /// makes it.
+    | OutOfBandMark of fd : int * destination : UserBuffer<'Address>
 
 /// What `UnixSystem.step` answers for a `Syscall.Nanosleep`: what
 /// `SteppedCall.Nanosleep` holds.
@@ -1205,6 +1208,8 @@ type SteppedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Hand
     /// `writev(2)`, and beside its fate the `Delivery` it made, as
     /// `SteppedCall.Write` holds one.
     | WriteV of fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address> * delivered : Delivery option
+    /// What `UnixDescriptor.outOfBandMark` answers.
+    | OutOfBandMark of answer : OutOfBandMarkAnswer
 
 [<RequireQualifiedAccess>]
 module SteppedCall =
@@ -1335,6 +1340,7 @@ module SteppedCall =
         | SteppedCall.PthreadKill fate -> ofFate fate
         | SteppedCall.PosixFAdvise _
         | SteppedCall.TerminalAttributes _
+        | SteppedCall.OutOfBandMark _
         | SteppedCall.FSync _
         | SteppedCall.GetEffectiveUserId _
         | SteppedCall.GetEffectiveGroupId _
