@@ -219,18 +219,17 @@ type SocketLinger =
         Hundredths : int64
     }
 
-/// How long a call that sleeps on a socket waits before it gives up: a
-/// socket's `SO_RCVTIMEO`.
+/// How long a call that sleeps on a socket waits: a socket's `SO_RCVTIMEO`.
 [<RequireQualifiedAccess>]
 type SocketTimeout =
     /// It waits for ever: what a socket starts with, and what setting `{0, 0}`
     /// says.
     | Unlimited
-    /// It gives up, with `EAGAIN`, after this many microseconds: more than 0,
-    /// and few enough to count in nanoseconds in an `int64`.
+    /// It stops waiting after this many microseconds: more than 0, and few
+    /// enough to count in nanoseconds in an `int64`.
     | After of microseconds : int64
 
-/// When a call asleep on a socket gives up.
+/// When a call asleep on a socket stops waiting, by the socket's timeout.
 [<RequireQualifiedAccess>]
 type SocketDeadline =
     /// Never: the socket had no timeout.

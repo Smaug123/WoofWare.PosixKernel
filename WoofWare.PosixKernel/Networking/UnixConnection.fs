@@ -2787,7 +2787,7 @@ module UnixConnection =
     /// finishes the call with `finishAccept` once the thread is woken (see
     /// "What every client does" in the README). Under Linux the listener's
     /// `SO_RCVTIMEO`, if it has one as the thread goes to sleep, bounds the
-    /// wait, and the call then fails with `EAGAIN`; a Darwin accept ignores it.
+    /// wait (see `finishAccept`); a Darwin accept ignores it.
     /// When several threads sleep on one listener, a connection wakes the one
     /// that went to sleep first (see `UnixWait.wake`). The kernel does not look
     /// at the destination before the thread sleeps.
@@ -3023,7 +3023,13 @@ module UnixConnection =
     /// (`AcceptOutcome.Interrupted`). The thread's return
     /// (`UnixSignal.onReturnToUser`) then says whether the call fails with
     /// `EINTR` or restarts. Either way the thread leaves the listener's queue
-    /// of accepting threads, and a new accept puts it at the back. Every
+    /// of accepting threads, and a new accept puts it at the back.
+    ///
+    /// When the queue is empty, no signal interrupts the call, and its deadline
+    /// (`ParkedAccept.Deadline`) has passed, the call fails with `EAGAIN`. A
+    /// call that sleeps again keeps its deadline. If a signal woke a call with a
+    /// timeout and has gone since, and the queue is empty, the call is refused:
+    /// what a real one then does is unmeasured. Every
     /// answer but `AcceptOutcome.WouldBlock`, `Interrupted` included, leaves
     /// the thread no longer asleep. On `WouldBlock`, which can happen when
     /// another thread took the connection first, the thread is asleep again,

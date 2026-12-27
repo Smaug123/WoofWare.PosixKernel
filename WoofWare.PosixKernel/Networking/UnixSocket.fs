@@ -3680,13 +3680,14 @@ module UnixSocket =
     ///
     /// `SO_RCVTIMEO` bounds each call that goes to sleep receiving from the
     /// socket, and on Linux in `accept`, from then on; one already asleep keeps
-    /// the timeout it has. The call fails with EAGAIN once the timeout has
-    /// passed: on Linux since the call was made, and on Darwin since it last
-    /// went to sleep, which a receive does again when another takes what woke
-    /// it, except that a Darwin receive is refused where its timeout and
-    /// something else had both come by the time `UnixWait.wake` woke it, since
-    /// Darwin answers the first of them. On Linux a signal ends such a call with EINTR even under a handler
-    /// installed with `SA_RESTART`.
+    /// the timeout it has. The timeout is counted on Linux from when the call was
+    /// made, and on Darwin from when it last went to sleep, which a receive does
+    /// again when another takes what woke it. Its passing wakes the thread, and
+    /// the call's finishing function says what the call then answers: EAGAIN if
+    /// nothing else has happened, and otherwise what `finishRead` and
+    /// `UnixConnection.finishAccept` say. On Linux a signal that interrupts a
+    /// call with a timeout ends it with EINTR even under a handler installed
+    /// with `SA_RESTART`.
     ///
     /// `TCP_NODELAY` has no observable effect, since a loopback transfer is
     /// delivered at once whatever its size. `SO_LINGER`'s effect on `close`

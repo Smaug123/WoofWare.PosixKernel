@@ -237,8 +237,9 @@ type ParkedAccept<'Address> =
         /// Whether the call's flags carried Linux's `SOCK_CLOEXEC`, so that the
         /// descriptor it makes has `FD_CLOEXEC`. Never under Darwin.
         NewSocketCloseOnExec : bool
-        /// When the call gives up and fails with `EAGAIN`, from the listener's
-        /// `SO_RCVTIMEO` as the call was made: never, for a Darwin accept.
+        /// When the call stops waiting, from the listener's `SO_RCVTIMEO` as the
+        /// call was made: never, for a Darwin accept. The thread wakes then, and
+        /// `UnixConnection.finishAccept` says what the call answers.
         Deadline : SocketDeadline
     }
 
@@ -325,9 +326,10 @@ type ParkedConnectionRead<'Address> =
         Call : TcpReceiveCall
         /// The rest of a `recvmsg`, and `None` for any other call.
         Message : ParkedReceiveMessage<'Address> option
-        /// When the call gives up and fails with `EAGAIN`: from the socket's
-        /// `SO_RCVTIMEO` as the call was made, under Linux, and under Darwin as
-        /// it last went to sleep.
+        /// When the call stops waiting: from the socket's `SO_RCVTIMEO` as the
+        /// call was made, under Linux, and under Darwin as it last went to
+        /// sleep. The thread wakes then, and `UnixReadWrite.finishRead` says what
+        /// the call answers.
         Deadline : SocketDeadline
     }
 
@@ -562,7 +564,7 @@ type ParkedDatagramReceive<'Address> =
             /// worth.
             Count : int
             Call : ParkedDatagramReceiveCall<'Address>
-            /// When the call gives up, as `ParkedConnectionRead.Deadline`.
+            /// When the call stops waiting, as `ParkedConnectionRead.Deadline`.
             Deadline : SocketDeadline
         }
 

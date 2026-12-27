@@ -4391,6 +4391,19 @@ module UnixReadWrite =
     /// receive on the socket, slept through has ended it with `EBADF`.
     /// `finishRecvFrom` finishes a `recvfrom`.
     ///
+    /// A receive on a socket that had an `SO_RCVTIMEO` has a deadline
+    /// (`ParkedConnectionRead.Deadline`), and answers `EAGAIN`, taking nothing,
+    /// if it finds that the deadline has ended it. Under Linux that is when the
+    /// deadline has passed by now and there is nothing to answer, whatever
+    /// signal is pending; and one that sleeps again keeps its deadline. Under
+    /// Darwin it is when its deadline alone woke it, whatever has come since;
+    /// one that something else woke is as one with no timeout, and if it sleeps
+    /// again has a new deadline from the option as it then is; and one that a
+    /// single wake found both its deadline and something else for is refused,
+    /// since Darwin answers whichever came first. If a signal woke a receive with
+    /// a timeout and has gone since, and there is nothing to answer, it is
+    /// refused: what a real one then does is unmeasured.
+    ///
     /// A read of an inotify instance answers, once the instance holds a
     /// record, as the same call made then would, the record beating a signal
     /// pending. With none, it answers `EAGAIN` if its description has become
@@ -9200,7 +9213,8 @@ module UnixReadWrite =
     /// receive slept through, or of one another receive on the socket slept
     /// through, has ended it with `EBADF`. A receive that finds nothing,
     /// another having taken what woke it, sleeps again, but one whose
-    /// description has become non-blocking meanwhile is refused.
+    /// description has become non-blocking meanwhile is refused. A deadline
+    /// ends one as `finishRead` says.
     ///
     /// Throws `InvalidOperationException` unless `caller` is a thread of one
     /// of the system's processes, parked in a `recvfrom` and woken.
@@ -10315,7 +10329,7 @@ module UnixReadWrite =
 
     /// Finish the `recvmsg` `caller` is asleep in, once `UnixWait.wake` has
     /// woken it. It wakes, sleeps again, and is interrupted or ended by a close
-    /// as a `recv` of the same socket is (`finishRead`), and answers as `recvmsg`
+    /// or its deadline as a `recv` of the same socket is (`finishRead`), and answers as `recvmsg`
     /// would with what it finds, into the iovecs, and by the header, that it held
     /// while it slept. A Linux call may stop for its name's length, as `recvmsg`
     /// does.
