@@ -683,8 +683,9 @@ module TestSockNameFaultLength =
         )
         |> Set.ofList
 
-    /// `SO_RCVTIMEO`, by the numbers `docs/probes/socket-timeout` recorded, whose
-    /// section L measured that a get stores the value first and then the length:
+    /// `SO_RCVTIMEO` and `SO_SNDTIMEO`, by the numbers
+    /// `docs/probes/socket-timeout` recorded, whose section L measured that a get
+    /// of either stores the value first and then the length:
     /// with the length cell on the value's first four bytes, those hold the
     /// length, 16, afterwards.
     let private measuredWithSocketTimeout (platform : SimulatedUnixPlatform) : Set<int * int> =
@@ -703,15 +704,24 @@ module TestSockNameFaultLength =
         let after (prefix : string) : string =
             lines
             |> List.filter (fun line -> line.StartsWith (prefix, StringComparison.Ordinal))
-            |> List.exactlyOne
+            |> List.head
             |> fun line -> line.Substring prefix.Length
 
-        let overlapped = after "L get {3, 500000}, length cell on the value: 0 "
-        overlapped.Substring (0, 8) |> shouldEqual "10000000"
+        for option in [ "rcv" ; "snd" ] do
+            let overlapped =
+                after $"L get %s{option} {{3, 500000}}, length cell on the value: 0 "
 
-        // `O SOL_SOCKET=0x.. SO_RCVTIMEO=0x.. ...`
-        match (after "O SOL_SOCKET=0x").Split " SO_RCVTIMEO=0x" with
-        | [| level ; rest |] -> Set.singleton (Convert.ToInt32 (level, 16), Convert.ToInt32 (rest.Split(' ').[0], 16))
+            overlapped.Substring (0, 8) |> shouldEqual "10000000"
+
+        // `O SOL_SOCKET=0x.. SO_RCVTIMEO=0x.. SO_SNDTIMEO=0x.. ...`
+        match (after "O ").Split ' ' |> Array.map (fun field -> field.Split '=') with
+        | fields when fields.Length > 2 ->
+            let number (index : int) (name : string) : int =
+                fields.[index].[0] |> shouldEqual name
+                Convert.ToInt32 (fields.[index].[1], 16)
+
+            let level = number 0 "SOL_SOCKET"
+            Set.ofList [ level, number 1 "SO_RCVTIMEO" ; level, number 2 "SO_SNDTIMEO" ]
         | other -> failwith $"not the probe's header: %A{other}"
 
     /// The options the model answers a getsockopt of are exactly the ones each

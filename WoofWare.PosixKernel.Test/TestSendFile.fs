@@ -832,25 +832,31 @@ module TestSendFile =
 
     /// The sendfile rows of `docs/probes/first-wake`: two of the things that end a
     /// call's sleep reach it, the first waking it, before it is finished.
-    [<TestCase "linux">]
-    [<TestCase "darwin">]
-    let ``a call two events reach answers as measured`` (platform : string) : unit =
+    ///
+    /// The timed rows, of a socket with an `SO_SNDTIMEO`, are Darwin's: a Linux
+    /// call that would sleep there is refused.
+    [<TestCase("linux", "sendfile")>]
+    [<TestCase("darwin", "sendfile")>]
+    [<TestCase("darwin", "timed")>]
+    let ``a call two events reach answers as measured`` (platform : string, run : string) : unit =
+        let timed = run = "timed"
+
         let summaries =
             use stream =
                 Assembly.GetExecutingAssembly().GetManifestResourceStream
-                    $"WoofWare.PosixKernel.Test.first-wake-sendfile.%s{platform}.txt"
+                    $"WoofWare.PosixKernel.Test.first-wake-%s{run}.%s{platform}.txt"
 
             use reader = new StreamReader (stream)
 
             reader.ReadToEnd().Split ('\n', StringSplitOptions.RemoveEmptyEntries)
             |> Array.toList
-            |> List.filter (fun line -> line.Contains " summary ")
+            |> List.filter (fun line -> line.Contains " summary " && line.Contains " call=sendfile")
 
-        summaries.Length |> shouldEqual 12
+        summaries.Length |> shouldEqual (if timed then 8 else 12)
 
         for line in summaries do
             let fields = line.Split ' '
-            let whole = fields.[1] = "call=sendfile"
+            let whole = fields.[1] <> "call=sendfile-part"
 
             let events = fields.[3].Substring("order=".Length).Split ',' |> Array.toList
 
@@ -866,6 +872,12 @@ module TestSendFile =
             let input, system = opened "large" 0 system
             let system = if whole then snd (filled out system) else system
             let count = if whole then 1000L else asleepCount
+
+            let system =
+                if timed then
+                    SocketTimeouts.setSend 150 out system
+                else
+                    system
 
             let system =
                 match send 1 out input 0L count system with
@@ -885,6 +897,7 @@ module TestSendFile =
                     | "signal" -> signalled 1 system
                     | "close" -> KeventWorld.close peer system
                     | "shut" -> shutWrite out system
+                    | "deadline" -> UnixSystem.advanceClock 150_000_000L system
                     | other -> failwith $"no event %s{other}"
                     |> UnixWait.wake
                     |> snd
@@ -916,6 +929,46 @@ module TestSendFile =
 
             (line, $"%s{errno},%s{relation}%s{mark},%s{pendingError out system}")
             |> shouldEqual (line, measured)
+
+    /// Linux gives each piece of the file a timeout of its own
+    /// (`docs/probes/socket-timeout`, sections W and T), which is not modelled:
+    /// a call that would sleep is refused, whenever the option was set, and one
+    /// that need not is answered.
+    [<Test>]
+    let ``a Linux call that would sleep under a timeout is refused`` () : unit =
+        let out, peer, system = pair (systemOn "linux" false)
+        let input, system = opened "large" 0 system
+        let timed = SocketTimeouts.setSend 1000 out system
+
+        match send 1 out input 0L 1000L timed with
+        | SendFileOutcome.Returns (SendFileAnswer.Completed 1000L), _ -> ()
+        | other, _ -> failwith $"%A{other}"
+
+        let asleep =
+            let full = snd (filled out system)
+
+            match trySend 1 out input 0L asleepCount (SocketTimeouts.setSend 1000 out full) with
+            | Error (SendFileRefusal.LinuxSendTimeout _) -> ()
+            | other -> failwith $"%A{other}"
+
+            match send 1 out input 0L 1000L full with
+            | SendFileOutcome.WouldBlock _, system -> system
+            | other, _ -> failwith $"%A{other}"
+
+        // Set under a sleep, the option leaves the piece asleep as it was.
+        let woken =
+            asleep
+            |> SocketTimeouts.setSend 1000 out
+            |> drained peer
+            |> snd
+            |> Lone.waking [ 1 ]
+
+        match
+            UnixReadWrite.tryFinishSendFile (Callers.thread 1 woken) woken
+            |> Result.map carriesOn
+        with
+        | Ok (SendFileOutcome.Returns (SendFileAnswer.Completed 1000L), _) -> ()
+        | other -> failwith $"%A{other}"
 
     /// The F rows after the sockets are full: what a non-blocking call answers
     /// then, whatever it asks for, and once the send side is shut too.

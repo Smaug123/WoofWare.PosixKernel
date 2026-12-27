@@ -219,7 +219,8 @@ type SocketLinger =
         Hundredths : int64
     }
 
-/// How long a call that sleeps on a socket waits: a socket's `SO_RCVTIMEO`.
+/// How long a call that sleeps on a socket waits: a socket's `SO_RCVTIMEO` or
+/// `SO_SNDTIMEO`.
 [<RequireQualifiedAccess>]
 type SocketTimeout =
     /// It waits for ever: what a socket starts with, and what setting `{0, 0}`
@@ -286,6 +287,9 @@ type SocketOptions =
         /// `SO_RCVTIMEO`, which bounds a receive that sleeps on the socket, and
         /// a Linux accept. A Darwin accept ignores it.
         ReceiveTimeout : SocketTimeout
+        /// `SO_SNDTIMEO`, which bounds a write, a send or a Darwin `sendfile`
+        /// that sleeps on the socket.
+        SendTimeout : SocketTimeout
     }
 
 [<RequireQualifiedAccess>]
@@ -302,6 +306,7 @@ module internal SocketOptions =
                     Hundredths = 0L
                 }
             ReceiveTimeout = SocketTimeout.Unlimited
+            SendTimeout = SocketTimeout.Unlimited
         }
 
 /// A completed connection waiting in a listener's accept queue, with the options

@@ -20,8 +20,9 @@ open WoofWare.PosixKernel
 /// the other still waits behind it. Every held row is replayed here as a
 /// client makes it: each event a step, `UnixWait.wake` after each, and then
 /// the woken calls finished, the first sleeper's before the other's. So is
-/// every row the probe measured, on Linux 6.18.5 and Darwin 27.3.0, of an accept
-/// or a read of a socket with an `SO_RCVTIMEO`.
+/// every row the probe measured, on Linux 6.18.5 and Darwin 27.3.0, of an
+/// accept, a read or a write through a socket with a timeout; `TestSendFile`
+/// replays the `sendfile`'s.
 [<TestFixture>]
 [<Parallelizable(ParallelScope.All)>]
 module TestFirstWake =
@@ -42,6 +43,8 @@ module TestFirstWake =
         | Deadline
         | Drain
         | Close
+        /// The peer reads only until the sleeper is woken.
+        | Some
 
     type private Row =
         {
@@ -64,6 +67,7 @@ module TestFirstWake =
         | "deadline" -> Event.Deadline
         | "drain" -> Event.Drain
         | "close" -> Event.Close
+        | "some" -> Event.Some
         | other -> failwith $"no event %s{other}"
 
     let private summaryPattern : Regex =
@@ -73,8 +77,7 @@ module TestFirstWake =
     let private answerPattern : Regex = Regex @"\[([^\]]+)\]x\d+"
 
     /// The summary of each row of `flavour`'s committed output of the run
-    /// named `run`, but for the rows of a timed write, whose `SO_SNDTIMEO`
-    /// this library does not model.
+    /// named `run`, but for the rows of a `sendfile`.
     let private rows (run : string) (flavour : SimulatedUnixFlavour) : Row list =
         let name =
             match flavour with
@@ -89,7 +92,7 @@ module TestFirstWake =
         use reader = new System.IO.StreamReader (stream)
 
         reader.ReadToEnd().Split '\n'
-        |> Array.filter (fun line -> line.Contains " summary " && not (line.Contains " call=tcp-write-timed "))
+        |> Array.filter (fun line -> line.Contains " summary " && not (line.Contains " call=sendfile-timed "))
         |> Array.map (fun line ->
             let m = summaryPattern.Match line
 
@@ -99,6 +102,14 @@ module TestFirstWake =
             let answers (group : int) : string list =
                 answerPattern.Matches m.Groups.[group].Value
                 |> Seq.map (fun answer -> answer.Groups.[1].Value)
+                // A write that sent queued bytes as it returned (`pushed`) had a
+                // peer with room for them, which this library's connection never
+                // leaves waiting: it delivers what the peer has room for at once.
+                |> Seq.filter (fun answer -> not (answer.Contains ",pushed"))
+                // Whether bytes were left in the connection as the sleeper was let
+                // go depends on how a real receiver's buffer grows.
+                |> Seq.map (fun answer -> Regex.Replace (answer, @",left=\d", ""))
+                |> Seq.distinct
                 |> List.ofSeq
 
             // Every held trial of a row answered alike; a row in which none
@@ -251,6 +262,11 @@ module TestFirstWake =
             Close : UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>
             Drain : UnixSystem<int, string, unit> -> UnixSystem<int, string, unit>
             Finish : int -> UnixSystem<int, string, unit> -> Finished
+            /// The peer's end, for a call the event `Event.Some` reaches.
+            Peer : int option
+            /// The descriptor of a write whose row goes on with what its return
+            /// did to the connection.
+            Watched : int option
         }
 
     let private interrupted (thread : int) (system : UnixSystem<int, string, unit>) : Finished =
@@ -271,8 +287,8 @@ module TestFirstWake =
 
     /// The machine of `flavour` with thread 1, and for two sleepers then
     /// thread 2, asleep in `call`, a `poll`, `epoll_wait` or `kevent` with a
-    /// timeout of 100 ms where `timed`, or an accept or a read named as `-timed`,
-    /// whose socket has an `SO_RCVTIMEO` of 100 ms; SIGUSR1 caught by a handler installed
+    /// timeout of 100 ms where `timed`, or an accept, a read or a write named as
+    /// `-timed`, whose socket has a timeout of 100 ms; SIGUSR1 caught by a handler installed
     /// without `SA_RESTART`, and SIGPIPE ignored.
     let private world (flavour : SimulatedUnixFlavour) (call : string) (sleepers : int) (timed : bool) : World =
         let milliseconds = if timed then 100 else -1
@@ -298,7 +314,7 @@ module TestFirstWake =
 
             let system =
                 if call = "accept-timed" then
-                    ReceiveTimeout.set 100 listener system
+                    SocketTimeouts.setReceive 100 listener system
                 else
                     system
 
@@ -323,6 +339,8 @@ module TestFirstWake =
                 Own = fun system -> KeventWorld.client port system |> snd
                 Close = none
                 Drain = none
+                Peer = None
+                Watched = None
                 Finish =
                     fun thread system ->
                         match UnixConnection.tryFinishAccept (Callers.thread thread system) system with
@@ -369,6 +387,8 @@ module TestFirstWake =
                         | other -> failwith $"the holder's unlock: %A{other}"
                 Close = none
                 Drain = none
+                Peer = None
+                Watched = None
                 Finish =
                     fun thread system ->
                         match UnixDescriptor.tryFlockAcquire (Callers.thread thread system) system with
@@ -391,7 +411,7 @@ module TestFirstWake =
 
             let system =
                 if call.EndsWith ("-timed", System.StringComparison.Ordinal) then
-                    ReceiveTimeout.set 100 fd system
+                    SocketTimeouts.setReceive 100 fd system
                 else
                     system
 
@@ -411,6 +431,8 @@ module TestFirstWake =
                             | Ok (ShutdownAnswer.Shut, system) -> system
                             | other -> failwith $"shutdown: %A{other}"
                 Drain = none
+                Peer = None
+                Watched = None
                 Finish =
                     fun thread system ->
                         match UnixReadWrite.tryFinishRead (Callers.thread thread system) system with
@@ -423,7 +445,9 @@ module TestFirstWake =
                         | Error refusal -> Refused $"%A{refusal}"
             }
         | "write"
-        | "tcp-write" ->
+        | "tcp-write"
+        | "tcp-write-timed"
+        | "tcp-write-part-timed" ->
             let fd, far, system =
                 if call = "write" then
                     let r, w, system = pipe system
@@ -431,8 +455,21 @@ module TestFirstWake =
                 else
                     tcpPair system
 
-            let system = fill fd system
-            let count = if call = "write" then 1 else 1000
+            let timedWrite = call.EndsWith ("-timed", System.StringComparison.Ordinal)
+            let part = call = "tcp-write-part-timed"
+            let system = if part then system else fill fd system
+
+            let system =
+                if timedWrite then
+                    SocketTimeouts.setSend 100 fd system
+                else
+                    system
+
+            let count =
+                match call with
+                | "write" -> 1
+                | "tcp-write-part-timed" -> 32 * 1024 * 1024
+                | _ -> 1000
 
             let park (thread : int) (system : UnixSystem<int, string, unit>) =
                 match
@@ -451,8 +488,20 @@ module TestFirstWake =
                 Own = drain far
                 Close = KeventWorld.close far
                 Drain = none
+                Peer = Some far
+                Watched =
+                    if timedWrite && flavour = SimulatedUnixFlavour.Linux then
+                        Some fd
+                    else
+                        None
                 Finish =
                     fun thread system ->
+                        // What the sleeper has taken so far.
+                        let taken =
+                            match Lone.parkedIn thread system with
+                            | Some (ParkedSyscall.ConnectionWrite parked) -> parked.Written
+                            | _ -> 0
+
                         match
                             WriteOutcomes.finishWrite
                                 thread
@@ -461,7 +510,14 @@ module TestFirstWake =
                         with
                         | Ok (WriteStep.Returns (WriteAnswer.Completed n, system))
                         | Ok (WriteStep.ReturnsRaising (WriteAnswer.Completed n, _, system)) ->
-                            Answered ($"%d{n}", system)
+                            let answer =
+                                if not part then $"%d{n}"
+                                elif n = int64 count then "all"
+                                elif n = int64 taken then "same"
+                                elif n > int64 taken then "more"
+                                else "fewer"
+
+                            Answered (answer, system)
                         | Ok (WriteStep.Returns (WriteAnswer.Failed error, system))
                         | Ok (WriteStep.ReturnsRaising (WriteAnswer.Failed error, _, system)) ->
                             Answered (errnoName error, system)
@@ -497,6 +553,8 @@ module TestFirstWake =
                 Own = writeOne w
                 Close = none
                 Drain = none
+                Peer = None
+                Watched = None
                 Finish =
                     fun thread system ->
                         match UnixPoll.tryFinishPoll (Callers.thread thread system) system with
@@ -552,6 +610,8 @@ module TestFirstWake =
                     Own = writeOne server
                     Close = none
                     Drain = none
+                    Peer = None
+                    Watched = None
                     Finish =
                         fun thread system ->
                             match UnixPoll.tryFinishEpollWait (Callers.thread thread system) system with
@@ -597,6 +657,8 @@ module TestFirstWake =
                     Own = writeOne server
                     Close = none
                     Drain = KeventWorld.close kq
+                    Peer = None
+                    Watched = None
                     Finish =
                         fun thread system ->
                             match UnixKqueue.tryFinishKevent (Callers.thread thread system) system with
@@ -608,6 +670,51 @@ module TestFirstWake =
                             | other -> failwith $"finishing the kevent: %A{other}"
                 }
         | _ -> notOn flavour call
+
+    /// An epoll instance watching `fd` for an edge-triggered `EPOLLOUT`, emptied
+    /// of what it reported at once.
+    let private watching (fd : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
+        let epoll, system =
+            match UnixPoll.tryEpollCreate1 (leader system) 0 system with
+            | Ok (DescriptorAnswer.Returned epoll, system) -> epoll, system
+            | other -> failwith $"epoll_create1: %A{other}"
+
+        match
+            UnixPoll.tryEpollCtl
+                (leader system)
+                epoll
+                1
+                fd
+                (EpollEventArgument.Readable (EpollEvents.Out ||| EpollEvents.EdgeTriggered, 7UL))
+                system
+        with
+        | Ok (EpollCtlAnswer.Changed, system) -> epoll, system
+        | other -> failwith $"epoll_ctl: %A{other}"
+
+    /// How many events a watch has by now, taking them.
+    let private events (epoll : int) (system : UnixSystem<int, string, unit>) : int * UnixSystem<int, string, unit> =
+        match UnixPoll.tryEpollWait (leader system) epoll 8 (UserBuffer.Mapped ()) 0 system with
+        | Ok (EpollWaitOutcome.Answered events, system) -> List.length events, system
+        | other -> failwith $"epoll_wait: %A{other}"
+
+    /// How many bytes the connected socket `fd` has sent that its peer has not
+    /// acknowledged.
+    let private queuedToSend (fd : int) (system : UnixSystem<int, string, unit>) : int =
+        match FileDescriptorRegistry.tryFindTarget fd (Lone.fileDescriptors system) with
+        | Some (OpenFileTarget.Socket socket) ->
+            let machine = Kernel.machine system
+
+            match SocketPhase.connectionEnd (UnixMachineState.socket socket machine).Phase with
+            | Some (connection, connectionEnd) ->
+                let peer =
+                    match connectionEnd with
+                    | ConnectionEnd.Client -> ConnectionEnd.Server
+                    | ConnectionEnd.Server -> ConnectionEnd.Client
+
+                (TcpTransfer.towards peer (UnixMachineState.connection connection machine).Transfer).Sending
+                |> ByteQueue.length
+            | None -> failwith $"fd %d{fd} is not connected"
+        | other -> failwith $"fd %d{fd} names %A{other}"
 
     let private isWoken (thread : int) (system : UnixSystem<int, string, unit>) : bool =
         match Lone.parkOf thread system with
@@ -643,6 +750,19 @@ module TestFirstWake =
 
         let apply (event : Event) (system : UnixSystem<int, string, unit>) : UnixSystem<int, string, unit> =
             match event with
+            | Event.Some ->
+                let peer = w.Peer |> Option.defaultWith (fun () -> failwith "the call has no peer")
+
+                let rec go (system : UnixSystem<int, string, unit>) =
+                    if isWoken front (wake system) then
+                        system
+                    else
+
+                    match UnixReadWrite.tryRead (leader system) peer (UserBuffer.Mapped ()) 65536UL system with
+                    | Ok (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) when bytes.Length > 0 -> go system
+                    | other -> failwith $"reading some: %A{other}"
+
+                go system
             | Event.Own -> w.Own system
             | Event.Close -> w.Close system
             | Event.Drain -> w.Drain system
@@ -656,7 +776,22 @@ module TestFirstWake =
                 | None when ignoresDeadline -> UnixSystem.advanceClock 100_000_000L system
                 | None -> failwith "the call waits for no deadline"
 
-        let system = w.System |> apply row.First |> wake
+        // The probe asks what a write's return does to a connection, but not of
+        // one its peer has reset.
+        let watched =
+            match row.First, row.Second with
+            | Event.Close, _
+            | _, Event.Close -> None
+            | _ -> w.Watched
+
+        let watch, asleep =
+            match watched with
+            | Some fd ->
+                let watch, system = watching fd w.System
+                Some watch, snd (events watch system)
+            | None -> None, w.System
+
+        let system = asleep |> apply row.First |> wake
 
         if isWoken front system = (ignoresDeadline && row.First = Event.Deadline) then
             failwith $"the first event woke the sleeper where it should not, or did not where it should: %s{row.Line}"
@@ -670,10 +805,45 @@ module TestFirstWake =
             | Asleep _ -> "asleep"
             | Refused why -> $"refused: %s{why}"
 
+        let system =
+            match watch with
+            | Some watch -> snd (events watch system)
+            | None -> system
+
         let frontFinished = w.Finish front system
 
+        // Whether the write's return raised an event, and whether it left the
+        // socket marked out of space: if so, its bytes being acknowledged, or
+        // those of a byte sent since if none were queued, raise another. No
+        // watch is added and no send meets a full buffer, either of which would
+        // mark the socket.
+        let afterwards =
+            match watched, watch, frontFinished with
+            | Some fd, Some watch, Answered (_, system) ->
+                let raised, system = events watch system
+
+                let system =
+                    if queuedToSend fd system > 0 then
+                        system
+                    else
+
+                    match
+                        WriteOutcomes.admitThenWrite
+                            0
+                            fd
+                            (UserBuffer.Mapped ())
+                            (ImmutableArray.Create<byte> [| 7uy |])
+                            (nonBlocking fd true system)
+                    with
+                    | Ok (WriteStep.Returns (_, system)) -> system
+                    | other -> failwith $"sending a byte: %A{other}"
+
+                let edge, _ = events watch (w.Own system)
+                $",raised=%d{raised},edge=%d{edge}"
+            | _ -> ""
+
         match other, otherWoken, frontFinished with
-        | None, _, finished -> $"front=%s{describe finished}"
+        | None, _, finished -> $"front=%s{describe finished}%s{afterwards}"
         | Some other, Some otherWoken, (Answered (_, system) | Asleep system) ->
             // The other sleeper, finished once the first has: woken by now, or
             // asleep, it may be woken by what the first left.
@@ -742,9 +912,16 @@ module TestFirstWake =
         replaysAll rows
 
     [<TestCaseSource(nameof flavours)>]
-    let ``every row of a receive or accept with a timeout replays`` (flavour : SimulatedUnixFlavour) : unit =
+    let ``every row of a call with a socket timeout replays`` (flavour : SimulatedUnixFlavour) : unit =
         let rows = rows "first-wake-timed" flavour
-        rows.Length |> shouldEqual 18
+
+        rows.Length
+        |> shouldEqual (
+            match flavour with
+            | SimulatedUnixFlavour.Linux -> 34
+            | SimulatedUnixFlavour.Darwin -> 26
+        )
+
         replaysAll rows
 
     /// A Darwin `flock` woken by the unlock and signalled before it is

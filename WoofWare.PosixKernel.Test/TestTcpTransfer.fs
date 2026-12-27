@@ -21,6 +21,9 @@ type internal TcpTransferOp =
     /// A Linux `tcp_poll` of the end's socket, which may mark its send buffer
     /// out of space.
     | Poll of ConnectionEnd
+    /// A write that slept gives up at its `SO_SNDTIMEO`, having taken some of
+    /// its bytes if `tookSome`.
+    | TimeOut of writer : ConnectionEnd * tookSome : bool
 
 /// What one call answered, in a form both the library and the reference give.
 [<RequireQualifiedAccess>]
@@ -35,6 +38,7 @@ type internal TcpTransferSeen =
     | Closed
     | ShutdownAnswered of TcpShutdownAnswer
     | Polled
+    | TimedOut
     /// The kernel refuses the call: what a real kernel does next waits on a
     /// timer.
     | Refused
@@ -153,11 +157,17 @@ module internal TcpTransferReference =
         else
             TcpError.ConnectionReset
 
-    let private linuxWritable (f : Flow) : bool =
+    let linuxWritable (f : Flow) : bool =
         let q = List.length f.InFlight
         // The queue is at most two thirds of the buffer, in the kernel's
         // integer arithmetic.
         f.SendCap - q >= q / 2
+
+    /// Whether bytes leaving a send buffer marked out of space raise the edge
+    /// its writer waits for: only if they leave it room, which a full buffer of
+    /// one byte does not have though it counts as writable.
+    let private raisesEdge (f : Flow) : bool =
+        linuxWritable f && List.length f.InFlight < f.SendCap
 
     /// How much of `count` bytes a write takes when `free` bytes are free.
     let private accepts (m : Model) (count : int) (free : int) : int option =
@@ -381,12 +391,49 @@ module internal TcpTransferReference =
 
                     let moved, resetWakes, _, m = topUp p m
 
+                    // A socket marked out of space hears of the first bytes
+                    // acknowledged that leave it room, which may be these.
+                    let edge = m.Linux && moved > 0 && m.Ends.[w].Armed && raisesEdge m.Flows.[p]
+
+                    let m =
+                        if edge then
+                            setEnd
+                                w
+                                { m.Ends.[w] with
+                                    Armed = false
+                                }
+                                m
+                        else
+                            m
+
                     let wakes =
-                        if moved = 0 then []
-                        elif m.Linux then [ TcpWake.DataArrived p ]
-                        else [ TcpWake.DataArrived p ; TcpWake.SendSpace w ]
+                        [
+                            if moved > 0 then
+                                TcpWake.DataArrived p
+
+                                if edge || not m.Linux then
+                                    TcpWake.SendSpace w
+                        ]
 
                     TcpTransferSeen.Wrote n, wakes @ resetWakes, m
+
+    /// A sleeping write by `w`, which no reset and no shutdown has ended, gives
+    /// up at its timeout.
+    let timeOut (w : ConnectionEnd) (tookSome : bool) (m : Model) : TcpWake list * Model =
+        let setArmed (armed : bool) =
+            setEnd
+                w
+                { m.Ends.[w] with
+                    Armed = armed
+                }
+                m
+
+        if not m.Linux then
+            [], m
+        elif tookSome || not m.Flows.[other w].InFlight.IsEmpty then
+            [], setArmed true
+        else
+            [ TcpWake.SendSpace w ], setArmed false
 
     /// A read by `r` of up to `count` bytes, by `call`.
     let read
@@ -428,7 +475,7 @@ module internal TcpTransferReference =
                         [], m
                     elif not m.Linux then
                         (if moved > 0 then [ TcpWake.SendSpace s ] else []), m
-                    elif sender.Armed && linuxWritable m.Flows.[r] then
+                    elif moved > 0 && sender.Armed && raisesEdge m.Flows.[r] then
                         [ TcpWake.SendSpace s ],
                         setEnd
                             s
@@ -917,6 +964,9 @@ module TestTcpTransfer =
             | Ok (answer, wakes, transfer) -> TcpTransferSeen.ShutdownAnswered answer, wakes, transfer
             | Error _ -> TcpTransferSeen.Refused, [], transfer
         | TcpTransferOp.Poll e -> TcpTransferSeen.Polled, [], TcpTransfer.polled e transfer
+        | TcpTransferOp.TimeOut (writer, tookSome) ->
+            let wakes, transfer = TcpTransfer.writeTimedOut writer tookSome transfer
+            TcpTransferSeen.TimedOut, wakes, transfer
 
     /// The same call on the reference.
     let private applyReference
@@ -948,6 +998,9 @@ module TestTcpTransfer =
             | Some (answer, wakes, model) -> TcpTransferSeen.ShutdownAnswered answer, wakes, model
             | None -> TcpTransferSeen.Refused, [], model
         | TcpTransferOp.Poll e -> TcpTransferSeen.Polled, [], TcpTransferReference.poll e model
+        | TcpTransferOp.TimeOut (writer, tookSome) ->
+            let wakes, model = TcpTransferReference.timeOut writer tookSome model
+            TcpTransferSeen.TimedOut, wakes, model
 
     let private actor (op : TcpTransferOp) : ConnectionEnd =
         match op with
@@ -957,7 +1010,21 @@ module TestTcpTransfer =
         | TcpTransferOp.Close e
         | TcpTransferOp.Abort e
         | TcpTransferOp.Shutdown (e, _)
-        | TcpTransferOp.Poll e -> e
+        | TcpTransferOp.Poll e
+        | TcpTransferOp.TimeOut (e, _) -> e
+
+    /// Whether the actor can make the call: a closed end has no socket to make
+    /// one on, and a write asleep is ended by a reset or by its own end's
+    /// shutdown, not by its timeout.
+    let private possible (model : TcpTransferReference.Model) (op : TcpTransferOp) : bool =
+        let e = actor op
+
+        not model.Ends.[e].Closed
+        && (
+            match op with
+            | TcpTransferOp.TimeOut _ -> not model.Ends.[e].GotReset && not (TcpTransferReference.writeShut model e)
+            | _ -> true
+        )
 
     /// A scale for one run: the capacities, and how big a call is.
     type private Scale =
@@ -1018,6 +1085,7 @@ module TestTcpTransfer =
                 1, Gen.map TcpTransferOp.Abort endGen
                 3, Gen.map2 (fun e how -> TcpTransferOp.Shutdown (e, how)) endGen howGen
                 1, Gen.map TcpTransferOp.Poll endGen
+                2, Gen.map2 (fun e some -> TcpTransferOp.TimeOut (e, some)) endGen (Gen.elements [ true ; false ])
             ]
 
     /// An end fills both buffers towards its peer and shuts writing, so its
@@ -1044,11 +1112,24 @@ module TestTcpTransfer =
                 ]
         }
 
+    /// A write that took part of its bytes times out with room left, and the peer
+    /// then receives no bytes of those it has: random calls rarely do so in
+    /// that order.
+    let private timedOutGen : Gen<TcpTransferOp list> =
+        Gen.elements ends
+        |> Gen.map (fun e ->
+            [
+                TcpTransferOp.Write (e, 1)
+                TcpTransferOp.TimeOut (e, true)
+                TcpTransferOp.Read (TcpTransferReference.other e, TcpReceiveCall.Receive, 0)
+            ]
+        )
+
     let private runGen : Gen<SimulatedUnixFlavour * Scale * TcpTransferOp list> =
         gen {
             let! flavour = Gen.elements [ SimulatedUnixFlavour.Linux ; SimulatedUnixFlavour.Darwin ]
             let! scale = scaleGen
-            let! opening = Gen.frequency [ 7, Gen.constant [] ; 1, openingGen scale ]
+            let! opening = Gen.frequency [ 7, Gen.constant [] ; 1, openingGen scale ; 1, timedOutGen ]
             let! ops = Gen.listOf (opGen scale.MaxCall) |> Gen.map (List.truncate 60)
             return flavour, scale, opening @ ops
         }
@@ -1083,6 +1164,15 @@ module TestTcpTransfer =
         | EndOfFileBeforeError
         /// A Linux shutdown after both FINs arrived, neither end reset.
         | ShutdownAfterExchange
+        /// A Linux write that timed out raised an edge as it returned.
+        | TimeOutRaised
+        /// A Linux socket was left marked out of space though it had room.
+        | MarkedWithRoom
+        /// A Linux write's own bytes, acknowledged at once, raised the edge.
+        | EdgeFromWrite
+        /// A zero-byte receive of queued bytes, from a sender marked out of
+        /// space though it had room.
+        | EmptyReceiveOfMarked
 
     let private reached
         (flavour : SimulatedUnixFlavour)
@@ -1175,6 +1265,28 @@ module TestTcpTransfer =
 
                 if resetNow e && after.Ends.[e].ResetAfterFin && after.Linux then
                     Reached.ResetInCloseWait
+
+            let markedWithRoom (m : TcpTransferReference.Model) (e : ConnectionEnd) : bool =
+                m.Linux
+                && m.Ends.[e].Armed
+                && TcpTransferReference.linuxWritable m.Flows.[TcpTransferReference.other e]
+
+            match op with
+            | TcpTransferOp.TimeOut (w, _) ->
+                if markedWithRoom after w then
+                    Reached.MarkedWithRoom
+                elif after.Linux && not after.Ends.[w].Armed then
+                    Reached.TimeOutRaised
+            | TcpTransferOp.Write (w, _) when
+                before.Ends.[w].Armed && not after.Ends.[w].Armed && not after.Ends.[w].GotReset
+                ->
+                Reached.EdgeFromWrite
+            | TcpTransferOp.Read (r, TcpReceiveCall.Receive, 0) when
+                not before.Flows.[r].Arrived.IsEmpty
+                && markedWithRoom before (TcpTransferReference.other r)
+                ->
+                Reached.EmptyReceiveOfMarked
+            | _ -> ()
         ]
 
     [<Test>]
@@ -1192,8 +1304,7 @@ module TestTcpTransfer =
             let mutable start = 0
 
             for op in ops do
-                // A closed end has no socket to make a call on.
-                if not model.Ends.[actor op].Closed then
+                if possible model op then
                     let seen, wakes, after = apply op start transfer
                     let expectedSeen, expectedWakes, expected = applyReference op start model
 
@@ -1245,7 +1356,7 @@ module TestTcpTransfer =
                     start <- start + 1000
 
         let coverage =
-            CoverageSample.check (Config.QuickThrowOnFailure.WithMaxTest 3000) (Arb.fromGen runGen) property
+            CoverageSample.check (Config.QuickThrowOnFailure.WithMaxTest 5000) (Arb.fromGen runGen) property
 
         let flavours = [ SimulatedUnixFlavour.Linux ; SimulatedUnixFlavour.Darwin ]
 
@@ -1275,6 +1386,10 @@ module TestTcpTransfer =
                 Reached.UnreadCloseWithoutReset SimulatedUnixFlavour.Darwin, 5
                 Reached.EndOfFileBeforeError, 5
                 Reached.ShutdownAfterExchange, 10
+                Reached.TimeOutRaised, 20
+                Reached.MarkedWithRoom, 20
+                Reached.EdgeFromWrite, 20
+                Reached.EmptyReceiveOfMarked, 20
             ]
 
         let short =
@@ -1333,6 +1448,23 @@ module TestTcpTransfer =
         // Once only.
         let wakes, _ = drain 10 transfer
         wakes |> shouldEqual [ TcpWake.DataArrived ConnectionEnd.Server ]
+
+    /// A one-byte send buffer holding its byte counts as writable by the
+    /// kernel's arithmetic, but has no space to tell a writer of.
+    [<Test>]
+    let ``a write that fills a one-byte Linux send buffer keeps the send-space wake armed`` () : unit =
+        let writer = ConnectionEnd.Client
+        let transfer = TcpTransfer.create SimulatedUnixFlavour.Linux 1 1
+
+        let seen, wakes, transfer = apply (TcpTransferOp.Write (writer, 3)) 0 transfer
+        seen |> shouldEqual (TcpTransferSeen.Wrote 2)
+        wakes |> shouldEqual [ TcpWake.DataArrived ConnectionEnd.Server ]
+
+        let _, wakes, _ =
+            apply (TcpTransferOp.Read (ConnectionEnd.Server, TcpReceiveCall.Read, 1)) 0 transfer
+
+        List.sort wakes
+        |> shouldEqual (List.sort [ TcpWake.DataArrived ConnectionEnd.Server ; TcpWake.SendSpace writer ])
 
     [<Test>]
     let ``a Linux write that takes only part of its bytes arms the send-space wake`` () : unit =

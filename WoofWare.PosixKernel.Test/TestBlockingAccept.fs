@@ -1051,6 +1051,8 @@ module TestBlockingAccept =
         | Linger of onOff : bool * time : int
         /// `SO_RCVTIMEO`, 0 being no timeout.
         | ReceiveTimeout of milliseconds : int
+        /// `SO_SNDTIMEO`, which bounds no accept.
+        | SendTimeout of milliseconds : int
 
     /// The options a socket holds that `accept(2)` gives the socket it makes.
     type private HeldOptions =
@@ -1072,8 +1074,15 @@ module TestBlockingAccept =
                             Hundredths = 0L
                         }
                     ReceiveTimeout = SocketTimeout.Unlimited
+                    SendTimeout = SocketTimeout.Unlimited
                 }
         }
+
+    let private timeoutOf (milliseconds : int) : SocketTimeout =
+        if milliseconds = 0 then
+            SocketTimeout.Unlimited
+        else
+            SocketTimeout.After (int64 milliseconds * 1000L)
 
     /// `held` once `change` is made: under Linux, turning lingering off keeps
     /// the time, and turning it on takes the time in seconds; under Darwin
@@ -1119,11 +1128,14 @@ module TestBlockingAccept =
             { held with
                 Options =
                     { held.Options with
-                        ReceiveTimeout =
-                            if milliseconds = 0 then
-                                SocketTimeout.Unlimited
-                            else
-                                SocketTimeout.After (int64 milliseconds * 1000L)
+                        ReceiveTimeout = timeoutOf milliseconds
+                    }
+            }
+        | OptionChange.SendTimeout milliseconds ->
+            { held with
+                Options =
+                    { held.Options with
+                        SendTimeout = timeoutOf milliseconds
                     }
             }
 
@@ -1142,6 +1154,7 @@ module TestBlockingAccept =
                     Options =
                         { held.Options with
                             ReceiveTimeout = SocketTimeout.Unlimited
+                            SendTimeout = SocketTimeout.Unlimited
                         }
                 }
 
@@ -1311,6 +1324,7 @@ module TestBlockingAccept =
                 Gen.map OptionChange.NoDelay flag
                 Gen.map2 (fun onOff time -> OptionChange.Linger (onOff, time)) flag (Gen.choose (0, 3))
                 Gen.map OptionChange.ReceiveTimeout (Gen.elements [ 0 ; 10 ; 20 ])
+                Gen.map OptionChange.SendTimeout (Gen.elements [ 0 ; 5 ])
             ]
 
     /// `weights` are the frequencies of an accept, a connect, a close, a dup, a
@@ -1435,6 +1449,10 @@ module TestBlockingAccept =
                     | OptionChange.ReceiveTimeout milliseconds ->
                         SimulatedUnixPlatform.socketOptionLevel platform,
                         SimulatedUnixPlatform.receiveTimeoutOption platform,
+                        OptionValue.ofTimeval (int64 milliseconds * 1000L)
+                    | OptionChange.SendTimeout milliseconds ->
+                        SimulatedUnixPlatform.socketOptionLevel platform,
+                        SimulatedUnixPlatform.sendTimeoutOption platform,
                         OptionValue.ofTimeval (int64 milliseconds * 1000L)
 
                 let supplied =

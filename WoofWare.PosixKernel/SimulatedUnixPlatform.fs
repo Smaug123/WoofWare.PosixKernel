@@ -1861,6 +1861,14 @@ module SimulatedUnixPlatform =
         | SimulatedUnixFlavour.Linux -> 20
         | SimulatedUnixFlavour.Darwin -> 0x1006
 
+    /// `SO_SNDTIMEO`, at `socketOptionLevel`, in the platform's own numbering:
+    /// 21 on Linux, `0x1005` on Darwin. Measured. Its value is a
+    /// `struct timeval`.
+    let sendTimeoutOption (platform : SimulatedUnixPlatform) : int =
+        match flavour platform with
+        | SimulatedUnixFlavour.Linux -> 21
+        | SimulatedUnixFlavour.Darwin -> 0x1005
+
     /// Whether a multi-byte integer the process stores — `sa_family` in a
     /// `struct sockaddr`, a socket option's `int` — has its least significant
     /// byte first.

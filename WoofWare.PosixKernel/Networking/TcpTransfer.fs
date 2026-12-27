@@ -530,6 +530,32 @@ module internal TcpTransfer =
         let queued = ByteQueue.length direction.Sending
         direction.SendCapacity - queued >= queued / 2
 
+    /// What a write by `writer` that gives up at its `SO_SNDTIMEO`, having taken
+    /// some of its bytes if `tookSome`, does to the connection as it returns: the
+    /// wakes it raises, and the transfer after. No reset may have reached
+    /// `writer`.
+    ///
+    /// Measured on Linux 6.18.5 (`docs/probes/first-wake`, the tcp-write-timed
+    /// and tcp-write-part-timed rows), whether or not the write had been given
+    /// room by then: one that had taken nothing, with none of the end's bytes
+    /// left for the peer to acknowledge, raises an `EPOLLOUT` edge and leaves the
+    /// socket unmarked; and any other raises none, and leaves it marked out of
+    /// space (`SOCK_NOSPACE`), so that the next acknowledgement raises one. A
+    /// write a signal ends does neither.
+    let writeTimedOut (writer : ConnectionEnd) (tookSome : bool) (transfer : TcpTransfer) : TcpWake list * TcpTransfer =
+        match transfer.Rules with
+        | TcpTransferRules.Darwin _ -> [], transfer
+        | TcpTransferRules.Linux _ ->
+            // A real write that sends queued bytes as it returns raises an edge
+            // though bytes are left (measured, `pushed`). Bytes are queued here
+            // only for a peer with no room, so there are none to send.
+            let unacknowledged = (towards (otherEnd writer) transfer).Sending
+
+            if not tookSome && ByteQueue.length unacknowledged = 0 then
+                [ TcpWake.SendSpace writer ], withArmed writer false transfer
+            else
+                [], withArmed writer true transfer
+
     /// The free space in `sender`'s send buffer, in bytes: what Darwin's
     /// `EVFILT_WRITE` reports as its event's `data`. Bytes a reset stranded
     /// there on Darwin still take space.
@@ -694,7 +720,15 @@ module internal TcpTransfer =
         match transfer.Rules with
         | TcpTransferRules.Darwin _ -> (if moved > 0 then [ TcpWake.SendSpace sender ] else []), transfer
         | TcpTransferRules.Linux _ ->
-            if isArmed sender transfer && linuxWritable (towards (otherEnd sender) transfer) then
+            let direction = towards (otherEnd sender) transfer
+
+            // A full buffer of one byte is `linuxWritable`, but has no space.
+            if
+                moved > 0
+                && isArmed sender transfer
+                && linuxWritable direction
+                && ByteQueue.length direction.Sending < direction.SendCapacity
+            then
                 [ TcpWake.SendSpace sender ], withArmed sender false transfer
             else
                 [], transfer
@@ -904,14 +938,18 @@ module internal TcpTransfer =
 
         let arrived, resetWakes, transfer = arrive peer transfer
 
+        // A Linux socket can be marked out of space while it has room only once
+        // a write has given up at its timeout (`writeTimedOut`).
+        let spaceWakes, transfer =
+            match transfer.Rules with
+            | TcpTransferRules.Darwin _ -> (if arrived > 0 then [ TcpWake.SendSpace writer ] else []), transfer
+            | TcpTransferRules.Linux _ -> spaceFreed writer arrived transfer
+
         let wakes =
             [
                 if arrived > 0 then
                     TcpWake.DataArrived peer
-
-                    match transfer.Rules with
-                    | TcpTransferRules.Darwin _ -> TcpWake.SendSpace writer
-                    | TcpTransferRules.Linux _ -> ()
+                yield! spaceWakes
                 yield! resetWakes
             ]
 

@@ -23,9 +23,11 @@
 //   sendfile-part  a sendfile() of a file of 16 MiB to a connected loopback TCP
 //              socket whose peer reads nothing, some of it sent
 //   poll       poll() of the empty pipe's read end for POLLIN
-//   accept-timed, tcp-read-timed, tcp-write-timed  accept, tcp-read and
-//              tcp-write, the socket with a timeout of 100 ms
-//              (SO_RCVTIMEO, or SO_SNDTIMEO for the write)
+//   accept-timed, tcp-read-timed, tcp-write-timed, sendfile-timed  accept,
+//              tcp-read, tcp-write and sendfile, the socket with a timeout of
+//              150 ms (SO_RCVTIMEO, or SO_SNDTIMEO for the write and sendfile)
+//   tcp-write-part-timed  Linux only: tcp-write-timed of 32 MiB, to a socket
+//              that had room for some of it
 //   udp-read-timed  read() of 1 byte from a bound loopback UDP socket with
 //              nothing queued, with the same SO_RCVTIMEO
 //   events     Linux: epoll_wait() for 1 event on an epoll instance holding
@@ -49,6 +51,9 @@
 //             ignored); for tcp-read, the peer's shutdown(SHUT_WR) (a FIN);
 //             for tcp-write and the sendfiles, the peer closed with bytes
 //             unread (a reset)
+//   some      a Linux tcp-write-timed only: the peer's receive buffer read
+//             only until the sleeper is woken, or for 100 ms, so that bytes are
+//             left in the connection
 //   shut      the sendfiles only: shutdown(SHUT_WR) of the sleeper's own socket
 //
 // In a two-sleeper row (`sleepers=2`), F is the sleeper the queue wakes first:
@@ -74,6 +79,8 @@
 //     second.
 //   Both: `held` also requires that the sleeper had not returned from its call.
 //
+// `held` also requires that the sleeper was asleep just before the first event.
+//
 // So a trial with `woken=1 held=1` is one in which the first event woke F and
 // the second arrived while F, woken, had not yet run. Where the deadline is
 // the second event, `held` also requires that the first woke F before the
@@ -85,8 +92,27 @@
 // no trial can hold. Each row runs 10 trials; the summary line after them
 // counts the answers of the held trials, then of the rest (`unheld:`).
 //
-// After letting the sleepers go, M waits up to 1 s (5 s for a sendfile, for a
-// loaded machine's sake) for each to return (the
+// A Linux tcp-write-timed's `front` goes on with `raised`, whether the write,
+// from being let go to its return, raised an event of an edge-triggered
+// EPOLLOUT watch that M had made before it slept, and emptied since; and with
+// `edge`, whether the socket was left marked out of space (SOCK_NOSPACE): once
+// the write has returned, M reads the peer empty, having first sent a byte
+// without blocking if nothing was queued, and `edge` is 1 if the watch reports
+// another event. M asks nothing that would mark a full socket itself: a new
+// watch, a poll or a send. A reset socket is not asked. `left` is whether
+// anything was queued as the sleeper was let go, and `pushed` that some segment
+// was sent between then and the write's return. Bytes queued to a peer with
+// room are sent as the write returns; they are there because the event `some`
+// makes that room while M holds the processor. A write that pushes so raises
+// an event though bytes are left, and leaves no mark
+// (measured-linux-6.18.5-aarch64-uid0-timed-some.txt, that row thirty times).
+//
+// A Linux tcp-write-part-timed that returns a count is `same` if that is what the
+// connection had taken by the time the sleeper was let go, `more` or `fewer` if
+// not, and `all` if it is everything the write asked for.
+//
+// After letting the sleepers go, M waits up to 1 s (5 s for a sendfile or a
+// timed call, for a loaded machine's sake) for each to return (the
 // answer, as the return value or the errno's name, and `h1`, the runs of the
 // SIGUSR1 handler); a sleeper still asleep then is reported `asleep`, and the
 // child exits.
@@ -125,13 +151,12 @@
 //   Linux: the state as the sleeper runs decides, whatever the order. A read
 //     answers its bytes or datagram, then EAGAIN for the deadline, then EINTR.
 //     An accept answers the connection, then EINTR, then EAGAIN. A write
-//     answers EAGAIN for the deadline ahead of the room and of the signal, and
-//     EINTR ahead of the room.
-//   Darwin, a read: what woke the sleeper decides between the deadline and
-//     the rest. Woken by the deadline: EAGAIN, whatever comes after. Woken by
-//     its own event or the signal before the deadline: as with no timeout,
-//     however late it runs.
-//   Darwin, a write: too few trials held to say.
+//     answers the reset, then EAGAIN for the deadline, then EINTR, and takes
+//     the room only with none of them.
+//   Darwin, a read, a write or a sendfile: what woke the sleeper decides
+//     between the deadline and the rest. Woken by the deadline: EAGAIN,
+//     whatever comes after. Woken by its own event, the peer's reset or the
+//     signal before the deadline: as with no timeout, however late it runs.
 //   Darwin, accept: has no deadline, so no trial with it first held.
 //
 //   Darwin, accept, flock, read, write, tcp-read, tcp-write: EINTR, in both
@@ -188,6 +213,8 @@
 #include <time.h>
 #include <unistd.h>
 #ifdef __linux__
+#include <linux/tcp.h>
+#include <stddef.h>
 #include <sys/epoll.h>
 #include <sys/ioctl.h>
 #include <sys/sendfile.h>
@@ -240,11 +267,11 @@ static void set_nonblocking(int fd, int on)
     if (fcntl(fd, F_SETFL, on ? flags | O_NONBLOCK : flags & ~O_NONBLOCK) != 0) die("F_SETFL");
 }
 
-enum call { C_ACCEPT, C_FLOCK, C_READ, C_WRITE, C_TCP_READ, C_TCP_WRITE, C_POLL, C_EVENTS, C_SENDFILE, C_SENDFILE_PART, C_ACCEPT_TIMED, C_TCP_READ_TIMED, C_UDP_READ_TIMED, C_TCP_WRITE_TIMED };
-static const char *call_names[] = { "accept", "flock", "read", "write", "tcp-read", "tcp-write", "poll", "events", "sendfile", "sendfile-part", "accept-timed", "tcp-read-timed", "udp-read-timed", "tcp-write-timed" };
+enum call { C_ACCEPT, C_FLOCK, C_READ, C_WRITE, C_TCP_READ, C_TCP_WRITE, C_POLL, C_EVENTS, C_SENDFILE, C_SENDFILE_PART, C_ACCEPT_TIMED, C_TCP_READ_TIMED, C_UDP_READ_TIMED, C_TCP_WRITE_TIMED, C_SENDFILE_TIMED, C_TCP_WRITE_PART_TIMED };
+static const char *call_names[] = { "accept", "flock", "read", "write", "tcp-read", "tcp-write", "poll", "events", "sendfile", "sendfile-part", "accept-timed", "tcp-read-timed", "udp-read-timed", "tcp-write-timed", "sendfile-timed", "tcp-write-part-timed" };
 
-enum event { E_OWN, E_SIGNAL, E_DEADLINE, E_DRAIN, E_CLOSE, E_SHUT };
-static const char *event_names[] = { "own", "signal", "deadline", "drain", "close", "shut" };
+enum event { E_OWN, E_SIGNAL, E_DEADLINE, E_DRAIN, E_CLOSE, E_SHUT, E_SOME };
+static const char *event_names[] = { "own", "signal", "deadline", "drain", "close", "shut", "some" };
 
 struct row {
     enum call call;
@@ -256,6 +283,9 @@ struct row {
 static int has_deadline(const struct row *row) { return row->first == E_DEADLINE || row->second == E_DEADLINE; }
 
 #define TIMEOUT_MS 100
+// A timed socket call's: longer, so that a loaded machine can hold the
+// sleepers before it passes.
+#define SOCKET_TIMEOUT_MS 150
 #define TRIALS 10
 
 // What the calls work on, made before the sleepers start.
@@ -269,9 +299,13 @@ static struct sockaddr_in listener_address;
 static int tcp_mine = -1;
 static int tcp_peer = -1;
 static int source = -1;
+#ifdef __linux__
+static int watch = -1;
+#endif
 
 #define SOURCE_BYTES (16 << 20)
-static int is_sendfile(const struct row *row) { return row->call == C_SENDFILE || row->call == C_SENDFILE_PART; }
+static int is_timed_write(const struct row *row) { return row->call == C_TCP_WRITE_TIMED || row->call == C_TCP_WRITE_PART_TIMED; }
+static int is_sendfile(const struct row *row) { return row->call == C_SENDFILE || row->call == C_SENDFILE_PART || row->call == C_SENDFILE_TIMED; }
 
 struct sleeper {
     pthread_t thread;
@@ -313,14 +347,14 @@ static int connect_to(struct sockaddr_in *address)
     return c;
 }
 
-static void fill(int fd)
+static void fill(int fd, int times)
 {
     static char chunk[4096];
     set_nonblocking(fd, 1);
-    // Until a write of one byte has found no room three times running, 20 ms
+    // Until a write of one byte has found no room `times` times running, 20 ms
     // apart: a TCP connection goes on moving bytes into the peer's receive
     // buffer for a while after the sender's has filled.
-    for (int full = 0; full < 3;) {
+    for (int full = 0; full < times;) {
         int moved = 0;
         for (;;) {
             ssize_t n = write(fd, chunk, sizeof chunk);
@@ -359,7 +393,7 @@ static void drain_spinning(int fd, int rounds)
 
 static void set_timeout(int fd, int option)
 {
-    struct timeval tv = { 0, TIMEOUT_MS * 1000 };
+    struct timeval tv = { 0, SOCKET_TIMEOUT_MS * 1000 };
     if (setsockopt(fd, SOL_SOCKET, option, &tv, sizeof tv) != 0) die("setsockopt timeout");
 }
 
@@ -389,7 +423,7 @@ static void set_up(const struct row *row)
     }
     case C_WRITE:
         if (pipe(full_pipe) != 0) die("pipe");
-        fill(full_pipe[1]);
+        fill(full_pipe[1], 3);
         break;
     case C_FLOCK: {
         char path[64];
@@ -406,8 +440,10 @@ static void set_up(const struct row *row)
     case C_TCP_READ_TIMED:
     case C_TCP_WRITE:
     case C_TCP_WRITE_TIMED:
+    case C_TCP_WRITE_PART_TIMED:
     case C_SENDFILE:
     case C_SENDFILE_PART:
+    case C_SENDFILE_TIMED:
     case C_EVENTS: {
         struct sockaddr_in address;
         int l = loopback_listener(&address);
@@ -415,9 +451,21 @@ static void set_up(const struct row *row)
         tcp_peer = accept(l, NULL, NULL);
         if (tcp_peer < 0) die("accept");
         close(l);
-        if (row->call == C_TCP_WRITE || row->call == C_TCP_WRITE_TIMED || row->call == C_SENDFILE) fill(tcp_mine);
+        if (row->call == C_TCP_WRITE || row->call == C_SENDFILE) fill(tcp_mine, 3);
+        // Longer, as Darwin wakes a sleeping writer for each byte that still
+        // moves, which starts its timeout again.
+        if (row->call == C_TCP_WRITE_TIMED || row->call == C_SENDFILE_TIMED) fill(tcp_mine, 15);
+#ifdef __linux__
+        if (is_timed_write(row)) {
+            watch = epoll_create1(0);
+            if (watch < 0) die("epoll_create1");
+            struct epoll_event ev = { .events = EPOLLOUT | EPOLLET };
+            if (epoll_ctl(watch, EPOLL_CTL_ADD, tcp_mine, &ev) != 0) die("epoll_ctl");
+            epoll_wait(watch, &ev, 1, 0);
+        }
+#endif
         if (row->call == C_TCP_READ_TIMED) set_timeout(tcp_mine, SO_RCVTIMEO);
-        if (row->call == C_TCP_WRITE_TIMED) set_timeout(tcp_mine, SO_SNDTIMEO);
+        if (is_timed_write(row) || row->call == C_SENDFILE_TIMED) set_timeout(tcp_mine, SO_SNDTIMEO);
         if (is_sendfile(row)) {
             char path[64];
             snprintf(path, sizeof path, "/tmp/first-wake-file.XXXXXX");
@@ -469,11 +517,17 @@ static void *sleep_in_call(void *arg)
     case C_TCP_READ_TIMED:
     case C_UDP_READ_TIMED:
     case C_TCP_READ: r = (int)read(tcp_mine, buffer, 1); break;
+    case C_TCP_WRITE_PART_TIMED: {
+        static char much[32 << 20];
+        r = (int)write(tcp_mine, much, sizeof much);
+        break;
+    }
     case C_TCP_WRITE_TIMED:
     case C_TCP_WRITE: r = (int)write(tcp_mine, buffer, sizeof buffer); break;
     case C_SENDFILE:
+    case C_SENDFILE_TIMED:
     case C_SENDFILE_PART: {
-        off_t count = row->call == C_SENDFILE ? 1000 : SOURCE_BYTES;
+        off_t count = row->call == C_SENDFILE_PART ? SOURCE_BYTES : 1000;
 #ifdef __linux__
         off_t offset = 0;
         ssize_t n = sendfile(tcp_mine, source, &offset, (size_t)count);
@@ -605,8 +659,12 @@ static void own_event(const struct row *row)
         break;
     case C_SENDFILE:
     case C_SENDFILE_PART:
-    case C_TCP_WRITE_TIMED:
     case C_TCP_WRITE: drain_spinning(tcp_peer, 30); break;
+    // Room for the whole call at the first read, and few rounds, so that the
+    // sleeper is held for as short a time as may be.
+    case C_SENDFILE_TIMED:
+    case C_TCP_WRITE_PART_TIMED:
+    case C_TCP_WRITE_TIMED: drain_spinning(tcp_peer, 3); break;
     }
 }
 
@@ -635,10 +693,24 @@ static void event(const struct row *row, enum event e, struct sleeper *front, in
             break;
         case C_SENDFILE:
         case C_SENDFILE_PART:
+        case C_SENDFILE_TIMED:
+        case C_TCP_WRITE_TIMED:
         case C_TCP_WRITE: close(tcp_peer); break;
         default: die("close event on a call with no far end");
         }
         break;
+    case E_SOME: {
+        static char some[65536];
+        int64_t until = now_ns() + 100000000;
+        set_nonblocking(tcp_peer, 1);
+        while (!is_woken(front) && now_ns() < until)
+        {
+            ssize_t n = read(tcp_peer, some, sizeof some);
+            if (n > 0) drained += n;
+            else pause_held(1000000);
+        }
+        break;
+    }
     case E_SHUT:
         if (shutdown(tcp_mine, SHUT_WR) != 0) die("shutdown");
         break;
@@ -749,13 +821,20 @@ struct outcome {
     int h1;
     int first_ms;
     int woken_ms;
-    // A sendfile's: what the connection had taken before the first event, its
-    // count, the SIGPIPEs raised, and SO_ERROR.
+    // What the connection had taken: for a sendfile before the first event, and
+    // for a Linux tcp-write-part-timed as the sleeper was let go.
+    // A sendfile's: its count, the SIGPIPEs raised, and SO_ERROR.
     long long taken;
     long long sent;
     int pipes;
     int so_error;
     int off;
+    // A Linux tcp-write-timed's: whether its return raised an event, and whether
+    // an edge followed, or -1 for not asked.
+    int raised;
+    int edge;
+    int left;
+    int pushed;
 };
 
 // How many bytes the connection holds, sent and not read.
@@ -773,6 +852,38 @@ static long long connection_holds(void)
     return (long long)unread + unsent;
 }
 
+#ifdef __linux__
+static struct tcp_info tcp_information(void)
+{
+    struct tcp_info info;
+    memset(&info, 0, sizeof info);
+    socklen_t length = sizeof info;
+    if (getsockopt(tcp_mine, IPPROTO_TCP, TCP_INFO, &info, &length) != 0) die("TCP_INFO");
+    if (length < offsetof(struct tcp_info, tcpi_segs_in)) die("TCP_INFO is short");
+    return info;
+}
+#endif
+
+// How many bytes this end's connection has taken to send, plus a constant: those
+// the peer has acknowledged, and those it has not.
+static long long connection_took(void)
+{
+#ifdef __linux__
+    long long acknowledged = -1;
+    int waiting = 0;
+    for (;;) {
+        struct tcp_info info = tcp_information();
+        long long now = (long long)info.tcpi_bytes_acked;
+        // No acknowledgement has come since the queue was asked about.
+        if (now == acknowledged) return now + waiting;
+        acknowledged = now;
+        if (ioctl(tcp_mine, TIOCOUTQ, &waiting) != 0) die("TIOCOUTQ");
+    }
+#else
+    return 0;
+#endif
+}
+
 static struct outcome run_trial(const struct row *row)
 {
     alarm(is_sendfile(row) ? 30 : 10);
@@ -784,6 +895,8 @@ static struct outcome run_trial(const struct row *row)
 #endif
     set_up(row);
 
+    long long took_before = row->call == C_TCP_WRITE_PART_TIMED ? connection_took() : 0;
+
     for (int i = 0; i < row->sleepers; i++) start_sleeper(&sleepers[i], row);
 
 #ifdef __linux__
@@ -793,7 +906,8 @@ static struct outcome run_trial(const struct row *row)
 #endif
     struct sleeper *front = &sleepers[front_index];
     struct sleeper *other = row->sleepers == 2 ? &sleepers[1 - front_index] : NULL;
-    int64_t deadline_ns = front->entered_ns + (int64_t)TIMEOUT_MS * 1000000;
+    int timeout_ms = row->call >= C_ACCEPT_TIMED ? SOCKET_TIMEOUT_MS : TIMEOUT_MS;
+    int64_t deadline_ns = front->entered_ns + (int64_t)timeout_ms * 1000000;
 
     long long taken = 0;
     if (row->call == C_SENDFILE_PART) {
@@ -814,6 +928,8 @@ static struct outcome run_trial(const struct row *row)
     o.taken = taken;
     int64_t now_ns1 = now_ns();
     o.first_ms = (int)((now_ns1 - front->entered_ns) / 1000000);
+    // Asked just before the first event, so that nothing else woke it.
+    int asleep = is_asleep(front);
     event(row, row->first, front, deadline_ns, 1);
     o.woken = wait_until_woken(front, row->first == E_DEADLINE ? 1000000000LL : 200000000LL);
     int64_t now_ns2 = now_ns();
@@ -828,6 +944,10 @@ static struct outcome run_trial(const struct row *row)
     int returned_before_second = atomic_load(&front->returned);
     event(row, row->second, front, deadline_ns, 0);
     pause_held(5000000);
+    if (row->call == C_TCP_WRITE_PART_TIMED) {
+        // The sleeper is held, so it takes nothing more.
+        o.taken = connection_took() - took_before;
+    }
     if (other) o.other_woken = wait_until_woken(other, 50000000LL);
     unsigned long long after = times_run(front);
     o.held = before == middle && !returned_before_second
@@ -835,11 +955,24 @@ static struct outcome run_trial(const struct row *row)
     // The first event must have woken the sleeper before its deadline, unless
     // it is the deadline, which must have come.
     int timed = has_deadline(row) || row->call >= C_ACCEPT_TIMED;
-    if (row->first == E_DEADLINE ? o.woken_ms < TIMEOUT_MS : timed && o.woken_ms >= TIMEOUT_MS) o.held = 0;
+    if (row->first == E_DEADLINE ? o.woken_ms < timeout_ms : timed && o.woken_ms >= timeout_ms) o.held = 0;
+    if (!asleep) o.held = 0;
 
+#ifdef __linux__
+    unsigned segments = 0;
+    if (watch >= 0) {
+        struct epoll_event ev;
+        epoll_wait(watch, &ev, 1, 0);
+        int unread = 0;
+        if (ioctl(tcp_mine, TIOCOUTQ, &unread) != 0) die("TIOCOUTQ");
+        o.left = unread > 0;
+        struct tcp_info info = tcp_information();
+        segments = info.tcpi_segs_out;
+    }
+#endif
     let_go();
 
-    int64_t limit = is_sendfile(row) ? 5000000000LL : 1000000000LL;
+    int64_t limit = is_sendfile(row) || row->call >= C_ACCEPT_TIMED ? 5000000000LL : 1000000000LL;
     for (int i = 0; i < row->sleepers; i++) {
         int64_t until = now_ns() + limit;
         while (!atomic_load(&sleepers[i].returned) && now_ns() < until) sleep_ms(1);
@@ -853,6 +986,32 @@ static struct outcome run_trial(const struct row *row)
         o.other_errno = other->err;
     }
     o.h1 = h1_runs;
+    o.edge = -1;
+#ifdef __linux__
+    if (watch >= 0 && o.front_returned) {
+        // The watch made before the sleeper slept is the only one, since adding
+        // another would mark a full socket out of space.
+        struct epoll_event ev;
+        // At once, since a marked socket's queue may drain by itself later, which
+        // is for `edge` to report.
+        o.raised = epoll_wait(watch, &ev, 1, 0);
+        struct tcp_info info = tcp_information();
+        o.pushed = info.tcpi_segs_out != segments;
+        if (row->first != E_CLOSE && row->second != E_CLOSE) {
+            int unread = 0;
+            if (ioctl(tcp_mine, TIOCOUTQ, &unread) != 0) die("TIOCOUTQ");
+            char byte = 'x';
+            // With nothing queued the send has room, and so marks nothing.
+            if (unread == 0 && send(tcp_mine, &byte, 1, MSG_DONTWAIT) != 1) die("send a byte");
+            for (int i = 0; i < 10; i++) {
+                drain_spinning(tcp_peer, 1);
+                sleep_ms(3);
+            }
+            o.edge = epoll_wait(watch, &ev, 1, 50);
+        }
+    }
+    if (watch >= 0) close(watch);
+#endif
     if (is_sendfile(row) && o.front_returned) {
         o.sent = front->sent;
         o.pipes = pipes_raised;
@@ -869,7 +1028,7 @@ static struct outcome run_trial(const struct row *row)
     return o;
 }
 
-static void describe(char *out, size_t size, const struct row *row, int returned, int ret, int err)
+static void describe(char *out, size_t size, const struct row *row, int returned, int ret, int err, long long taken)
 {
     if (!returned)
         snprintf(out, size, "asleep");
@@ -883,6 +1042,8 @@ static void describe(char *out, size_t size, const struct row *row, int returned
                                      : strerror(err));
     else if (row->call == C_ACCEPT || row->call == C_ACCEPT_TIMED)
         snprintf(out, size, "accepted");
+    else if (row->call == C_TCP_WRITE_PART_TIMED)
+        snprintf(out, size, "%s", ret == 32 << 20 ? "all" : ret == taken ? "same" : ret > taken ? "more" : "fewer");
     else
         snprintf(out, size, "%d", ret);
 }
@@ -891,6 +1052,7 @@ static const char *errno_name(int err)
 {
     return err == 0            ? "0"
            : err == EINTR      ? "EINTR"
+           : err == EAGAIN     ? "EAGAIN"
            : err == EPIPE      ? "EPIPE"
            : err == ECONNRESET ? "ECONNRESET"
                                : strerror(err);
@@ -902,7 +1064,7 @@ static void describe_sendfile(char *out, size_t size, const struct row *row, con
         snprintf(out, size, "asleep");
         return;
     }
-    long long whole = row->call == C_SENDFILE ? 1000 : SOURCE_BYTES;
+    long long whole = row->call == C_SENDFILE_PART ? SOURCE_BYTES : 1000;
     const char *sent = o->sent == 0          ? "none"
                        : o->sent == whole    ? "all"
                        : o->sent == o->taken ? "same"
@@ -972,8 +1134,10 @@ static void run_row(const struct row *row)
         }
         char front[64], other[32] = "-";
         if (is_sendfile(row)) describe_sendfile(front, sizeof front, row, &o);
-        else describe(front, sizeof front, row, o.front_returned, o.front_ret, o.front_errno);
-        if (row->sleepers == 2) describe(other, sizeof other, row, o.other_returned, o.other_ret, o.other_errno);
+        else describe(front, sizeof front, row, o.front_returned, o.front_ret, o.front_errno, o.taken);
+        if (o.edge >= 0) snprintf(front + strlen(front), sizeof front - strlen(front), ",left=%d%s,raised=%d,edge=%d",
+                                   o.left, o.pushed ? ",pushed" : "", o.raised, o.edge);
+        if (row->sleepers == 2) describe(other, sizeof other, row, o.other_returned, o.other_ret, o.other_errno, o.taken);
         printf("%s trial=%d first-at=%dms woken-by=%dms woken=%d held=%d front=%s h1=%d", label, trial, o.first_ms,
                o.woken_ms, o.woken, o.held, front, o.h1);
         if (row->sleepers == 2) printf(" other-woken=%d other=%s", o.other_woken, other);
@@ -1046,15 +1210,30 @@ int main(int argc, char **argv)
 
     // Only when asked for: their output is another file.
     if (only && strstr(only, "timed")) {
-        static const enum call timed_sockets[] = { C_ACCEPT_TIMED, C_TCP_READ_TIMED, C_UDP_READ_TIMED, C_TCP_WRITE_TIMED };
-        static const enum event pairs[][2] = { { E_DEADLINE, E_OWN }, { E_DEADLINE, E_SIGNAL }, { E_OWN, E_SIGNAL } };
-        for (size_t i = 0; i < 4; i++)
-            for (size_t j = 0; j < 3; j++) {
+        static const enum call timed_sockets[] = { C_ACCEPT_TIMED, C_TCP_READ_TIMED, C_UDP_READ_TIMED, C_TCP_WRITE_TIMED,
+                                                   C_SENDFILE_TIMED };
+        static const enum event pairs[][2] = { { E_DEADLINE, E_OWN }, { E_DEADLINE, E_SIGNAL }, { E_OWN, E_SIGNAL },
+                                               { E_DEADLINE, E_CLOSE } };
+        for (size_t i = 0; i < 5; i++)
+            for (size_t j = 0; j < 4; j++) {
+                // The far end's going is measured of the sends.
+                if (pairs[j][1] == E_CLOSE && i < 3) continue;
                 struct row a = { timed_sockets[i], 1, pairs[j][0], pairs[j][1] };
                 struct row b = { timed_sockets[i], 1, pairs[j][1], pairs[j][0] };
                 run_row(&a);
                 run_row(&b);
             }
+#ifdef __linux__
+        static const enum event beside[] = { E_DEADLINE, E_SIGNAL };
+        static const enum call writes[] = { C_TCP_WRITE_TIMED, C_TCP_WRITE_PART_TIMED };
+        for (size_t i = 0; i < 2; i++)
+            for (size_t j = 0; j < 2; j++) {
+                struct row a = { writes[i], 1, E_SOME, beside[j] };
+                struct row b = { C_TCP_WRITE_PART_TIMED, 1, i == 0 ? E_OWN : beside[1 - j], beside[j] };
+                run_row(&a);
+                run_row(&b);
+            }
+#endif
     }
 
     if (!only || !strstr(only, "sendfile")) return 0;

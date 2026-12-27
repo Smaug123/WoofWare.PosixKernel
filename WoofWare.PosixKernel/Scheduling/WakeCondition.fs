@@ -522,20 +522,16 @@ module WakeCondition =
                 match write.Socket with
                 | SleepTarget.EndedByClose _ -> [ ended ]
                 | SleepTarget.Waiting (writer, _) ->
-                    // No deadline: `setsockopt` refuses to set `SO_SNDTIMEO`.
-                    [
-                        WakeCondition.Primitive (WakePrimitive.ConnectionWritable (writer, write.Count - write.Written))
-                        ended
-                    ]
+                    WakeCondition.Primitive (WakePrimitive.ConnectionWritable (writer, write.Count - write.Written))
+                    :: ended
+                    :: timeout write.Deadline
             | ParkedSyscall.SendFile send ->
                 match send.Output with
                 | SleepTarget.EndedByClose _ -> [ ended ]
                 | SleepTarget.Waiting (writer, _) ->
-                    // No deadline, as for a write.
-                    [
-                        WakeCondition.Primitive (WakePrimitive.ConnectionWritable (writer, send.ToSend - send.Sent))
-                        ended
-                    ]
+                    WakeCondition.Primitive (WakePrimitive.ConnectionWritable (writer, send.ToSend - send.Sent))
+                    :: ended
+                    :: timeout send.Deadline
             // A signal alone ends it.
             | ParkedSyscall.SigSuspend -> []
             // Its deadline, or a signal.

@@ -846,6 +846,7 @@ module TestSyscallInterruption =
                     Count = 1
                     Written = 0
                     Call = TcpSendCall.Write
+                    Deadline = SocketDeadline.Never
                 }
             ParkedSyscall.SendFile
                 {
@@ -856,6 +857,7 @@ module TestSyscallInterruption =
                     Asked = 1L
                     ToSend = 1
                     Sent = 0
+                    Deadline = SocketDeadline.Never
                 }
             ParkedSyscall.SigSuspend
             ParkedSyscall.Sleep
