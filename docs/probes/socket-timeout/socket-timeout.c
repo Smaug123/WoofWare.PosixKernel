@@ -32,6 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/syscall.h>
 #include <sys/time.h>
 #include <sys/uio.h>
 #include <time.h>
@@ -341,6 +342,17 @@ static void hex(const unsigned char *bytes, size_t n)
     for (size_t i = 0; i < n; i++) printf("%02x", bytes[i]);
 }
 
+// getsockopt through syscall(2), with the value and the length cell as plain
+// bytes, so that they may overlap: libc declares its own parameters restrict.
+// Darwin deprecates syscall(2), which still makes the call.
+#ifdef __APPLE__
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#endif
+static int get_bytes(int s, int option, unsigned char *value, unsigned char *cell)
+{
+    return (int)syscall(SYS_getsockopt, s, SOL_SOCKET, option, value, cell);
+}
+
 static void section_l(void)
 {
     static const struct { const char *name; int domain, type; } kinds[] = {
@@ -392,10 +404,11 @@ static void section_l(void)
         must(setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv) == 0, "setsockopt");
         memset(room, 0xaa, sizeof room);
         // With i == 1 the length cell is the first four bytes of the value.
-        socklen_t apart = sizeof tv;
-        socklen_t *cell = i == 0 ? &apart : (socklen_t *)room;
-        *cell = sizeof tv;
-        int got = getsockopt(s, SOL_SOCKET, SO_RCVTIMEO, room, cell);
+        socklen_t len = sizeof tv;
+        unsigned char apart[sizeof len];
+        unsigned char *cell = i == 0 ? apart : room;
+        memcpy(cell, &len, sizeof len);
+        int got = get_bytes(s, SO_RCVTIMEO, room, cell);
         error = got == 0 ? 0 : errno;
         printf("L get {3, 500000}, %s: %s ", i == 0 ? "apart" : "length cell on the value", err_name(error));
         hex(room, sizeof room);
