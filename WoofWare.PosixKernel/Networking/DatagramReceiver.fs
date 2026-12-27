@@ -5,12 +5,16 @@ open System.Collections.Immutable
 /// One datagram a UDP socket holds: where it came from, its bytes, and what
 /// it is charged against the socket's receive buffer.
 ///
-/// Two are equal when they hold the same source, bytes and charge.
+/// Two are equal when they hold the same addresses, bytes and charge.
 [<CustomEquality ; NoComparison>]
 type internal QueuedDatagram =
     {
         /// The sender's address and port, as the receiver reports them.
         Source : Ipv4Endpoint
+        /// The address the sender sent it to.
+        Destination : Ipv4Address
+        /// Whether the receiver had `IP_PKTINFO` on when it arrived.
+        InformationAsked : bool
         /// The datagram's bytes, every one of them, however many a receive
         /// then takes.
         Payload : ImmutableArray<byte>
@@ -28,6 +32,8 @@ type internal QueuedDatagram =
         match other with
         | :? QueuedDatagram as other ->
             this.Source = other.Source
+            && this.Destination = other.Destination
+            && this.InformationAsked = other.InformationAsked
             && this.Charge = other.Charge
             && this.MbufCharge = other.MbufCharge
             && System.MemoryExtensions.SequenceEqual (this.Payload.AsSpan (), other.Payload.AsSpan ())
@@ -121,6 +127,23 @@ module internal DatagramAccounting =
                 14848
 
         if bare then datagram else datagram + 512
+
+    /// What Darwin adds to `sb_cc` besides `darwinBytes` for a datagram that
+    /// arrives at a socket with `IP_PKTINFO` on: its control message.
+    // Read as `darwinBytes` was (`docs/probes/packet-info`), at every length from
+    // 0 to 9216, and by `FIONREAD`.
+    let private darwinInformationBytes : int = 24
+
+    /// What Darwin adds to a receiver's `sb_cc` for a datagram of `length` bytes,
+    /// arriving at a socket with `IP_PKTINFO` on or not (`informationAsked`), and
+    /// with its control record unless `bare`; and what it adds to its `sb_mbcnt`,
+    /// for a datagram laid out with room for its headers or without.
+    let darwinCharge (informationAsked : bool) (bare : bool) (length : int) : int * (bool -> int) =
+        // The message has an mbuf of its own only where there is no control record,
+        // whose mbuf it otherwise fits in (read likewise, in each layout).
+        darwinBytes bare length
+        + (if informationAsked then darwinInformationBytes else 0),
+        fun roomForHeaders -> darwinMbufs roomForHeaders (bare && not informationAsked) length
 
     /// Darwin's `sb_mbmax` for a receive buffer of `receiveSpace` bytes:
     /// eight times it, up to `kern.ipc.maxsockbuf`.
@@ -343,13 +366,16 @@ module internal DatagramReceiver =
             | [], None -> 0
         | DatagramReceiver.Darwin darwin -> darwin.Charged
 
-    /// What the receiver does with a datagram of `payload` from `source`,
-    /// arriving while its socket is `connected` or not, and laid out with room
-    /// for its headers or without (what `transmitted` said of its sender).
+    /// What the receiver does with a datagram of `payload` from `source` to
+    /// `destination`, arriving while its socket is `connected` or not, and has
+    /// `IP_PKTINFO` on or not (`informationAsked`). It was laid out with room for
+    /// its headers or without (what `transmitted` said of its sender).
     let arrive
         (connected : bool)
+        (informationAsked : bool)
         (roomForHeaders : bool)
         (source : Ipv4Endpoint)
+        (destination : Ipv4Address)
         (payload : ImmutableArray<byte>)
         (receiver : DatagramReceiver)
         : DatagramArrival * DatagramReceiver
@@ -373,6 +399,8 @@ module internal DatagramReceiver =
                 let datagram =
                     {
                         Source = source
+                        Destination = destination
+                        InformationAsked = informationAsked
                         Payload = payload
                         Charge = charge
                         MbufCharge = 0
@@ -390,7 +418,9 @@ module internal DatagramReceiver =
             // made, that has received nothing, and that is not connected as
             // it arrives.
             let bare = not darwin.Active && not connected
-            let bytes = DatagramAccounting.darwinBytes bare payload.Length
+
+            let bytes, mbufs =
+                DatagramAccounting.darwinCharge informationAsked bare payload.Length
 
             // Measured (`udp-mbufs.c` section 3, every arrival of eight random
             // mixtures): admitted exactly when both budgets have room for the
@@ -404,9 +434,11 @@ module internal DatagramReceiver =
                 let datagram =
                     {
                         Source = source
+                        Destination = destination
+                        InformationAsked = informationAsked
                         Payload = payload
                         Charge = bytes
-                        MbufCharge = DatagramAccounting.darwinMbufs roomForHeaders bare payload.Length
+                        MbufCharge = mbufs roomForHeaders
                     }
 
                 DatagramArrival.Queued,
@@ -577,7 +609,7 @@ module internal DatagramReceiver =
                 }
 
     /// The oldest datagram, if there is one.
-    let private oldest (receiver : DatagramReceiver) : QueuedDatagram option =
+    let oldest (receiver : DatagramReceiver) : QueuedDatagram option =
         match receiver with
         | DatagramReceiver.Linux linux ->
             match linux.Reader with
@@ -730,9 +762,11 @@ module internal DatagramReceiver =
 
                     // In either layout its sender may have used.
                     let isCharged (bare : bool) : bool =
-                        datagram.Charge = DatagramAccounting.darwinBytes bare length
-                        && (datagram.MbufCharge = DatagramAccounting.darwinMbufs false bare length
-                            || datagram.MbufCharge = DatagramAccounting.darwinMbufs true bare length)
+                        let bytes, mbufs =
+                            DatagramAccounting.darwinCharge datagram.InformationAsked bare length
+
+                        datagram.Charge = bytes
+                        && (datagram.MbufCharge = mbufs false || datagram.MbufCharge = mbufs true)
 
                     // Only the oldest datagram can have arrived at a socket
                     // that had received none.

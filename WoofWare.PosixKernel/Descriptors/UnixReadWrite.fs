@@ -236,10 +236,11 @@ type RecvFromOutcome =
 
 /// What a `recvmsg(2)` that received writes to its `struct msghdr`, and to the
 /// name it holds. Where they overlap, the store that the kernel makes last wins.
-/// Darwin stores the name's bytes, and then the header, every field of it: so
-/// the client stores the bytes of `Name`, then `Restored`, then what is left.
-/// Linux stores `Name`, in the order that `PeerAddressCopy.Written` gives, and
-/// then what is left.
+/// Darwin stores the bytes of the name and the control message, and then the
+/// header, every field of it: so the client stores the bytes of `Name`, then
+/// `Control`, then `Restored`, then what is left.
+/// Linux stores `Control`, then `Name`, in the order that
+/// `PeerAddressCopy.Written` gives, and then what is left.
 [<NoComparison>]
 type MessageHeaderWrite<'Address> =
     {
@@ -253,9 +254,15 @@ type MessageHeaderWrite<'Address> =
         /// as well, which this does not say. `None` on Linux, which writes only
         /// what the other fields say.
         Restored : MessageHeader<'Address> option
-        /// Whether `msg_controllen` is written 0. Darwin leaves it for a NULL
-        /// control buffer.
-        ControlLengthZeroed : bool
+        /// What the client stores at the start of the control buffer that the
+        /// call read (`msg_control`): the control message of a datagram received
+        /// with `IP_PKTINFO` on, cut to the buffer's length, or nothing. Linux
+        /// stores it before `Name`, and Darwin before `Restored`.
+        Control : ImmutableArray<byte>
+        /// What `msg_controllen` is written, which can be more than `Control` holds:
+        /// Linux counts padding that it does not store. `None` where it is not
+        /// written: Darwin leaves it for a NULL control buffer.
+        ControlLength : uint64 option
         /// `msg_flags`, raw in the flavour's numbering.
         Flags : int
     }
@@ -282,12 +289,14 @@ type RecvMsgAnswer<'Address> =
     | Failed of error : UnixError
     /// The process's call returns -1, and the client sets the calling thread's errno
     /// to `error`. The call had nevertheless received (and taken what it
-    /// received, unless it peeked), so the client stores `vectors`, and stores
-    /// `lengthOverwritten`, if there is one, in `msg_namelen`. Only Linux
-    /// answers this, for a name it cannot write.
+    /// received, unless it peeked), so the client stores `vectors`, then
+    /// `control` as `MessageHeaderWrite.Control`, and then `lengthOverwritten`, if
+    /// there is one, in `msg_namelen`. Only Linux answers this, for a name it
+    /// cannot write.
     | FailedAfterReceiving of
         error : UnixError *
         vectors : ImmutableArray<ImmutableArray<byte>> *
+        control : ImmutableArray<byte> *
         lengthOverwritten : uint32 option
 
 /// What became of a `recvmsg(2)` this kernel could answer, where "answer" may
@@ -603,6 +612,10 @@ type internal ReceiveRefusal =
     | ConnectionFault of socket : SocketId
     /// As `ReadRefusal.DatagramFault`.
     | DatagramFault of socket : SocketId
+    /// A Darwin `recvmsg` of a datagram received with `IP_PKTINFO` on has a
+    /// control buffer that faults. Real Darwin fails, having taken the datagram
+    /// unless the call peeked.
+    | ControlFault
     /// As `ReadRefusal.DatagramBecameNonBlocking`, for a `recvfrom(2)`.
     | DatagramBecameNonBlocking of socket : SocketId
     /// As `ReadRefusal.Interruption`, for a `recvfrom(2)`.
@@ -659,6 +672,8 @@ module internal ReceiveRefusal =
             $"the descriptor is socket %O{socket} (%O{domain}, %O{kind}), in phase %A{phase}, which is not an end of a connection. This kernel answers recv(2) on a connected stream socket only; what it answers on any other socket has not been measured."
         | ReceiveRefusal.ConnectionFault socket -> ReadRefusal.describe (ReadRefusal.ConnectionFault socket)
         | ReceiveRefusal.DatagramFault socket -> ReadRefusal.describe (ReadRefusal.DatagramFault socket)
+        | ReceiveRefusal.ControlFault ->
+            "the socket received a datagram with IP_PKTINFO on, and its control message does not go into memory that is mapped. Darwin answers EFAULT, having stored the datagram's bytes and its source address, and having taken it unless the call peeked (measured, docs/probes/packet-info section G). This library has no answer that says so."
         | ReceiveRefusal.DatagramBecameNonBlocking socket ->
             ReadRefusal.describe (ReadRefusal.DatagramBecameNonBlocking socket)
         | ReceiveRefusal.Interruption refusal -> ReadRefusal.describe (ReadRefusal.Interruption refusal)
@@ -676,6 +691,7 @@ module internal ReceiveRefusal =
         | ReceiveRefusal.UnmodelledSocketPhase _ -> RefusalKind.Unmodelled
         | ReceiveRefusal.ConnectionFault _ -> RefusalKind.Unmodelled
         | ReceiveRefusal.DatagramFault _ -> RefusalKind.Unmodelled
+        | ReceiveRefusal.ControlFault -> RefusalKind.Unmodelled
         | ReceiveRefusal.DatagramBecameNonBlocking _ -> RefusalKind.Unmodelled
         | ReceiveRefusal.Interruption inner -> SyscallInterruptionRefusal.kind inner
         | ReceiveRefusal.UnmodelledReceiveFrom _ -> RefusalKind.Unmodelled
@@ -1353,8 +1369,9 @@ type PausedRecvMsgNameLength<'Thread, 'Handler, 'Address
 [<RequireQualifiedAccess>]
 module PausedRecvMsgNameLength =
     /// The base of each iovec the call was made with, in order, and the bytes
-    /// the call has put there, which the client stores before it reads the
-    /// length: the header may lie inside an iovec.
+    /// the call has put there, and then, if the call has put a control message
+    /// there, the control buffer and its bytes. The client stores them, in this
+    /// order, before it reads the length: the header may lie inside one.
     let received<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (paused : PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>)
         : ImmutableArray<UserBuffer<'Address> * ImmutableArray<byte>>
@@ -9494,12 +9511,13 @@ module UnixReadWrite =
 
     /// What a `recvmsg` received, as far as its header's name and flags depend
     /// on it.
-    [<RequireQualifiedAccess>]
+    [<RequireQualifiedAccess ; NoComparison>]
     type private MessageReceived =
         /// Bytes, or end of file, from a connection.
         | FromConnection
         /// A datagram from `source`, whether or not the iovecs took all of it.
-        | Datagram of source : Ipv4Endpoint * cut : bool
+        /// `information` is the `struct in_pktinfo` that goes with it, if one does.
+        | Datagram of source : Ipv4Endpoint * cut : bool * information : ImmutableArray<byte> option
         /// Nothing: Darwin's receive of no bytes from a UDP socket holding
         /// none.
         | Nothing
@@ -9508,8 +9526,145 @@ module UnixReadWrite =
     [<RequireQualifiedAccess ; NoEquality ; NoComparison>]
     type private MessageCompletion<'Address> =
         | Answers of RecvMsgAnswer<'Address>
-        /// Linux reads `msg_namelen` again, now that `vectors` are stored.
-        | StopsForNameLength of vectors : ImmutableArray<ImmutableArray<byte>>
+        /// Linux reads `msg_namelen` again, now that `vectors` are stored, and
+        /// `control` in the control buffer.
+        | StopsForNameLength of vectors : ImmutableArray<ImmutableArray<byte>> * control : ImmutableArray<byte>
+
+    /// The index of the loopback interface, `lo` on Linux and `lo0` on Darwin: 1 on
+    /// both (measured, `docs/probes/packet-info` section A).
+    let private loopbackInterfaceIndex : int = 1
+
+    /// The `struct in_pktinfo` that a `recvmsg` of a socket whose `IP_PKTINFO` is
+    /// `informationAsked` reports beside `datagram`, if it reports one.
+    ///
+    /// Measured (`docs/probes/packet-info` sections T and A). Darwin attaches it as
+    /// the datagram arrives, and Linux writes it as the datagram is received, but
+    /// with an interface index and a local address of 0 if the option was off as
+    /// the datagram arrived.
+    let private packetInformation
+        (platform : SimulatedUnixPlatform)
+        (informationAsked : bool)
+        (datagram : QueuedDatagram)
+        : ImmutableArray<byte> option
+        =
+        if not (Ipv4Prefix.contains datagram.Destination Ipv4Prefix.loopbackNetwork) then
+            failwith
+                $"UnixReadWrite.recvmsg: a datagram was delivered to %O{datagram.Destination}, though this library delivers none beyond loopback, whose interface is the only one it knows the index of (this is a bug in this library)."
+
+        let reported, localAddress =
+            match SimulatedUnixPlatform.flavour platform with
+            | SimulatedUnixFlavour.Linux ->
+                informationAsked,
+                (if datagram.InformationAsked then
+                     datagram.Destination
+                 else
+                     Ipv4Address.any)
+            | SimulatedUnixFlavour.Darwin -> datagram.InformationAsked, Ipv4Address.any
+
+        if not reported then
+            None
+        else
+
+        // In network order.
+        let addressBytes (Ipv4Address address) : byte array =
+            let bytes = Array.zeroCreate<byte> 4
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian (System.Span<byte> bytes, address)
+            bytes
+
+        [
+            SimulatedUnixPlatform.encodeCInt
+                platform
+                (if datagram.InformationAsked then
+                     loopbackInterfaceIndex
+                 else
+                     0)
+            addressBytes localAddress
+            addressBytes datagram.Destination
+        ]
+        |> Array.concat
+        |> ImmutableArray.Create<byte>
+        |> Some
+
+    /// What a `recvmsg` with the control buffer `buffer` of `length` bytes writes
+    /// of the control message holding `information`: the bytes it stores there,
+    /// what it writes to `msg_controllen`, and whether it sets `MSG_CTRUNC`.
+    ///
+    /// Measured (`docs/probes/packet-info` sections B and E).
+    let private controlMessage
+        (platform : SimulatedUnixPlatform)
+        (buffer : UserBuffer<'Address>)
+        (length : uint64)
+        (information : ImmutableArray<byte>)
+        : Result<struct (ImmutableArray<byte> * uint64 option * bool), ReceiveRefusal>
+        =
+        let flavour = SimulatedUnixPlatform.flavour platform
+        let isNull = buffer = UserBuffer.Unmapped 0UL
+        let level = SimulatedUnixPlatform.ipv4OptionLevel platform
+        let kind = SimulatedUnixPlatform.packetInformationOption platform
+
+        // A message of no data is its header alone.
+        let headerSize = int (SimulatedUnixPlatform.controlMessageSpace platform 0)
+
+        match flavour with
+        | SimulatedUnixFlavour.Linux ->
+            // Too short for the header, it does not matter what the buffer is.
+            if isNull || length < uint64 headerSize then
+                Ok (struct (ImmutableArray.Empty, Some 0UL, true))
+            elif buffer = UserBuffer.Addressless then
+                Error (ReceiveRefusal.HeaderBuffer BufferRefusal.AddresslessAtScreen)
+            else
+
+            let whole = headerSize + information.Length
+            // `cmsg_len`, which is cut with the message.
+            let cut = int (min length (uint64 whole))
+
+            let message =
+                [
+                    SimulatedUnixPlatform.encodeInt64 platform (int64 cut)
+                    SimulatedUnixPlatform.encodeCInt platform level
+                    SimulatedUnixPlatform.encodeCInt platform kind
+                    Array.ofSeq information
+                ]
+                |> Array.concat
+
+            match buffer with
+            // The fault is ignored, and the message not counted.
+            | UserBuffer.Unmapped _ -> Ok (struct (ImmutableArray.Empty, Some 0UL, cut < whole))
+            | UserBuffer.Mapped _ ->
+                // Its padding counts too, if there is room.
+                let counted =
+                    min length (uint64 (SimulatedUnixPlatform.controlMessageSpace platform information.Length))
+
+                Ok (struct (ImmutableArray.Create (message, 0, cut), Some counted, cut < whole))
+            | UserBuffer.Opaque -> Error (ReceiveRefusal.HeaderBuffer BufferRefusal.OpaqueAtTransfer)
+            | UserBuffer.Addressless -> Error (ReceiveRefusal.HeaderBuffer BufferRefusal.AddresslessAtTransfer)
+        | SimulatedUnixFlavour.Darwin ->
+            if buffer = UserBuffer.Addressless then
+                Error (ReceiveRefusal.HeaderBuffer BufferRefusal.AddresslessAtScreen)
+            elif isNull then
+                Ok (struct (ImmutableArray.Empty, None, false))
+            elif length = 0UL then
+                Ok (struct (ImmutableArray.Empty, Some 0UL, false))
+            else
+
+            let whole = headerSize + information.Length
+            let cut = int (min length (uint64 whole))
+
+            let message =
+                [
+                    SimulatedUnixPlatform.encodeCInt platform whole
+                    SimulatedUnixPlatform.encodeCInt platform level
+                    SimulatedUnixPlatform.encodeCInt platform kind
+                    Array.ofSeq information
+                ]
+                |> Array.concat
+
+            match buffer with
+            | UserBuffer.Unmapped _ -> Error ReceiveRefusal.ControlFault
+            | UserBuffer.Mapped _ ->
+                Ok (struct (ImmutableArray.Create (message, 0, cut), Some (uint64 cut), cut < whole))
+            | UserBuffer.Opaque -> Error (ReceiveRefusal.HeaderBuffer BufferRefusal.OpaqueAtTransfer)
+            | UserBuffer.Addressless -> Error (ReceiveRefusal.HeaderBuffer BufferRefusal.AddresslessAtTransfer)
 
     /// `bytes`, gathered, as what each of `vectors`, whose lengths are cut ones,
     /// takes of them: each filled before the next takes any.
@@ -9556,9 +9711,22 @@ module UnixReadWrite =
                 failwith $"UnixReadWrite.recvmsg: %A{flavour} has no MSG_TRUNC (this is a bug in this library)."
             )
 
+        let controlTruncated =
+            MessageFlag.number flavour MessageFlag.ControlTruncate
+            |> Option.defaultWith (fun () ->
+                failwith $"UnixReadWrite.recvmsg: %A{flavour} has no MSG_CTRUNC (this is a bug in this library)."
+            )
+
+        let information =
+            match received with
+            | MessageReceived.Datagram (_, _, information) -> information
+            | MessageReceived.FromConnection
+            | MessageReceived.Nothing -> None
+
         let answered
             (restored : MessageHeader<'Address> option)
-            (zeroed : bool)
+            (control : ImmutableArray<byte>)
+            (controlLength : uint64 option)
             (flags : int)
             (name : PeerAddressCopy)
             =
@@ -9568,7 +9736,8 @@ module UnixReadWrite =
                 {
                     Restored = restored
                     Name = name
-                    ControlLengthZeroed = zeroed
+                    Control = control
+                    ControlLength = controlLength
                     Flags = flags
                 }
             )
@@ -9582,32 +9751,43 @@ module UnixReadWrite =
 
         match flavour with
         | SimulatedUnixFlavour.Linux ->
+            let control =
+                match information with
+                | None -> Ok (struct (ImmutableArray.Empty, Some 0UL, false))
+                | Some information ->
+                    controlMessage platform header.MessageControl header.MessageControlLength information
+
+            match control with
+            | Error refusal -> Error refusal
+            | Ok (struct (control, controlLength, controlCut)) ->
+
             let answered =
                 match received with
-                | MessageReceived.Datagram (_, true) -> truncated
-                | MessageReceived.Datagram (_, false)
+                | MessageReceived.Datagram (_, true, _) -> truncated
+                | MessageReceived.Datagram (_, false, _)
                 | MessageReceived.FromConnection
                 | MessageReceived.Nothing -> 0
-                |> answered None true
+                ||| (if controlCut then controlTruncated else 0)
+                |> answered None control controlLength
 
             if nameIsNull then
                 answered PeerAddressCopy.NotRequested
             else
 
             let failedAfter (error : UnixError) (overwritten : uint32 option) =
-                RecvMsgAnswer.FailedAfterReceiving (error, vectors, overwritten)
+                RecvMsgAnswer.FailedAfterReceiving (error, vectors, control, overwritten)
                 |> MessageCompletion.Answers
                 |> Ok
 
             match lengthRead with
-            | None -> Ok (MessageCompletion.StopsForNameLength vectors)
+            | None -> Ok (MessageCompletion.StopsForNameLength (vectors, control))
             | Some length when int32 length < 0 -> failedAfter UnixError.EINVAL None
             | Some length ->
 
             match received with
             | MessageReceived.FromConnection
             | MessageReceived.Nothing -> answered (PeerAddressCopy.Written (ImmutableArray.Empty, 0))
-            | MessageReceived.Datagram (source, _) ->
+            | MessageReceived.Datagram (source, _, _) ->
 
             let copiedOut = SimulatedUnixPlatform.copyOutInternetSockaddr platform source length
 
@@ -9636,17 +9816,29 @@ module UnixReadWrite =
                 Error (ReceiveRefusal.HeaderBuffer BufferRefusal.OpaqueAtTransfer)
             else
 
+            let control =
+                match information with
+                | None ->
+                    let isNull = header.MessageControl = UserBuffer.Unmapped 0UL
+                    Ok (struct (ImmutableArray.Empty, (if isNull then None else Some 0UL), false))
+                | Some information ->
+                    controlMessage platform header.MessageControl header.MessageControlLength information
+
+            match control with
+            | Error refusal -> Error refusal
+            | Ok (struct (control, controlLength, controlCut)) ->
+
             // The call's own flags come back, with `MSG_TRUNC` for a datagram
             // cut short.
             let flags =
                 match received with
-                | MessageReceived.Datagram (_, true) -> message.Flags ||| truncated
-                | MessageReceived.Datagram (_, false)
+                | MessageReceived.Datagram (_, true, _) -> message.Flags ||| truncated
+                | MessageReceived.Datagram (_, false, _)
                 | MessageReceived.FromConnection
                 | MessageReceived.Nothing -> message.Flags
+                ||| (if controlCut then controlTruncated else 0)
 
-            let answered =
-                answered (Some header) (header.MessageControl <> UserBuffer.Unmapped 0UL) flags
+            let answered = answered (Some header) control controlLength flags
 
             if nameIsNull then
                 answered PeerAddressCopy.NotRequested
@@ -9657,7 +9849,7 @@ module UnixReadWrite =
             | MessageReceived.Nothing -> answered (PeerAddressCopy.Written (ImmutableArray.Empty, 0))
             | MessageReceived.Datagram _ when header.MessageNameLength = 0u ->
                 answered (PeerAddressCopy.Written (ImmutableArray.Empty, 0))
-            | MessageReceived.Datagram (source, _) ->
+            | MessageReceived.Datagram (source, _, _) ->
 
             match header.MessageName with
             | UserBuffer.Mapped _ ->
@@ -9693,27 +9885,34 @@ module UnixReadWrite =
         =
         match completion with
         | MessageCompletion.Answers answer -> CallProgress.Answered (RecvMsgOutcome.Answered answer, after)
-        | MessageCompletion.StopsForNameLength stored ->
+        | MessageCompletion.StopsForNameLength (stored, control) ->
             ({
                 Thread = thread
                 Call = call
                 Message = message.Message
                 Received =
-                    Seq.zip (vectors |> Seq.map (fun vector -> vector.VectorBase)) stored
+                    [
+                        yield! Seq.zip (vectors |> Seq.map (fun vector -> vector.VectorBase)) stored
+
+                        if not control.IsEmpty then
+                            yield message.Header.MessageControl, control
+                    ]
                     |> ImmutableArray.CreateRange
                 System = made
             }
             : PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>)
             |> CallProgress.NeedsCopyIn
 
-    /// What `message`, a `recvmsg` whose receive of a UDP socket took
-    /// `taken`, does next: `None` if it sleeps.
-    let private completeDatagramMessage
+    /// What `message`, a `recvmsg` made in `made` whose receive of the UDP socket
+    /// `socketId` took `taken`, does next: `None` if it sleeps.
+    let private completeDatagramMessage<'Thread, 'Handler, 'Address
+        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (platform : SimulatedUnixPlatform)
         (message : ParkedReceiveMessage<'Address>)
         (vectors : IoVector<'Address> list)
         (count : int)
-        (waiting : int option)
+        (socketId : SocketId)
+        (made : ProcessView<'Thread, 'Handler, 'Address>)
         (lengthRead : uint32 option)
         (taken : DatagramTaken)
         : Result<MessageCompletion<'Address> option, ReceiveRefusal>
@@ -9725,15 +9924,23 @@ module UnixReadWrite =
             completeMessage platform message vectors ImmutableArray.Empty 0L MessageReceived.Nothing lengthRead
             |> Result.map Some
         | DatagramTaken.Datagram (bytes, returned, source) ->
-            let cut =
-                match waiting, SimulatedUnixPlatform.flavour platform with
-                | None, _ ->
+            // A receive that takes a datagram takes the oldest.
+            let datagram =
+                match DatagramReceiver.oldest (UnixMachineState.datagramReceiver socketId made.Machine) with
+                | Some datagram -> datagram
+                | None ->
                     failwith
                         "UnixReadWrite.recvmsg: a receive took a datagram from a socket that held none (this is a bug in this library)."
+
+            let cut =
+                match datagram.Payload.Length, SimulatedUnixPlatform.flavour platform with
                 // Measured (`udp-msg.c` Y2): a Darwin receive of an empty
                 // datagram into no bytes says it was cut.
-                | Some 0, SimulatedUnixFlavour.Darwin -> count = 0
-                | Some waiting, _ -> waiting > count
+                | 0, SimulatedUnixFlavour.Darwin -> count = 0
+                | waiting, _ -> waiting > count
+
+            let informationAsked =
+                (UnixMachineState.socket socketId made.Machine).Options.PacketInformation
 
             completeMessage
                 platform
@@ -9741,27 +9948,9 @@ module UnixReadWrite =
                 vectors
                 bytes
                 (int64 returned)
-                (MessageReceived.Datagram (source, cut))
+                (MessageReceived.Datagram (source, cut, packetInformation platform informationAsked datagram))
                 lengthRead
             |> Result.map Some
-
-    /// How many bytes the datagram that a receive of `socketId` would take next
-    /// holds, if there is one.
-    let private waitingDatagram<'Thread, 'Handler, 'Address
-        when 'Thread : comparison and 'Handler : equality and 'Address : equality>
-        (socketId : SocketId)
-        (system : ProcessView<'Thread, 'Handler, 'Address>)
-        : int option
-        =
-        UnixMachineState.datagramReceiver socketId system.Machine
-        |> DatagramReceiver.receive (DatagramReceiveCall.Receive (true, false)) System.Int32.MaxValue
-        |> fst
-        |> fun answer ->
-            match answer with
-            | DatagramReceiveAnswer.Datagram (bytes, _, _) -> Some bytes.Length
-            | DatagramReceiveAnswer.Zero
-            | DatagramReceiveAnswer.Empty
-            | DatagramReceiveAnswer.Failed _ -> None
 
     let private messageRefusal (socketId : SocketId) (refusal : DatagramReceiveRefusal) : ReceiveRefusal =
         match refusal with
@@ -9866,14 +10055,7 @@ module UnixReadWrite =
                 system
             |> Result.mapError (messageRefusal socketId)
             |> Result.bind (fun (taken, after) ->
-                completeDatagramMessage
-                    platform
-                    message
-                    vectors
-                    count
-                    (waitingDatagram socketId system)
-                    lengthRead
-                    taken
+                completeDatagramMessage platform message vectors count socketId system lengthRead taken
                 |> Result.map (fun completion ->
                     match completion with
                     | Some completion -> progress after completion
@@ -10028,10 +10210,19 @@ module UnixReadWrite =
     /// - **The name** of a datagram's source, as `recvfrom` writes it; a
     ///   connection writes no name, and a length of 0. A NULL name has neither
     ///   written.
-    /// - **`msg_controllen`** of 0, since no option this kernel models attaches
-    ///   control data; but Darwin leaves it for a NULL control buffer.
+    /// - **The control message** that `IP_PKTINFO` asks for, on a UDP socket: a
+    ///   `struct in_pktinfo` of the interface the datagram came by, which is the
+    ///   loopback one's index, 1, and the address it was sent to. Linux also says
+    ///   which of the machine's addresses that is. Darwin attaches it to each
+    ///   datagram that arrives while the option is on, and Linux to each received
+    ///   while it is on, with an index and a second address of 0 if it was off as
+    ///   the datagram arrived. It is cut to the control buffer, Linux writing none
+    ///   of it into one too short for its header.
+    /// - **`msg_controllen`**: how much of the control buffer that took, and on
+    ///   Linux its padding, or 0; but Darwin leaves it for a NULL control buffer.
     /// - **`msg_flags`**: `MSG_TRUNC` for a datagram the iovecs could not hold,
-    ///   and on Darwin the call's own flags too.
+    ///   `MSG_CTRUNC` for a control message cut short (or, on Linux alone, one with
+    ///   no control buffer to go to), and on Darwin the call's own flags too.
     ///
     /// Before it receives, **Linux** looks the descriptor up first. A name that
     /// is not NULL with a length negative as an `int` is `EINVAL`, more than
@@ -10340,14 +10531,7 @@ module UnixReadWrite =
                     finished
                 |> Result.mapError (messageRefusal socketId)
                 |> Result.bind (fun (taken, after) ->
-                    completeDatagramMessage
-                        platform
-                        message
-                        vectors
-                        parked.Count
-                        (waitingDatagram socketId finished)
-                        lengthRead
-                        taken
+                    completeDatagramMessage platform message vectors parked.Count socketId finished lengthRead taken
                     |> Result.map (fun completion ->
                         match completion with
                         | Some completion ->

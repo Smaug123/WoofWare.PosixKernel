@@ -290,6 +290,9 @@ type SocketOptions =
         /// `SO_SNDTIMEO`, which bounds a write, a send or a Darwin `sendfile`
         /// that sleeps on the socket.
         SendTimeout : SocketTimeout
+        /// `IP_PKTINFO`, which has a `recvmsg` say where each datagram was sent
+        /// and which interface it came by. Only an IPv4 UDP socket has it on.
+        PacketInformation : bool
     }
 
 [<RequireQualifiedAccess>]
@@ -307,6 +310,7 @@ module internal SocketOptions =
                 }
             ReceiveTimeout = SocketTimeout.Unlimited
             SendTimeout = SocketTimeout.Unlimited
+            PacketInformation = false
         }
 
 /// A completed connection waiting in a listener's accept queue, with the options

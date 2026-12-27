@@ -372,7 +372,7 @@ module internal SocketOptionRefusal =
         match refusal with
         | SocketOptionRefusal.Buffer refusal -> BufferRefusal.describe refusal
         | SocketOptionRefusal.UnmodelledOption (socket, level, optionName) ->
-            $"socket %O{socket} was asked about option %d{optionName} at level %d{level}. This kernel models SO_REUSEADDR, SO_RCVTIMEO, SO_SNDTIMEO, SO_LINGER (and Darwin's SO_LINGER_SEC) at SOL_SOCKET, TCP_NODELAY at IPPROTO_TCP and IPV6_V6ONLY at IPPROTO_IPV6 for setsockopt(2) and getsockopt(2), and SO_ERROR, SO_TYPE, SO_ACCEPTCONN and Linux's SO_DOMAIN and SO_PROTOCOL at SOL_SOCKET for getsockopt(2) alone. A real kernel either knows this option, in which case its value is socket state nothing here holds, or answers an errno nobody has measured for it; ENOPROTOOPT would be a guess either way. Model the option before asking for it."
+            $"socket %O{socket} was asked about option %d{optionName} at level %d{level}. This kernel models SO_REUSEADDR, SO_RCVTIMEO, SO_SNDTIMEO, SO_LINGER (and Darwin's SO_LINGER_SEC) at SOL_SOCKET, TCP_NODELAY at IPPROTO_TCP, IPV6_V6ONLY at IPPROTO_IPV6 and, on an IPv4 UDP socket, IP_PKTINFO at IPPROTO_IP for setsockopt(2) and getsockopt(2), and SO_ERROR, SO_TYPE, SO_ACCEPTCONN and Linux's SO_DOMAIN and SO_PROTOCOL at SOL_SOCKET for getsockopt(2) alone. A real kernel either knows this option, in which case its value is socket state nothing here holds, or answers an errno nobody has measured for it; ENOPROTOOPT would be a guess either way. Model the option before asking for it."
         | SocketOptionRefusal.SetOfFixedOption (socket, level, optionName) ->
             $"socket %O{socket} was asked to set option %d{optionName} at level %d{level}, which states a fact about the socket that nothing changes. A real kernel answers ENOPROTOOPT, but this library has not measured whether it does so before or after it looks at the option's value and length, so it cannot say which failure a call with several has."
         | SocketOptionRefusal.LinuxReuseAddressInTimeWait socket ->
@@ -462,11 +462,12 @@ type internal SetSockOptAdmission =
     /// the caller's value buffer, whatever length the caller declared. They are
     /// a C `int`, for `SO_LINGER` a `struct linger` of two, or for a timeout
     /// a `struct timeval`, in the simulated machine's byte order
-    /// (`SimulatedUnixPlatform.encodeCInt`).
+    /// (`SimulatedUnixPlatform.encodeCInt`); but for Linux's `IP_PKTINFO` with a
+    /// length from 1 to 3, one byte, which is the value.
     | Transfer of length : int
     /// The call goes on without reading the value buffer at all: Linux's
-    /// `IPV6_V6ONLY` through a null pointer, which it takes as 0 (measured).
-    /// Pass no value.
+    /// `IPV6_V6ONLY` through a null pointer, and its `IP_PKTINFO` with a length
+    /// of 0, each of which it takes as 0 (measured). Pass no value.
     | NoCopy
 
 /// What a `setsockopt(2)` answered.
@@ -511,7 +512,8 @@ type GetSockOptStores =
     // (docs/probes/overlapping-output-order): Darwin stores the value first
     // for every option; Linux stores the value first for SO_REUSEADDR,
     // SO_ERROR and SO_LINGER, and the length first for TCP_NODELAY,
-    // TCP_FASTOPEN (docs/probes/socket-extras) and IPV6_V6ONLY.
+    // TCP_FASTOPEN (docs/probes/socket-extras), IP_PKTINFO
+    // (docs/probes/packet-info) and IPV6_V6ONLY.
     /// The kernel stores the value, then the length, so the length wins the
     /// bytes the two share.
     | ValueThenLength of copiedOut : ImmutableArray<byte>
@@ -695,7 +697,9 @@ module PausedSetSockOpt =
     /// whatever length the process declared: a C `int`, for `SO_LINGER` a
     /// `struct linger` of two `int`s, or for a timeout a `struct timeval`,
     /// in the simulated machine's byte order
-    /// (`SimulatedUnixPlatform.encodeCInt`).
+    /// (`SimulatedUnixPlatform.encodeCInt`). But of a Linux `IP_PKTINFO`
+    /// declared shorter than an `int` it is the first byte alone, which is then
+    /// the value.
     let copyRange<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (paused : PausedSetSockOpt<'Thread, 'Handler, 'Address>)
         : CopyRange
@@ -2500,6 +2504,8 @@ module UnixSocket =
         | Protocol
         /// Linux's `TCP_FASTOPEN`, which `getsockopt(2)` alone models.
         | FastOpen
+        /// `IP_PKTINFO`, which is modelled for an IPv4 UDP socket alone.
+        | PacketInformation
 
     let private optionSize (option : ModelledOption) : int =
         match option with
@@ -2515,7 +2521,8 @@ module UnixSocket =
         | ModelledOption.AcceptsConnections
         | ModelledOption.Domain
         | ModelledOption.Protocol
-        | ModelledOption.FastOpen -> optionIntSize
+        | ModelledOption.FastOpen
+        | ModelledOption.PacketInformation -> optionIntSize
 
     let private decodeOption
         (platform : SimulatedUnixPlatform)
@@ -2561,8 +2568,23 @@ module UnixSocket =
             && optionName = SimulatedUnixPlatform.ipv6OnlyOption platform
         then
             Some ModelledOption.Ipv6Only
+        elif
+            level = SimulatedUnixPlatform.ipv4OptionLevel platform
+            && optionName = SimulatedUnixPlatform.packetInformationOption platform
+        then
+            Some ModelledOption.PacketInformation
         else
             None
+
+    /// Whether this kernel models `option` for `socket`: it does every option for
+    /// every socket, but for `IP_PKTINFO`.
+    let private isModelledFor (option : ModelledOption) (socket : SocketDescription) : bool =
+        match option with
+        | ModelledOption.PacketInformation ->
+            match socket.Domain, socket.Kind with
+            | SocketDomain.Inet, SocketKind.Datagram -> true
+            | _ -> false
+        | _ -> true
 
     /// The number `socket(2)` takes for this socket's domain.
     let private familyNumber (platform : SimulatedUnixPlatform) (socket : SocketDescription) : int =
@@ -2622,7 +2644,9 @@ module UnixSocket =
         | ModelledOption.SendTimeout
         | ModelledOption.Type
         | ModelledOption.Domain
-        | ModelledOption.Protocol -> None
+        | ModelledOption.Protocol
+        // It reaches here only on a socket that has it (`isModelledFor`).
+        | ModelledOption.PacketInformation -> None
         // Measured (`docs/probes/socket-type`): Darwin has no such option, for any
         // socket.
         | ModelledOption.AcceptsConnections ->
@@ -2752,6 +2776,10 @@ module UnixSocket =
 
         let socket = UnixMachineState.socket socketId system.Machine
 
+        if not (isModelledFor option socket) then
+            Error (SocketOptionRefusal.UnmodelledOption (socketId, level, optionName))
+        else
+
         // Darwin refuses every option modelled here on a socket that can
         // neither send nor receive any more, ahead of the length and the copy:
         // measured EINVAL after a refused connect, whether or not the refusal
@@ -2792,7 +2820,15 @@ module UnixSocket =
         | Some error -> answered error
         | None ->
 
-        let size = optionSize option
+        // Linux's IPv4 layer takes an option's value from its first byte if it is
+        // given fewer than an `int`'s, and as 0 if it is given none (measured,
+        // `docs/probes/packet-info` section O).
+        let bytewise =
+            flavour = SimulatedUnixFlavour.Linux
+            && option = ModelledOption.PacketInformation
+            && optionLength < uint32 optionIntSize
+
+        let size = if bytewise then 1 else optionSize option
 
         // Darwin's IPv6 layer takes exactly an `int` for IPV6_V6ONLY, and every
         // other option here at least its size, all before it copies anything.
@@ -2810,10 +2846,16 @@ module UnixSocket =
             | SimulatedUnixFlavour.Linux,
               (ModelledOption.Linger | ModelledOption.LingerSeconds | ModelledOption.ReceiveTimeout | ModelledOption.SendTimeout) ->
                 optionLength >= uint32 optionIntSize, optionLength >= uint32 size
+            | SimulatedUnixFlavour.Linux, ModelledOption.PacketInformation -> true, true
             | SimulatedUnixFlavour.Linux, _ -> optionLength >= uint32 size, true
 
         if not screenedLength then
             answered UnixError.EINVAL
+        else if
+
+            bytewise && optionLength = 0u
+        then
+            Ok SetSockOptAdmission.NoCopy
         else
 
         match flavour, option, value with
@@ -2902,6 +2944,19 @@ module UnixSocket =
                             Options =
                                 { socket.Options with
                                     NoDelay = field 0 <> 0
+                                }
+                        }
+                | ModelledOption.PacketInformation ->
+                    let value =
+                        match copied with
+                        | Some bytes when bytes.Length = 1 -> int bytes.[0]
+                        | _ -> field 0
+
+                    Ok
+                        { socket with
+                            Options =
+                                { socket.Options with
+                                    PacketInformation = value <> 0
                                 }
                         }
                 | ModelledOption.Ipv6Only ->
@@ -3136,6 +3191,11 @@ module UnixSocket =
         | Some option ->
 
         let socket = UnixMachineState.socket socketId system.Machine
+
+        if not (isModelledFor option socket) then
+            Error (SocketOptionRefusal.UnmodelledOption (socketId, level, optionName))
+        else
+
         let kind = kindError flavour OptionCall.Get option socketId socket
 
         // Linux answers an option the socket does not have before it reads
@@ -3315,6 +3375,16 @@ module UnixSocket =
                 // `net.ipv4.tcp_fastopen` at its default of 1; a machine that
                 // sets 0x400 in it gives every listener one).
                 | ModelledOption.FastOpen -> ints [ 0 ], system
+                | ModelledOption.PacketInformation ->
+                    let value = ints [ flag socket.Options.PacketInformation 1 ]
+
+                    // Linux's IPv4 layer gives a buffer shorter than an `int` one
+                    // byte, for a value that fits in it (measured,
+                    // `docs/probes/packet-info` section O).
+                    match flavour, declaredLength with
+                    | SimulatedUnixFlavour.Linux, Some length when length < uint32 optionIntSize ->
+                        ImmutableArray.Create (value, 0, 1), system
+                    | _ -> value, system
                 | ModelledOption.Error ->
                     match socket.Phase with
                     | SocketPhase.Connecting _ -> ReservedConnecting.fail "UnixSocket.getsockopt" socketId
@@ -3402,11 +3472,11 @@ module UnixSocket =
                     | SocketPhase.Refused RefusalError.Reported
                     | SocketPhase.DatagramPeer _ -> ints [ 0 ], system
 
-            // Linux's TCP and IPv6 layers store the length before they copy the
+            // Linux's TCP, IPv4 and IPv6 layers store the length before they copy the
             // value; its socket layer, and Darwin everywhere, copy the value
             // first. Measured through overlapping buffers
             // (docs/probes/overlapping-output-order, and docs/probes/socket-extras
-            // for TCP_FASTOPEN), and through a null and an
+            // for TCP_FASTOPEN and docs/probes/packet-info for IP_PKTINFO), and through a null and an
             // unmapped value buffer at lengths 1 to 16, where a value that
             // faults leaves the length stored.
             let lengthFirst =
@@ -3417,6 +3487,7 @@ module UnixSocket =
                 match option with
                 | ModelledOption.NoDelay
                 | ModelledOption.FastOpen
+                | ModelledOption.PacketInformation
                 | ModelledOption.Ipv6Only -> true
                 | ModelledOption.ReuseAddress
                 | ModelledOption.Error
@@ -3713,8 +3784,8 @@ module UnixSocket =
     /// to `setsockoptWithValue`, which finishes the call.
     ///
     /// `level` and `optionName` are in the simulated platform's own numbering;
-    /// `SimulatedUnixPlatform`'s `socketOptionLevel`, `tcpOptionLevel` and
-    /// `ipv6OptionLevel`, with the option names beside them, name the pairs
+    /// `SimulatedUnixPlatform`'s `socketOptionLevel`, `tcpOptionLevel`,
+    /// `ipv4OptionLevel` and `ipv6OptionLevel`, with the option names beside them, name the pairs
     /// modelled. Setting `SO_ERROR` is refused as an unmodelled option: both
     /// kernels answer ENOPROTOOPT, but where among the other screens is
     /// unmeasured. `optionLength` is the process's `socklen_t` exactly as
@@ -3743,6 +3814,10 @@ module UnixSocket =
     ///   Linux, a negative `tv_sec`, and a timeout that is not a whole number
     ///   of milliseconds, which Linux rounds up to its tick, a fact of the
     ///   kernel's build that this library does not model.
+    /// - `IP_PKTINFO` takes an `int`, any but zero setting it; Linux takes a value
+    ///   shorter than that from its first byte, and one of no bytes as 0. It is
+    ///   modelled on an IPv4 UDP socket alone, and what it does is
+    ///   `UnixReadWrite.recvmsg`'s to say.
     ///
     /// `SO_RCVTIMEO` bounds each call that goes to sleep receiving from the
     /// socket, and on Linux in `accept`, from then on, and `SO_SNDTIMEO` each
@@ -3945,6 +4020,8 @@ module UnixSocket =
     ///   machine's `net.ipv4.tcp_fastopen` is the default, 1, with which no
     ///   listener takes fast opens unless asked to.
     /// - `IPV6_V6ONLY` is 0 or 1.
+    /// - `IP_PKTINFO` is 0 or 1, which Linux gives a buffer shorter than an `int`
+    ///   as a single byte.
     /// - `SO_LINGER` is a `struct linger` whose `l_onoff` is 0 or 1 and whose
     ///   `l_linger` is the time in seconds on Linux, in hundredths of a second
     ///   on Darwin, and in seconds through Darwin's `SO_LINGER_SEC` (the

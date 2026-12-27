@@ -1075,6 +1075,7 @@ module TestBlockingAccept =
                         }
                     ReceiveTimeout = SocketTimeout.Unlimited
                     SendTimeout = SocketTimeout.Unlimited
+                    PacketInformation = false
                 }
         }
 

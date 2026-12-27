@@ -1,6 +1,6 @@
 # The rest of .NET's socket shim: options
 
-*Design note, 2026-12-27. Probes: `docs/probes/darwin-select` (Darwin 27.3.0) and `docs/probes/socket-extras` (Darwin 27.3.0 and Linux 6.18.5). `docs/design/select-park-options.md` measured `select`'s timeout, signals and closes, and reserved its park.*
+*Design note, 2026-12-27. Probes: `docs/probes/darwin-select` (Darwin 27.3.0), and `docs/probes/socket-extras` and `docs/probes/packet-info` (Darwin 27.3.0 and Linux 6.18.5). `docs/design/select-park-options.md` measured `select`'s timeout, signals and closes, and reserved its park.*
 
 `libSystem.Native` makes these kernel calls that this library does not answer:
 
@@ -34,7 +34,7 @@ A closed descriptor is EBADF if it is within the process's descriptor table, and
 
 ## 3. `IP_PKTINFO`
 
-A UDP socket that has it set gets a control message from `recvmsg` with the datagram's destination and the interface it came by. This library delivers only to the machine's own addresses, so the interface is loopback's, index 1 on both flavours. Not yet measured: a datagram to a machine address that is not a loopback one, the IPv6 form, and a control buffer too short for the message.
+A UDP socket that has it set gets a control message from `recvmsg` with the datagram's destination and the interface it came by. This library delivers only to the machine's own addresses, so the interface is loopback's, index 1 on both flavours. `docs/probes/packet-info` measures the message, the control buffers too short for it, and what it costs a Darwin receiver. Not measured: the IPv6 form, and on Darwin a datagram to a machine address that is not a loopback one.
 
 - **Option A: model it for a datagram delivered to a loopback address**, and refuse the rest until measured.
 - **Option B: leave it refused.** `TryGetIPPacketInformation` is then right, but nothing in .NET can reach it with a message to find.

@@ -440,16 +440,19 @@ module TestDatagramReceiver =
         |> Array.toList
         |> List.map (fun line -> line.TrimEnd '\r')
 
-    /// A datagram's arrival from the socket that sent the receiver every other, and
-    /// is bound to no address: on Darwin, only its first goes without room for its
-    /// headers.
-    let private arrive (length : int) (receiver : DatagramReceiver) : bool * DatagramReceiver =
-        let room =
-            match receiver with
-            | DatagramReceiver.Linux _ -> false
-            | DatagramReceiver.Darwin darwin -> darwin.Active
+    /// Whether the next datagram has room for its headers, from the socket that
+    /// sent the receiver every other, and is bound to no address: on Darwin, only
+    /// its first goes without.
+    let private roomFromOneSender (receiver : DatagramReceiver) : bool =
+        match receiver with
+        | DatagramReceiver.Linux _ -> false
+        | DatagramReceiver.Darwin darwin -> darwin.Active
 
-        match DatagramReceiver.arrive false room (source 9us) (payload length) receiver with
+    /// A datagram's arrival from the socket that sent the receiver every other.
+    let private arrive (length : int) (receiver : DatagramReceiver) : bool * DatagramReceiver =
+        let room = roomFromOneSender receiver
+
+        match DatagramReceiver.arrive false false room (source 9us) Ipv4Address.loopback (payload length) receiver with
         | DatagramArrival.Queued, after -> true, after
         | DatagramArrival.Dropped, after -> false, after
 
@@ -777,133 +780,190 @@ module TestDatagramReceiver =
 
     // ------------------------------------------------------------ Darwin's charges
 
+    /// Each run of `udp-mbufs.c` on Darwin, with its receivers' `IP_PKTINFO` as it
+    /// says.
+    let private darwinMbufRuns : (string * bool) list =
+        [
+            "WoofWare.PosixKernel.Test.udpMbufs.darwin.txt", false
+            "WoofWare.PosixKernel.Test.packet-info.mbufs.txt", true
+        ]
+
     [<Test>]
     let ``Darwin charges each datagram the bytes and mbufs udp-mbufs.c read`` () : unit =
-        let lines = resource "WoofWare.PosixKernel.Test.udpMbufs.darwin.txt"
+        for name, informationAsked in darwinMbufRuns do
 
-        let runs =
-            lines
-            |> List.choose (fun line ->
-                let m =
-                    Regex.Match (
-                        line,
-                        @"^1 sizes (\d+)\.\.(\d+): first datagram cc \+size\+(\d+) mbcnt \+(\d+); second cc \+size\+(\d+) mbcnt \+(\d+)$"
-                    )
+            let lines = resource name
 
-                if m.Success then
-                    Some [ for i in 1..6 -> Int32.Parse m.Groups.[i].Value ]
-                else
-                    None
-            )
+            // What a datagram arriving at a socket that has received none, and then
+            // another, are charged.
+            let charges (length : int) : (int * int) list =
+                let arrive (receiver : DatagramReceiver) : DatagramReceiver =
+                    match
+                        DatagramReceiver.arrive
+                            false
+                            informationAsked
+                            (roomFromOneSender receiver)
+                            (source 9us)
+                            Ipv4Address.loopback
+                            (payload length)
+                            receiver
+                    with
+                    | DatagramArrival.Queued, after ->
+                        DatagramReceiver.violations after |> shouldEqual []
+                        after
+                    | DatagramArrival.Dropped, _ -> failwith $"a datagram of %d{length} bytes was dropped"
 
-        runs.Length |> shouldEqual 10
+                fresh SimulatedUnixFlavour.Darwin
+                |> arrive
+                |> arrive
+                |> DatagramReceiver.held
+                |> List.map (fun datagram -> datagram.Charge, datagram.MbufCharge)
 
-        for run in runs do
-            match run with
-            | [ low ; high ; firstBytes ; firstMbufs ; laterBytes ; laterMbufs ] ->
-                for length in low..high do
-                    (length,
-                     DatagramAccounting.darwinBytes true length,
-                     DatagramAccounting.darwinMbufs false true length)
-                    |> shouldEqual (length, length + firstBytes, firstMbufs)
+            let runs =
+                lines
+                |> List.choose (fun line ->
+                    let m =
+                        Regex.Match (
+                            line,
+                            @"^1 sizes (\d+)\.\.(\d+): first datagram cc \+size\+(\d+) mbcnt \+(\d+); second cc \+size\+(\d+) mbcnt \+(\d+)$"
+                        )
 
-                    (length,
-                     DatagramAccounting.darwinBytes false length,
-                     DatagramAccounting.darwinMbufs true false length)
-                    |> shouldEqual (length, length + laterBytes, laterMbufs)
-            | _ -> failwith "unreachable"
+                    if m.Success then
+                        Some [ for i in 1..6 -> Int32.Parse m.Groups.[i].Value ]
+                    else
+                        None
+                )
 
-        // The runs cover every length a default Darwin socket sends.
-        runs |> List.sumBy (fun run -> run.[1] - run.[0] + 1) |> shouldEqual 9217
+            runs.Length |> shouldEqual 10
 
-        DatagramAccounting.darwinMbufBudget darwinBuffer |> shouldEqual 6295168
+            for run in runs do
+                match run with
+                | [ low ; high ; firstBytes ; firstMbufs ; laterBytes ; laterMbufs ] ->
+                    for length in low..high do
+                        (length, charges length)
+                        |> shouldEqual (length, [ length + firstBytes, firstMbufs ; length + laterBytes, laterMbufs ])
+                | _ -> failwith "unreachable"
+
+            // The runs cover every length a default Darwin socket sends.
+            runs |> List.sumBy (fun run -> run.[1] - run.[0] + 1) |> shouldEqual 9217
+
+            DatagramAccounting.darwinMbufBudget darwinBuffer |> shouldEqual 6295168
 
     [<Test>]
     let ``Darwin's cheaper charge goes to a socket that has not sent, received or connected, as udp-mbufs.c found``
         ()
         : unit
         =
-        let rows =
-            resource "WoofWare.PosixKernel.Test.udpMbufs.darwin.txt"
-            |> List.choose (fun line ->
-                let m =
-                    Regex.Match (line, @"^2 (.*): first datagram arrived, cc \+(\d+) mbcnt \+(\d+); the next arrived")
+        for name, informationAsked in darwinMbufRuns do
 
-                if m.Success then
-                    Some (m.Groups.[1].Value, Int32.Parse m.Groups.[2].Value)
-                else
-                    None
-            )
+            let rows =
+                resource name
+                |> List.choose (fun line ->
+                    let m =
+                        Regex.Match (
+                            line,
+                            @"^2 (.*): first datagram arrived, cc \+(\d+) mbcnt \+(\d+); the next arrived"
+                        )
 
-        rows.Length |> shouldEqual 28
+                    if m.Success then
+                        Some (m.Groups.[1].Value, Int32.Parse m.Groups.[2].Value)
+                    else
+                        None
+                )
 
-        for history, firstBytes in rows do
-            // What the history did to the receiver, and whether it is connected
-            // when the datagram arrives.
-            let receiver, connected =
-                let receiver = fresh SimulatedUnixFlavour.Darwin
+            rows.Length |> shouldEqual 28
 
-                match history with
-                | "nothing"
-                | "getsockname"
-                | "SO_REUSEADDR"
-                | "a non-blocking recv on its empty queue"
-                | "poll"
-                | "FIONREAD"
-                | "the sender connected to it first"
-                | "bind only (the fresh receiver is bound)"
-                | "connect, then AF_UNSPEC"
-                // A failed connect, and a call that never reaches the socket.
-                | "connect to port 0 (EADDRNOTAVAIL)"
-                | "sendto to a closed descriptor (EBADF)"
-                | "recv of 0 on its empty queue" -> receiver, false
-                | "connect to a bound socket"
-                | "connect to the sender, which sends" -> receiver, true
-                | "sendto another socket"
-                | "sendto another socket, then AF_UNSPEC"
-                | "connect, send, then AF_UNSPEC"
-                // A send call that reached the socket, whatever it answered.
-                | "send(2) unconnected (EDESTADDRREQ)"
-                | "write(2) unconnected (EDESTADDRREQ)"
-                | "sendto of 9217 bytes (EMSGSIZE)"
-                | "sendto from an unmapped buffer (EFAULT)"
-                | "sendto with a 15-byte address (EINVAL)"
-                | "sendto to family 99 (EAFNOSUPPORT)"
-                | "sendto to 0.0.0.0 (EHOSTUNREACH)"
-                | "send of 0 bytes, connected to the sender" -> DatagramReceiver.sent receiver, false
-                | "sendto itself (the datagram it then receives)" -> DatagramReceiver.sent receiver, false
-                | "a datagram from another sender, taken"
-                | "a datagram taken, then AF_UNSPEC" -> receiver |> arrive 4 |> snd |> take, false
-                | other -> failwith $"udp-mbufs.c section 2 row %s{other} has no replay"
+            for history, firstBytes in rows do
+                // What the history did to the receiver, and whether it is connected
+                // when the datagram arrives.
+                let receiver, connected =
+                    let receiver = fresh SimulatedUnixFlavour.Darwin
 
-            let before = DatagramReceiver.charged receiver
+                    match history with
+                    | "nothing"
+                    | "getsockname"
+                    | "SO_REUSEADDR"
+                    | "a non-blocking recv on its empty queue"
+                    | "poll"
+                    | "FIONREAD"
+                    | "the sender connected to it first"
+                    | "bind only (the fresh receiver is bound)"
+                    | "connect, then AF_UNSPEC"
+                    // A failed connect, and a call that never reaches the socket.
+                    | "connect to port 0 (EADDRNOTAVAIL)"
+                    | "sendto to a closed descriptor (EBADF)"
+                    | "recv of 0 on its empty queue" -> receiver, false
+                    | "connect to a bound socket"
+                    | "connect to the sender, which sends" -> receiver, true
+                    | "sendto another socket"
+                    | "sendto another socket, then AF_UNSPEC"
+                    | "connect, send, then AF_UNSPEC"
+                    // A send call that reached the socket, whatever it answered.
+                    | "send(2) unconnected (EDESTADDRREQ)"
+                    | "write(2) unconnected (EDESTADDRREQ)"
+                    | "sendto of 9217 bytes (EMSGSIZE)"
+                    | "sendto from an unmapped buffer (EFAULT)"
+                    | "sendto with a 15-byte address (EINVAL)"
+                    | "sendto to family 99 (EAFNOSUPPORT)"
+                    | "sendto to 0.0.0.0 (EHOSTUNREACH)"
+                    | "send of 0 bytes, connected to the sender" -> DatagramReceiver.sent receiver, false
+                    | "sendto itself (the datagram it then receives)" -> DatagramReceiver.sent receiver, false
+                    | "a datagram from another sender, taken"
+                    | "a datagram taken, then AF_UNSPEC" -> receiver |> arrive 4 |> snd |> take, false
+                    | other -> failwith $"udp-mbufs.c section 2 row %s{other} has no replay"
 
-            match DatagramReceiver.arrive connected false (source 9us) (payload 4) receiver with
-            | DatagramArrival.Queued, after ->
-                (history, DatagramReceiver.charged after - before)
-                |> shouldEqual (history, firstBytes)
-            | DatagramArrival.Dropped, _ -> failwith $"%s{history}: the datagram was dropped"
+                let before = DatagramReceiver.charged receiver
+
+                match
+                    DatagramReceiver.arrive
+                        connected
+                        informationAsked
+                        false
+                        (source 9us)
+                        Ipv4Address.loopback
+                        (payload 4)
+                        receiver
+                with
+                | DatagramArrival.Queued, after ->
+                    (history, DatagramReceiver.charged after - before)
+                    |> shouldEqual (history, firstBytes)
+                | DatagramArrival.Dropped, _ -> failwith $"%s{history}: the datagram was dropped"
 
     [<Test>]
     let ``Darwin keeps what udp-mbufs.c's mixture of five large datagrams and many small ones kept`` () : unit =
-        let line =
-            resource "WoofWare.PosixKernel.Test.udpMbufs.darwin.txt"
-            |> List.find (fun line -> line.StartsWith "3 five of 9216 then 1737 of 257: ")
+        for name, informationAsked in darwinMbufRuns do
 
-        let m = Regex.Match (line, @": (\d+) arrived; cc (\d+) mbcnt (\d+)$")
+            let line =
+                resource name
+                |> List.find (fun line -> line.StartsWith "3 five of 9216 then 1737 of 257: ")
 
-        let arrived, receiver =
-            List.replicate 5 9216 @ List.replicate 1737 257
-            |> List.fold
-                (fun (count, receiver) length ->
-                    match arrive length receiver with
-                    | true, after -> count + 1, after
-                    | false, after -> count, after
-                )
-                (0, fresh SimulatedUnixFlavour.Darwin)
+            let m = Regex.Match (line, @": (\d+) arrived; cc (\d+) mbcnt (\d+)$")
 
-        (arrived, DatagramReceiver.charged receiver, DatagramReceiver.mbufsCharged receiver)
-        |> shouldEqual (Int32.Parse m.Groups.[1].Value, Int32.Parse m.Groups.[2].Value, Int32.Parse m.Groups.[3].Value)
+            let arrived, receiver =
+                List.replicate 5 9216 @ List.replicate 1737 257
+                |> List.fold
+                    (fun (count, receiver) length ->
+                        match
+                            DatagramReceiver.arrive
+                                false
+                                informationAsked
+                                (roomFromOneSender receiver)
+                                (source 9us)
+                                Ipv4Address.loopback
+                                (payload length)
+                                receiver
+                        with
+                        | DatagramArrival.Queued, after -> count + 1, after
+                        | DatagramArrival.Dropped, after -> count, after
+                    )
+                    (0, fresh SimulatedUnixFlavour.Darwin)
+
+            (arrived, DatagramReceiver.charged receiver, DatagramReceiver.mbufsCharged receiver)
+            |> shouldEqual (
+                Int32.Parse m.Groups.[1].Value,
+                Int32.Parse m.Groups.[2].Value,
+                Int32.Parse m.Groups.[3].Value
+            )
 
     // ------------------------------------------------------------ FIONREAD
 
@@ -1149,7 +1209,9 @@ module TestDatagramReceiver =
         =
         match op with
         | DatagramReceiverOp.Arrive (length, connected, room) ->
-            match DatagramReceiver.arrive connected room (source id) (payload length) receiver with
+            match
+                DatagramReceiver.arrive connected false room (source id) Ipv4Address.loopback (payload length) receiver
+            with
             | DatagramArrival.Queued, after -> DatagramReceiverSeen.Arrived true, after
             | DatagramArrival.Dropped, after -> DatagramReceiverSeen.Arrived false, after
         | DatagramReceiverOp.Flood (length, count, room) ->
@@ -1161,7 +1223,7 @@ module TestDatagramReceiver =
             let queued, after =
                 List.fold
                     (fun (queued, receiver) _ ->
-                        match DatagramReceiver.arrive false room from bytes receiver with
+                        match DatagramReceiver.arrive false false room from Ipv4Address.loopback bytes receiver with
                         | DatagramArrival.Queued, after -> queued + 1, after
                         | DatagramArrival.Dropped, after -> queued, after
                     )

@@ -1,0 +1,227 @@
+#	IP_PKTINFO=26 cmsghdr=12 in_pktinfo=12
+O	udp set to 1 in 0 bytes	rv=-1 EINVAL; get rv=0 - value=0 size=4
+O	udp set to 1 in 1 bytes	rv=-1 EINVAL; get rv=0 - value=0 size=4
+O	udp set to 1 in 2 bytes	rv=-1 EINVAL; get rv=0 - value=0 size=4
+O	udp set to 1 in 3 bytes	rv=-1 EINVAL; get rv=0 - value=0 size=4
+O	udp set to 1 in 4 bytes	rv=0 -; get rv=0 - value=1 size=4
+O	udp set to 1 in 5 bytes	rv=0 -; get rv=0 - value=1 size=4
+O	udp set to 0	rv=0; get rv=0 value=0
+O	udp set to 1	rv=0; get rv=0 value=1
+O	udp set to 2	rv=0; get rv=0 value=1
+O	udp set to -1	rv=0; get rv=0 value=1
+O	udp set to 256	rv=0; get rv=0 value=1
+O	udp off, then set to bytes 0,0,1,0 in 0	rv=-1 EINVAL; get rv=0 value=0
+O	udp off, then set to bytes 0,0,1,0 in 1	rv=-1 EINVAL; get rv=0 value=0
+O	udp off, then set to bytes 0,0,1,0 in 2	rv=-1 EINVAL; get rv=0 value=0
+O	udp off, then set to bytes 0,0,1,0 in 3	rv=-1 EINVAL; get rv=0 value=0
+O	udp off, then set to bytes 0,0,1,0 in 4	rv=0 -; get rv=0 value=1
+O	udp off, then set to bytes 0,1,0,0 in 0	rv=-1 EINVAL; get rv=0 value=0
+O	udp off, then set to bytes 0,1,0,0 in 1	rv=-1 EINVAL; get rv=0 value=0
+O	udp off, then set to bytes 0,1,0,0 in 2	rv=-1 EINVAL; get rv=0 value=0
+O	udp off, then set to bytes 0,1,0,0 in 3	rv=-1 EINVAL; get rv=0 value=0
+O	udp off, then set to bytes 0,1,0,0 in 4	rv=0 -; get rv=0 value=1
+O	udp on, then set to bytes 0,0,0,0 in 0	rv=-1 EINVAL; get rv=0 value=1
+O	udp on, then set to bytes 0,0,0,0 in 1	rv=-1 EINVAL; get rv=0 value=1
+O	udp on, then set to bytes 0,0,0,0 in 2	rv=-1 EINVAL; get rv=0 value=1
+O	udp on, then set to bytes 0,0,0,0 in 3	rv=-1 EINVAL; get rv=0 value=1
+O	udp on, then set to bytes 0,0,0,0 in 4	rv=0 -; get rv=0 value=0
+O	udp get in 0 bytes	rv=0 - size=0 bytes=eeeeeeeeee
+O	udp get in 1 bytes	rv=0 - size=1 bytes=01eeeeeeee
+O	udp get in 2 bytes	rv=0 - size=2 bytes=0100eeeeee
+O	udp get in 3 bytes	rv=0 - size=3 bytes=010000eeee
+O	udp get in 4 bytes	rv=0 - size=4 bytes=01000000ee
+O	udp get in 5 bytes	rv=0 - size=4 bytes=01000000ee
+O	udp set from NULL in -1 bytes	rv=-1 EFAULT
+O	udp set from NULL in 0 bytes	rv=-1 EINVAL
+O	udp set from NULL in 1 bytes	rv=-1 EFAULT
+O	udp set from NULL in 2 bytes	rv=-1 EFAULT
+O	udp set from NULL in 3 bytes	rv=-1 EFAULT
+O	udp set from NULL in 4 bytes	rv=-1 EFAULT
+O	udp set from NULL in 5 bytes	rv=-1 EFAULT
+O	udp set from an unmapped address in -1 bytes	rv=-1 EFAULT
+O	udp set from an unmapped address in 0 bytes	rv=-1 EINVAL
+O	udp set from an unmapped address in 1 bytes	rv=-1 EINVAL
+O	udp set from an unmapped address in 2 bytes	rv=-1 EINVAL
+O	udp set from an unmapped address in 3 bytes	rv=-1 EINVAL
+O	udp set from an unmapped address in 4 bytes	rv=-1 EFAULT
+O	udp set from an unmapped address in 5 bytes	rv=-1 EFAULT
+O	udp get to NULL in -1 bytes	rv=0 - size=0
+O	udp get to NULL in 0 bytes	rv=0 - size=0
+O	udp get to NULL in 1 bytes	rv=0 - size=0
+O	udp get to NULL in 2 bytes	rv=0 - size=0
+O	udp get to NULL in 3 bytes	rv=0 - size=0
+O	udp get to NULL in 4 bytes	rv=0 - size=0
+O	udp get to NULL in 5 bytes	rv=0 - size=0
+O	udp get to an unmapped address in -1 bytes	rv=-1 EFAULT size=-1
+O	udp get to an unmapped address in 0 bytes	rv=0 - size=0
+O	udp get to an unmapped address in 1 bytes	rv=-1 EFAULT size=1
+O	udp get to an unmapped address in 2 bytes	rv=-1 EFAULT size=2
+O	udp get to an unmapped address in 3 bytes	rv=-1 EFAULT size=3
+O	udp get to an unmapped address in 4 bytes	rv=-1 EFAULT size=4
+O	udp get to an unmapped address in 5 bytes	rv=-1 EFAULT size=5
+O	udp get, the value and its length in one place	rv=0 left=4
+O	tcp set to 1 in 0 bytes	rv=-1 EINVAL; get rv=0 - value=0 size=4
+O	tcp set to 1 in 1 bytes	rv=-1 EINVAL; get rv=0 - value=0 size=4
+O	tcp set to 1 in 2 bytes	rv=-1 EINVAL; get rv=0 - value=0 size=4
+O	tcp set to 1 in 3 bytes	rv=-1 EINVAL; get rv=0 - value=0 size=4
+O	tcp set to 1 in 4 bytes	rv=0 -; get rv=0 - value=1 size=4
+O	tcp set to 1 in 5 bytes	rv=0 -; get rv=0 - value=1 size=4
+O	tcp set to 0	rv=0; get rv=0 value=0
+O	tcp set to 1	rv=0; get rv=0 value=1
+O	tcp set to 2	rv=0; get rv=0 value=1
+O	tcp set to -1	rv=0; get rv=0 value=1
+O	tcp set to 256	rv=0; get rv=0 value=1
+O	tcp off, then set to bytes 0,0,1,0 in 0	rv=-1 EINVAL; get rv=0 value=0
+O	tcp off, then set to bytes 0,0,1,0 in 1	rv=-1 EINVAL; get rv=0 value=0
+O	tcp off, then set to bytes 0,0,1,0 in 2	rv=-1 EINVAL; get rv=0 value=0
+O	tcp off, then set to bytes 0,0,1,0 in 3	rv=-1 EINVAL; get rv=0 value=0
+O	tcp off, then set to bytes 0,0,1,0 in 4	rv=0 -; get rv=0 value=1
+O	tcp off, then set to bytes 0,1,0,0 in 0	rv=-1 EINVAL; get rv=0 value=0
+O	tcp off, then set to bytes 0,1,0,0 in 1	rv=-1 EINVAL; get rv=0 value=0
+O	tcp off, then set to bytes 0,1,0,0 in 2	rv=-1 EINVAL; get rv=0 value=0
+O	tcp off, then set to bytes 0,1,0,0 in 3	rv=-1 EINVAL; get rv=0 value=0
+O	tcp off, then set to bytes 0,1,0,0 in 4	rv=0 -; get rv=0 value=1
+O	tcp on, then set to bytes 0,0,0,0 in 0	rv=-1 EINVAL; get rv=0 value=1
+O	tcp on, then set to bytes 0,0,0,0 in 1	rv=-1 EINVAL; get rv=0 value=1
+O	tcp on, then set to bytes 0,0,0,0 in 2	rv=-1 EINVAL; get rv=0 value=1
+O	tcp on, then set to bytes 0,0,0,0 in 3	rv=-1 EINVAL; get rv=0 value=1
+O	tcp on, then set to bytes 0,0,0,0 in 4	rv=0 -; get rv=0 value=0
+O	tcp get in 0 bytes	rv=0 - size=0 bytes=eeeeeeeeee
+O	tcp get in 1 bytes	rv=0 - size=1 bytes=00eeeeeeee
+O	tcp get in 2 bytes	rv=0 - size=2 bytes=0000eeeeee
+O	tcp get in 3 bytes	rv=0 - size=3 bytes=000000eeee
+O	tcp get in 4 bytes	rv=0 - size=4 bytes=00000000ee
+O	tcp get in 5 bytes	rv=0 - size=4 bytes=00000000ee
+O	tcp set from NULL in -1 bytes	rv=-1 EFAULT
+O	tcp set from NULL in 0 bytes	rv=-1 EINVAL
+O	tcp set from NULL in 1 bytes	rv=-1 EFAULT
+O	tcp set from NULL in 2 bytes	rv=-1 EFAULT
+O	tcp set from NULL in 3 bytes	rv=-1 EFAULT
+O	tcp set from NULL in 4 bytes	rv=-1 EFAULT
+O	tcp set from NULL in 5 bytes	rv=-1 EFAULT
+O	tcp set from an unmapped address in -1 bytes	rv=-1 EFAULT
+O	tcp set from an unmapped address in 0 bytes	rv=-1 EINVAL
+O	tcp set from an unmapped address in 1 bytes	rv=-1 EINVAL
+O	tcp set from an unmapped address in 2 bytes	rv=-1 EINVAL
+O	tcp set from an unmapped address in 3 bytes	rv=-1 EINVAL
+O	tcp set from an unmapped address in 4 bytes	rv=-1 EFAULT
+O	tcp set from an unmapped address in 5 bytes	rv=-1 EFAULT
+O	tcp get to NULL in -1 bytes	rv=0 - size=0
+O	tcp get to NULL in 0 bytes	rv=0 - size=0
+O	tcp get to NULL in 1 bytes	rv=0 - size=0
+O	tcp get to NULL in 2 bytes	rv=0 - size=0
+O	tcp get to NULL in 3 bytes	rv=0 - size=0
+O	tcp get to NULL in 4 bytes	rv=0 - size=0
+O	tcp get to NULL in 5 bytes	rv=0 - size=0
+O	tcp get to an unmapped address in -1 bytes	rv=-1 EFAULT size=-1
+O	tcp get to an unmapped address in 0 bytes	rv=0 - size=0
+O	tcp get to an unmapped address in 1 bytes	rv=-1 EFAULT size=1
+O	tcp get to an unmapped address in 2 bytes	rv=-1 EFAULT size=2
+O	tcp get to an unmapped address in 3 bytes	rv=-1 EFAULT size=3
+O	tcp get to an unmapped address in 4 bytes	rv=-1 EFAULT size=4
+O	tcp get to an unmapped address in 5 bytes	rv=-1 EFAULT size=5
+O	tcp get, the value and its length in one place	rv=0 left=4
+T	off when it arrives, off when it is received	rv=3 - controllen=0 flags=0x80
+T	off when it arrives, on when it is received	rv=3 - controllen=0 flags=0x80
+T	on when it arrives, off when it is received	rv=3 - controllen=24 flags=0x80 [level=0 type=26 len=24 ifindex=loopback(1) spec_dst=0.0.0.0 addr=127.0.0.1]
+T	on when it arrives, on when it is received	rv=3 - controllen=24 flags=0x80 [level=0 type=26 len=24 ifindex=loopback(1) spec_dst=0.0.0.0 addr=127.0.0.1]
+W	off when the call sleeps, off when it arrives	rv=3 - controllen=0 flags=0x0
+W	off when the call sleeps, on when it arrives	rv=3 - controllen=24 flags=0x0 [level=0 type=26 len=24 ifindex=loopback(1) spec_dst=0.0.0.0 addr=127.0.0.1]
+W	on when the call sleeps, off when it arrives	rv=3 - controllen=0 flags=0x0
+W	on when the call sleeps, on when it arrives	rv=3 - controllen=24 flags=0x0 [level=0 type=26 len=24 ifindex=loopback(1) spec_dst=0.0.0.0 addr=127.0.0.1]
+A	bound to loopback, sent there	rv=3 - controllen=24 flags=0x80 [level=0 type=26 len=24 ifindex=loopback(1) spec_dst=0.0.0.0 addr=127.0.0.1]
+A	bound to any, sent to loopback	rv=3 - controllen=24 flags=0x80 [level=0 type=26 len=24 ifindex=loopback(1) spec_dst=0.0.0.0 addr=127.0.0.1]
+A	bound to any, sent to 0.0.0.0	the send fails: No route to host
+A	bound to any, sent to the machine's address	rv=-1 EAGAIN
+A	bound to the machine's address, sent there	rv=-1 EAGAIN
+B	no control buffer	rv=3 - controllen=0 flags=0x80 bytes=
+B	0 bytes of control buffer	rv=3 - controllen=0 flags=0x80 bytes=
+B	1 bytes of control buffer	rv=3 - controllen=1 flags=0xa0 bytes=18
+B	2 bytes of control buffer	rv=3 - controllen=2 flags=0xa0 bytes=1800
+B	3 bytes of control buffer	rv=3 - controllen=3 flags=0xa0 bytes=180000
+B	4 bytes of control buffer	rv=3 - controllen=4 flags=0xa0 bytes=18000000
+B	5 bytes of control buffer	rv=3 - controllen=5 flags=0xa0 bytes=1800000000
+B	6 bytes of control buffer	rv=3 - controllen=6 flags=0xa0 bytes=180000000000
+B	7 bytes of control buffer	rv=3 - controllen=7 flags=0xa0 bytes=18000000000000
+B	8 bytes of control buffer	rv=3 - controllen=8 flags=0xa0 bytes=1800000000000000
+B	9 bytes of control buffer	rv=3 - controllen=9 flags=0xa0 bytes=18000000000000001a
+B	10 bytes of control buffer	rv=3 - controllen=10 flags=0xa0 bytes=18000000000000001a00
+B	11 bytes of control buffer	rv=3 - controllen=11 flags=0xa0 bytes=18000000000000001a0000
+B	12 bytes of control buffer	rv=3 - controllen=12 flags=0xa0 bytes=18000000000000001a000000
+B	13 bytes of control buffer	rv=3 - controllen=13 flags=0xa0 bytes=18000000000000001a00000001
+B	14 bytes of control buffer	rv=3 - controllen=14 flags=0xa0 bytes=18000000000000001a0000000100
+B	15 bytes of control buffer	rv=3 - controllen=15 flags=0xa0 bytes=18000000000000001a000000010000
+B	16 bytes of control buffer	rv=3 - controllen=16 flags=0xa0 bytes=18000000000000001a00000001000000
+B	17 bytes of control buffer	rv=3 - controllen=17 flags=0xa0 bytes=18000000000000001a0000000100000000
+B	18 bytes of control buffer	rv=3 - controllen=18 flags=0xa0 bytes=18000000000000001a000000010000000000
+B	19 bytes of control buffer	rv=3 - controllen=19 flags=0xa0 bytes=18000000000000001a00000001000000000000
+B	20 bytes of control buffer	rv=3 - controllen=20 flags=0xa0 bytes=18000000000000001a0000000100000000000000
+B	21 bytes of control buffer	rv=3 - controllen=21 flags=0xa0 bytes=18000000000000001a00000001000000000000007f
+B	22 bytes of control buffer	rv=3 - controllen=22 flags=0xa0 bytes=18000000000000001a00000001000000000000007f00
+B	23 bytes of control buffer	rv=3 - controllen=23 flags=0xa0 bytes=18000000000000001a00000001000000000000007f0000
+B	24 bytes of control buffer	rv=3 - controllen=24 flags=0x80 bytes=18000000000000001a00000001000000000000007f000001
+B	25 bytes of control buffer	rv=3 - controllen=24 flags=0x80 bytes=18000000000000001a00000001000000000000007f000001
+B	26 bytes of control buffer	rv=3 - controllen=24 flags=0x80 bytes=18000000000000001a00000001000000000000007f000001
+B	27 bytes of control buffer	rv=3 - controllen=24 flags=0x80 bytes=18000000000000001a00000001000000000000007f000001
+B	28 bytes of control buffer	rv=3 - controllen=24 flags=0x80 bytes=18000000000000001a00000001000000000000007f000001
+B	29 bytes of control buffer	rv=3 - controllen=24 flags=0x80 bytes=18000000000000001a00000001000000000000007f000001
+B	30 bytes of control buffer	rv=3 - controllen=24 flags=0x80 bytes=18000000000000001a00000001000000000000007f000001
+B	31 bytes of control buffer	rv=3 - controllen=24 flags=0x80 bytes=18000000000000001a00000001000000000000007f000001
+B	32 bytes of control buffer	rv=3 - controllen=24 flags=0x80 bytes=18000000000000001a00000001000000000000007f000001
+B	33 bytes of control buffer	rv=3 - controllen=24 flags=0x80 bytes=18000000000000001a00000001000000000000007f000001
+B	34 bytes of control buffer	rv=3 - controllen=24 flags=0x80 bytes=18000000000000001a00000001000000000000007f000001
+B	35 bytes of control buffer	rv=3 - controllen=24 flags=0x80 bytes=18000000000000001a00000001000000000000007f000001
+B	36 bytes of control buffer	rv=3 - controllen=24 flags=0x80 bytes=18000000000000001a00000001000000000000007f000001
+B	37 bytes of control buffer	rv=3 - controllen=24 flags=0x80 bytes=18000000000000001a00000001000000000000007f000001
+B	38 bytes of control buffer	rv=3 - controllen=24 flags=0x80 bytes=18000000000000001a00000001000000000000007f000001
+B	39 bytes of control buffer	rv=3 - controllen=24 flags=0x80 bytes=18000000000000001a00000001000000000000007f000001
+B	40 bytes of control buffer	rv=3 - controllen=24 flags=0x80 bytes=18000000000000001a00000001000000000000007f000001
+B	the option off, 128 bytes	rv=3 - controllen=0 flags=0x80 bytes=
+F	peeked at, cut to 4 bytes	rv=4 - controllen=24 flags=0x92 [level=0 type=26 len=24 ifindex=loopback(1) spec_dst=0.0.0.0 addr=127.0.0.1]
+F	then peeked at with 20 bytes of control buffer	rv=4 - controllen=20 flags=0xb2 [level=0 type=26 len=24 ifindex=loopback(1) spec_dst=0.0.0.0 addr=238.238.238.238]
+F	then taken with MSG_TRUNC	rv=4 - controllen=24 flags=0x90 [level=0 type=26 len=24 ifindex=loopback(1) spec_dst=0.0.0.0 addr=127.0.0.1]
+F	then with nothing held	rv=-1 EAGAIN
+F	an empty datagram	rv=0 - controllen=24 flags=0x80 [level=0 type=26 len=24 ifindex=loopback(1) spec_dst=0.0.0.0 addr=127.0.0.1]
+F	read	rv=3
+F	connected	rv=3 - controllen=24 flags=0x80 [level=0 type=26 len=24 ifindex=loopback(1) spec_dst=0.0.0.0 addr=127.0.0.1]
+F	a tcp socket's bytes	rv=3 - controllen=0 flags=0x80
+E	a NULL control buffer of 0 bytes	rv=3 - controllen=0 flags=0x80 stored=0; then a recv: -1 EAGAIN
+E	a NULL control buffer of 1 bytes	rv=3 - controllen=1 flags=0x80 stored=0; then a recv: -1 EAGAIN
+E	a NULL control buffer of 12 bytes	rv=3 - controllen=12 flags=0x80 stored=0; then a recv: -1 EAGAIN
+E	a NULL control buffer of 16 bytes	rv=3 - controllen=16 flags=0x80 stored=0; then a recv: -1 EAGAIN
+E	a NULL control buffer of 64 bytes	rv=3 - controllen=64 flags=0x80 stored=0; then a recv: -1 EAGAIN
+E	an unmapped control buffer of 0 bytes	rv=3 - controllen=0 flags=0x80 stored=0; then a recv: -1 EAGAIN
+E	an unmapped control buffer of 1 bytes	rv=-1 EFAULT controllen=1 flags=0x0 stored=0; then a recv: -1 EAGAIN
+E	an unmapped control buffer of 12 bytes	rv=-1 EFAULT controllen=12 flags=0x0 stored=0; then a recv: -1 EAGAIN
+E	an unmapped control buffer of 16 bytes	rv=-1 EFAULT controllen=16 flags=0x0 stored=0; then a recv: -1 EAGAIN
+E	an unmapped control buffer of 64 bytes	rv=-1 EFAULT controllen=64 flags=0x0 stored=0; then a recv: -1 EAGAIN
+E	an unmapped name and a control buffer of 0 bytes	rv=3 - controllen=0 flags=0x80 stored=0; then a recv: -1 EAGAIN
+E	an unmapped name and a control buffer of 1 bytes	rv=3 - controllen=1 flags=0xa0 stored=1; then a recv: -1 EAGAIN
+E	an unmapped name and a control buffer of 12 bytes	rv=3 - controllen=12 flags=0xa0 stored=12; then a recv: -1 EAGAIN
+E	an unmapped name and a control buffer of 16 bytes	rv=3 - controllen=16 flags=0xa0 stored=16; then a recv: -1 EAGAIN
+E	an unmapped name and a control buffer of 64 bytes	rv=3 - controllen=24 flags=0x80 stored=24; then a recv: -1 EAGAIN
+G	a datagram of 0 bytes, taken, no name	rv=-1 EFAULT; 0 bytes of it stored and no name; then a recv: -1 EAGAIN
+G	a datagram of 0 bytes, taken, a name	rv=-1 EFAULT; 0 bytes of it stored and its name; then a recv: -1 EAGAIN
+G	a datagram of 0 bytes, peeked, no name	rv=-1 EFAULT; 0 bytes of it stored and no name; then a recv: 0 -
+G	a datagram of 0 bytes, peeked, a name	rv=-1 EFAULT; 0 bytes of it stored and its name; then a recv: 0 -
+G	a datagram of 3 bytes, taken, no name	rv=-1 EFAULT; 3 bytes of it stored and no name; then a recv: -1 EAGAIN
+G	a datagram of 3 bytes, taken, a name	rv=-1 EFAULT; 3 bytes of it stored and its name; then a recv: -1 EAGAIN
+G	a datagram of 3 bytes, peeked, no name	rv=-1 EFAULT; 3 bytes of it stored and no name; then a recv: 3 -
+G	a datagram of 3 bytes, peeked, a name	rv=-1 EFAULT; 3 bytes of it stored and its name; then a recv: 3 -
+V	data at 448, name at 0, control at 0	rv=3 - name=0,16 control=0,24 flags=0x80 buffer=18000000000000001a00000001000000000000007f000001eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+V	data at 448, name at 8, control at 0	rv=3 - name=8,16 control=0,24 flags=0x80 buffer=18000000000000001a00000001000000000000007f000001eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+V	data at 448, name at 0, control at 8	rv=3 - name=0,16 control=8,24 flags=0x80 buffer=1002aaaa7f00000118000000000000001a00000001000000000000007f000001eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+V	data at 448, name at 0, control at 256	rv=3 - name=0,16 control=256,24 flags=0x80 buffer=1002aaaa7f0000010000000000000000eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+V	data at 448, name at 0, control at 248	rv=3 - name=0,16 control=248,24 flags=0x80 buffer=1002aaaa7f0000010000000000000000eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+V	data at 448, name at 0, control at 240	rv=3 - name=0,16 control=240,24 flags=0x80 buffer=1002aaaa7f0000010000000000000000eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+V	data at 0, name at 448, control at 0	rv=3 - name=448,16 control=0,24 flags=0x80 buffer=18000000000000001a00000001000000000000007f000001eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+V	data at 16, name at 448, control at 0	rv=3 - name=448,16 control=0,24 flags=0x80 buffer=18000000000000001a00000001000000000000007f000001eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+V	data at 448, name at 264, control at 0	rv=3 - name=264,16 control=0,24 flags=0x80 buffer=18000000000000001a00000001000000000000007f000001eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+C	datagrams of 0, the option off	FIONREAD 16 with one, 48 with two
+C	datagrams of 1, the option off	FIONREAD 17 with one, 50 with two
+C	datagrams of 100, the option off	FIONREAD 116 with one, 248 with two
+C	datagrams of 1000, the option off	FIONREAD 1016 with one, 2048 with two
+C	datagrams of 0, the option on	FIONREAD 40 with one, 96 with two
+C	datagrams of 1, the option on	FIONREAD 41 with one, 98 with two
+C	datagrams of 100, the option on	FIONREAD 140 with one, 296 with two
+C	datagrams of 1000, the option on	FIONREAD 1040 with one, 2096 with two

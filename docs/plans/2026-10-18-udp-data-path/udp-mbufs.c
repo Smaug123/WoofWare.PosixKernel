@@ -10,6 +10,8 @@
 // Build and run:
 //   cc -Wall -O0 -o /tmp/um udp-mbufs.c && /tmp/um
 // `/tmp/um 456` runs the three sections about the sender.
+// Either takes `pktinfo` after it, as in `/tmp/um 1234 pktinfo`, for IP_PKTINFO on
+// every receiver (docs/probes/packet-info has what that printed).
 //
 // The pcblist_n records are private to XNU, so their layout is declared here
 // from bsd/sys/socketvar.h and bsd/netinet/in_pcb.h (xsockbuf_n, xinpcb_n),
@@ -90,6 +92,7 @@ static struct rcvbuf rcvbuf_of(uint16_t port)
 }
 
 static char payload[65536];
+static int packet_information = 0;
 
 struct pair { int r, s; struct sockaddr_in to; uint16_t port; };
 
@@ -118,6 +121,10 @@ static struct pair fresh(void)
 {
     struct pair p;
     p.r = udp();
+    if (packet_information) {
+        int on = 1;
+        if (setsockopt(p.r, IPPROTO_IP, IP_PKTINFO, &on, sizeof on) != 0) { perror("IP_PKTINFO"); exit(1); }
+    }
     struct sockaddr_in a = lo(0);
     if (bind(p.r, (struct sockaddr *)&a, sizeof a) != 0) { perror("bind"); exit(1); }
     p.port = portof(p.r);
@@ -287,6 +294,7 @@ int main(int argc, char **argv)
     setvbuf(stdout, NULL, _IOLBF, 0);
     memset(payload, 'm', sizeof payload);
     const char *only = argc > 1 ? argv[1] : "0123";
+    packet_information = argc > 2;
 
     if (strchr(only, '0')) {
         struct pair p = fresh();
@@ -440,7 +448,6 @@ int main(int argc, char **argv)
             srand(2000 + trial);
             struct pair p = fresh();
             int sent = 0, arrived = 0, drops = 0, broken = 0, takes = 0;
-            int lastBytes = 32;
             while (drops < 10 && sent < 20000) {
                 int choice = rand() % 10;
                 if (choice == 0 && arrived > takes) {
@@ -453,9 +460,10 @@ int main(int argc, char **argv)
                 int got = send1(p, size, &before, &after);
                 sent++;
                 // The bytes it would add: measured as size + 32 for any but a
-                // fresh receiver's first datagram.
-                int bytes = got ? (int)(after.cc - before.cc) : size + lastBytes - (lastBytes - 32);
-                if (got) { lastBytes = bytes - size; arrived++; } else drops++;
+                // fresh receiver's first datagram, and 24 more with IP_PKTINFO.
+                int bytes = got ? (int)(after.cc - before.cc) : size + 32 + (packet_information ? 24 : 0);
+                if (got) arrived++;
+                else drops++;
                 int predicted = before.cc + (uint32_t)bytes <= before.hiwat && before.mbcnt + (uint32_t)bytes <= before.mbmax;
                 if (predicted != got) {
                     broken++;

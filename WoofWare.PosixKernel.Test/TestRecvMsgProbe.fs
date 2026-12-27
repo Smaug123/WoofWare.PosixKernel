@@ -79,7 +79,7 @@ module TestRecvMsgProbe =
     /// the address nothing maps.
     [<RequireQualifiedAccess>]
     module private Memory =
-        let header = 0x100
+        let header = 0x900
         let name = 0x200
         let control = 0x400
         let first = 0x500
@@ -220,6 +220,7 @@ module TestRecvMsgProbe =
         (layout : Layout)
         (memory : byte[])
         (named : UserBuffer<int>)
+        (controlAt : UserBuffer<int>)
         (bases : UserBuffer<int> list)
         (stored : byte list list option)
         (outcome : RecvMsgOutcome<int>, system : World)
@@ -229,8 +230,18 @@ module TestRecvMsgProbe =
             vectors.Length |> shouldEqual bases.Length
 
             match stored with
-            | Some stored -> vectors |> Seq.map List.ofSeq |> List.ofSeq |> shouldEqual stored
+            | Some stored ->
+                vectors
+                |> Seq.map List.ofSeq
+                |> List.ofSeq
+                |> shouldEqual (List.truncate bases.Length stored)
             | None -> Seq.iter2 (store memory) bases vectors
+
+        // A call that stopped has had it stored too, last.
+        let storeControl (control : ImmutableArray<byte>) =
+            match stored with
+            | Some _ -> ()
+            | None -> store memory controlAt control
 
         let storeLength (length : uint32) =
             write32 memory (Memory.header + layout.NameLength) length
@@ -239,8 +250,9 @@ module TestRecvMsgProbe =
         | RecvMsgOutcome.WouldBlock _ -> Ended.Asleep bases, system
         | RecvMsgOutcome.Interrupted -> Ended.Interrupted, system
         | RecvMsgOutcome.Answered (RecvMsgAnswer.Failed error) -> Ended.Returned $"%O{error}", system
-        | RecvMsgOutcome.Answered (RecvMsgAnswer.FailedAfterReceiving (error, vectors, overwritten)) ->
+        | RecvMsgOutcome.Answered (RecvMsgAnswer.FailedAfterReceiving (error, vectors, control, overwritten)) ->
             storeBytes vectors
+            storeControl control
             overwritten |> Option.iter storeLength
             Ended.Returned $"%O{error}", system
         | RecvMsgOutcome.Answered (RecvMsgAnswer.Received (vectors, returned, header)) ->
@@ -248,18 +260,21 @@ module TestRecvMsgProbe =
 
             match header.Name, header.Restored with
             | PeerAddressCopy.NotRequested, restored ->
+                storeControl header.Control
                 restored |> Option.iter (writeHeader layout memory Memory.header)
             | PeerAddressCopy.Written (copiedOut, length), Some restored ->
                 store memory named copiedOut
+                storeControl header.Control
                 writeHeader layout memory Memory.header restored
                 storeLength (uint32 length)
             // The recording is of a Linux that stores the length first.
             | PeerAddressCopy.Written (copiedOut, length), None ->
+                storeControl header.Control
                 storeLength (uint32 length)
                 store memory named copiedOut
 
-            if header.ControlLengthZeroed then
-                writeCount layout memory (Memory.header + layout.ControlLength) 0UL
+            header.ControlLength
+            |> Option.iter (writeCount layout memory (Memory.header + layout.ControlLength))
 
             write32 memory (Memory.header + layout.Flags) (uint32 header.Flags)
             Ended.Returned $"%d{returned}", system
@@ -269,13 +284,19 @@ module TestRecvMsgProbe =
         (layout : Layout)
         (memory : byte[])
         (named : UserBuffer<int>)
+        (controlAt : UserBuffer<int>)
         (bases : UserBuffer<int> list)
         (system : World)
         (paused : PausedRecvMsgNameLength<int, string, int>)
         : Ended * World
         =
         let received = PausedRecvMsgNameLength.received paused
-        received |> Seq.map fst |> List.ofSeq |> shouldEqual bases
+
+        received
+        |> Seq.map fst
+        |> List.ofSeq
+        |> shouldEqual (bases @ (if received.Length > bases.Length then [ controlAt ] else []))
+
         received |> Seq.iter (fun (at, bytes) -> store memory at bytes)
 
         let message = int (Memory.address (PausedRecvMsgNameLength.message paused))
@@ -284,7 +305,7 @@ module TestRecvMsgProbe =
         | Error refusal -> refused system refusal
         | Ok answered ->
             let stored = received |> Seq.map (snd >> List.ofSeq) |> List.ofSeq
-            carryOut layout memory named bases (Some stored) answered
+            carryOut layout memory named controlAt bases (Some stored) answered
 
     /// `recvmsg(fd, message, flags)` by the leader, whose memory is `memory`.
     let private recvmsg (memory : byte[]) (fd : int) (message : uint64) (flags : int) (system : World) : Ended * World =
@@ -292,17 +313,19 @@ module TestRecvMsgProbe =
 
         match UnixReadWrite.tryRecvMsg (Callers.leader system) fd (Memory.classify message) flags system with
         | Error refusal -> refused system refusal
-        | Ok (CallProgress.Answered answered) -> carryOut layout memory (UserBuffer.Unmapped 0UL) [] None answered
+        | Ok (CallProgress.Answered answered) ->
+            carryOut layout memory (UserBuffer.Unmapped 0UL) (UserBuffer.Unmapped 0UL) [] None answered
         | Ok (CallProgress.NeedsCopyIn paused) ->
 
         let header = readHeader layout memory (int message)
         let named = header.MessageName
+        let controlAt = header.MessageControl
 
         match UnixReadWrite.tryRecvMsgWithHeader header paused with
         | Error refusal -> refused system refusal
-        | Ok (CallProgress.Answered answered) -> carryOut layout memory named [] None answered
+        | Ok (CallProgress.Answered answered) -> carryOut layout memory named controlAt [] None answered
         | Ok (CallProgress.NeedsCopyIn (RecvMsgCopy.NameLength paused)) ->
-            afterNameLength layout memory named [] system paused
+            afterNameLength layout memory named controlAt [] system paused
         | Ok (CallProgress.NeedsCopyIn (RecvMsgCopy.Vectors paused)) ->
 
         let vectors =
@@ -312,8 +335,8 @@ module TestRecvMsgProbe =
 
         match UnixReadWrite.tryRecvMsgWithVectors vectors paused with
         | Error refusal -> refused system refusal
-        | Ok (CallProgress.Answered answered) -> carryOut layout memory named bases None answered
-        | Ok (CallProgress.NeedsCopyIn paused) -> afterNameLength layout memory named bases system paused
+        | Ok (CallProgress.Answered answered) -> carryOut layout memory named controlAt bases None answered
+        | Ok (CallProgress.NeedsCopyIn paused) -> afterNameLength layout memory named controlAt bases system paused
 
     /// The woken leader's call finished, through `UnixWait.finish`, by a client
     /// that knows of the call only what its park says.
@@ -341,6 +364,7 @@ module TestRecvMsgProbe =
         |> shouldEqual (UserBuffer.Mapped Memory.header)
 
         let named = ParkedReceiveMessage.name message
+        let controlAt = ParkedReceiveMessage.control message
 
         let progress =
             match UnixWait.tryFinish (Callers.leader system) system with
@@ -351,8 +375,8 @@ module TestRecvMsgProbe =
 
         match progress with
         | Error refusal -> refused system refusal
-        | Ok (CallProgress.Answered answered) -> carryOut layout memory named bases None answered
-        | Ok (CallProgress.NeedsCopyIn paused) -> afterNameLength layout memory named bases system paused
+        | Ok (CallProgress.Answered answered) -> carryOut layout memory named controlAt bases None answered
+        | Ok (CallProgress.NeedsCopyIn paused) -> afterNameLength layout memory named controlAt bases system paused
 
     // ------------------------------------------------------------ sockets
 
@@ -1401,3 +1425,156 @@ module TestRecvMsgProbe =
             match received linux sock true opaque with
             | Ok (RecvMsgOutcome.Answered (RecvMsgAnswer.Received (_, 5L, _))) -> ()
             | other -> failwith $"Linux, %s{sock}, %A{opaque}: %A{other}"
+
+    // ------------------------------------------------------------ control messages
+
+    /// The rows of `docs/probes/packet-info` section V: a `recvmsg` whose buffers
+    /// overlap, as the offset of each into one buffer that holds the header at 256,
+    /// with what it left there.
+    let private overlaps (flavour : string) : ((int * int * int) * string) list =
+        use stream =
+            Assembly.GetExecutingAssembly().GetManifestResourceStream
+                $"WoofWare.PosixKernel.Test.packet-info.%s{flavour}.txt"
+
+        use reader = new StreamReader (stream)
+
+        reader.ReadToEnd().Split '\n'
+        |> Array.choose (fun line ->
+            let m =
+                Regex.Match (line.TrimEnd '\r', @"^V\tdata at (\d+), name at (\d+), control at (\d+)\t(.*)$")
+
+            if m.Success then
+                let at (group : int) : int = int m.Groups.[group].Value
+                Some ((at 1, at 2, at 3), m.Groups.[4].Value)
+            else
+                None
+        )
+        |> List.ofArray
+
+    /// Turns `IP_PKTINFO` on.
+    let private askInformation (fd : int) (system : World) : World =
+        let platform = UnixSystem.platform system
+
+        match
+            SockOptCalls.set
+                fd
+                (SimulatedUnixPlatform.ipv4OptionLevel platform)
+                (SimulatedUnixPlatform.packetInformationOption platform)
+                (UserBuffer.Mapped 2)
+                4u
+                (fun _ -> OptionValue.ofInt 1)
+                system
+        with
+        | Ok (SetSockOptAnswer.Set, system) -> system
+        | other -> failwith $"IP_PKTINFO: %A{other}"
+
+    [<TestCase "linux">]
+    [<TestCase "darwin">]
+    let ``overlapping buffers are left as the probe found them, by a call that sleeps too`` (flavour : string) : unit =
+        let platform = platformOf flavour
+        let layout = layout platform
+        let rows = overlaps flavour
+        rows.Length |> shouldEqual 9
+
+        // Where the probe's buffer starts.
+        let origin = Memory.header - 256
+
+        for (data, name, control), expected in rows do
+            for sleeps in [ false ; true ] do
+                let memory = Memory.fresh ()
+                Array.fill memory origin 512 0xeeuy
+                Array.fill memory Memory.header 56 0uy
+
+                writeHeader
+                    layout
+                    memory
+                    Memory.header
+                    {
+                        MessageName = UserBuffer.Mapped (origin + name)
+                        MessageNameLength = 16u
+                        MessageVectors = UserBuffer.Mapped Memory.vectors
+                        MessageVectorCount = 1UL
+                        MessageControl = UserBuffer.Mapped (origin + control)
+                        MessageControlLength = 64UL
+                    }
+
+                write64 memory Memory.vectors (uint64 (origin + data))
+                write64 memory (Memory.vectors + 8) 4UL
+
+                let receiver, system = socket 2 (boot platform)
+                let system = system |> bindToLoopback receiver |> askInformation receiver
+                let sender, system = socket 2 system
+
+                let system =
+                    system |> bindToLoopback sender |> connect sender (endpointOf receiver system)
+
+                let port = (endpointOf sender system).Port
+                let bytes = [ 'a' ; 'b' ; 'c' ] |> List.map byte
+
+                let ended =
+                    if sleeps then
+                        match recvmsg memory receiver (uint64 Memory.header) 0 system with
+                        | Ended.Asleep _, system ->
+                            // What the header's pointers hold when the call wakes is
+                            // not where it stores anything.
+                            let kept = Array.sub memory Memory.header 56
+                            Array.fill memory (Memory.header + layout.Control) 8 0x11uy
+                            Array.fill memory (Memory.header + layout.Name) 8 0x11uy
+                            let woken = system |> send sender bytes |> UnixWait.wake |> snd
+
+                            let ended = fst (finish memory woken)
+
+                            // Darwin writes the pointers back as it read them. Linux
+                            // leaves them, unless the control message landed there; the
+                            // row's own call found them unchanged.
+                            for offset in [ layout.Name ; layout.Control ] do
+                                let at = Memory.header + offset
+
+                                if read64 memory at = 0x1111111111111111UL then
+                                    flavour |> shouldEqual "linux"
+                                    Array.blit kept offset memory at 8
+
+                            ended
+                        | other, _ -> failwith $"expected the call to sleep, got %A{other}"
+                    else
+                        system
+                        |> send sender bytes
+                        |> recvmsg memory receiver (uint64 Memory.header) (number platform MessageFlag.DontWait)
+                        |> fst
+
+                ended |> shouldEqual (Ended.Returned "3")
+
+                let portAt = origin + name + 2
+
+                if
+                    memory.[portAt] = byte (port >>> 8)
+                    && memory.[portAt + 1] = byte (port &&& 255us)
+                then
+                    memory.[portAt] <- 0xaauy
+                    memory.[portAt + 1] <- 0xaauy
+
+                let place (offset : int) : string =
+                    let at = read64 memory (Memory.header + offset)
+
+                    if at >= uint64 origin && at < uint64 (origin + 512) then
+                        string<uint64> (at - uint64 origin)
+                    else
+                        $"0x%x{at}"
+
+                let flags =
+                    read32 memory (Memory.header + layout.Flags)
+                    // The sleeping call was made without the flag, which Darwin gives
+                    // back.
+                    ||| (if sleeps && flavour = "darwin" then
+                             uint32 (number platform MessageFlag.DontWait)
+                         else
+                             0u)
+
+                let buffer = Convert.ToHexString(memory, origin, 112).ToLowerInvariant ()
+
+                let actual =
+                    $"rv=3 - name=%s{place layout.Name},%d{read32 memory (Memory.header + layout.NameLength)} control=%s{place layout.Control},%d{readCount layout memory (Memory.header + layout.ControlLength)} flags=0x%x{flags} buffer=%s{buffer}"
+
+                if actual <> expected then
+                    failwith
+                        $"data at %d{data}, name at %d{name}, control at %d{control}, asleep %b{sleeps}: measured\n%s{expected}, got\n%s{actual}"
