@@ -655,6 +655,10 @@ type SocketDescription =
         /// `EBADF` instead, and one that finds a datagram or the error takes
         /// it.
         Drained : bool
+        /// How many bytes of data a Darwin `connectx(2)` left in the send buffer of
+        /// the socket when its connection was refused, which `EVFILT_WRITE` counts as
+        /// taken for the rest of the socket's life. 0 but in `SocketPhase.Refused`.
+        UnsentAtRefusal : int
         /// The uid the kernel holds this socket to, fixed for its life: XNU's
         /// `so_cred`, Linux's `sk_uid`. It is the effective uid of the process
         /// that made the socket with `socket(2)`, whatever that process's

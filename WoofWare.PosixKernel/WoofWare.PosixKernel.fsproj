@@ -133,6 +133,7 @@
     <Compile Include="Processes\UnixThreadLifecycle.fs"/>
     <Compile Include="Descriptors\UnixDescriptor.fs"/>
     <Compile Include="Descriptors\UnixReadWrite.fs"/>
+    <Compile Include="Descriptors\UnixConnectx.fs"/>
     <Compile Include="Descriptors\UnixPipe.fs"/>
     <Compile Include="UnixEntropy.fs"/>
     <Compile Include="UnixHostName.fs"/>

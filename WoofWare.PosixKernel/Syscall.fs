@@ -196,9 +196,9 @@ type RecvMsgArguments =
     // (`docs/design/datagram-park-options.md`).
     internal | RecvMsgArguments
 
-/// A `struct iovec` a `sendmsg(2)`, `writev(2)` or `pwritev(2)` takes bytes
-/// from, with the bytes its storage held: what `SentMessage.SentVectors`,
-/// `Syscall.WriteV` and `Syscall.PWriteV` hold.
+/// A `struct iovec` a `sendmsg(2)`, `writev(2)`, `pwritev(2)` or `connectx(2)` takes
+/// bytes from, with the bytes its storage held: what `SentMessage.SentVectors`,
+/// `Syscall.WriteV`, `Syscall.PWriteV` and `Syscall.Connectx` hold.
 [<NoComparison>]
 type SentVector<'Address> =
     {
@@ -799,6 +799,18 @@ type Syscall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler 
     /// `ioctl(fd, SIOCATMARK, destination)`, as `UnixDescriptor.outOfBandMark`
     /// makes it.
     | OutOfBandMark of fd : int * destination : UserBuffer<'Address>
+    /// Darwin's `connectx(2)`, as `UnixConnectx.connectx` makes it, then
+    /// `UnixConnectx.connectxWithArguments` of the bytes of `address` and the iovecs
+    /// it copies, and `UnixConnectx.connectxWithBytes` of the iovecs' bytes. A NULL
+    /// iovec array is `CopiedArgument.Unmapped 0UL`.
+    | Connectx of
+        fd : int *
+        address : CopiedArgument<'Address, ImmutableArray<byte>> *
+        addressLength : uint32 *
+        flags : uint32 *
+        vectors : CopiedArgument<'Address, ImmutableArray<SentVector<'Address>>> *
+        vectorCount : uint32 *
+        length : UserBuffer<'Address>
 
 /// What `UnixSystem.step` answers for a `Syscall.Nanosleep`: what
 /// `SteppedCall.Nanosleep` holds.
@@ -1212,6 +1224,8 @@ type SteppedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Hand
     | WriteV of fate : ProcessFate<WriteOutcome<'Thread>, 'Thread, 'Handler, 'Address> * delivered : Delivery option
     /// What `UnixDescriptor.outOfBandMark` answers.
     | OutOfBandMark of answer : OutOfBandMarkAnswer
+    /// What `UnixConnectx.connectx` answers, or what resumes it does.
+    | Connectx of answer : ConnectxAnswer * system : UnixSystem<'Thread, 'Handler, 'Address>
 
 [<RequireQualifiedAccess>]
 module SteppedCall =
@@ -1293,6 +1307,7 @@ module SteppedCall =
         | SteppedCall.Pipe2 (_, system)
         | SteppedCall.Bind (_, system)
         | SteppedCall.Connect (_, system)
+        | SteppedCall.Connectx (_, system)
         | SteppedCall.Listen (_, system)
         | SteppedCall.Accept (_, system)
         | SteppedCall.Shutdown (_, system)

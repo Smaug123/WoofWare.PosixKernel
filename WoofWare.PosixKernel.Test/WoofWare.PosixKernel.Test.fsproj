@@ -355,6 +355,7 @@
     <Compile Include="TestSocketExtras.fs" />
     <Compile Include="TestDarwinSelect.fs" />
     <Compile Include="TestPacketInformation.fs" />
+    <Compile Include="TestConnectx.fs" />
     <Compile Include="TestKeventMeasured.fs" />
     <Compile Include="TestKeventRegistration.fs" />
     <Compile Include="TestKqueueOwner.fs" />
@@ -485,6 +486,8 @@
     <EmbeddedResource Include="..\docs\probes\first-wake\measured-darwin-27.0-uid501.txt" LogicalName="WoofWare.PosixKernel.Test.first-wake.darwin.txt" />
     <EmbeddedResource Include="..\docs\probes\first-wake\measured-linux-6.18.5-aarch64-uid0-timed.txt" LogicalName="WoofWare.PosixKernel.Test.first-wake-timed.linux.txt" />
     <EmbeddedResource Include="..\docs\probes\first-wake\measured-darwin-27.3-uid501-timed.txt" LogicalName="WoofWare.PosixKernel.Test.first-wake-timed.darwin.txt" />
+    <!-- docs/probes/connectx, which `TestConnectx` replays. -->
+    <EmbeddedResource Include="..\docs\probes\connectx\measured-darwin-27.3-uid501.txt" LogicalName="WoofWare.PosixKernel.Test.connectx.txt" />
     <!-- docs/probes/packet-info, which `TestPacketInformation` replays, and
          `TestDatagramReceiver` its buffer charges. -->
     <EmbeddedResource Include="..\docs\probes\packet-info\measured-darwin-27.3-uid501.txt" LogicalName="WoofWare.PosixKernel.Test.packet-info.darwin.txt" />

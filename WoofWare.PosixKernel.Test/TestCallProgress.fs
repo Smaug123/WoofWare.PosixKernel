@@ -380,6 +380,21 @@ module TestCallProgress =
                     }
                     Unchecked.defaultof<PausedSelect<int, string, unit>>
                 |> ignore<SelectOutcome * UnixSystem<int, string, unit>>
+            "UnixConnectx.connectxWithArguments",
+            fun () ->
+                UnixConnectx.connectxWithArguments
+                    bytes
+                    ImmutableArray.Empty
+                    Unchecked.defaultof<PausedConnectxArguments<int, string, unit>>
+                |> ignore<
+                    CallProgress<PausedConnectxData<int, string, unit>, ConnectxAnswer * UnixSystem<int, string, unit>>
+                    >
+            "UnixConnectx.connectxWithBytes",
+            fun () ->
+                UnixConnectx.connectxWithBytes
+                    ImmutableArray.Empty
+                    Unchecked.defaultof<PausedConnectxData<int, string, unit>>
+                |> ignore<ConnectxAnswer * UnixSystem<int, string, unit>>
         ]
 
     let private resumeOfNullCases () : TestCaseData seq =
@@ -439,6 +454,8 @@ module TestCallProgress =
                 && name <> "PausedPWriteV.count"
                 && name <> "PausedPoll.count"
                 && name <> "PausedSelect.setBytes"
+                && name <> "PausedConnectxArguments.addressRange"
+                && name <> "PausedConnectxArguments.vectorCount"
                 && not (name.StartsWith ("SendMsgCopy", StringComparison.Ordinal))
                 && not (name.StartsWith ("RecvMsgCopy", StringComparison.Ordinal))
                 && not (name.StartsWith ("ConnectionWriteCopy", StringComparison.Ordinal))

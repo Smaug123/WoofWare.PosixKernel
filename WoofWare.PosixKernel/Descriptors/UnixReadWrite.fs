@@ -7234,7 +7234,7 @@ module UnixReadWrite =
         |> Refusal.orRaise "UnixReadWrite.writeWithBytes" WriteRefusal.kind WriteRefusal.describe
 
     /// `trySend` once `Entry` has admitted its caller.
-    let private trySendIn<'Thread, 'Handler, 'Address
+    let internal trySendIn<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (thread : 'Thread)
         (fd : int)
@@ -7350,7 +7350,7 @@ module UnixReadWrite =
 
     /// `trySendWithBytes` before `Entry.resume` hands back the system it
     /// answers in.
-    let private trySendWithBytesIn<'Thread, 'Handler, 'Address
+    let internal trySendWithBytesIn<'Thread, 'Handler, 'Address
         when 'Thread : comparison and 'Handler : equality and 'Address : equality>
         (bytes : ImmutableArray<byte>)
         (paused : PausedSend<'Thread, 'Handler, 'Address>)
@@ -8057,7 +8057,7 @@ module UnixReadWrite =
     /// Fails loudly unless `bytes` holds, for each of `ranges`, exactly its
     /// bytes: `resume` names the function the client called with them, and
     /// `named` the one that says which.
-    let private requireRanges
+    let internal requireRanges
         (resume : string)
         (named : string)
         (ranges : ImmutableArray<UserBuffer<'Address> * CopyRange>)

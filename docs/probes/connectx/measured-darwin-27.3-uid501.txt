@@ -1,0 +1,306 @@
+C	connect+writev, blocking, data -1, flags 0	rv=0 - length=-7 SO_ERROR=- connection=yes read=0
+C	connectx, blocking, data -1, flags 0	rv=0 - length=0 SO_ERROR=- connection=yes read=0
+C	connectx, blocking, data -1, flags 2	rv=0 - length=0 SO_ERROR=- connection=yes read=0
+C	connectx, blocking, data -1, flags 1	rv=0 - length=0 SO_ERROR=- connection=no read=-1
+C	connectx, blocking, data -1, flags 3	rv=0 - length=0 SO_ERROR=- connection=no read=-1
+C	connect+writev, blocking, data 0, flags 0	rv=0 - length=0 SO_ERROR=- connection=yes read=0
+C	connectx, blocking, data 0, flags 0	rv=0 - length=0 SO_ERROR=- connection=yes read=0
+C	connectx, blocking, data 0, flags 2	rv=0 - length=0 SO_ERROR=- connection=yes read=0
+C	connectx, blocking, data 0, flags 1	rv=0 - length=0 SO_ERROR=- connection=yes read=0
+C	connectx, blocking, data 0, flags 3	rv=0 - length=0 SO_ERROR=- connection=yes read=0
+C	connect+writev, blocking, data 1, flags 0	rv=0 - length=1 SO_ERROR=- connection=yes read=1
+C	connectx, blocking, data 1, flags 0	rv=0 - length=1 SO_ERROR=- connection=yes read=1
+C	connectx, blocking, data 1, flags 2	rv=0 - length=1 SO_ERROR=- connection=yes read=1
+C	connectx, blocking, data 1, flags 1	rv=0 - length=1 SO_ERROR=- connection=yes read=1
+C	connectx, blocking, data 1, flags 3	rv=0 - length=1 SO_ERROR=- connection=yes read=1
+C	connect+writev, blocking, data 1000, flags 0	rv=0 - length=1000 SO_ERROR=- connection=yes read=1000
+C	connectx, blocking, data 1000, flags 0	rv=0 - length=1000 SO_ERROR=- connection=yes read=1000
+C	connectx, blocking, data 1000, flags 2	rv=0 - length=1000 SO_ERROR=- connection=yes read=1000
+C	connectx, blocking, data 1000, flags 1	rv=0 - length=1000 SO_ERROR=- connection=yes read=1000
+C	connectx, blocking, data 1000, flags 3	rv=0 - length=1000 SO_ERROR=- connection=yes read=1000
+C	connect+writev, blocking, data 100000, flags 0	rv=0 - length=100000 SO_ERROR=- connection=yes read=100000
+C	connectx, blocking, data 100000, flags 0	rv=0 - length=100000 SO_ERROR=- connection=yes read=100000
+C	connectx, blocking, data 100000, flags 2	rv=0 - length=100000 SO_ERROR=- connection=yes read=100000
+C	connectx, blocking, data 100000, flags 1	rv=0 - length=100000 SO_ERROR=- connection=yes read=100000
+C	connectx, blocking, data 100000, flags 3	rv=0 - length=100000 SO_ERROR=- connection=yes read=100000
+C	connect+writev, non-blocking, data -1, flags 0	rv=-1 EINPROGRESS length=-7 SO_ERROR=- connection=yes read=0
+C	connectx, non-blocking, data -1, flags 0	rv=-1 EINPROGRESS length=0 SO_ERROR=- connection=yes read=0
+C	connectx, non-blocking, data -1, flags 2	rv=-1 EINPROGRESS length=0 SO_ERROR=- connection=yes read=0
+C	connectx, non-blocking, data -1, flags 1	rv=0 - length=0 SO_ERROR=- connection=no read=-1
+C	connectx, non-blocking, data -1, flags 3	rv=0 - length=0 SO_ERROR=- connection=no read=-1
+C	connect+writev, non-blocking, data 0, flags 0	rv=-1 EINPROGRESS length=0 SO_ERROR=- connection=yes read=0
+C	connectx, non-blocking, data 0, flags 0	rv=-1 EINPROGRESS length=0 SO_ERROR=- connection=yes read=0
+C	connectx, non-blocking, data 0, flags 2	rv=-1 EINPROGRESS length=0 SO_ERROR=- connection=yes read=0
+C	connectx, non-blocking, data 0, flags 1	rv=-1 EINPROGRESS length=0 SO_ERROR=- connection=yes read=0
+C	connectx, non-blocking, data 0, flags 3	rv=-1 EINPROGRESS length=0 SO_ERROR=- connection=yes read=0
+C	connect+writev, non-blocking, data 1, flags 0	rv=-1 EINPROGRESS length=1 SO_ERROR=- connection=yes read=1
+C	connectx, non-blocking, data 1, flags 0	rv=-1 EINPROGRESS length=1 SO_ERROR=- connection=yes read=1
+C	connectx, non-blocking, data 1, flags 2	rv=-1 EINPROGRESS length=1 SO_ERROR=- connection=yes read=1
+C	connectx, non-blocking, data 1, flags 1	rv=-1 EINPROGRESS length=1 SO_ERROR=- connection=yes read=1
+C	connectx, non-blocking, data 1, flags 3	rv=-1 EINPROGRESS length=1 SO_ERROR=- connection=yes read=1
+C	connect+writev, non-blocking, data 1000, flags 0	rv=-1 EINPROGRESS length=1000 SO_ERROR=- connection=yes read=1000
+C	connectx, non-blocking, data 1000, flags 0	rv=-1 EINPROGRESS length=1000 SO_ERROR=- connection=yes read=1000
+C	connectx, non-blocking, data 1000, flags 2	rv=-1 EINPROGRESS length=1000 SO_ERROR=- connection=yes read=1000
+C	connectx, non-blocking, data 1000, flags 1	rv=-1 EINPROGRESS length=1000 SO_ERROR=- connection=yes read=1000
+C	connectx, non-blocking, data 1000, flags 3	rv=-1 EINPROGRESS length=1000 SO_ERROR=- connection=yes read=1000
+C	connect+writev, non-blocking, data 100000, flags 0	rv=-1 EINPROGRESS length=100000 SO_ERROR=- connection=yes read=100000
+C	connectx, non-blocking, data 100000, flags 0	rv=-1 EINPROGRESS length=2048 SO_ERROR=- connection=yes read=2048
+C	connectx, non-blocking, data 100000, flags 2	rv=-1 EINPROGRESS length=2048 SO_ERROR=- connection=yes read=2048
+C	connectx, non-blocking, data 100000, flags 1	rv=-1 EINPROGRESS length=2048 SO_ERROR=- connection=yes read=2048
+C	connectx, non-blocking, data 100000, flags 3	rv=-1 EINPROGRESS length=2048 SO_ERROR=- connection=yes read=2048
+S	connect+writev, refused by the port, blocking, no data	rv=-1 ECONNREFUSED length=-7 then SO_ERROR=- has a port
+S	connectx, refused by the port, blocking, no data	rv=-1 ECONNREFUSED length=0 then SO_ERROR=- has a port
+S	connect+writev, refused by the port, blocking, data 3	rv=-1 ECONNREFUSED length=-7 then SO_ERROR=- has a port
+S	connectx, refused by the port, blocking, data 3	rv=-1 ECONNREFUSED length=3 then SO_ERROR=- has a port
+S	connect+writev, refused by the port, non-blocking, no data	rv=-1 EINPROGRESS length=-7 then SO_ERROR=ECONNREFUSED has a port
+S	connectx, refused by the port, non-blocking, no data	rv=-1 EINPROGRESS length=0 then SO_ERROR=ECONNREFUSED has a port
+S	connect+writev, refused by the port, non-blocking, data 3	rv=-1 EINPROGRESS length=-1 then SO_ERROR=ECONNREFUSED has a port
+S	connectx, refused by the port, non-blocking, data 3	rv=-1 EINPROGRESS length=3 then SO_ERROR=ECONNREFUSED has a port
+S	connect+writev, bound, blocking, no data	rv=0 - length=-7 then SO_ERROR=- has a port
+S	connectx, bound, blocking, no data	rv=0 - length=0 then SO_ERROR=- has a port
+S	connect+writev, bound, blocking, data 3	rv=0 - length=3 then SO_ERROR=- has a port
+S	connectx, bound, blocking, data 3	rv=0 - length=3 then SO_ERROR=- has a port
+S	connect+writev, bound, non-blocking, no data	rv=-1 EINPROGRESS length=-7 then SO_ERROR=- has a port
+S	connectx, bound, non-blocking, no data	rv=-1 EINPROGRESS length=0 then SO_ERROR=- has a port
+S	connect+writev, bound, non-blocking, data 3	rv=-1 EINPROGRESS length=3 then SO_ERROR=- has a port
+S	connectx, bound, non-blocking, data 3	rv=-1 EINPROGRESS length=3 then SO_ERROR=- has a port
+S	connect+writev, already connected, blocking, no data	rv=-1 EISCONN length=-7 then SO_ERROR=- has a port
+S	connectx, already connected, blocking, no data	rv=-1 EISCONN length=0 then SO_ERROR=- has a port
+S	connect+writev, already connected, blocking, data 3	rv=-1 EISCONN length=-7 then SO_ERROR=- has a port
+S	connectx, already connected, blocking, data 3	rv=-1 EISCONN length=0 then SO_ERROR=- has a port
+S	connect+writev, already connected, non-blocking, no data	rv=-1 EISCONN length=-7 then SO_ERROR=- has a port
+S	connectx, already connected, non-blocking, no data	rv=-1 EISCONN length=0 then SO_ERROR=- has a port
+S	connect+writev, already connected, non-blocking, data 3	rv=-1 EISCONN length=-7 then SO_ERROR=- has a port
+S	connectx, already connected, non-blocking, data 3	rv=-1 EISCONN length=0 then SO_ERROR=- has a port
+S	connect+writev, connected, its peer closed, blocking, no data	rv=-1 EISCONN length=-7 then SO_ERROR=- has a port
+S	connectx, connected, its peer closed, blocking, no data	rv=-1 EISCONN length=0 then SO_ERROR=- has a port
+S	connect+writev, connected, its peer closed, blocking, data 3	rv=-1 EISCONN length=-7 then SO_ERROR=- has a port
+S	connectx, connected, its peer closed, blocking, data 3	rv=-1 EISCONN length=0 then SO_ERROR=- has a port
+S	connect+writev, connected, its peer closed, non-blocking, no data	rv=-1 EISCONN length=-7 then SO_ERROR=- has a port
+S	connectx, connected, its peer closed, non-blocking, no data	rv=-1 EISCONN length=0 then SO_ERROR=- has a port
+S	connect+writev, connected, its peer closed, non-blocking, data 3	rv=-1 EISCONN length=-7 then SO_ERROR=- has a port
+S	connectx, connected, its peer closed, non-blocking, data 3	rv=-1 EISCONN length=0 then SO_ERROR=- has a port
+S	connect+writev, listening, blocking, no data	rv=-1 EOPNOTSUPP length=-7 then SO_ERROR=- has a port
+S	connectx, listening, blocking, no data	rv=-1 EOPNOTSUPP length=0 then SO_ERROR=- has a port
+S	connect+writev, listening, blocking, data 3	rv=-1 EOPNOTSUPP length=-7 then SO_ERROR=- has a port
+S	connectx, listening, blocking, data 3	rv=-1 EOPNOTSUPP length=0 then SO_ERROR=- has a port
+S	connect+writev, listening, non-blocking, no data	rv=-1 EOPNOTSUPP length=-7 then SO_ERROR=- has a port
+S	connectx, listening, non-blocking, no data	rv=-1 EOPNOTSUPP length=0 then SO_ERROR=- has a port
+S	connect+writev, listening, non-blocking, data 3	rv=-1 EOPNOTSUPP length=-7 then SO_ERROR=- has a port
+S	connectx, listening, non-blocking, data 3	rv=-1 EOPNOTSUPP length=0 then SO_ERROR=- has a port
+S	connect+writev, refused before, blocking, no data	rv=-1 EISCONN length=-7 then SO_ERROR=- has a port
+S	connectx, refused before, blocking, no data	rv=-1 EISCONN length=0 then SO_ERROR=- has a port
+S	connect+writev, refused before, blocking, data 3	rv=-1 EISCONN length=-7 then SO_ERROR=- has a port
+S	connectx, refused before, blocking, data 3	rv=-1 EISCONN length=0 then SO_ERROR=- has a port
+S	connect+writev, refused before, non-blocking, no data	rv=-1 EISCONN length=-7 then SO_ERROR=- has a port
+S	connectx, refused before, non-blocking, no data	rv=-1 EISCONN length=0 then SO_ERROR=- has a port
+S	connect+writev, refused before, non-blocking, data 3	rv=-1 EISCONN length=-7 then SO_ERROR=- has a port
+S	connectx, refused before, non-blocking, data 3	rv=-1 EISCONN length=0 then SO_ERROR=- has a port
+S	connect+writev, udp, blocking, no data	rv=0 - length=-7 then SO_ERROR=- has a port
+S	connectx, udp, blocking, no data	rv=0 - length=0 then SO_ERROR=- has a port
+S	connect+writev, udp, blocking, data 3	rv=0 - length=3 then SO_ERROR=ECONNREFUSED has a port
+S	connectx, udp, blocking, data 3	rv=0 - length=3 then SO_ERROR=ECONNREFUSED has a port
+S	connect+writev, udp, non-blocking, no data	rv=0 - length=-7 then SO_ERROR=- has a port
+S	connectx, udp, non-blocking, no data	rv=0 - length=0 then SO_ERROR=- has a port
+S	connect+writev, udp, non-blocking, data 3	rv=0 - length=3 then SO_ERROR=ECONNREFUSED has a port
+S	connectx, udp, non-blocking, data 3	rv=0 - length=3 then SO_ERROR=ECONNREFUSED has a port
+S	connect+writev, udp connected, blocking, no data	rv=0 - length=-7 then SO_ERROR=- has a port
+S	connectx, udp connected, blocking, no data	rv=0 - length=0 then SO_ERROR=- has a port
+S	connect+writev, udp connected, blocking, data 3	rv=0 - length=3 then SO_ERROR=ECONNREFUSED has a port
+S	connectx, udp connected, blocking, data 3	rv=0 - length=3 then SO_ERROR=ECONNREFUSED has a port
+S	connect+writev, udp connected, non-blocking, no data	rv=0 - length=-7 then SO_ERROR=- has a port
+S	connectx, udp connected, non-blocking, no data	rv=0 - length=0 then SO_ERROR=- has a port
+S	connect+writev, udp connected, non-blocking, data 3	rv=0 - length=3 then SO_ERROR=ECONNREFUSED has a port
+S	connectx, udp connected, non-blocking, data 3	rv=0 - length=3 then SO_ERROR=ECONNREFUSED has a port
+S	connect+writev, unix stream, blocking, no data	rv=-1 EAFNOSUPPORT length=-7 then SO_ERROR=- no port
+S	connectx, unix stream, blocking, no data	rv=-1 EOPNOTSUPP length=0 then SO_ERROR=- no port
+S	connect+writev, unix stream, blocking, data 3	rv=-1 EAFNOSUPPORT length=-7 then SO_ERROR=- no port
+S	connectx, unix stream, blocking, data 3	rv=-1 EOPNOTSUPP length=0 then SO_ERROR=- no port
+S	connect+writev, unix stream, non-blocking, no data	rv=-1 EAFNOSUPPORT length=-7 then SO_ERROR=- no port
+S	connectx, unix stream, non-blocking, no data	rv=-1 EOPNOTSUPP length=0 then SO_ERROR=- no port
+S	connect+writev, unix stream, non-blocking, data 3	rv=-1 EAFNOSUPPORT length=-7 then SO_ERROR=- no port
+S	connectx, unix stream, non-blocking, data 3	rv=-1 EOPNOTSUPP length=0 then SO_ERROR=- no port
+S	connect+writev, a pipe, blocking, no data	rv=-1 ENOTSOCK length=-7 then SO_ERROR=- no port
+S	connectx, a pipe, blocking, no data	rv=-1 ENOTSOCK length=-7 then SO_ERROR=- no port
+S	connect+writev, a pipe, blocking, data 3	rv=-1 ENOTSOCK length=-7 then SO_ERROR=- no port
+S	connectx, a pipe, blocking, data 3	rv=-1 ENOTSOCK length=-7 then SO_ERROR=- no port
+S	connect+writev, a pipe, non-blocking, no data	rv=-1 ENOTSOCK length=-7 then SO_ERROR=- no port
+S	connectx, a pipe, non-blocking, no data	rv=-1 ENOTSOCK length=-7 then SO_ERROR=- no port
+S	connect+writev, a pipe, non-blocking, data 3	rv=-1 ENOTSOCK length=-7 then SO_ERROR=- no port
+S	connectx, a pipe, non-blocking, data 3	rv=-1 ENOTSOCK length=-7 then SO_ERROR=- no port
+S	connect+writev, closed, blocking, no data	rv=-1 EBADF length=-7 then SO_ERROR=- no port
+S	connectx, closed, blocking, no data	rv=-1 EBADF length=-7 then SO_ERROR=- no port
+S	connect+writev, closed, blocking, data 3	rv=-1 EBADF length=-7 then SO_ERROR=- no port
+S	connectx, closed, blocking, data 3	rv=-1 EBADF length=-7 then SO_ERROR=- no port
+S	connect+writev, closed, non-blocking, no data	rv=-1 EBADF length=-7 then SO_ERROR=- no port
+S	connectx, closed, non-blocking, no data	rv=-1 EBADF length=-7 then SO_ERROR=- no port
+S	connect+writev, closed, non-blocking, data 3	rv=-1 EBADF length=-7 then SO_ERROR=- no port
+S	connectx, closed, non-blocking, data 3	rv=-1 EBADF length=-7 then SO_ERROR=- no port
+S	connect+writev, a file, blocking, no data	rv=-1 ENOTSOCK length=-7 then SO_ERROR=- no port
+S	connectx, a file, blocking, no data	rv=-1 ENOTSOCK length=-7 then SO_ERROR=- no port
+S	connect+writev, a file, blocking, data 3	rv=-1 ENOTSOCK length=-7 then SO_ERROR=- no port
+S	connectx, a file, blocking, data 3	rv=-1 ENOTSOCK length=-7 then SO_ERROR=- no port
+S	connect+writev, a file, non-blocking, no data	rv=-1 ENOTSOCK length=-7 then SO_ERROR=- no port
+S	connectx, a file, non-blocking, no data	rv=-1 ENOTSOCK length=-7 then SO_ERROR=- no port
+S	connect+writev, a file, non-blocking, data 3	rv=-1 ENOTSOCK length=-7 then SO_ERROR=- no port
+S	connectx, a file, non-blocking, data 3	rv=-1 ENOTSOCK length=-7 then SO_ERROR=- no port
+E	connectx, a 15-byte address	rv=-1 EINVAL length=0 connection=no read=-1 then SO_ERROR=- no port
+E	connectx, a 17-byte address	rv=-1 EINVAL length=0 connection=no read=-1 then SO_ERROR=- no port
+E	connectx, a 0-byte address	rv=-1 EINVAL length=-7 connection=no read=-1 then SO_ERROR=- no port
+E	connectx, family AF_INET6	rv=-1 EINVAL length=0 connection=no read=-1 then SO_ERROR=- no port
+E	connectx, family 99	rv=-1 EINVAL length=0 connection=no read=-1 then SO_ERROR=- no port
+E	connectx, port 0	rv=-1 EADDRNOTAVAIL length=0 connection=no read=-1 then SO_ERROR=- has a port
+E	connectx, an unmapped address	rv=-1 EFAULT length=-7 connection=no read=-1 then SO_ERROR=- no port
+E	connectx, an unmapped iovec array	rv=-1 EFAULT length=-7 connection=no read=-1 then SO_ERROR=- no port
+E	connectx, an unmapped base	rv=-1 EFAULT length=0 connection=no read=-1 then SO_ERROR=- has a port
+E	connectx, a NULL base of 3 bytes	rv=-1 EFAULT length=0 connection=no read=-1 then SO_ERROR=- has a port
+E	connectx, two iovecs	rv=0 - length=7 connection=yes read=7 then SO_ERROR=- has a port
+E	connectx, 1025 iovecs	rv=-1 EINVAL length=-7 connection=no read=-1 then SO_ERROR=- no port
+E	connectx, a NULL iovec array counted 1	rv=0 - length=0 connection=yes read=0 then SO_ERROR=- has a port
+E	connectx, a NULL length	rv=-1 EINVAL length=-7 connection=no read=-1 then SO_ERROR=- no port
+E	connectx, flag 8	rv=0 - length=3 connection=yes read=3 then SO_ERROR=- has a port
+E	connectx, an unmapped base, refused by the port	rv=-1 EFAULT length=0 connection=no read=-1 then SO_ERROR=- has a port
+E	connectx, family AF_UNSPEC	rv=-1 EINVAL length=0 connection=no read=-1 then SO_ERROR=- no port
+E	connectx, an array of no iovecs	rv=-1 EINVAL length=-7 connection=no read=-1 then SO_ERROR=- no port
+E	connectx, a 1-byte address	rv=-1 EINVAL length=-7 connection=no read=-1 then SO_ERROR=- no port
+E	connectx, an empty iovec at NULL, then one of 3 bytes	rv=0 - length=3 connection=yes read=3 then SO_ERROR=- has a port
+E	connectx, 2147483648 bytes, non-blocking	rv=-1 EINVAL length=0 connection=no read=-1 then SO_ERROR=- has a port
+E	connectx, 2147483648 bytes in two iovecs, non-blocking	rv=-1 EINVAL length=0 connection=no read=-1 then SO_ERROR=- has a port
+E	connectx, 2147483648 bytes, blocking	rv=-1 EINVAL length=0 connection=no read=-1 then SO_ERROR=- has a port
+E	connectx, an unmapped base, port 0	rv=-1 EADDRNOTAVAIL length=0 connection=no read=-1 then SO_ERROR=- has a port
+E	connectx, an unmapped base, already connected	rv=-1 EISCONN length=0 connection=yes read=0 then SO_ERROR=- has a port
+E	connectx, an unmapped base, listening	rv=-1 EOPNOTSUPP length=0 connection=no read=-1 then SO_ERROR=- has a port
+E	connectx, 2048 bytes and then 1 at NULL, non-blocking	rv=-1 EINPROGRESS length=2048 connection=yes read=2048 then SO_ERROR=- has a port
+E	connectx, 2048 bytes and then 1 at the last address, non-blocking	rv=-1 EINPROGRESS length=2048 connection=yes read=2048 then SO_ERROR=- has a port
+E	connectx, 2047 bytes and then 1 at NULL, non-blocking	rv=-1 EFAULT length=0 connection=no read=-1 then SO_ERROR=- has a port
+B	connectx, closed, nothing else wrong	rv=-1 EBADF length=-7
+B	connectx, closed, an unmapped address	rv=-1 EBADF length=-7
+B	connectx, closed, a NULL address	rv=-1 EBADF length=-7
+B	connectx, closed, an unmapped iovec array	rv=-1 EBADF length=-7
+B	connectx, closed, an unmapped base	rv=-1 EBADF length=-7
+B	connectx, closed, a NULL length	rv=-1 EBADF length=-7
+B	connectx, closed, an unmapped length	rv=-1 EBADF length=-7
+B	connectx, closed, an array of no iovecs	rv=-1 EBADF length=-7
+B	connectx, closed, 1025 iovecs	rv=-1 EBADF length=-7
+B	connectx, closed, a 0-byte address	rv=-1 EBADF length=-7
+B	connectx, closed, a 1-byte address	rv=-1 EBADF length=-7
+B	connectx, closed, a 256-byte address	rv=-1 EBADF length=-7
+B	connectx, closed, flag 1	rv=-1 EBADF length=-7
+B	connectx, closed, flag 8	rv=-1 EBADF length=-7
+B	connectx, a pipe, nothing else wrong	rv=-1 ENOTSOCK length=-7
+B	connectx, a pipe, an unmapped address	rv=-1 ENOTSOCK length=-7
+B	connectx, a pipe, a NULL address	rv=-1 ENOTSOCK length=-7
+B	connectx, a pipe, an unmapped iovec array	rv=-1 ENOTSOCK length=-7
+B	connectx, a pipe, an unmapped base	rv=-1 ENOTSOCK length=-7
+B	connectx, a pipe, a NULL length	rv=-1 ENOTSOCK length=-7
+B	connectx, a pipe, an unmapped length	rv=-1 ENOTSOCK length=-7
+B	connectx, a pipe, an array of no iovecs	rv=-1 ENOTSOCK length=-7
+B	connectx, a pipe, 1025 iovecs	rv=-1 ENOTSOCK length=-7
+B	connectx, a pipe, a 0-byte address	rv=-1 ENOTSOCK length=-7
+B	connectx, a pipe, a 1-byte address	rv=-1 ENOTSOCK length=-7
+B	connectx, a pipe, a 256-byte address	rv=-1 ENOTSOCK length=-7
+B	connectx, a pipe, flag 1	rv=-1 ENOTSOCK length=-7
+B	connectx, a pipe, flag 8	rv=-1 ENOTSOCK length=-7
+R	connectx, IPv4, blocking, data 0	rv=-1 ECONNREFUSED length=0 room=2048 SO_ERROR=- room=2048
+R	connectx, IPv4, blocking, data 1	rv=-1 ECONNREFUSED length=1 room=2047 SO_ERROR=- room=2047
+R	connectx, IPv4, blocking, data 3	rv=-1 ECONNREFUSED length=3 room=2045 SO_ERROR=- room=2045
+R	connectx, IPv4, blocking, data 2047	rv=-1 ECONNREFUSED length=2047 room=1 SO_ERROR=- room=1
+R	connectx, IPv4, blocking, data 2048	rv=-1 ECONNREFUSED length=2048 room=0 SO_ERROR=- room=0
+R	connectx, IPv4, blocking, data 2049	rv=-1 EPIPE length=0 room=0 SO_ERROR=ECONNREFUSED room=0
+R	connectx, IPv4, blocking, data 5000	rv=-1 EPIPE length=0 room=0 SO_ERROR=ECONNREFUSED room=0
+R	connectx, IPv4, non-blocking, data 0	rv=-1 EINPROGRESS length=0 room=2048 SO_ERROR=ECONNREFUSED room=2048
+R	connectx, IPv4, non-blocking, data 1	rv=-1 EINPROGRESS length=1 room=2047 SO_ERROR=ECONNREFUSED room=2047
+R	connectx, IPv4, non-blocking, data 3	rv=-1 EINPROGRESS length=3 room=2045 SO_ERROR=ECONNREFUSED room=2045
+R	connectx, IPv4, non-blocking, data 2047	rv=-1 EINPROGRESS length=2047 room=1 SO_ERROR=ECONNREFUSED room=1
+R	connectx, IPv4, non-blocking, data 2048	rv=-1 EINPROGRESS length=2048 room=0 SO_ERROR=ECONNREFUSED room=0
+R	connectx, IPv4, non-blocking, data 2049	rv=-1 EINPROGRESS length=2048 room=0 SO_ERROR=ECONNREFUSED room=0
+R	connectx, IPv4, non-blocking, data 5000	rv=-1 EINPROGRESS length=2048 room=0 SO_ERROR=ECONNREFUSED room=0
+R	connectx, dual-mode, blocking, data 0	rv=-1 ECONNREFUSED length=0 room=2048 SO_ERROR=- room=2048
+R	connectx, dual-mode, blocking, data 1	rv=-1 ECONNREFUSED length=1 room=2047 SO_ERROR=- room=2047
+R	connectx, dual-mode, blocking, data 3	rv=-1 ECONNREFUSED length=3 room=2045 SO_ERROR=- room=2045
+R	connectx, dual-mode, blocking, data 2047	rv=-1 ECONNREFUSED length=2047 room=1 SO_ERROR=- room=1
+R	connectx, dual-mode, blocking, data 2048	rv=-1 ECONNREFUSED length=2048 room=0 SO_ERROR=- room=0
+R	connectx, dual-mode, blocking, data 2049	rv=-1 EPIPE length=0 room=0 SO_ERROR=ECONNREFUSED room=0
+R	connectx, dual-mode, blocking, data 5000	rv=-1 EPIPE length=0 room=0 SO_ERROR=ECONNREFUSED room=0
+R	connectx, dual-mode, non-blocking, data 0	rv=-1 EINPROGRESS length=0 room=2048 SO_ERROR=ECONNREFUSED room=2048
+R	connectx, dual-mode, non-blocking, data 1	rv=-1 EINPROGRESS length=1 room=2047 SO_ERROR=ECONNREFUSED room=2047
+R	connectx, dual-mode, non-blocking, data 3	rv=-1 EINPROGRESS length=3 room=2045 SO_ERROR=ECONNREFUSED room=2045
+R	connectx, dual-mode, non-blocking, data 2047	rv=-1 EINPROGRESS length=2047 room=1 SO_ERROR=ECONNREFUSED room=1
+R	connectx, dual-mode, non-blocking, data 2048	rv=-1 EINPROGRESS length=2048 room=0 SO_ERROR=ECONNREFUSED room=0
+R	connectx, dual-mode, non-blocking, data 2049	rv=-1 EINPROGRESS length=2048 room=0 SO_ERROR=ECONNREFUSED room=0
+R	connectx, dual-mode, non-blocking, data 5000	rv=-1 EINPROGRESS length=2048 room=0 SO_ERROR=ECONNREFUSED room=0
+T	connect+writev, blocking, 4 MiB	rv=0 - length=all read=all after the peer read
+T	connectx, blocking, 4 MiB	rv=-1 EINPROGRESS length=some read=some after no time
+T	connect+writev, non-blocking, 4 MiB	rv=-1 EINPROGRESS length=some read=some after no time
+T	connectx, non-blocking, 4 MiB	rv=-1 EINPROGRESS length=some read=some after no time
+O	connectx, blocking, timeout {0, 1}, to a listener, data -1	rv=0 - length=0 SO_ERROR=- (24)
+O	connectx, blocking, timeout {0, 1}, to a listener, data 3	rv=-1 EINPROGRESS length=3 SO_ERROR=- (24)
+O	connectx, blocking, timeout {0, 1}, to a listener, data 5000	rv=-1 EINPROGRESS length=2048 SO_ERROR=- (24)
+O	connectx, blocking, timeout {0, 1000}, to a listener, data -1	rv=0 - length=0 SO_ERROR=- (24)
+O	connectx, blocking, timeout {0, 1000}, to a listener, data 3	rv=0 - length=3 SO_ERROR=- (24)
+O	connectx, blocking, timeout {0, 1000}, to a listener, data 5000	rv=0 - length=5000 SO_ERROR=- (24)
+O	connectx, blocking, timeout {10, 0}, to a listener, data -1	rv=0 - length=0 SO_ERROR=- (24)
+O	connectx, blocking, timeout {10, 0}, to a listener, data 3	rv=0 - length=3 SO_ERROR=- (24)
+O	connectx, blocking, timeout {10, 0}, to a listener, data 5000	rv=0 - length=5000 SO_ERROR=- (24)
+O	connectx, blocking, timeout {0, 1}, refused by the port, data -1	rv=-1 ECONNREFUSED length=0 SO_ERROR=- (24)
+O	connectx, blocking, timeout {0, 1}, refused by the port, data 3	rv=-1 EINPROGRESS length=3 SO_ERROR=ECONNREFUSED (24)
+O	connectx, blocking, timeout {0, 1}, refused by the port, data 5000	rv=-1 EINPROGRESS length=2048 SO_ERROR=ECONNREFUSED (24)
+O	connectx, blocking, timeout {0, 1000}, refused by the port, data -1	rv=-1 ECONNREFUSED length=0 SO_ERROR=- (24)
+O	connectx, blocking, timeout {0, 1000}, refused by the port, data 3	rv=-1 ECONNREFUSED length=3 SO_ERROR=- (24)
+O	connectx, blocking, timeout {0, 1000}, refused by the port, data 5000	rv=-1 EPIPE length=0 SO_ERROR=ECONNREFUSED (24)
+O	connectx, blocking, timeout {10, 0}, refused by the port, data -1	rv=-1 ECONNREFUSED length=0 SO_ERROR=- (24)
+O	connectx, blocking, timeout {10, 0}, refused by the port, data 3	rv=-1 ECONNREFUSED length=3 SO_ERROR=- (24)
+O	connectx, blocking, timeout {10, 0}, refused by the port, data 5000	rv=-1 EPIPE length=0 SO_ERROR=ECONNREFUSED (24)
+G	connectx, blocking, data 1	length=1 room=146988
+G	connectx, blocking, data 2048	length=2048 room=146988
+G	connectx, blocking, data 5000	length=5000 room=146988
+G	connectx, blocking, data 100000	length=100000 room=146988
+G	connectx, blocking, data 128614	length=128614 room=146988
+G	connectx, blocking, data 130658	length=130658 room=146988
+G	connectx, blocking, data 130659	length=130659 room=155180
+G	connectx, blocking, data 138237	length=138237 room=163372
+G	connectx, blocking, data 146988	length=146988 room=163372
+G	connectx, non-blocking, data 1	length=1 room=146988
+G	connectx, non-blocking, data 2048	length=2048 room=146988
+G	connectx, non-blocking, data 5000	length=2048 room=146988
+G	connectx, non-blocking, data 100000	length=2048 room=146988
+G	connectx, non-blocking, data 128614	length=2048 room=146988
+G	connectx, non-blocking, data 130658	length=2048 room=146988
+G	connectx, non-blocking, data 130659	length=2048 room=146988
+G	connectx, non-blocking, data 138237	length=2048 room=146988
+G	connectx, non-blocking, data 146988	length=2048 room=146988
+M	connectx, blocking, data 146989	146989 (199), 146988 (1)
+M	connectx, blocking, data 200000	200000 (200)
+M	connectx, blocking, data 400000	400000 (199), 337452 (1)
+M	connectx, blocking, data 4194304	517260 (1), 492788 (2), 501084 (50), 509172 (5), 484440 (2), 468056 (1), 598556 (1), 517312 (1), 500980 (1), 468004 (3), 501032 (7), 476248 (3), 500876 (1), 337452 (62), 386552 (8), 509224 (2), 517416 (6), 509068 (1), 492840 (7), 484388 (1), 484336 (2), 500824 (2), 508964 (1), 467952 (1), 435652 (17), 484752 (2), 713348 (1), 533696 (1), 492580 (2), 476196 (1), 582744 (1), 500720 (1), 557908 (1), 525556 (1), 533748 (1)
+L	blocking, one iovec, from 1 bytes	rv=0 - length=all
+L	blocking, iovecs of 100, from 1 bytes	rv=0 - length=all
+L	non-blocking, one iovec, from 1 bytes	rv=-1 EINPROGRESS length=all
+L	non-blocking, one iovec, from 2049 bytes	rv=-1 EINPROGRESS length=2048
+L	non-blocking, iovecs of 100, from 1 bytes	rv=-1 EINPROGRESS length=all
+L	non-blocking, iovecs of 100, from 2049 bytes	rv=-1 EINPROGRESS length=2048
+L	blocking, dual-mode, one iovec, 146988 bytes	rv=0 - length=all
+D	connectx, IPv4, blocking, to a listener, data -1	rv=0 - length=0 F_GETFL=0x2 SO_ERROR=-; again: rv=-1 EISCONN length=0
+D	connectx, IPv4, blocking, to a listener, data 3	rv=0 - length=3 F_GETFL=0x2 SO_ERROR=-; again: rv=-1 EISCONN length=0
+D	connectx, IPv4, blocking, to a listener, data 5000	rv=0 - length=5000 F_GETFL=0x2 SO_ERROR=-; again: rv=-1 EISCONN length=0
+D	connectx, IPv4, blocking, refused by the port, data -1	rv=-1 ECONNREFUSED length=0 F_GETFL=0x2 SO_ERROR=-; again: rv=-1 EISCONN length=0
+D	connectx, IPv4, blocking, refused by the port, data 3	rv=-1 ECONNREFUSED length=3 F_GETFL=0x2 SO_ERROR=-; again: rv=-1 EISCONN length=0
+D	connectx, IPv4, blocking, refused by the port, data 5000	rv=-1 EPIPE length=0 F_GETFL=0x2 SO_ERROR=ECONNREFUSED; again: rv=-1 EISCONN length=0
+D	connectx, IPv4, non-blocking, to a listener, data -1	rv=-1 EINPROGRESS length=0 F_GETFL=0x6 SO_ERROR=-; again: rv=-1 EISCONN length=0
+D	connectx, IPv4, non-blocking, to a listener, data 3	rv=-1 EINPROGRESS length=3 F_GETFL=0x6 SO_ERROR=-; again: rv=-1 EISCONN length=0
+D	connectx, IPv4, non-blocking, to a listener, data 5000	rv=-1 EINPROGRESS length=2048 F_GETFL=0x6 SO_ERROR=-; again: rv=-1 EISCONN length=0
+D	connectx, IPv4, non-blocking, refused by the port, data -1	rv=-1 EINPROGRESS length=0 F_GETFL=0x6 SO_ERROR=ECONNREFUSED; again: rv=-1 EISCONN length=0
+D	connectx, IPv4, non-blocking, refused by the port, data 3	rv=-1 EINPROGRESS length=3 F_GETFL=0x6 SO_ERROR=ECONNREFUSED; again: rv=-1 EISCONN length=0
+D	connectx, IPv4, non-blocking, refused by the port, data 5000	rv=-1 EINPROGRESS length=2048 F_GETFL=0x6 SO_ERROR=ECONNREFUSED; again: rv=-1 EISCONN length=0
+D	connectx, dual-mode, blocking, to a listener, data -1	rv=0 - length=0 F_GETFL=0x2 SO_ERROR=-; again: rv=-1 EISCONN length=0
+D	connectx, dual-mode, blocking, to a listener, data 3	rv=0 - length=3 F_GETFL=0x2 SO_ERROR=-; again: rv=-1 EISCONN length=0
+D	connectx, dual-mode, blocking, to a listener, data 5000	rv=0 - length=5000 F_GETFL=0x2 SO_ERROR=-; again: rv=-1 EISCONN length=0
+D	connectx, dual-mode, blocking, refused by the port, data -1	rv=-1 ECONNREFUSED length=0 F_GETFL=0x2 SO_ERROR=-; again: rv=-1 EISCONN length=0
+D	connectx, dual-mode, blocking, refused by the port, data 3	rv=-1 ECONNREFUSED length=3 F_GETFL=0x2 SO_ERROR=-; again: rv=-1 EISCONN length=0
+D	connectx, dual-mode, blocking, refused by the port, data 5000	rv=-1 EPIPE length=0 F_GETFL=0x2 SO_ERROR=ECONNREFUSED; again: rv=-1 EISCONN length=0
+D	connectx, dual-mode, non-blocking, to a listener, data -1	rv=-1 EINPROGRESS length=0 F_GETFL=0x6 SO_ERROR=-; again: rv=-1 EISCONN length=0
+D	connectx, dual-mode, non-blocking, to a listener, data 3	rv=-1 EINPROGRESS length=3 F_GETFL=0x6 SO_ERROR=-; again: rv=-1 EISCONN length=0
+D	connectx, dual-mode, non-blocking, to a listener, data 5000	rv=-1 EINPROGRESS length=2048 F_GETFL=0x6 SO_ERROR=-; again: rv=-1 EISCONN length=0
+D	connectx, dual-mode, non-blocking, refused by the port, data -1	rv=-1 EINPROGRESS length=0 F_GETFL=0x6 SO_ERROR=ECONNREFUSED; again: rv=-1 EISCONN length=0
+D	connectx, dual-mode, non-blocking, refused by the port, data 3	rv=-1 EINPROGRESS length=3 F_GETFL=0x6 SO_ERROR=ECONNREFUSED; again: rv=-1 EISCONN length=0
+D	connectx, dual-mode, non-blocking, refused by the port, data 5000	rv=-1 EINPROGRESS length=2048 F_GETFL=0x6 SO_ERROR=ECONNREFUSED; again: rv=-1 EISCONN length=0

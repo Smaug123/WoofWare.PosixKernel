@@ -81,6 +81,7 @@ module TestPollTimeout =
                             Queue = []
                         }
                 Drained = false
+                UnsentAtRefusal = 0
                 Uid = UserId.root
             }
 

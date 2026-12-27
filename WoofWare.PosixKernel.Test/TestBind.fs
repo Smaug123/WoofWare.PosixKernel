@@ -61,6 +61,7 @@ module TestBind =
             Options = SocketOptions.initial
             Phase = phase
             Drained = false
+            UnsentAtRefusal = 0
             Uid = UserId.root
         }
 
