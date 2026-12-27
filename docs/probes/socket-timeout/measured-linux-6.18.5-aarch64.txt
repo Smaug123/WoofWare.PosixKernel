@@ -1,0 +1,109 @@
+O SOL_SOCKET=0x1 SO_RCVTIMEO=0x14 SO_SNDTIMEO=0x15 sizeof(timeval)=16
+O tcp default rcv                              set=0 0; get=0 0 {0, 0} len=16
+O tcp default snd                              set=0 0; get=0 0 {0, 0} len=16
+O rcv 7s then {0, 1}                           set=0 0; get=0 0 {0, 4000} len=16
+O snd 7s then {0, 1}                           set=0 0; get=0 0 {0, 4000} len=16
+O rcv 7s then {0, 1000}                        set=0 0; get=0 0 {0, 4000} len=16
+O snd 7s then {0, 1000}                        set=0 0; get=0 0 {0, 4000} len=16
+O rcv 7s then {0, 3000}                        set=0 0; get=0 0 {0, 4000} len=16
+O snd 7s then {0, 3000}                        set=0 0; get=0 0 {0, 4000} len=16
+O rcv 7s then {0, 5000}                        set=0 0; get=0 0 {0, 8000} len=16
+O snd 7s then {0, 5000}                        set=0 0; get=0 0 {0, 8000} len=16
+O rcv 7s then {0, 10000}                       set=0 0; get=0 0 {0, 12000} len=16
+O snd 7s then {0, 10000}                       set=0 0; get=0 0 {0, 12000} len=16
+O rcv 7s then {0, 999000}                      set=0 0; get=0 0 {1, 0} len=16
+O snd 7s then {0, 999000}                      set=0 0; get=0 0 {1, 0} len=16
+O rcv 7s then {1, 1000}                        set=0 0; get=0 0 {1, 4000} len=16
+O snd 7s then {1, 1000}                        set=0 0; get=0 0 {1, 4000} len=16
+O rcv 7s then {1, 999999}                      set=0 0; get=0 0 {2, 0} len=16
+O snd 7s then {1, 999999}                      set=0 0; get=0 0 {2, 0} len=16
+O rcv 7s then {2147483, 647000}                set=0 0; get=0 0 {2147483, 648000} len=16
+O snd 7s then {2147483, 647000}                set=0 0; get=0 0 {2147483, 648000} len=16
+O rcv 7s then {0, 0}                           set=0 0; get=0 0 {0, 0} len=16
+O snd 7s then {0, 0}                           set=0 0; get=0 0 {0, 0} len=16
+O rcv 7s then {-1, 0}                          set=0 0; get=0 0 {0, 0} len=16
+O snd 7s then {-1, 0}                          set=0 0; get=0 0 {0, 0} len=16
+O rcv 7s then {0, -1}                          set=-1 EDOM; get=0 0 {7, 0} len=16
+O snd 7s then {0, -1}                          set=-1 EDOM; get=0 0 {7, 0} len=16
+O rcv 7s then {0, 1000000}                     set=-1 EDOM; get=0 0 {7, 0} len=16
+O snd 7s then {0, 1000000}                     set=-1 EDOM; get=0 0 {7, 0} len=16
+O rcv 7s then {9223372036854775807, 0}         set=0 0; get=0 0 {0, 0} len=16
+O snd 7s then {9223372036854775807, 0}         set=0 0; get=0 0 {0, 0} len=16
+O rcv 7s then {3, 0} at length 0               set=-1 EINVAL; get=0 0 {7, 0} len=16
+O get at length 0                             get=0 0 len=0 wrote=0
+O rcv 7s then {3, 0} at length 4               set=-1 EINVAL; get=0 0 {7, 0} len=16
+O get at length 4                             get=0 0 len=4 wrote=4
+O rcv 7s then {3, 0} at length 8               set=-1 EINVAL; get=0 0 {7, 0} len=16
+O get at length 8                             get=0 0 len=8 wrote=8
+O rcv 7s then {3, 0} at length 15              set=-1 EINVAL; get=0 0 {7, 0} len=16
+O get at length 15                            get=0 0 len=15 wrote=15
+O rcv 7s then {3, 0} at length 17              set=0 0; get=0 0 {3, 0} len=16
+O get at length 17                            get=0 0 len=16 wrote=16
+O rcv 7s then {3, 0} at length 32              set=0 0; get=0 0 {3, 0} len=16
+O get at length 32                            get=0 0 len=16 wrote=16
+O udp default rcv                              set=0 0; get=0 0 {0, 0} len=16
+O udp default snd                              set=0 0; get=0 0 {0, 0} len=16
+O read under {-1, 0}               -1 EAGAIN                                took_ms=   0
+I rcv: 1s/2s at connect, 5s/6s at accept       set=0 0; get=0 0 {1, 0} len=16
+I snd: 1s/2s at connect, 5s/6s at accept       set=0 0; get=0 0 {2, 0} len=16
+I rcv: 3s/4s throughout                        set=0 0; get=0 0 {3, 0} len=16
+I snd: 3s/4s throughout                        set=0 0; get=0 0 {4, 0} len=16
+R tcp read                         -1 EAGAIN                                took_ms= 200
+R tcp readv                        -1 EAGAIN                                took_ms= 202
+R tcp recv                         -1 EAGAIN                                took_ms= 201
+R tcp recv(PEEK)                   -1 EAGAIN                                took_ms= 201
+R tcp recvfrom                     -1 EAGAIN                                took_ms= 201
+R tcp recvmsg                      -1 EAGAIN                                took_ms= 205
+R udp read                         -1 EAGAIN                                took_ms= 207
+R udp readv                        -1 EAGAIN                                took_ms= 201
+R udp recv                         -1 EAGAIN                                took_ms= 201
+R udp recv(PEEK)                   -1 EAGAIN                                took_ms= 203
+R udp recvfrom                     -1 EAGAIN                                took_ms= 206
+R udp recvmsg                      -1 EAGAIN                                took_ms= 202
+R accept                           -1 EAGAIN                                took_ms= 203
+R tcp read under SO_SNDTIMEO alone -1 EINTR                                 took_ms= 602
+W full write                       all                                      took_ms=   0
+W full writev                      -1 EAGAIN                                took_ms= 202
+W full send                        all                                      took_ms=   0
+W full sendmsg                     -1 EAGAIN                                took_ms= 205
+W full sendfile                    -1 EAGAIN                                took_ms= 201
+W part write                       part                                     took_ms= 202
+W part writev                      part                                     took_ms= 203
+W part send                        part                                     took_ms= 202
+W part sendmsg                     part                                     took_ms= 201
+W part sendfile                    part                                     took_ms= 813
+T1 write                           part                                     took_ms= 259
+T1 sendmsg                         part                                     took_ms= 254
+T1 sendfile                        part                                     took_ms=1396
+T2 tcp first                       -1 EAGAIN                                took_ms= 253
+T2 tcp second, 20 ms later         bytes                                    took_ms= 131
+T2 udp first                       bytes                                    took_ms= 155
+T2 udp second, 20 ms later         -1 EAGAIN                                took_ms= 266
+M tcp first                        -1 EAGAIN                                took_ms= 636
+M udp first                        -1 EAGAIN                                took_ms= 603
+M tcp, data for one at 200 first   -1 EAGAIN                                took_ms= 606
+M tcp, data for one at 200 second  bytes                                    took_ms= 200
+M udp, data for one at 200 first   bytes                                    took_ms= 204
+M udp, data for one at 200 second  -1 EAGAIN                                took_ms= 627
+S read tcp handled=1               -1 EINTR                                 took_ms= 100
+S read udp handled=1               -1 EINTR                                 took_ms= 101
+S recvmsg tcp handled=1            -1 EINTR                                 took_ms= 101
+S recvmsg udp handled=1            -1 EINTR                                 took_ms= 103
+S accept handled=1                 -1 EINTR                                 took_ms= 102
+S write full handled=1             -1 EINTR                                 took_ms= 101
+S write part handled=1             part                                     took_ms= 100
+S sendmsg full handled=1           -1 EINTR                                 took_ms= 101
+S sendmsg part handled=1           part                                     took_ms= 100
+S sendfile full handled=1          -1 EINTR                                 took_ms= 101
+S sendfile part handled=1          part                                     took_ms= 100
+S SA_RESTART read tcp handled=1    -1 EINTR                                 took_ms= 103
+S SA_RESTART read udp handled=1    -1 EINTR                                 took_ms= 105
+S SA_RESTART recvmsg tcp handled=1 -1 EINTR                                 took_ms= 101
+S SA_RESTART recvmsg udp handled=1 -1 EINTR                                 took_ms= 102
+S SA_RESTART accept handled=1      -1 EINTR                                 took_ms= 100
+S SA_RESTART write full handled=1  -1 EINTR                                 took_ms= 101
+S SA_RESTART write part handled=1  part                                     took_ms= 103
+S SA_RESTART sendmsg full handled=1 -1 EINTR                                 took_ms= 101
+S SA_RESTART sendmsg part handled=1 part                                     took_ms= 105
+S SA_RESTART sendfile full handled=1 -1 EINTR                                 took_ms= 105
+S SA_RESTART sendfile part handled=1 part                                     took_ms= 105
