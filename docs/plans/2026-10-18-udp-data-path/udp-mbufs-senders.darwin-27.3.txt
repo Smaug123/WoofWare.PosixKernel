@@ -1,0 +1,46 @@
+4 sent before, sizes 0..0: first datagram cc +size+16 mbcnt +1536; second cc +size+32 mbcnt +2048
+4 sent before, sizes 1..256: first datagram cc +size+16 mbcnt +1024; second cc +size+32 mbcnt +1536
+4 sent before, sizes 257..2016: first datagram cc +size+16 mbcnt +3072; second cc +size+32 mbcnt +3584
+4 sent before, sizes 2017..4064: first datagram cc +size+16 mbcnt +5120; second cc +size+32 mbcnt +5632
+4 sent before, sizes 4065..8160: first datagram cc +size+16 mbcnt +9728; second cc +size+32 mbcnt +10240
+4 sent before, sizes 8161..9216: first datagram cc +size+16 mbcnt +14336; second cc +size+32 mbcnt +14848
+4 bound to 127.0.0.1, sizes 0..0: first datagram cc +size+16 mbcnt +1536; second cc +size+32 mbcnt +2048
+4 bound to 127.0.0.1, sizes 1..256: first datagram cc +size+16 mbcnt +1024; second cc +size+32 mbcnt +1536
+4 bound to 127.0.0.1, sizes 257..288: first datagram cc +size+16 mbcnt +1536; second cc +size+32 mbcnt +2048
+4 bound to 127.0.0.1, sizes 289..2048: first datagram cc +size+16 mbcnt +3584; second cc +size+32 mbcnt +4096
+4 bound to 127.0.0.1, sizes 2049..4096: first datagram cc +size+16 mbcnt +5632; second cc +size+32 mbcnt +6144
+4 bound to 127.0.0.1, sizes 4097..8192: first datagram cc +size+16 mbcnt +10240; second cc +size+32 mbcnt +10752
+4 bound to 127.0.0.1, sizes 8193..9216: first datagram cc +size+16 mbcnt +14848; second cc +size+32 mbcnt +15360
+5 nothing, errno 0: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +3584
+5 bind 127.0.0.1, errno 0: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +4096
+5 bind 0.0.0.0, errno 0: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +3584
+5 connect, errno 0: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +3584
+5 send, errno 0: first datagram cc +316 mbcnt +3072; second cc +332 mbcnt +3584
+5 send of 0 bytes, errno 0: first datagram cc +316 mbcnt +3072; second cc +332 mbcnt +3584
+5 send to a port nobody has, errno 0: first datagram cc +316 mbcnt +3072; second cc +332 mbcnt +3584
+5 send to 127.0.0.2 (no address of the host), errno 0: first datagram cc +316 mbcnt +3072; second cc +332 mbcnt +3584
+5 send of 9217 bytes (EMSGSIZE), errno 40: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +3584
+5 send from an unmapped buffer (EFAULT), errno 14: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +3584
+5 send to 0.0.0.0 (EHOSTUNREACH), errno 65: first datagram cc +316 mbcnt +3072; second cc +332 mbcnt +3584
+5 send to port 0 (EADDRNOTAVAIL), errno 49: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +3584
+5 send(2) unconnected (EDESTADDRREQ), errno 39: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +3584
+5 a datagram received, errno 0: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +3584
+5 connect, send, AF_UNSPEC, errno 47: first datagram cc +316 mbcnt +3072; second cc +332 mbcnt +3584
+5 connect, send, connect, errno 0: first datagram cc +316 mbcnt +3072; second cc +332 mbcnt +3584
+5 connect, AF_UNSPEC, errno 47: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +3584
+5 bind 127.0.0.1, send, errno 0: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +4096
+5 bind 127.0.0.1, send to 0.0.0.0, errno 65: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +4096
+5 bind 127.0.0.1, send to a port nobody has, errno 0: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +4096
+5 bind 127.0.0.1, connect, errno 0: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +4096
+5 bind 127.0.0.1, connect, AF_UNSPEC, errno 47: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +3584
+5 bind 127.0.0.1, connect, AF_UNSPEC, send, errno 0: first datagram cc +316 mbcnt +3072; second cc +332 mbcnt +3584
+5 bind 127.0.0.1, AF_UNSPEC, errno 47: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +4096
+5 bind 127.0.0.1, connect, connect, errno 0: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +3584
+5 bind 127.0.0.1, connect to port 0, errno 49: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +4096
+5 bind 127.0.0.1, connect, connect to port 0, errno 49: first datagram cc +316 mbcnt +3584; second cc +332 mbcnt +3584
+5 bind 0.0.0.0, send, errno 0: first datagram cc +316 mbcnt +3072; second cc +332 mbcnt +3584
+5 send, bind 127.0.0.1 (refused), errno 22: first datagram cc +316 mbcnt +3072; second cc +332 mbcnt +3584
+6 255.255.255.255 from an unbound socket, on any interface: errno 13; then mbcnt +3584
+6 255.255.255.255 from an unbound socket, held to lo0: errno 51; then mbcnt +3584
+6 255.255.255.255 from 0.0.0.0, on any interface: errno 13; then mbcnt +3584
+6 255.255.255.255 from 0.0.0.0, held to lo0: errno 51; then mbcnt +3584

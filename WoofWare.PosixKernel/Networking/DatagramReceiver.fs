@@ -88,34 +88,39 @@ module internal DatagramAccounting =
         if bare then length + 16 else length + 32
 
     /// What Darwin adds to a receiver's `sb_mbcnt`, the mbuf memory it holds,
-    /// for a datagram of `length` bytes, with its control record unless
+    /// for a datagram of `length` bytes that was laid out with room for its
+    /// headers or without (`roomForHeaders`), with its control record unless
     /// `bare`.
-    let darwinMbufs (bare : bool) (length : int) : int =
+    let darwinMbufs (roomForHeaders : bool) (bare : bool) (length : int) : int =
         // Read as `darwinBytes` was, at every length from 0 to 9216 (the
-        // largest datagram net.inet.udp.maxdgram admits by default).
-        if length < 0 || length > 9216 then
-            failwith
-                $"DatagramAccounting.darwinMbufs: a datagram of %d{length} bytes, which no default Darwin UDP socket sends (this is a bug in this library)."
-        elif length = 0 then
-            (if bare then 1536 else 2048)
-        elif length <= 256 then
-            (if bare then 1024 else 1536)
-        elif length <= 288 then
-            (if bare then 1536 else 3584)
-        elif length <= 2016 then
-            3584
-        elif length <= 2048 then
-            (if bare then 3584 else 5632)
-        elif length <= 4064 then
-            5632
-        elif length <= 4096 then
-            (if bare then 5632 else 10240)
-        elif length <= 8160 then
-            10240
-        elif length <= 8192 then
-            (if bare then 10240 else 14848)
-        else
-            14848
+        // largest datagram net.inet.udp.maxdgram admits by default), in each
+        // layout (`udp-mbufs.c` sections 1 and 4). With room, the first cluster
+        // holds 32 bytes fewer; without, the headers have an mbuf of their own.
+        let datagram =
+            if length < 0 || length > 9216 then
+                failwith
+                    $"DatagramAccounting.darwinMbufs: a datagram of %d{length} bytes, which no default Darwin UDP socket sends (this is a bug in this library)."
+            elif length = 0 then
+                1536
+            elif length <= 256 then
+                1024
+            elif roomForHeaders then
+                if length <= 2016 then 3072
+                elif length <= 4064 then 5120
+                elif length <= 8160 then 9728
+                else 14336
+            elif length <= 288 then
+                1536
+            elif length <= 2048 then
+                3584
+            elif length <= 4096 then
+                5632
+            elif length <= 8192 then
+                10240
+            else
+                14848
+
+        if bare then datagram else datagram + 512
 
     /// Darwin's `sb_mbmax` for a receive buffer of `receiveSpace` bytes:
     /// eight times it, up to `kern.ipc.maxsockbuf`.
@@ -186,7 +191,21 @@ type internal LinuxDatagramReceiver =
         ErrorPending : bool
     }
 
-/// A Darwin UDP socket's receive side.
+/// How a Darwin UDP socket lays out the mbufs of the datagrams it sends, which
+/// changes what each costs its receiver (`DatagramAccounting.darwinMbufs`).
+[<RequireQualifiedAccess>]
+type internal DarwinDatagramLayout =
+    /// The next datagram goes without room for its headers, and those after it
+    /// with room: a new socket, and one bound to an address that has since
+    /// dissolved an association.
+    | FirstWithoutRoom
+    /// Every datagram goes without room: the socket is bound to an address other
+    /// than the wildcard.
+    | WithoutRoom
+    /// Every datagram goes with room.
+    | WithRoom
+
+/// A Darwin UDP socket's receive side, and how it lays out what it sends.
 [<CustomEquality ; NoComparison>]
 type internal DarwinDatagramReceiver =
     {
@@ -203,6 +222,8 @@ type internal DarwinDatagramReceiver =
         /// Whether the socket has sent or received a datagram, after which
         /// every datagram arriving carries its control record.
         Active : bool
+        /// How the socket lays out the datagrams it sends.
+        Layout : DarwinDatagramLayout
         /// Whether an ICMP error has left `ECONNREFUSED` pending.
         ErrorPending : bool
     }
@@ -215,6 +236,7 @@ type internal DarwinDatagramReceiver =
             && this.Charged = other.Charged
             && this.MbufsCharged = other.MbufsCharged
             && this.Active = other.Active
+            && this.Layout = other.Layout
             && this.ErrorPending = other.ErrorPending
             && Seq.forall2 (fun (a : QueuedDatagram) b -> a.Equals b) this.Queue other.Queue
         | _ -> false
@@ -259,6 +281,7 @@ module internal DatagramReceiver =
                     Charged = 0
                     MbufsCharged = 0
                     Active = false
+                    Layout = DarwinDatagramLayout.FirstWithoutRoom
                     ErrorPending = false
                 }
 
@@ -321,9 +344,11 @@ module internal DatagramReceiver =
         | DatagramReceiver.Darwin darwin -> darwin.Charged
 
     /// What the receiver does with a datagram of `payload` from `source`,
-    /// arriving while its socket is `connected` or not.
+    /// arriving while its socket is `connected` or not, and laid out with room
+    /// for its headers or without (what `transmitted` said of its sender).
     let arrive
         (connected : bool)
+        (roomForHeaders : bool)
         (source : Ipv4Endpoint)
         (payload : ImmutableArray<byte>)
         (receiver : DatagramReceiver)
@@ -381,7 +406,7 @@ module internal DatagramReceiver =
                         Source = source
                         Payload = payload
                         Charge = bytes
-                        MbufCharge = DatagramAccounting.darwinMbufs bare payload.Length
+                        MbufCharge = DatagramAccounting.darwinMbufs roomForHeaders bare payload.Length
                     }
 
                 DatagramArrival.Queued,
@@ -405,6 +430,50 @@ module internal DatagramReceiver =
                 { darwin with
                     Active = true
                 }
+
+    let private withLayout (layout : DarwinDatagramLayout) (receiver : DatagramReceiver) : DatagramReceiver =
+        match receiver with
+        | DatagramReceiver.Darwin darwin when darwin.Layout <> layout ->
+            DatagramReceiver.Darwin
+                { darwin with
+                    Layout = layout
+                }
+        | DatagramReceiver.Darwin _
+        | DatagramReceiver.Linux _ -> receiver
+
+    // Which calls change the layout, and how, is measured (`udp-mbufs.c` section
+    // 5).
+
+    /// Whether the datagram that the socket sends now has room for its headers,
+    /// and the socket's receiver after it. Always false on Linux.
+    let transmitted (receiver : DatagramReceiver) : bool * DatagramReceiver =
+        match receiver with
+        | DatagramReceiver.Linux _ -> false, receiver
+        | DatagramReceiver.Darwin darwin ->
+            match darwin.Layout with
+            | DarwinDatagramLayout.FirstWithoutRoom -> false, withLayout DarwinDatagramLayout.WithRoom receiver
+            | DarwinDatagramLayout.WithoutRoom -> false, receiver
+            | DarwinDatagramLayout.WithRoom -> true, receiver
+
+    /// The receiver of a socket that `bind(2)` has just bound to `address`.
+    let bound (address : Ipv4Address) (receiver : DatagramReceiver) : DatagramReceiver =
+        match receiver with
+        | DatagramReceiver.Darwin darwin when
+            address <> Ipv4Address.any
+            && darwin.Layout = DarwinDatagramLayout.FirstWithoutRoom
+            ->
+            withLayout DarwinDatagramLayout.WithoutRoom receiver
+        | DatagramReceiver.Darwin _
+        | DatagramReceiver.Linux _ -> receiver
+
+    /// The receiver of a socket whose association a `connect(2)` has just
+    /// dissolved.
+    let dissolved (receiver : DatagramReceiver) : DatagramReceiver =
+        match receiver with
+        | DatagramReceiver.Darwin darwin when darwin.Layout = DarwinDatagramLayout.WithoutRoom ->
+            withLayout DarwinDatagramLayout.FirstWithoutRoom receiver
+        | DatagramReceiver.Darwin _
+        | DatagramReceiver.Linux _ -> receiver
 
     /// The receiver after a call that refills Linux's reader queue when it is
     /// empty, as a receive does: `FIONREAD`, and a `poll` or `epoll` of a
@@ -659,17 +728,14 @@ module internal DatagramReceiver =
                 for (index, datagram) in List.indexed queue do
                     let length = datagram.Payload.Length
 
-                    let bare =
-                        DatagramAccounting.darwinBytes true length, DatagramAccounting.darwinMbufs true length
-
-                    let full =
-                        DatagramAccounting.darwinBytes false length, DatagramAccounting.darwinMbufs false length
+                    // In either layout its sender may have used.
+                    let isCharged (bare : bool) : bool =
+                        datagram.Charge = DatagramAccounting.darwinBytes bare length
+                        && (datagram.MbufCharge = DatagramAccounting.darwinMbufs false bare length
+                            || datagram.MbufCharge = DatagramAccounting.darwinMbufs true bare length)
 
                     // Only the oldest datagram can have arrived at a socket
                     // that had received none.
-                    if
-                        (datagram.Charge, datagram.MbufCharge) <> full
-                        && (index > 0 || (datagram.Charge, datagram.MbufCharge) <> bare)
-                    then
+                    if not (isCharged false) && (index > 0 || not (isCharged true)) then
                         $"datagram %d{index} of %d{length} bytes is charged %d{datagram.Charge} bytes and %d{datagram.MbufCharge} of mbufs"
             ]

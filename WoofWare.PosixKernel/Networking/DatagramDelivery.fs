@@ -358,13 +358,14 @@ module internal DatagramDelivery =
         // a Linux sender's send is an EPOLLOUT edge, reported ahead of its
         // receiver's arrival by one epoll instance watching both, and a Darwin
         // one activates no EVFILT_WRITE.
+        let roomForHeaders, sending =
+            UnixMachineState.datagramReceiver sender machine
+            |> DatagramReceiver.sent
+            |> DatagramReceiver.transmitted
+
         let system =
             { system with
-                Machine =
-                    UnixMachineState.withDatagramReceiver
-                        sender
-                        (DatagramReceiver.sent (UnixMachineState.datagramReceiver sender machine))
-                        machine
+                Machine = UnixMachineState.withDatagramReceiver sender sending machine
             }
             |> SocketWake.signal sender SocketWake.DatagramSent
 
@@ -405,6 +406,7 @@ module internal DatagramDelivery =
                 match
                     DatagramReceiver.arrive
                         connected
+                        roomForHeaders
                         from
                         payload
                         (UnixMachineState.datagramReceiver receiver system.Machine)

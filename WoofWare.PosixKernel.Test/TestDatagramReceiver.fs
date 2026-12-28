@@ -15,10 +15,10 @@ open WoofWare.PosixKernel
 [<RequireQualifiedAccess>]
 type internal DatagramReceiverOp =
     /// A datagram of `length` bytes arrives, while the socket is `connected`
-    /// or not.
-    | Arrive of length : int * connected : bool
+    /// or not, with `room` for its headers or not (Darwin's two layouts).
+    | Arrive of length : int * connected : bool * room : bool
     /// `count` datagrams of `length` bytes arrive, the socket unconnected.
-    | Flood of length : int * count : int
+    | Flood of length : int * count : int * room : bool
     | Receive of call : DatagramReceiveCall * count : int
     /// `FIONREAD`.
     | Query
@@ -103,26 +103,26 @@ module internal DatagramReceiverReference =
         elif length < 16005 then 16640
         else length + small
 
-    let private darwinMbufs (bare : bool) (length : int) : int =
+    let private darwinMbufs (room : bool) (bare : bool) (length : int) : int =
         // The table of section 2.4, row by row.
         let rows =
             [
-                0, 0, 2048, 1536
-                1, 256, 1536, 1024
-                257, 288, 3584, 1536
-                289, 2016, 3584, 3584
-                2017, 2048, 5632, 3584
-                2049, 4064, 5632, 5632
-                4065, 4096, 10240, 5632
-                4097, 8160, 10240, 10240
-                8161, 8192, 14848, 10240
-                8193, 9216, 14848, 14848
+                0, 0, 1536, 1536
+                1, 256, 1024, 1024
+                257, 288, 3072, 1536
+                289, 2016, 3072, 3584
+                2017, 2048, 5120, 3584
+                2049, 4064, 5120, 5632
+                4065, 4096, 9728, 5632
+                4097, 8160, 9728, 10240
+                8161, 8192, 14336, 10240
+                8193, 9216, 14336, 14848
             ]
 
-        let _, _, full, bareCharge =
+        let _, _, withRoom, without =
             rows |> List.find (fun (low, high, _, _) -> low <= length && length <= high)
 
-        if bare then bareCharge else full
+        (if room then withRoom else without) + (if bare then 0 else 512)
 
     let charged (m : Model) : int =
         (m.Held |> List.sumBy (fun e -> e.Bytes)) + m.Owed
@@ -143,7 +143,7 @@ module internal DatagramReceiverReference =
         else
             m
 
-    let arrive (id : uint16) (length : int) (connected : bool) (m : Model) : bool * Model =
+    let arrive (id : uint16) (length : int) (connected : bool) (room : bool) (m : Model) : bool * Model =
         if m.Linux then
             let size = linuxTruesize m.Small length
 
@@ -186,7 +186,7 @@ module internal DatagramReceiverReference =
                                 Id = id
                                 Length = length
                                 Bytes = bytes
-                                Mbufs = darwinMbufs bare length
+                                Mbufs = darwinMbufs room bare length
                                 InReader = false
                             }
                         ]
@@ -276,17 +276,17 @@ module internal DatagramReceiverReference =
 
     let apply (id : uint16) (op : DatagramReceiverOp) (m : Model) : DatagramReceiverSeen * Model =
         match op with
-        | DatagramReceiverOp.Arrive (length, connected) ->
-            let queued, m = arrive id length connected m
+        | DatagramReceiverOp.Arrive (length, connected, room) ->
+            let queued, m = arrive id length connected room m
             DatagramReceiverSeen.Arrived queued, m
-        | DatagramReceiverOp.Flood (length, count) ->
+        | DatagramReceiverOp.Flood (length, count, room) ->
             // Every arrival of a flood is the same arrival, so once one is
             // rejected, leaving the model as it was, each after it is too.
             let rec flood (queued : int) (m : Model) : int * Model =
                 if queued = count then
                     queued, m
                 else
-                    match arrive id length false m with
+                    match arrive id length false room m with
                     | true, m -> flood (queued + 1) m
                     | false, after ->
                         if after <> m then
@@ -440,8 +440,16 @@ module TestDatagramReceiver =
         |> Array.toList
         |> List.map (fun line -> line.TrimEnd '\r')
 
+    /// A datagram's arrival from the socket that sent the receiver every other, and
+    /// is bound to no address: on Darwin, only its first goes without room for its
+    /// headers.
     let private arrive (length : int) (receiver : DatagramReceiver) : bool * DatagramReceiver =
-        match DatagramReceiver.arrive false (source 9us) (payload length) receiver with
+        let room =
+            match receiver with
+            | DatagramReceiver.Linux _ -> false
+            | DatagramReceiver.Darwin darwin -> darwin.Active
+
+        match DatagramReceiver.arrive false room (source 9us) (payload length) receiver with
         | DatagramArrival.Queued, after -> true, after
         | DatagramArrival.Dropped, after -> false, after
 
@@ -794,10 +802,14 @@ module TestDatagramReceiver =
             match run with
             | [ low ; high ; firstBytes ; firstMbufs ; laterBytes ; laterMbufs ] ->
                 for length in low..high do
-                    (length, DatagramAccounting.darwinBytes true length, DatagramAccounting.darwinMbufs true length)
+                    (length,
+                     DatagramAccounting.darwinBytes true length,
+                     DatagramAccounting.darwinMbufs false true length)
                     |> shouldEqual (length, length + firstBytes, firstMbufs)
 
-                    (length, DatagramAccounting.darwinBytes false length, DatagramAccounting.darwinMbufs false length)
+                    (length,
+                     DatagramAccounting.darwinBytes false length,
+                     DatagramAccounting.darwinMbufs true false length)
                     |> shouldEqual (length, length + laterBytes, laterMbufs)
             | _ -> failwith "unreachable"
 
@@ -866,7 +878,7 @@ module TestDatagramReceiver =
 
             let before = DatagramReceiver.charged receiver
 
-            match DatagramReceiver.arrive connected (source 9us) (payload 4) receiver with
+            match DatagramReceiver.arrive connected false (source 9us) (payload 4) receiver with
             | DatagramArrival.Queued, after ->
                 (history, DatagramReceiver.charged after - before)
                 |> shouldEqual (history, firstBytes)
@@ -1109,10 +1121,14 @@ module TestDatagramReceiver =
             [
                 12,
                 Gen.map2
-                    (fun length connected -> DatagramReceiverOp.Arrive (length, connected))
-                    length
+                    (fun (length, room) connected -> DatagramReceiverOp.Arrive (length, connected, room))
+                    (Gen.zip length (Gen.elements [ false ; true ]))
                     (Gen.frequency [ 5, Gen.constant false ; 1, Gen.constant true ])
-                1, Gen.map2 (fun length count -> DatagramReceiverOp.Flood (length, count)) length (Gen.choose (1, 5000))
+                1,
+                Gen.map2
+                    (fun (length, room) count -> DatagramReceiverOp.Flood (length, count, room))
+                    (Gen.zip length (Gen.elements [ false ; true ]))
+                    (Gen.choose (1, 5000))
                 6,
                 Gen.map2
                     (fun call count -> DatagramReceiverOp.Receive (call, count))
@@ -1132,11 +1148,11 @@ module TestDatagramReceiver =
         : DatagramReceiverSeen * DatagramReceiver
         =
         match op with
-        | DatagramReceiverOp.Arrive (length, connected) ->
-            match DatagramReceiver.arrive connected (source id) (payload length) receiver with
+        | DatagramReceiverOp.Arrive (length, connected, room) ->
+            match DatagramReceiver.arrive connected room (source id) (payload length) receiver with
             | DatagramArrival.Queued, after -> DatagramReceiverSeen.Arrived true, after
             | DatagramArrival.Dropped, after -> DatagramReceiverSeen.Arrived false, after
-        | DatagramReceiverOp.Flood (length, count) ->
+        | DatagramReceiverOp.Flood (length, count, room) ->
             let from = source id
             let bytes = payload length
 
@@ -1145,7 +1161,7 @@ module TestDatagramReceiver =
             let queued, after =
                 List.fold
                     (fun (queued, receiver) _ ->
-                        match DatagramReceiver.arrive false from bytes receiver with
+                        match DatagramReceiver.arrive false room from bytes receiver with
                         | DatagramArrival.Queued, after -> queued + 1, after
                         | DatagramArrival.Dropped, after -> queued, after
                     )
@@ -1245,7 +1261,7 @@ module TestDatagramReceiver =
 
                 match op, libSeen with
                 | _, DatagramReceiverSeen.Arrived false -> drops <- drops + 1
-                | DatagramReceiverOp.Flood (_, count), DatagramReceiverSeen.Flooded queued when queued < count ->
+                | DatagramReceiverOp.Flood (_, count, _), DatagramReceiverSeen.Flooded queued when queued < count ->
                     drops <- drops + 1
                 | _ -> ()
 
