@@ -92,6 +92,7 @@ module TestEpollWait =
                             Queue = []
                         }
                 Drained = false
+                UnsentAtRefusal = 0
                 Uid = UserId.root
             }
 

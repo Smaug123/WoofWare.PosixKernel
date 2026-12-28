@@ -115,6 +115,7 @@ module TestUnixSystemInvariants =
                                             Options = SocketOptions.initial
                                             Phase = phase
                                             Drained = false
+                                            UnsentAtRefusal = 0
                                             Uid = UserId.root
                                         }
                                     ]
@@ -300,6 +301,7 @@ module TestUnixSystemInvariants =
                                             Options = SocketOptions.initial
                                             Phase = SocketPhase.Established (connection, ConnectionEnd.Client)
                                             Drained = false
+                                            UnsentAtRefusal = 0
                                             Uid = UserId.root
                                         }
                                     ]
@@ -812,6 +814,7 @@ module TestUnixSystemInvariants =
             Options = SocketOptions.initial
             Phase = phase
             Drained = false
+            UnsentAtRefusal = 0
             Uid = UserId.root
         }
 

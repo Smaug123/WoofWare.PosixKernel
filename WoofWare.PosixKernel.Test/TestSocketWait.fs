@@ -86,6 +86,7 @@ module TestSocketWait =
                 Options = SocketOptions.initial
                 Phase = SocketPhase.Idle
                 Drained = false
+                UnsentAtRefusal = 0
                 Uid = UserId.root
             }
 

@@ -2346,6 +2346,7 @@ module UnixConnection =
                     Options = queued.Options
                     Phase = SocketPhase.Established (connectionId, ConnectionEnd.Server)
                     Drained = queued.Drained
+                    UnsentAtRefusal = 0
                     // Measured by `docs/probes/socket-creator-uid` (ACCEPT
                     // rows), with the listener made under one uid and the
                     // accept made under another: Darwin's accepted socket

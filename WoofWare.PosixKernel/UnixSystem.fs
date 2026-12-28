@@ -20,6 +20,7 @@ type internal SyscallRefusal<'Thread, 'Address> =
     | Close of CloseRefusal<'Thread>
     | BytesAvailable of BytesAvailableRefusal
     | OutOfBandMark of OutOfBandMarkRefusal
+    | Connectx of ConnectxRefusal
     | FileClone of FileCloneRefusal
     | GetGroups of GetGroupsRefusal
     | Stat of StatRefusal
@@ -145,6 +146,7 @@ module internal SyscallRefusal =
         | SyscallRefusal.Close refusal -> $"close: %s{CloseRefusal.describe refusal}"
         | SyscallRefusal.BytesAvailable refusal -> $"ioctl(FIONREAD): %s{BytesAvailableRefusal.describe refusal}"
         | SyscallRefusal.OutOfBandMark refusal -> $"ioctl(SIOCATMARK): %s{OutOfBandMarkRefusal.describe refusal}"
+        | SyscallRefusal.Connectx refusal -> $"connectx: %s{ConnectxRefusal.describe refusal}"
         | SyscallRefusal.FileClone refusal -> $"ioctl(FICLONE): %s{FileCloneRefusal.describe refusal}"
         | SyscallRefusal.GetGroups refusal -> $"getgroups: %s{GetGroupsRefusal.describe refusal}"
         | SyscallRefusal.Stat refusal -> $"stat: %s{StatRefusal.describe refusal}"
@@ -266,6 +268,7 @@ module internal SyscallRefusal =
         | SyscallRefusal.Close inner -> CloseRefusal.kind inner
         | SyscallRefusal.BytesAvailable inner -> BytesAvailableRefusal.kind inner
         | SyscallRefusal.OutOfBandMark inner -> OutOfBandMarkRefusal.kind inner
+        | SyscallRefusal.Connectx inner -> ConnectxRefusal.kind inner
         | SyscallRefusal.FileClone inner -> FileCloneRefusal.kind inner
         | SyscallRefusal.GetGroups inner -> GetGroupsRefusal.kind inner
         | SyscallRefusal.Stat inner -> StatRefusal.kind inner
@@ -1030,6 +1033,11 @@ type UnixSystemDefect<'Thread, 'Address> =
         thread : Caller<'Thread> *
         description : OpenFileDescriptionId *
         target : OpenFileTarget
+    /// The socket records that `count` bytes were left in its send buffer when its
+    /// connection was refused (`SocketDescription.UnsentAtRefusal`), which is not what
+    /// a `connectx` leaves: at most 2048, on a Darwin TCP socket whose connection was
+    /// refused.
+    | UnsentAtRefusalImpossible of socket : SocketId * count : int
 
 [<RequireQualifiedAccess>]
 module UnixSystemDefect =
@@ -2490,6 +2498,52 @@ module UnixSystem =
                 )
             |> Result.map SteppedCall.WriteV
             |> Result.mapError SyscallRefusal.WriteV
+        | Syscall.Connectx (fd, address, addressLength, flags, vectors, vectorCount, length) ->
+            let operation = "UnixSystem.step of Syscall.Connectx"
+
+            let unreadable (what : string) (argument : UserBuffer<'Address>) =
+                failwith
+                    $"%s{operation}: the call stopped to copy its %s{what}, which it was given as %A{argument} rather than as readable storage (this is a bug in this library)."
+
+            UnixConnectx.tryConnectx
+                caller
+                fd
+                (CopiedArgument.userBuffer address)
+                addressLength
+                flags
+                (CopiedArgument.userBuffer vectors)
+                vectorCount
+                length
+                system
+            |> CallProgress.resumeWith (fun paused ->
+                let given =
+                    match address with
+                    | CopiedArgument.Readable (_, contents) ->
+                        CopiedArgument.slice operation (PausedConnectxArguments.addressRange paused) contents
+                    | other -> unreadable "address" (CopiedArgument.userBuffer other)
+
+                let count = PausedConnectxArguments.vectorCount paused
+
+                let sent =
+                    match vectors with
+                    | _ when count = 0 -> ImmutableArray.Empty
+                    | CopiedArgument.Readable (_, contents) -> contents
+                    | other -> unreadable "iovec array" (CopiedArgument.userBuffer other)
+
+                UnixConnectx.tryConnectxWithArguments given (SentMessage.vectors operation count sent) paused
+                |> CallProgress.resumeWith (fun paused ->
+                    let ranges =
+                        PausedConnectxData.copyRanges paused
+                        |> Seq.map snd
+                        |> ImmutableArray.CreateRange
+
+                    match SentMessage.bytesOf operation ranges sent with
+                    | Ok bytes -> UnixConnectx.tryConnectxWithBytes bytes paused
+                    | Error other -> unreadable "iovec's bytes" (CopiedArgument.userBuffer other)
+                )
+            )
+            |> Result.map SteppedCall.Connectx
+            |> Result.mapError SyscallRefusal.Connectx
         | Syscall.Spawn (child, cpu) ->
             UnixThreadLifecycle.trySpawn caller child cpu system
             |> Result.map SteppedCall.Spawn
@@ -3167,6 +3221,22 @@ module UnixSystem =
                     else
                         None
                 )
+
+        let unsentAtRefusal =
+            SocketTable.all machine.Sockets
+            |> Map.toList
+            |> List.choose (fun (socketId, socket) ->
+                let possible =
+                    match SimulatedUnixPlatform.flavour machine.UnixPlatform, socket.Kind, socket.Phase with
+                    | SimulatedUnixFlavour.Darwin, SocketKind.Stream, SocketPhase.Refused _ ->
+                        socket.UnsentAtRefusal >= 0 && socket.UnsentAtRefusal <= 2048
+                    | _ -> socket.UnsentAtRefusal = 0
+
+                if possible then
+                    None
+                else
+                    Some (UnixSystemDefect.UnsentAtRefusalImpossible (socketId, socket.UnsentAtRefusal))
+            )
 
         let connectionFreshness =
             machine.Connections
@@ -3873,6 +3943,7 @@ module UnixSystem =
         @ timeWaitDefects
         @ phaseKindMismatches
         @ drainedUnderLinux
+        @ unsentAtRefusal
         @ connectionFreshness
         @ ordinalFreshness
         @ ordinalDuplicates

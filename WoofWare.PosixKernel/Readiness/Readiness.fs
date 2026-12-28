@@ -420,7 +420,9 @@ module internal DarwinReadiness =
     /// (`TcpBufferSizing.darwinSendBuffer`). Its free space is that less what
     /// the connection still holds in it (`TcpTransfer.sendSpace`). A refused
     /// socket's is capped at 2048 until a connect completes, which on Darwin
-    /// none ever will, and holds nothing. Measured on Darwin 27.0.0, and
+    /// none ever will, and holds what a refused `connectx` left there
+    /// (`SocketDescription.UnsentAtRefusal`; `docs/probes/connectx` section R).
+    /// Measured on Darwin 27.0.0, and
     /// explained from XNU's source, in `kevent-write-data.c`.
     ///
     /// Loudly partial: the machine must be Darwin-flavoured, with a
@@ -452,7 +454,7 @@ module internal DarwinReadiness =
             int64 (TcpTransfer.sendSpace connectionEnd (UnixMachineState.connection connectionId machine).Transfer)
         // Darwin's rule is the lesser of the two, though the cap always wins
         // while `withTcpSendSpace` admits nothing below 49152.
-        | SocketPhase.Refused _ -> min (int64 sendSpace) preconnectSendSpace
+        | SocketPhase.Refused _ -> min (int64 sendSpace) preconnectSendSpace - int64 socket.UnsentAtRefusal
         | SocketPhase.Idle
         | SocketPhase.Listening _ ->
             failwith

@@ -43,9 +43,14 @@ A UDP socket that has it set gets a control message from `recvmsg` with the data
 
 ## 4. Darwin's `connectx`
 
-It connects and queues data to send in one call. Not yet measured. Over loopback the connection completes at once, so it should come to `connect` and then `write`, and the errors of the two are what need measuring.
+It connects and queues data to send in one call. `docs/probes/connectx` measures it beside `connect` and then `writev`. It connects as `connect` does, but takes the first 2048 bytes of its data before the connection is made:
 
-**Recommended:** measure it, and answer the states in which it is those two calls. Refuse the rest.
+- a non-blocking call takes those and no more, whether or not the connection is then refused;
+- a blocking one that connects goes on to send the rest, and past the send buffer's size how much it takes varies from call to call;
+- a blocking one that is refused fails with `ECONNREFUSED` if that was all its data, and `EPIPE` otherwise;
+- one that fails before it sends takes nothing.
+
+**Done:** those states, for IPv4 and dual-mode TCP sockets. Refused: more data than fills seven eighths of the send buffer, which Darwin then grows, and of enough data takes a count that varies; the `EPIPE`; and pointers that fault, addresses not of the family's own length and empty iovec arrays, since which of several errors comes first is not measured.
 
 ## 5. Multicast
 

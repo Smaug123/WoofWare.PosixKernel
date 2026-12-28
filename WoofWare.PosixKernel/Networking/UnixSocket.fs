@@ -1246,6 +1246,7 @@ module UnixSocket =
                 Options = SocketOptions.initial
                 Phase = SocketPhase.Idle
                 Drained = false
+                UnsentAtRefusal = 0
                 // Measured (`docs/probes/socket-creator-uid`, CREATE rows on
                 // Linux; `docs/probes/darwin-root/bind-uids.c`, CRED rows on
                 // Darwin): the effective uid at socket(2), which a later change

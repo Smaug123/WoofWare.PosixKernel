@@ -142,6 +142,7 @@ module TestSocketTable =
             Protocol = SocketProtocol.Tcp
             Phase = SocketPhase.Idle
             Drained = false
+            UnsentAtRefusal = 0
             Uid = UserId.root
             ReuseAddress = false
             Options = SocketOptions.initial

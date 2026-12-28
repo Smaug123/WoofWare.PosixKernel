@@ -124,6 +124,52 @@ module TestStepOracle =
             UnixDescriptor.tryOutOfBandMark caller fd destination system
             |> Result.map SteppedCall.OutOfBandMark
             |> Result.mapError SyscallRefusal.OutOfBandMark
+        | Syscall.Connectx (fd, address, addressLength, flags, vectors, vectorCount, length) ->
+            UnixConnectx.tryConnectx
+                caller
+                fd
+                (bufferOf address)
+                addressLength
+                flags
+                (bufferOf vectors)
+                vectorCount
+                length
+                system
+            |> CallProgress.resumeWith (fun paused ->
+                let given = copied address (PausedConnectxArguments.addressRange paused)
+
+                let held =
+                    match PausedConnectxArguments.vectorCount paused with
+                    | 0 -> ImmutableArray.Empty
+                    | count -> firstOf count (cell vectors)
+
+                let decoded =
+                    held
+                    |> Seq.map (fun vector ->
+                        {
+                            VectorBase = bufferOf vector.SentBase
+                            VectorLength = vector.SentLength
+                        }
+                    )
+                    |> ImmutableArray.CreateRange
+
+                UnixConnectx.tryConnectxWithArguments given decoded paused
+                |> CallProgress.resumeWith (fun paused ->
+                    let bytes =
+                        Seq.zip held (PausedConnectxData.copyRanges paused)
+                        |> Seq.map (fun (vector, (_, range)) ->
+                            if range.ByteCount = 0 then
+                                ImmutableArray.Empty
+                            else
+                                copied vector.SentBase range
+                        )
+                        |> ImmutableArray.CreateRange
+
+                    UnixConnectx.tryConnectxWithBytes bytes paused
+                )
+            )
+            |> Result.map SteppedCall.Connectx
+            |> Result.mapError SyscallRefusal.Connectx
         | Syscall.FileClone (destination, source) ->
             UnixDescriptor.tryFileClone caller destination source system
             |> Result.map SteppedCall.FileClone
@@ -2408,6 +2454,39 @@ module TestStepOracle =
             }
             "OutOfBandMark",
             Gen.map2 (fun fd destination -> Syscall.OutOfBandMark (fd, destination)) socketFd userBufferGen
+            "Connectx",
+            gen {
+                let! fd = socketFd
+                let! address = copiedGen (sockaddrGen platform)
+                let! addressLength = Gen.frequency [ 6, Gen.elements [ 16u ; 28u ] ; 1, sockaddrLengthGen ]
+                let! flags = Gen.frequency [ 6, Gen.elements [ 0u ; 2u ] ; 1, Gen.constant 1u ]
+                let! held = Gen.choose (0, 3)
+
+                let! vectors =
+                    Gen.listOfLength
+                        held
+                        (gen {
+                            let! buffer, count = bufferAndCountGen
+
+                            return
+                                {
+                                    SentBase = buffer
+                                    SentLength = count
+                                }
+                        })
+
+                let! count =
+                    Gen.frequency
+                        [
+                            8, Gen.constant (uint32 held)
+                            1, Gen.constant (uint32 held + 1u)
+                            1, Gen.elements [ 1025u ; UInt32.MaxValue ]
+                        ]
+
+                let! vectorArray = copiedGen (Gen.constant (ImmutableArray.CreateRange vectors))
+                let! length = userBufferGen
+                return Syscall.Connectx (fd, address, addressLength, flags, vectorArray, count, length)
+            }
             "Spawn",
             Gen.zip (Gen.elements [ 1 ; 2 ; 2 ; 0 ]) (Gen.elements [ CpuId 0 ; CpuId 0 ; CpuId 1 ; CpuId 64 ])
             |> Gen.map Syscall.Spawn
