@@ -51,10 +51,11 @@ module internal ForgedConnection =
             system
 
     /// `connection` as an accept queue holds it, completed on a listener whose
-    /// options were all as `socket(2)` leaves them.
+    /// options were all as `socket(2)` leaves them, and which was not drained.
     let queued (connection : ConnectionId) : QueuedConnection =
         {
             Connection = connection
             ReuseAddress = false
             Options = SocketOptions.initial
+            Drained = false
         }

@@ -1,0 +1,292 @@
+S	tcpv4 unbound	READ=idle WRITE=idle	r=0 w=0 e=0 rwe=0:none
+S	tcpv4 bound	READ=idle WRITE=idle	r=0 w=0 e=0 rwe=0:none
+S	tcpv4 listener empty	READ=idle WRITE=idle	r=0 w=0 e=0 rwe=0:none
+S	tcpv4 listener queued	READ=ready WRITE=idle	r=1 w=0 e=0 rwe=1:r
+S	tcpv4 connected client	READ=idle WRITE=ready	r=0 w=1 e=0 rwe=1:w
+S	tcpv4 accepted	READ=idle WRITE=ready	r=0 w=1 e=0 rwe=1:w
+S	tcpv4 peer shut down writing	READ=eof WRITE=ready	r=1 w=1 e=0 rwe=2:rw
+S	tcpv4 own write side shut down	READ=idle WRITE=eof	r=0 w=1 e=0 rwe=1:w
+S	tcpv4 peer closed	READ=eof WRITE=ready	r=1 w=1 e=0 rwe=2:rw
+S	tcpv4 own write side shut down, peer alive	READ=idle WRITE=eof	r=0 w=1 e=0 rwe=1:w
+S	tcpv4 data waiting	READ=ready WRITE=ready	r=1 w=1 e=0 rwe=2:rw
+S	tcpv4 reset by peer	READ=eof WRITE=eof	r=1 w=1 e=0 rwe=2:rw
+#	v4 connect to closed port: EINPROGRESS
+S	tcpv4 refused, error pending	READ=eof WRITE=eof	r=1 w=1 e=0 rwe=2:rw
+#	v4 SO_ERROR=ECONNREFUSED
+S	tcpv4 refused, error taken	READ=eof WRITE=eof	r=1 w=1 e=0 rwe=2:rw
+S	tcpv6 unbound	READ=idle WRITE=idle	r=0 w=0 e=0 rwe=0:none
+S	tcpv6 bound	READ=idle WRITE=idle	r=0 w=0 e=0 rwe=0:none
+S	tcpv6 listener empty	READ=idle WRITE=idle	r=0 w=0 e=0 rwe=0:none
+S	tcpv6 listener queued	READ=ready WRITE=idle	r=1 w=0 e=0 rwe=1:r
+S	tcpv6 connected client	READ=idle WRITE=ready	r=0 w=1 e=0 rwe=1:w
+S	tcpv6 accepted	READ=idle WRITE=ready	r=0 w=1 e=0 rwe=1:w
+S	tcpv6 peer shut down writing	READ=eof WRITE=ready	r=1 w=1 e=0 rwe=2:rw
+S	tcpv6 own write side shut down	READ=idle WRITE=eof	r=0 w=1 e=0 rwe=1:w
+S	tcpv6 peer closed	READ=eof WRITE=ready	r=1 w=1 e=0 rwe=2:rw
+S	tcpv6 own write side shut down, peer alive	READ=idle WRITE=eof	r=0 w=1 e=0 rwe=1:w
+S	tcpv6 data waiting	READ=ready WRITE=ready	r=1 w=1 e=0 rwe=2:rw
+S	tcpv6 reset by peer	READ=eof WRITE=eof	r=1 w=1 e=0 rwe=2:rw
+#	v6 connect to closed port: EINPROGRESS
+S	tcpv6 refused, error pending	READ=eof WRITE=eof	r=1 w=1 e=0 rwe=2:rw
+#	v6 SO_ERROR=ECONNREFUSED
+S	tcpv6 refused, error taken	READ=eof WRITE=eof	r=1 w=1 e=0 rwe=2:rw
+S	udp fresh	READ=idle WRITE=ready	r=0 w=1 e=0 rwe=1:w
+S	udp connected	READ=idle WRITE=ready	r=0 w=1 e=0 rwe=1:w
+S	udpv6 fresh	READ=idle WRITE=ready	r=0 w=1 e=0 rwe=1:w
+S	udpv6 connected	READ=idle WRITE=ready	r=0 w=1 e=0 rwe=1:w
+S	unix stream pair	READ=idle WRITE=ready	r=0 w=1 e=0 rwe=1:w
+S	unix stream peer closed	READ=eof WRITE=eof	r=1 w=1 e=0 rwe=2:rw
+S	unix dgram pair	READ=idle WRITE=ready	r=0 w=1 e=0 rwe=1:w
+S	pipe read end, empty	READ=idle WRITE=idle	r=0 w=1 e=0 rwe=1:w
+S	pipe write end, room	READ=idle WRITE=ready	r=0 w=1 e=0 rwe=1:w
+S	pipe read end, holding 3	READ=ready WRITE=idle	r=1 w=1 e=0 rwe=2:rw
+S	pipe read end, holding 3, writer closed	READ=eof WRITE=eof	r=1 w=1 e=0 rwe=2:rw
+S	pipe read end, empty, writer closed	READ=eof WRITE=eof	r=1 w=1 e=0 rwe=2:rw
+#	pipe filled with 65536 bytes
+S	pipe write end, full	READ=idle WRITE=idle	r=0 w=0 e=0 rwe=0:none
+S	pipe write end, reader closed	READ=eof WRITE=eof	r=1 w=1 e=0 rwe=2:rw
+S	regular file O_RDONLY, empty	READ=idle WRITE=ready	r=1 w=1 e=1 rwe=3:rwe
+S	regular file O_WRONLY, 4 bytes	READ=idle WRITE=ready	r=1 w=1 e=1 rwe=3:rwe
+S	regular file O_RDONLY, 4 bytes, offset 0	READ=ready WRITE=ready	r=1 w=1 e=1 rwe=3:rwe
+S	regular file O_RDONLY, 4 bytes, at end	READ=idle WRITE=ready	r=1 w=1 e=1 rwe=3:rwe
+S	regular file O_RDWR	READ=ready WRITE=ready	r=1 w=1 e=1 rwe=3:rwe
+S	directory	READ=EINVAL WRITE=EINVAL	r=1 w=1 e=1 rwe=3:rwe
+S	/dev/null	READ=EINVAL WRITE=EINVAL	r=1 w=1 e=1 rwe=3:rwe
+S	kqueue, empty	READ=idle WRITE=EINVAL	r=0 w=0 e=0 rwe=0:none
+S	kqueue, an event pending	READ=ready WRITE=EINVAL	r=1 w=0 e=0 rwe=1:r
+S	closed descriptor	READ=EBADF WRITE=EBADF	r=0 w=0 e=0 rwe=0:rwe
+S	tcpv4 full	READ=idle WRITE=idle	r=0 w=0 e=0 rwe=0:none
+#	peer read 100
+S	tcpv4 full, then its peer read 100	READ=idle WRITE=idle	r=0 w=0 e=0 rwe=0:none
+S	tcpv4 full, then its peer read everything	READ=idle WRITE=ready	r=0 w=1 e=0 rwe=1:w
+S	tcpv4 own read side shut down	READ=eof WRITE=ready	r=1 w=1 e=0 rwe=2:rw
+#	sent 1 out of band
+S	tcpv4 out-of-band byte waiting	READ=idle WRITE=ready	r=0 w=1 e=1 rwe=2:we
+#	received 1 out of band
+S	tcpv4 out-of-band byte taken	READ=idle WRITE=ready	r=0 w=1 e=0 rwe=1:w
+#	sent a datagram of 0
+S	udp holding an empty datagram	READ=ready WRITE=ready	r=1 w=1 e=0 rwe=2:rw
+#	sent a datagram of 1 to a closed port
+S	udp, an error pending	READ=ready WRITE=ready	r=1 w=1 e=0 rwe=2:rw
+S	udp, then its read side shut down	READ=eof WRITE=ready	r=1 w=1 e=0 rwe=2:rw
+#	sent a datagram of 0
+S	udpv6 holding an empty datagram	READ=ready WRITE=ready	r=1 w=1 e=0 rwe=2:rw
+#	sent a datagram of 1 to a closed port
+S	udpv6, an error pending	READ=ready WRITE=ready	r=1 w=1 e=0 rwe=2:rw
+S	udpv6, then its read side shut down	READ=eof WRITE=ready	r=1 w=1 e=0 rwe=2:rw
+K	nfds 32, none open above 9, every word of the set changed as it slept	rv=1, the first 1 words written, 0 later ones
+K	nfds 64, none open above 9, every word of the set changed as it slept	rv=1, the first 1 words written, 0 later ones
+K	nfds 1024, none open above 9, every word of the set changed as it slept	rv=1, the first 1 words written, 0 later ones
+M	a pipe holding 3 and an empty one, read ends in r and write ends in w	rv=3 r=1,0 w=1,1
+M	a ready pipe, and closed descriptor 900 below nfds	rv=1 - ready=1 closed=1
+M	a ready pipe, and closed descriptor 900 at nfds	rv=1 - ready=1 closed=1
+M	closed descriptor 20, none open above 9	rv=-1 EBADF left set
+M	closed descriptor 21, none open above 9	rv=-1 EBADF left set
+M	closed descriptor 22, none open above 9	rv=-1 EBADF left set
+M	closed descriptor 23, none open above 9	rv=-1 EBADF left set
+M	closed descriptor 24, none open above 9	rv=-1 EBADF left set
+M	closed descriptor 25, none open above 9	rv=0 - cleared
+M	closed descriptor 26, none open above 9	rv=0 - cleared
+M	closed descriptor 27, none open above 9	rv=0 - cleared
+M	closed descriptor 28, none open above 9	rv=0 - cleared
+M	closed descriptor 29, none open above 9	rv=0 - cleared
+M	closed descriptor 30, none open above 9	rv=0 - cleared
+#	setrlimit 0, descriptor 2000
+M	a ready pipe at descriptor 2000	rv=2 - rw
+M	the same descriptor, closed	rv=-1 EBADF
+W	a connection reaches a listener, asked r	rv=1 - r after the event
+W	a connection reaches a listener, asked w	rv=0 - none after the timeout
+W	a connection reaches a listener, asked e	rv=0 - none after the timeout
+W	a connection reaches a listener, asked rwe	rv=1 - r after the event
+W	tcp: a byte arrives, asked r	rv=1 - r after the event
+W	tcp: a byte arrives, asked w	rv=1 - w after the event
+W	tcp: a byte arrives, asked e	rv=0 - none after the timeout
+W	tcp: the peer shuts down writing, asked r	rv=1 - r after the event
+W	tcp: the peer shuts down writing, asked w	rv=1 - w after the event
+W	tcp: the peer shuts down writing, asked e	rv=0 - none after the timeout
+W	tcp: the peer resets, asked r	rv=1 - r after the event
+W	tcp: the peer resets, asked w	rv=1 - w after the event
+W	tcp: the peer resets, asked e	rv=0 - none after the timeout
+W	tcp: own read side is shut down, asked r	rv=1 - r after the event
+W	tcp: own read side is shut down, asked w	rv=0 - none after the timeout
+W	tcp: own read side is shut down, asked e	rv=0 - none after the timeout
+W	tcp: own write side is shut down, asked r	rv=0 - none after the timeout
+W	tcp: own write side is shut down, asked w	rv=1 - w after the event
+W	tcp: own write side is shut down, asked e	rv=0 - none after the timeout
+W	tcp: the peer reads nothing, there being none, asked r	rv=0 - none after the timeout
+W	tcp: the peer reads everything, asked w	rv=1 - w after the event
+W	tcp: the peer reads nothing, there being none, asked e	rv=0 - none after the timeout
+W	tcp: an out-of-band byte arrives, asked r	rv=0 - none after the timeout
+W	tcp: an out-of-band byte arrives, asked w	rv=1 - w after the event
+W	tcp: an out-of-band byte arrives, asked e	rv=1 - e after the event
+#	filled with 2095124, refill 1 took 12864
+#	filled with 2095124, refill 2 took 0
+W	tcp refilled: a byte arrives, asked w	rv=0 - none after the timeout
+#	filled with 3085888, refill 1 took 2944
+#	filled with 3085888, refill 2 took 0
+W	tcp refilled: the peer shuts down writing, asked w	rv=0 - none after the timeout
+W	tcp full: the peer reads 1, asked w	rv=0 - none after the timeout
+#	kqueue's WRITE then: idle
+W	tcp full: the peer reads 100, asked w	rv=0 - none after the timeout
+#	kqueue's WRITE then: idle
+W	tcp full: the peer reads 2047, asked w	rv=0 - none after the timeout
+#	kqueue's WRITE then: idle
+W	tcp full: the peer reads 2048, asked w	rv=0 - none after the timeout
+#	kqueue's WRITE then: idle
+W	tcp full: the peer reads 4096, asked w	rv=0 - none after the timeout
+#	kqueue's WRITE then: idle
+W	tcp full: the peer reads 65536, asked w	rv=0 - none after the timeout
+#	kqueue's WRITE then: idle
+W	tcp full: the peer reads 200000, asked w	rv=0 - none after the timeout
+#	kqueue's WRITE then: idle
+W	pipe read end: a byte arrives, asked r	rv=1 - r after the event
+W	pipe read end: a byte arrives, asked w	rv=1 - w after less than 100 ms
+W	pipe read end: a byte arrives, asked e	rv=0 - none after the timeout
+W	pipe read end: the writer closes, asked r	rv=1 - r after the event
+W	pipe read end: the writer closes, asked w	rv=1 - w after less than 100 ms
+W	pipe read end: the writer closes, asked e	rv=0 - none after the timeout
+W	pipe write end, full: the reader empties it, asked r	rv=0 - none after the timeout
+W	pipe write end, full: the reader empties it, asked w	rv=1 - w after the event
+W	pipe write end, full: the reader empties it, asked e	rv=0 - none after the timeout
+W	pipe write end, full: the reader closes, asked r	rv=1 - r after the event
+W	pipe write end, full: the reader closes, asked w	rv=1 - w after the event
+W	pipe write end, full: the reader closes, asked e	rv=0 - none after the timeout
+W	udp: a datagram arrives, asked r	rv=1 - r after the event
+W	udp: an error arrives, asked r	rv=1 - r after the event
+W	a byte written to a pipe and taken again at once, 200 times	none reported it, some slept to the timeout, none did something else
+C	pipe read end, closed	rv=-1 EBADF r after the event; the close answered 0 in no time
+C	pipe read end, its dup closed	rv=0 - none after the timeout; the close answered 0 in no time
+C	pipe read end, dup2 over it	rv=-1 EBADF r after the event; the close answered 0 in no time
+C	tcp, closed	rv=-1 EBADF r after the event; the close answered 0 in no time
+C	tcp, closed, then a blocking receive through the dup	rv=-1 EBADF at once
+C	tcp, its dup closed	rv=0 - none after the timeout; the close answered 0 in no time
+C	tcp, dup2 over it	rv=-1 EBADF r after the event; the close answered 0 in no time
+C	tcp, dup2 over it, then a blocking receive through the dup	rv=-1 EBADF at once
+C	tcp listener, closed	rv=-1 EBADF r after the event; the close answered 0 in no time
+C	tcp listener, closed, then a blocking accept through the dup	rv=-1 ECONNABORTED after 100 ms
+C	tcp listener, its dup closed	rv=0 - none after the timeout; the close answered 0 in no time
+C	tcp listener, dup2 over it	rv=-1 EBADF r after the event; the close answered 0 in no time
+C	tcp listener, dup2 over it, then a blocking accept through the dup	rv=-1 ECONNABORTED after 100 ms
+C	udp, closed	rv=-1 EBADF r after the event; the close answered 0 in no time
+C	udp, closed, then a blocking receive through the dup	rv=-1 EBADF at once
+C	udp, its dup closed	rv=0 - none after the timeout; the close answered 0 in no time
+C	udp, dup2 over it	rv=-1 EBADF r after the event; the close answered 0 in no time
+C	udp, dup2 over it, then a blocking receive through the dup	rv=-1 EBADF at once
+C	tcp, closed under a sleeping receive, and a select through its dup, asked r	rv=0 - none after the timeout; the other call answered -1 EBADF
+C	tcp, then a select of the drained socket	rv=1 - w
+C	tcp, closed under a sleeping receive, and a select through its dup, asked w	rv=1 - w after less than 100 ms; the other call answered -1 EBADF
+C	tcp, then a select of the drained socket	rv=1 - w
+C	tcp, closed under a sleeping receive, and a select through its dup, asked e	rv=0 - none after the timeout; the other call answered -1 EBADF
+C	tcp, then a select of the drained socket	rv=1 - w
+C	tcp listener, closed under a sleeping accept, and a select through its dup, asked r	rv=0 - none after the timeout; the other call answered -1 ECONNABORTED
+C	tcp listener, then a select of the drained socket	rv=0 - none
+C	tcp listener, closed under a sleeping accept, and a select through its dup, asked w	rv=0 - none after the timeout; the other call answered -1 ECONNABORTED
+C	tcp listener, then a select of the drained socket	rv=0 - none
+C	tcp listener, closed under a sleeping accept, and a select through its dup, asked e	rv=0 - none after the timeout; the other call answered -1 ECONNABORTED
+C	tcp listener, then a select of the drained socket	rv=0 - none
+C	udp, closed under a sleeping receive, and a select through its dup, asked r	rv=0 - none after the timeout; the other call answered -1 EBADF
+C	udp, then a select of the drained socket	rv=1 - w
+C	udp, closed under a sleeping receive, and a select through its dup, asked w	rv=1 - w after less than 100 ms; the other call answered -1 EBADF
+C	udp, then a select of the drained socket	rv=1 - w
+C	udp, closed under a sleeping receive, and a select through its dup, asked e	rv=0 - none after the timeout; the other call answered -1 EBADF
+C	udp, then a select of the drained socket	rv=1 - w
+C	tcp unconnected, closed, then a blocking connect through the dup	the select rv=-1 EBADF; the connect ECONNABORTED, the listener has a connection
+C	tcp unconnected, closed, then a non-blocking connect through the dup	the select rv=-1 EBADF; the connect EINPROGRESS, the listener has a connection
+C	a connection queued before a close under a select, accepted, then a blocking receive	rv=-1 EAGAIN
+C	a connection queued after a close under a select, accepted, then a blocking receive	rv=-1 EBADF
+C	a connection queued after a close under an accept, accepted, then a blocking receive	rv=-1 EBADF
+C	a connection to a socket drained before it listened, accepted, then a blocking receive	rv=-1 EBADF
+O	the read end of a pipe holding 0, in one set for rw	rv=1, left set
+O	the read end of a pipe holding 0, in one set for re	rv=0, left clear
+O	the read end of a pipe holding 0, in one set for we	rv=1, left clear
+O	the read end of a pipe holding 0, in one set for rwe	rv=1, left clear
+O	the read end of a pipe holding 1, in one set for rw	rv=2, left set
+O	the read end of a pipe holding 1, in one set for re	rv=1, left clear
+O	the read end of a pipe holding 1, in one set for we	rv=1, left clear
+O	the read end of a pipe holding 1, in one set for rwe	rv=2, left clear
+F	the set for r cannot be written	rv=-1 EFAULT w=stored e=stored
+F	the set for w cannot be written	rv=-1 EFAULT r=stored e=stored
+F	the set for e cannot be written	rv=-1 EFAULT r=stored w=stored
+N	timeout {0, 1}	rv=0 - in full
+N	timeout {0, 999999}	rv=0 - in full
+N	timeout {0, 50001}	rv=0 - in full
+N	timeout {-1, 0}	rv=-1 EINVAL 
+N	timeout {0, -1}	rv=-1 EINVAL 
+N	timeout {0, 1000000}	rv=-1 EINVAL 
+#	RLIMIT_NOFILE 4096
+N	nfds -1, nothing set	rv=-1 EINVAL
+N	nfds 0, nothing set	rv=0 -
+N	nfds 1024, nothing set	rv=0 -
+N	nfds 1025, nothing set	rv=0 -
+N	nfds 4096, nothing set	rv=0 -
+N	nfds 10240, nothing set	rv=0 -
+N	nfds 10241, nothing set	rv=0 -
+N	nfds 1048576, nothing set	rv=0 -
+N!	nothing wrong	rv=1 -
+N!	closed-below 	rv=-1 EBADF
+N!	closed-above 	rv=-1 EBADF
+N!	closed-below closed-above 	rv=-1 EBADF
+N!	microseconds 	rv=-1 EINVAL
+N!	closed-below microseconds 	rv=-1 EINVAL
+N!	closed-above microseconds 	rv=-1 EINVAL
+N!	closed-below closed-above microseconds 	rv=-1 EINVAL
+N!	count 	rv=-1 EINVAL
+N!	closed-below count 	rv=-1 EINVAL
+N!	closed-above count 	rv=-1 EINVAL
+N!	closed-below closed-above count 	rv=-1 EINVAL
+N!	microseconds count 	rv=-1 EINVAL
+N!	closed-below microseconds count 	rv=-1 EINVAL
+N!	closed-above microseconds count 	rv=-1 EINVAL
+N!	closed-below closed-above microseconds count 	rv=-1 EINVAL
+N!	set 	rv=-1 EFAULT
+N!	closed-below set 	rv=-1 EFAULT
+N!	closed-above set 	rv=-1 EFAULT
+N!	closed-below closed-above set 	rv=-1 EFAULT
+N!	microseconds set 	rv=-1 EINVAL
+N!	closed-below microseconds set 	rv=-1 EINVAL
+N!	closed-above microseconds set 	rv=-1 EINVAL
+N!	closed-below closed-above microseconds set 	rv=-1 EINVAL
+N!	count set 	rv=-1 EINVAL
+N!	closed-below count set 	rv=-1 EINVAL
+N!	closed-above count set 	rv=-1 EINVAL
+N!	closed-below closed-above count set 	rv=-1 EINVAL
+N!	microseconds count set 	rv=-1 EINVAL
+N!	closed-below microseconds count set 	rv=-1 EINVAL
+N!	closed-above microseconds count set 	rv=-1 EINVAL
+N!	closed-below closed-above microseconds count set 	rv=-1 EINVAL
+N!	timeout 	rv=-1 EFAULT
+N!	closed-below timeout 	rv=-1 EFAULT
+N!	closed-above timeout 	rv=-1 EFAULT
+N!	closed-below closed-above timeout 	rv=-1 EFAULT
+N!	microseconds timeout 	rv=-1 EFAULT
+N!	closed-below microseconds timeout 	rv=-1 EFAULT
+N!	closed-above microseconds timeout 	rv=-1 EFAULT
+N!	closed-below closed-above microseconds timeout 	rv=-1 EFAULT
+N!	count timeout 	rv=-1 EFAULT
+N!	closed-below count timeout 	rv=-1 EFAULT
+N!	closed-above count timeout 	rv=-1 EFAULT
+N!	closed-below closed-above count timeout 	rv=-1 EFAULT
+N!	microseconds count timeout 	rv=-1 EFAULT
+N!	closed-below microseconds count timeout 	rv=-1 EFAULT
+N!	closed-above microseconds count timeout 	rv=-1 EFAULT
+N!	closed-below closed-above microseconds count timeout 	rv=-1 EFAULT
+N!	set timeout 	rv=-1 EFAULT
+N!	closed-below set timeout 	rv=-1 EFAULT
+N!	closed-above set timeout 	rv=-1 EFAULT
+N!	closed-below closed-above set timeout 	rv=-1 EFAULT
+N!	microseconds set timeout 	rv=-1 EFAULT
+N!	closed-below microseconds set timeout 	rv=-1 EFAULT
+N!	closed-above microseconds set timeout 	rv=-1 EFAULT
+N!	closed-below closed-above microseconds set timeout 	rv=-1 EFAULT
+N!	count set timeout 	rv=-1 EFAULT
+N!	closed-below count set timeout 	rv=-1 EFAULT
+N!	closed-above count set timeout 	rv=-1 EFAULT
+N!	closed-below closed-above count set timeout 	rv=-1 EFAULT
+N!	microseconds count set timeout 	rv=-1 EFAULT
+N!	closed-below microseconds count set timeout 	rv=-1 EFAULT
+N!	closed-above microseconds count set timeout 	rv=-1 EFAULT
+N!	closed-below closed-above microseconds count set timeout 	rv=-1 EFAULT
+N	a ready pipe, timeout {99999999, 0}	rv=1 -
+N	a ready pipe, timeout {100000000, 0}	rv=1 -
+N	a ready pipe, timeout {100000001, 0}	rv=-1 EINVAL
+N	a ready pipe, timeout {9223372036854775807, 0}	rv=-1 EINVAL

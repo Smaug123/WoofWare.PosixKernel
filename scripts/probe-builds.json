@@ -88,6 +88,7 @@
     "probes/darwin-root/port-range.c",
     "probes/darwin-root/root-files.c",
     "probes/darwin-root/seteuid.c",
+    "probes/darwin-select/darwin-select.c",
     "probes/devfs-darwin/devfs-darwin.c",
     "probes/kevent-size/kevent-size.c",
     "probes/kqueue-attachments/kevent-ident.c",

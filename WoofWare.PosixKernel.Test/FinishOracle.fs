@@ -153,10 +153,10 @@ module internal FinishOracle =
             | Ok (_, Error _)
             | Error _ -> None
         | FinishedCall.SendFile (ProcessFate.Continues (_, system)) -> Some system
+        | FinishedCall.Select finished -> Some finished.SelectSystem
         | FinishedCall.SendFile (ProcessFate.ProcessEnded _)
         | FinishedCall.Sleep _
         | FinishedCall.FifoOpen _
-        | FinishedCall.Select _
         | FinishedCall.SignalWait _
         | FinishedCall.DatagramSend _
         | FinishedCall.Connect _ -> None
@@ -399,6 +399,24 @@ module internal FinishOracle =
                         | _ -> None
                     )
                     (UnixPoll.tryFinishPoll caller system)
+                    sameOutcome
+                    (fst >> UnionCaseName.ofValue)
+            | ParkedSyscall.Select _ ->
+                held
+                    caller
+                    kind
+                    finished
+                    (fun finished ->
+                        match finished with
+                        | FinishedCall.Select finished -> Some (finished.SelectOutcome, finished.SelectSystem)
+                        | _ -> None
+                    )
+                    (fun refusal ->
+                        match refusal with
+                        | FinishRefusal.Select refusal -> Some refusal
+                        | _ -> None
+                    )
+                    (UnixSelect.tryFinishSelect caller system)
                     sameOutcome
                     (fst >> UnionCaseName.ofValue)
             | ParkedSyscall.Accept _ ->
@@ -680,7 +698,6 @@ module internal FinishOracle =
                         resumedLabel
             | ParkedSyscall.Sleep _
             | ParkedSyscall.FifoOpen _
-            | ParkedSyscall.Select _
             | ParkedSyscall.SignalWait _
             | ParkedSyscall.DatagramSend _
             | ParkedSyscall.Connect _ ->

@@ -227,3 +227,10 @@ type WakePrimitive =
     ///   peek asleep beside a first sleeps on while the datagram the first
     ///   woke for stays queued, until another arrives.
     | DatagramReceivable of reader : OpenFileDescriptionId
+    /// The Darwin `select` the waiting thread is asleep in would find a descriptor
+    /// ready were it to look now.
+    ///
+    /// Names no kernel object, as `KqueuePollReportable` names none: what the call
+    /// watches is in the waiter's own park. A select remembers nothing between one
+    /// look and the next, so this holds exactly while some descriptor is ready.
+    | SelectReportable

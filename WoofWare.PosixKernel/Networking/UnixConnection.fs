@@ -390,6 +390,11 @@ type internal ConnectRefusal =
     /// connect's implicit bind would take, or what the connect does to an
     /// end in TIME_WAIT on its four-tuple, is unmeasured.
     | TimeWait of refusal : TimeWaitRefusal
+    /// A Darwin close has drained the unconnected TCP socket `socket`
+    /// (`SocketDescription.Drained`). A blocking connect of one was measured to
+    /// answer `ECONNABORTED` where it would have connected, its listener taking the
+    /// connection all the same, which this library does not model.
+    | DarwinDrainedSocket of socket : SocketId
 
 [<RequireQualifiedAccess>]
 module internal ConnectRefusal =
@@ -434,6 +439,8 @@ module internal ConnectRefusal =
         | ConnectRefusal.Ipv6Destination (socket, destination) ->
             $"IPv6 socket %O{socket} would connect to %s{Ipv6Endpoint.toString destination}. This kernel has no IPv6 transport: an IPv6 socket reaches only IPv4 peers, through v4-mapped addresses (::ffff:a.b.c.d), with IPV6_V6ONLY off."
         | ConnectRefusal.TimeWait refusal -> TimeWaitRefusal.describe refusal
+        | ConnectRefusal.DarwinDrainedSocket socket ->
+            $"socket %O{socket} was drained by a close, under Darwin, of a descriptor through which a select was asleep on it. A blocking connect of such a socket was measured to answer ECONNABORTED though the listener takes the connection (docs/probes/darwin-select, section C), which this library does not model."
         | ConnectRefusal.DatagramGroupDestination (socket, destination) ->
             $"datagram socket %O{socket} would connect to %s{SocketAddress.toString destination}, a broadcast or multicast destination. This kernel models no group membership and no interface to broadcast on, so it does not record such a peer. Model multicast and broadcast before connecting to either."
 
@@ -456,6 +463,7 @@ module internal ConnectRefusal =
         | ConnectRefusal.DatagramGroupDestination _ -> RefusalKind.Unmodelled
         | ConnectRefusal.Ipv6Destination _ -> RefusalKind.Unmodelled
         | ConnectRefusal.TimeWait refusal -> TimeWaitRefusal.kind refusal
+        | ConnectRefusal.DarwinDrainedSocket _ -> RefusalKind.Unmodelled
 
 /// What `connect(2)`'s ladder reads out of the sockaddr it copied in, from a
 /// `struct sockaddr_in` on an IPv4 socket and a `struct sockaddr_in6` on an
@@ -569,6 +577,11 @@ module UnixConnection =
                     ReceiveTimeout = receiveTimeout
                     SendTimeout = sendTimeout
                 }
+            // Measured (`docs/probes/darwin-select`, section C): a listener drained
+            // by a close, whether it was one then or came to listen since, and
+            // whether the close ended a select or an accept, gives it to every
+            // connection queued from then on, and to none queued before.
+            Drained = listener.Drained
         }
 
     /// `connect(2)` past the descriptor screens and the copy-in: the
@@ -598,6 +611,17 @@ module UnixConnection =
         let platform = system.Machine.UnixPlatform
         let flavour = SimulatedUnixPlatform.flavour platform
         let lengthVerdict = address.LengthVerdict
+
+        let drainedIdle =
+            sock.Drained
+            && sock.Kind = SocketKind.Stream
+            && match sock.Phase with
+               | SocketPhase.Idle -> true
+               | _ -> false
+
+        if drainedIdle then
+            Error (ConnectRefusal.DarwinDrainedSocket socketId)
+        else
 
         // An IPv6 socket's connect to a native IPv6 address, which needs an
         // IPv6 transport, refused at the point the ladder would use it.
@@ -2321,7 +2345,7 @@ module UnixConnection =
                     ReuseAddress = queued.ReuseAddress
                     Options = queued.Options
                     Phase = SocketPhase.Established (connectionId, ConnectionEnd.Server)
-                    Drained = false
+                    Drained = queued.Drained
                     // Measured by `docs/probes/socket-creator-uid` (ACCEPT
                     // rows), with the listener made under one uid and the
                     // accept made under another: Darwin's accepted socket

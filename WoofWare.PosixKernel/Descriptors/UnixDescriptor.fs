@@ -367,10 +367,11 @@ type internal CloseRefusal<'Thread> =
     /// reset, a signal with a handler to take, or (a pipe write whose
     /// description has become non-blocking) a read to give up at. Or a close
     /// that would drain a UDP socket on which `thread` is asleep in a receive
-    /// with a datagram, the error or a signal to take.
+    /// with a datagram, the error or a signal to take. Or a descriptor that a
+    /// `select` by `thread` watches, which something has woken, or would.
     ///
     /// Darwin's close ends such a call (a pipe read with end of file, a pipe
-    /// write with `EPIPE`, a socket's either with `EBADF`), and which of the
+    /// write with `EPIPE`, a socket's either and a `select` with `EBADF`), and which of the
     /// close and what had already woken the call it answers is unmeasured.
     | DarwinWokenTransfer of description : OpenFileDescriptionId * thread : 'Thread
     /// The close would end the pipe `write` `thread` is asleep in, under the
@@ -407,7 +408,7 @@ module internal CloseRefusal =
         | CloseRefusal.PolledDescriptor (fd, thread) ->
             $"thread %O{thread} is parked in a poll(2) watching fd %d{fd}. Measured on Linux (poll-timeout.c), the sleeping poll keeps the file it found: the close does not wake it, the closed file can still wake it (a datagram sent to a closed UDP socket's address did), and when it wakes it looks the number up again, answering POLLNVAL if the number is free and the new file's readiness if another open took the number. This kernel keeps the file alive, but a poll woken by that file and finding nothing under the number sleeps again until the file's next wake-up, an edge, where this kernel's wake conditions are levels: the poll would be woken again at once, for ever."
         | CloseRefusal.DarwinWokenTransfer (description, thread) ->
-            $"thread %O{thread} is asleep in a read or write of open file description %O{description}, a pipe end or a connected socket, made through this descriptor, and the call has something besides the close to answer: bytes, room, a FIN or a reset, a signal, or a read to give up at. Measured on Darwin (close-ends-call.c sections P1-P7, tcp-blocking.c sections R-close and W-close), closing the descriptor a sleeping read or write was made through ends it: a pipe read with end of file, a pipe write with EPIPE, and a socket's either with EBADF. Which of that and what had already woken the call a kernel answers is unmeasured: no probe has held a woken call off the CPU until a close, since Darwin has no SCHED_FIFO, and a woken call in a stopped process finishes in the kernel all the same (pipe-blocking.c section N4)."
+            $"thread %O{thread} is asleep in a read or write of open file description %O{description}, a pipe end or a connected socket, or in a select(2) watching it, made through this descriptor, and the call has something besides the close to answer: bytes, room, a FIN or a reset, a signal, or a read to give up at. Measured on Darwin (close-ends-call.c sections P1-P7, tcp-blocking.c sections R-close and W-close), closing the descriptor a sleeping read or write was made through ends it: a pipe read with end of file, a pipe write with EPIPE, and a socket's either with EBADF; and so does it a select, with EBADF (docs/probes/darwin-select section C). Which of that and what had already woken the call a kernel answers is unmeasured: no probe has held a woken call off the CPU until a close, since Darwin has no SCHED_FIFO, and a woken call in a stopped process finishes in the kernel all the same (pipe-blocking.c section N4)."
         | CloseRefusal.DarwinEndedWriteSignal (thread, refusal) ->
             $"the close ends the pipe write thread %O{thread} is asleep in through this descriptor. Measured on Darwin (close-ends-call.c sections P2-P4), that write answers EPIPE and raises SIGPIPE for the process as it returns, which it does before the close does; but %s{EndedWriteSignalRefusal.describe refusal}"
         | CloseRefusal.LingeringCloseDeferredToCall (socket, thread) ->
@@ -2822,6 +2823,11 @@ module UnixDescriptor =
             | SleepTarget.Waiting (description, entered) -> description = closingId && entered = fd
             | SleepTarget.EndedByClose _ -> false
 
+        // Whether `select` watches the closing descriptor, by its number.
+        let selectsHere (select : ParkedSelect) : bool =
+            not select.Ended
+            && select.Selected |> List.exists (fun watched -> watched.Fd = fd)
+
         // Measured on Darwin 27.0.0 (`close-ends-call.c` sections A3, A4 and
         // A7, `tcp-close-drain.c`, and `udp-sleepers.c` V11, V12 and V24 to
         // V29 in docs/plans/2026-10-18-udp-data-path): closing the descriptor
@@ -2834,6 +2840,18 @@ module UnixDescriptor =
         // a poll through the descriptor closed (T19). Every call asleep on the
         // socket is this process's, since nothing passes a descriptor to
         // another.
+        let closingSocket =
+            match closing.Target with
+            | OpenFileTarget.Socket _ -> true
+            | OpenFileTarget.File _
+            | OpenFileTarget.Directory _
+            | OpenFileTarget.CharacterDevice _
+            | OpenFileTarget.Fifo _
+            | OpenFileTarget.Pipe _
+            | OpenFileTarget.Kqueue _
+            | OpenFileTarget.Inotify _
+            | OpenFileTarget.Epoll _ -> false
+
         let drainsSocket =
             darwin
             && parks
@@ -2844,11 +2862,9 @@ module UnixDescriptor =
                    | ParkedSyscall.ConnectionWrite write -> enteredHere write.Socket
                    | ParkedSyscall.SendFile send -> enteredHere send.Output
                    | ParkedSyscall.DatagramReceive receive -> enteredHere receive.Socket
-                   // Reserved: nothing parks a thread in it yet. A Darwin select
-                   // through the descriptor closed drains a socket too
-                   // (`tcp-close-drain.c` T20), but holds no description, so
-                   // `parks` never shows it.
-                   | ParkedSyscall.Select _
+                   // Measured (`tcp-close-drain.c` T20, and
+                   // `docs/probes/darwin-select` section C).
+                   | ParkedSyscall.Select select -> selectsHere select && closingSocket
                    | ParkedSyscall.EpollWait _
                    | ParkedSyscall.Kevent _
                    | ParkedSyscall.Flock _
@@ -2883,6 +2899,22 @@ module UnixDescriptor =
                 None
             else
                 let reading = ProcessReading.ofView system
+
+                // Whether something races a drain to end `thread`'s call: what the
+                // call waits for has happened, or a signal woke it. One that has
+                // gone since races it too, though the park's condition no longer
+                // says.
+                let races (thread : 'Thread) (parked : ParkedSyscall<'Address>) : bool =
+                    let wokenBySignal =
+                        match UnixThreadTable.parkOf thread system.Threads with
+                        | Some {
+                                   State = ParkState.Woken fired
+                               } -> Set.contains WakePrimitive.SignalDeliverable fired
+                        | Some _
+                        | None -> false
+
+                    wokenBySignal
+                    || not (Set.isEmpty (WakeCondition.satisfied thread (WakeCondition.ofPark parked) reading))
 
                 parks
                 |> List.tryPick (fun (thread, parked) ->
@@ -2936,10 +2968,10 @@ module UnixDescriptor =
                         // W-close, `tcp-close-drain.c`): the drain ends the
                         // call with EBADF. Nothing else answers a transfer so,
                         // so any wake at all is one the close races.
-                        if Set.isEmpty (WakeCondition.satisfied thread (WakeCondition.ofPark parked) reading) then
-                            None
-                        else
+                        if races thread parked then
                             Some (CloseRefusal.DarwinWokenTransfer (closingId, thread))
+                        else
+                            None
                     | ParkedSyscall.SendFile {
                                                  Output = SleepTarget.Waiting _
                                                  Source = source
@@ -2949,18 +2981,24 @@ module UnixDescriptor =
                     | ParkedSyscall.SendFile send when drainedHere send.Output ->
                         // Measured (`docs/probes/sendfile`, the "closes"
                         // rows): the drain ends the call with EBADF, as above.
-                        // A signal that woke it and has gone since races the
-                        // close too, though the park's condition no longer says.
-                        let wokenBySignal =
+                        if races thread parked then
+                            Some (CloseRefusal.DarwinWokenTransfer (closingId, thread))
+                        else
+                            None
+                    | ParkedSyscall.Select select when selectsHere select ->
+                        // Measured (`docs/probes/darwin-select` section C): the
+                        // close ends the call with EBADF. Which of the close and
+                        // a wake it answers is not.
+                        let woken =
                             match UnixThreadTable.parkOf thread system.Threads with
                             | Some {
-                                       State = ParkState.Woken fired
-                                   } -> Set.contains WakePrimitive.SignalDeliverable fired
+                                       State = ParkState.Woken _
+                                   } -> true
                             | Some _
                             | None -> false
 
                         if
-                            not wokenBySignal
+                            not woken
                             && Set.isEmpty (WakeCondition.satisfied thread (WakeCondition.ofPark parked) reading)
                         then
                             None
@@ -2969,10 +3007,10 @@ module UnixDescriptor =
                     | ParkedSyscall.DatagramReceive receive when drainedHere receive.Socket ->
                         // Measured (`udp-sleepers.c` V11, V12): the drain ends
                         // the receive with EBADF, as above.
-                        if Set.isEmpty (WakeCondition.satisfied thread (WakeCondition.ofPark parked) reading) then
-                            None
-                        else
+                        if races thread parked then
                             Some (CloseRefusal.DarwinWokenTransfer (closingId, thread))
+                        else
+                            None
                     | ParkedSyscall.EpollWait _
                     | ParkedSyscall.Kevent _
                     | ParkedSyscall.Accept _
@@ -3117,6 +3155,13 @@ module UnixDescriptor =
                             Output = SleepTarget.EndedByClose (socketOfClosing ())
                         }
                 )
+            | ParkedSyscall.Select select when selectsHere select ->
+                Some (
+                    ParkedSyscall.Select
+                        { select with
+                            Ended = true
+                        }
+                )
             | ParkedSyscall.DatagramReceive receive when drainedHere receive.Socket ->
                 Some (
                     ParkedSyscall.DatagramReceive
@@ -3143,12 +3188,9 @@ module UnixDescriptor =
             // Only Linux has inotify, and its close leaves the read asleep
             // (measured, `inotify-probe.c` row B close-under-read).
             | ParkedSyscall.InotifyRead _
-            // Reserved: nothing parks a thread in it yet. Darwin's close of a
-            // selected descriptor will end it, with EBADF (measured,
-            // `docs/probes/select-park` row E1); Linux's leaves it asleep. A
-            // Darwin select holds nothing (`ParkedSyscall.descriptions`), so
-            // `parks` never shows it here: ending it needs another way to find
-            // the selects watching `fd`.
+            // A close of a duplicate of a descriptor it watches leaves it asleep,
+            // though the close drain the socket (measured,
+            // `docs/probes/darwin-select` section C).
             | ParkedSyscall.Select _
             // Linux's close leaves a receive asleep (measured,
             // `udp-sleepers.c` V11), and so does a Darwin one that drains

@@ -30,7 +30,7 @@ type internal SyscallInterruptionRefusal =
     /// and a caller making the call again gives it a later deadline.
     | FutexRestartKeepsDeadline
     /// A Darwin receive, write or `sendfile` asleep on a socket with a timeout
-    /// (`SO_RCVTIMEO` or `SO_SNDTIMEO`) was woken by its deadline and by something else, both having come by the time
+    /// (`SO_RCVTIMEO` or `SO_SNDTIMEO`), or a Darwin `select` with one, was woken by its deadline and by something else, both having come by the time
     /// `UnixWait.wake` woke it. Darwin answers whichever came first, and what
     /// woke the thread does not say which did.
     | DeadlineBesideWake
@@ -52,7 +52,7 @@ module internal SyscallInterruptionRefusal =
         | SyscallInterruptionRefusal.FutexRestartKeepsDeadline ->
             "a signal woke a thread asleep in a futex wait with a relative timeout, and by the time the call was finished the thread would take no signal as it returned to user mode. Linux restarts such a wait with its first deadline, reading the word at its address again; only the caller can read that word, and a caller making the call again with its own arguments gives the wait a later deadline."
         | SyscallInterruptionRefusal.DeadlineBesideWake ->
-            "a thread asleep in a call on a socket with a timeout, SO_RCVTIMEO or SO_SNDTIMEO, was woken both by its deadline and by something else: something to receive, room to send, a reset, or a signal. Darwin answers whichever came first, and both had come by the time UnixWait.wake woke the thread, so what woke it does not say which did."
+            "a thread asleep in a call with a timeout (a select, or a call on a socket with SO_RCVTIMEO or SO_SNDTIMEO) was woken both by its deadline and by something else: something it waited for, or a signal. Darwin answers whichever came first, and both had come by the time UnixWait.wake woke the thread, so what woke it does not say which did."
 
     /// Which exception a public entry point raises this refusal as.
     let kind (refusal : SyscallInterruptionRefusal) : RefusalKind =
@@ -462,8 +462,8 @@ module SyscallInterruption =
             | FutexTimeout.Unbounded -> UnhandledInterruption.Ends InterruptedCall.Restarts
             | FutexTimeout.Until _ -> UnhandledInterruption.RestartsWithRemainingTime
         // A park the flavour never makes, the reserved parks, and a datagram
-        // receive and a sendfile, which `disposition-before-return` did not
-        // measure.
+        // receive, a sendfile and a select, which `disposition-before-return` did
+        // not measure.
         | SimulatedUnixFlavour.Darwin, ParkedSyscall.InotifyRead _
         | SimulatedUnixFlavour.Darwin, ParkedSyscall.Poll _
         | SimulatedUnixFlavour.Darwin, ParkedSyscall.EpollWait _

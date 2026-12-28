@@ -26,18 +26,17 @@ type FinishedFifoOpen<'Thread, 'Handler, 'Address
     // (`docs/design/fifo-open-options.md`).
     internal | FinishedFifoOpen
 
-/// What finishing a woken `select(2)` or `pselect(2)` answers: what
-/// `FinishedCall.Select` holds.
-///
-/// Its representation is internal, so a later version may change what it
-/// holds without breaking a client; a client builds none. Nothing in this
-/// version makes one: see `ParkedSyscall.Select`.
+/// What finishing a woken `select(2)` answers, as `UnixSelect.finishSelect` answers
+/// it: what `FinishedCall.Select` holds.
 [<NoEquality ; NoComparison>]
 type FinishedSelect<'Thread, 'Handler, 'Address
     when 'Thread : comparison and 'Handler : equality and 'Address : equality> =
-    // What it holds is the design of the select's finishing function
-    // (`docs/design/select-park-options.md`).
-    internal | FinishedSelect
+    {
+        /// What the call answered.
+        SelectOutcome : SelectOutcome
+        /// The system after it.
+        SelectSystem : UnixSystem<'Thread, 'Handler, 'Address>
+    }
 
 /// What finishing a woken `sigwait(3)`, `sigwaitinfo(2)` or `sigtimedwait(2)`
 /// answers: what `FinishedCall.SignalWait` holds.
@@ -164,8 +163,8 @@ type PipeWriteCopy<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Ha
 /// the call again, waiting for a new wake, or the call interrupted by a signal
 /// (`Interrupted`), whose end the thread's return to user mode says.
 ///
-/// The cases of the reserved parks, `Sleep`, `FifoOpen`, `Select`,
-/// `SignalWait`, `DatagramSend` and `Connect`, hold types whose
+/// The cases of the reserved parks, `Sleep`, `FifoOpen`, `SignalWait`,
+/// `DatagramSend` and `Connect`, hold types whose
 /// representations are internal. Nothing parks a thread in any of them yet,
 /// so `UnixWait.finish` answers none of them.
 [<RequireQualifiedAccess>]
@@ -222,7 +221,7 @@ type FinishedCall<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Han
     /// A `read(2)` of an inotify instance, as `UnixReadWrite.finishRead`
     /// answers it.
     | InotifyRead of outcome : ReadOutcome * system : UnixSystem<'Thread, 'Handler, 'Address>
-    /// A `select(2)` or `pselect(2)`. Reserved: see `FinishedSelect`.
+    /// A Darwin `select(2)`, as `UnixSelect.finishSelect` answers it.
     | Select of finished : FinishedSelect<'Thread, 'Handler, 'Address>
     /// A `sigwait(3)`, `sigwaitinfo(2)` or `sigtimedwait(2)`. Reserved: see
     /// `FinishedSignalWait`.
@@ -269,6 +268,7 @@ type internal ViewFinishedCall<'View, 'Thread, 'Handler, 'Address
     | DatagramRecvMsg of
         progress : CallProgress<PausedRecvMsgNameLength<'Thread, 'Handler, 'Address>, RecvMsgOutcome<'Address> * 'View>
     | Futex of outcome : SyscallOutcome * view : 'View
+    | Select of outcome : SelectOutcome * view : 'View
 
 /// Why this library will not finish a woken call (`UnixWait.finish`): the
 /// refusal of the finishing function of the call's family, or a reserved
@@ -278,6 +278,7 @@ type internal FinishRefusal<'Address> =
     | Flock of FLockRefusal
     | Accept of AcceptRefusal
     | Poll of PollRefusal
+    | Select of SelectRefusal
     | EpollWait of EpollWaitRefusal
     | Kevent of KeventRefusal
     | Read of ReadRefusal
@@ -302,6 +303,7 @@ module internal FinishRefusal =
         | FinishRefusal.Flock refusal -> FLockRefusal.describe refusal
         | FinishRefusal.Accept refusal -> AcceptRefusal.describe refusal
         | FinishRefusal.Poll refusal -> PollRefusal.describe refusal
+        | FinishRefusal.Select refusal -> SelectRefusal.describe refusal
         | FinishRefusal.EpollWait refusal -> EpollWaitRefusal.describe refusal
         | FinishRefusal.Kevent refusal -> KeventRefusal.describe refusal
         | FinishRefusal.Read refusal -> ReadRefusal.describe refusal
@@ -320,6 +322,7 @@ module internal FinishRefusal =
         | FinishRefusal.Flock refusal -> FLockRefusal.kind refusal
         | FinishRefusal.Accept refusal -> AcceptRefusal.kind refusal
         | FinishRefusal.Poll refusal -> PollRefusal.kind refusal
+        | FinishRefusal.Select refusal -> SelectRefusal.kind refusal
         | FinishRefusal.EpollWait refusal -> EpollWaitRefusal.kind refusal
         | FinishRefusal.Kevent refusal -> KeventRefusal.kind refusal
         | FinishRefusal.Read refusal -> ReadRefusal.kind refusal
@@ -797,6 +800,14 @@ module UnixWait =
             |> FinishedDatagramReceive.RecvMsg
             |> FinishedCall.DatagramReceive
         | ViewFinishedCall.Futex (outcome, view) -> shapes.Map Shape.withSystem (outcome, view) |> FinishedCall.Futex
+        | ViewFinishedCall.Select (outcome, view) ->
+            let outcome, system = shapes.Map Shape.withSystem (outcome, view)
+
+            {
+                SelectOutcome = outcome
+                SelectSystem = system
+            }
+            |> FinishedCall.Select
 
     /// `progress`, its paused call wrapped as `wrap` says.
     let private pausedAs<'Paused, 'Wrapped, 'Answer>
@@ -824,7 +835,6 @@ module UnixWait =
         match parked with
         | ParkedSyscall.Sleep _
         | ParkedSyscall.FifoOpen _
-        | ParkedSyscall.Select _
         | ParkedSyscall.SignalWait _
         | ParkedSyscall.DatagramSend _
         | ParkedSyscall.Connect _ -> Error (FinishRefusal.Reserved parked)
@@ -844,6 +854,10 @@ module UnixWait =
             UnixPoll.tryFinishPollIn thread system
             |> Result.map ViewFinishedCall.Poll
             |> Result.mapError FinishRefusal.Poll
+        | ParkedSyscall.Select _ ->
+            UnixSelect.tryFinishSelectIn thread system
+            |> Result.map ViewFinishedCall.Select
+            |> Result.mapError FinishRefusal.Select
         | ParkedSyscall.KqueuePoll _ ->
             UnixPoll.tryFinishPollIn thread system
             |> Result.map ViewFinishedCall.KqueuePoll
@@ -972,7 +986,7 @@ module UnixWait =
     /// Throws `InvalidOperationException` unless `caller` is a thread of one of
     /// the system's processes, parked in a call and woken, and
     /// `UnmodelledException` for a thread parked in one of the reserved calls
-    /// (`ParkedSyscall.Sleep`, `FifoOpen`, `Select`, `SignalWait`,
+    /// (`ParkedSyscall.Sleep`, `FifoOpen`, `SignalWait`,
     /// `DatagramSend` and `Connect`), which nothing parks a thread in yet.
     /// Otherwise it throws what the family's finishing function throws.
     let finish<'Thread, 'Handler, 'Address when 'Thread : comparison and 'Handler : equality and 'Address : equality>

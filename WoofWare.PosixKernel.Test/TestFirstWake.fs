@@ -21,7 +21,8 @@ open WoofWare.PosixKernel
 /// client makes it: each event a step, `UnixWait.wake` after each, and then
 /// the woken calls finished, the first sleeper's before the other's. So is
 /// every row the probe measured, on Linux 6.18.5 and Darwin 27.3.0, of an
-/// accept, a read or a write through a socket with a timeout; `TestSendFile`
+/// accept, a read or a write through a socket with a timeout, and of a Darwin
+/// `select`; `TestSendFile`
 /// replays the `sendfile`'s.
 [<TestFixture>]
 [<Parallelizable(ParallelScope.All)>]
@@ -564,6 +565,43 @@ module TestFirstWake =
                         | Error refusal -> Refused $"%A{refusal}"
                         | other -> failwith $"finishing the poll: %A{other}"
             }
+        | "select" ->
+            let r, w, system = pipe system
+
+            let park (thread : int) (system : UnixSystem<int, string, unit>) =
+                SelectCall.trySelect
+                    (Callers.thread thread system)
+                    [ r ]
+                    []
+                    []
+                    (if timed then Some (0L, 100_000) else None)
+                    system
+                |> sleeps
+                    "select"
+                    (fun outcome ->
+                        match outcome with
+                        | SelectOutcome.WouldBlock _ -> true
+                        | _ -> false
+                    )
+
+            {
+                System = parkAll park system
+                Own = writeOne w
+                Close = none
+                Drain = none
+                Peer = None
+                Watched = None
+                Finish =
+                    fun thread system ->
+                        match UnixSelect.tryFinishSelect (Callers.thread thread system) system with
+                        | Ok (SelectOutcome.Answered (SelectAnswer.Reported (n, _)), system) ->
+                            Answered ($"%d{n}", system)
+                        | Ok (SelectOutcome.Answered (SelectAnswer.Failed error), system) ->
+                            Answered (errnoName error, system)
+                        | Ok (SelectOutcome.Interrupted, system) -> interrupted thread system
+                        | Ok (SelectOutcome.WouldBlock _, system) -> Asleep system
+                        | Error refusal -> Refused $"%A{refusal}"
+            }
         | "events" ->
             let client, server, system = tcpPair system
 
@@ -922,6 +960,12 @@ module TestFirstWake =
             | SimulatedUnixFlavour.Darwin -> 26
         )
 
+        replaysAll rows
+
+    [<Test>]
+    let ``every row of a Darwin select replays`` () : unit =
+        let rows = rows "first-wake-select" SimulatedUnixFlavour.Darwin
+        rows.Length |> shouldEqual 6
         replaysAll rows
 
     /// A Darwin `flock` woken by the unlock and signalled before it is

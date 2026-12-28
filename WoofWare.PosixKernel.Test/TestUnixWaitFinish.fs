@@ -36,6 +36,7 @@ module TestUnixWaitFinish =
         | Poll
         | EpollWait
         | Kevent
+        | Select
         | Flock
         | Accept
         | ConnectionRead
@@ -71,7 +72,7 @@ module TestUnixWaitFinish =
 
         match flavour with
         | SimulatedUnixFlavour.Linux -> common @ [ Sleep.EpollWait ; Sleep.InotifyRead ]
-        | SimulatedUnixFlavour.Darwin -> common @ [ Sleep.Kevent ]
+        | SimulatedUnixFlavour.Darwin -> common @ [ Sleep.Kevent ; Sleep.Select ]
 
     /// Something the leader does, or the client does to the machine, while the
     /// sleeper sleeps.
@@ -416,6 +417,24 @@ module TestUnixWaitFinish =
                     | _ -> false
                 )
             |> world (Some r) (Some w)
+        | Sleep.Select ->
+            let r, w, system = pipe system
+
+            SelectCall.trySelect
+                (s system)
+                [ r ]
+                []
+                []
+                (if case.Timed then Some (0L, milliseconds * 1000) else None)
+                system
+            |> sleeps
+                "select"
+                (fun outcome ->
+                    match outcome with
+                    | SelectOutcome.WouldBlock _ -> true
+                    | _ -> false
+                )
+            |> world (Some r) (Some w)
         | Sleep.EpollWait ->
             let leader = Callers.leader system
             let listener, system = KeventWorld.listenerAtAs leader port system
@@ -712,6 +731,8 @@ module TestUnixWaitFinish =
         | Ok (FinishedCall.Flock (outcome, after)) -> answered (UnionCaseName.ofValue outcome = "WouldBlock") after
         | Ok (FinishedCall.Poll (outcome, after))
         | Ok (FinishedCall.KqueuePoll (outcome, after)) -> answered (UnionCaseName.ofValue outcome = "WouldBlock") after
+        | Ok (FinishedCall.Select finished) ->
+            answered (UnionCaseName.ofValue finished.SelectOutcome = "WouldBlock") finished.SelectSystem
         | Ok (FinishedCall.Accept (outcome, after)) -> answered (UnionCaseName.ofValue outcome = "WouldBlock") after
         | Ok (FinishedCall.PipeRead (outcome, after))
         | Ok (FinishedCall.ConnectionRead (FinishedConnectionRead.Read (outcome, after)))
@@ -768,6 +789,7 @@ module TestUnixWaitFinish =
             | Event.Ready ->
                 match sleep, world.Far with
                 | Sleep.PipeRead, Some w
+                | Sleep.Select, Some w
                 | Sleep.Poll, Some w -> withSystem (leaderWrite w 1 system)
                 | Sleep.PipeWrite, Some r
                 | Sleep.ConnectionWrite, Some r
@@ -832,6 +854,7 @@ module TestUnixWaitFinish =
                 | Sleep.ConnectionRecvMsg, None
                 | Sleep.PipeRead, None
                 | Sleep.Poll, None
+                | Sleep.Select, None
                 | Sleep.PipeWrite, None
                 | Sleep.ConnectionWrite, None
                 | Sleep.SendFile, None
@@ -963,6 +986,7 @@ module TestUnixWaitFinish =
                 "PipeWrite", 15, Some 47
                 "SendFile", 10, Some 20
                 "Poll", 3, Some 16
+                "Select", 12, Some 11
                 // A `sigsuspend` or `pause` ends only as an interruption.
                 "SigSuspend", 78, None
             ]
@@ -1008,10 +1032,6 @@ module TestUnixWaitFinish =
                     Descriptor = 3
                     PartnerOpens = 0L
                 }
-            ParkedSyscall.Select
-                {
-                    ParkedSelect.Deadline = None
-                }
             ParkedSyscall.SignalWait
                 {
                     Awaited = SignalMask.ofSignals numbering (Set.singleton Signal.SIGUSR1)
@@ -1044,7 +1064,7 @@ module TestUnixWaitFinish =
 
             parks
             |> List.map UnionCaseName.ofValue
-            |> shouldEqual [ "Sleep" ; "FifoOpen" ; "Select" ; "SignalWait" ; "DatagramSend" ; "Connect" ]
+            |> shouldEqual [ "Sleep" ; "FifoOpen" ; "SignalWait" ; "DatagramSend" ; "Connect" ]
 
             for parked in parks do
                 let woken = awake |> Lone.Parking.park sleeper parked |> ForgedPark.woken sleeper

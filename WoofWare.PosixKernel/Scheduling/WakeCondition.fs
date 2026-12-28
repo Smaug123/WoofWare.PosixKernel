@@ -123,7 +123,10 @@ module WakeCondition =
                                        })
         | Some (ParkedSyscall.DatagramReceive {
                                                   Socket = SleepTarget.EndedByClose _
-                                              }) -> true
+                                              })
+        | Some (ParkedSyscall.Select {
+                                         Ended = true
+                                     }) -> true
         | Some (ParkedSyscall.Accept _)
         | Some (ParkedSyscall.PipeRead _)
         | Some (ParkedSyscall.PipeWrite _)
@@ -178,6 +181,7 @@ module WakeCondition =
         | WakePrimitive.EpollEventDeliverable epoll -> EpollReadyList.hasDeliverableEvent epoll system.Machine
         | WakePrimitive.KqueueEventDeliverable kqueue -> KqueueQueue.hasDeliverableEvent kqueue system.Machine
         | WakePrimitive.KqueuePollReportable -> KqueuePoll.reportable thread system
+        | WakePrimitive.SelectReportable -> DarwinSelect.reportable thread system
         | WakePrimitive.KqueueDrained kqueue ->
             match OpenFileTable.tryFind kqueue system.Machine.OpenFiles with
             | None ->
@@ -388,6 +392,7 @@ module WakeCondition =
         | WakeCondition.Primitive (WakePrimitive.KqueueDrained _)
         | WakeCondition.Primitive (WakePrimitive.KqueueEventDeliverable _)
         | WakeCondition.Primitive WakePrimitive.KqueuePollReportable
+        | WakeCondition.Primitive WakePrimitive.SelectReportable
         | WakeCondition.Primitive (WakePrimitive.DescriptorReady _)
         | WakeCondition.Primitive (WakePrimitive.AcceptQueueNonEmpty _)
         | WakeCondition.Primitive (WakePrimitive.PipeHasBytes _)
@@ -546,12 +551,20 @@ module WakeCondition =
             // inotify.
             | ParkedSyscall.InotifyRead read ->
                 [ WakeCondition.Primitive (WakePrimitive.InotifyRecordQueued read.Instance) ]
-            // Its deadline, or a signal. The descriptors it waits on join this
-            // when something parks a thread in it.
             | ParkedSyscall.Select select ->
-                select.Deadline
-                |> Option.map (WakePrimitive.DeadlinePassed >> WakeCondition.Primitive)
-                |> Option.toList
+                if select.Ended then
+                    [ ended ]
+                else
+
+                let deadline =
+                    select.Deadline
+                    |> Option.map (WakePrimitive.DeadlinePassed >> WakeCondition.Primitive)
+                    |> Option.toList
+
+                match select.Selected with
+                // It watches nothing, so no close ends it either.
+                | [] -> deadline
+                | _ :: _ -> WakeCondition.Primitive WakePrimitive.SelectReportable :: ended :: deadline
             // An awaited signal, its deadline, or (below, as for every park) a
             // signal with a handler outside its set. Under Darwin a signal
             // outside the set does not end the call (measured,

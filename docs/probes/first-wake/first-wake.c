@@ -23,6 +23,8 @@
 //   sendfile-part  a sendfile() of a file of 16 MiB to a connected loopback TCP
 //              socket whose peer reads nothing, some of it sent
 //   poll       poll() of the empty pipe's read end for POLLIN
+//   select     Darwin, and only if named: select() of the empty pipe's read end
+//              for reading
 //   accept-timed, tcp-read-timed, tcp-write-timed, sendfile-timed  accept,
 //              tcp-read, tcp-write and sendfile, the socket with a timeout of
 //              150 ms (SO_RCVTIMEO, or SO_SNDTIMEO for the write and sendfile)
@@ -41,7 +43,7 @@
 //             the peer's receive buffer read empty
 //   signal    pthread_kill(F, SIGUSR1), caught by a handler installed
 //             without SA_RESTART, so that EINTR is seen
-//   deadline  the call's timeout passing (poll and events, made with a
+//   deadline  the call's timeout passing (poll, select and events, made with a
 //             timeout of 100 ms in a row that has this event, and with none
 //             otherwise; and the timed calls)
 //   drain     Darwin only: close() of the kqueue's only descriptor, which
@@ -267,8 +269,8 @@ static void set_nonblocking(int fd, int on)
     if (fcntl(fd, F_SETFL, on ? flags | O_NONBLOCK : flags & ~O_NONBLOCK) != 0) die("F_SETFL");
 }
 
-enum call { C_ACCEPT, C_FLOCK, C_READ, C_WRITE, C_TCP_READ, C_TCP_WRITE, C_POLL, C_EVENTS, C_SENDFILE, C_SENDFILE_PART, C_ACCEPT_TIMED, C_TCP_READ_TIMED, C_UDP_READ_TIMED, C_TCP_WRITE_TIMED, C_SENDFILE_TIMED, C_TCP_WRITE_PART_TIMED };
-static const char *call_names[] = { "accept", "flock", "read", "write", "tcp-read", "tcp-write", "poll", "events", "sendfile", "sendfile-part", "accept-timed", "tcp-read-timed", "udp-read-timed", "tcp-write-timed", "sendfile-timed", "tcp-write-part-timed" };
+enum call { C_ACCEPT, C_FLOCK, C_READ, C_WRITE, C_TCP_READ, C_TCP_WRITE, C_POLL, C_EVENTS, C_SENDFILE, C_SENDFILE_PART, C_SELECT, C_ACCEPT_TIMED, C_TCP_READ_TIMED, C_UDP_READ_TIMED, C_TCP_WRITE_TIMED, C_SENDFILE_TIMED, C_TCP_WRITE_PART_TIMED };
+static const char *call_names[] = { "accept", "flock", "read", "write", "tcp-read", "tcp-write", "poll", "events", "sendfile", "sendfile-part", "select", "accept-timed", "tcp-read-timed", "udp-read-timed", "tcp-write-timed", "sendfile-timed", "tcp-write-part-timed" };
 
 enum event { E_OWN, E_SIGNAL, E_DEADLINE, E_DRAIN, E_CLOSE, E_SHUT, E_SOME };
 static const char *event_names[] = { "own", "signal", "deadline", "drain", "close", "shut", "some" };
@@ -540,6 +542,14 @@ static void *sleep_in_call(void *arg)
         break;
     }
     case C_POLL: r = poll(&pfd, 1, timeout); break;
+    case C_SELECT: {
+        fd_set reading;
+        FD_ZERO(&reading);
+        FD_SET(empty_pipe[0], &reading);
+        struct timeval tv = { 0, timeout * 1000 };
+        r = select(empty_pipe[0] + 1, &reading, NULL, NULL, timeout < 0 ? NULL : &tv);
+        break;
+    }
     case C_EVENTS: {
 #ifdef __linux__
         struct epoll_event ev;
@@ -648,6 +658,7 @@ static void own_event(const struct row *row)
         break;
     case C_READ:
     case C_POLL:
+    case C_SELECT:
         if (write(empty_pipe[1], &byte, 1) != 1) die("write own");
         break;
     case C_WRITE: drain_spinning(full_pipe[0], 1); break;
@@ -1235,6 +1246,18 @@ int main(int argc, char **argv)
             }
 #endif
     }
+
+#ifdef __APPLE__
+    if (only && strstr(only, "select")) {
+        static const enum event beside_select[][2] = { { E_OWN, E_SIGNAL }, { E_DEADLINE, E_OWN }, { E_DEADLINE, E_SIGNAL } };
+        for (size_t j = 0; j < 3; j++) {
+            struct row a = { C_SELECT, 1, beside_select[j][0], beside_select[j][1] };
+            struct row b = { C_SELECT, 1, beside_select[j][1], beside_select[j][0] };
+            run_row(&a);
+            run_row(&b);
+        }
+    }
+#endif
 
     if (!only || !strstr(only, "sendfile")) return 0;
 

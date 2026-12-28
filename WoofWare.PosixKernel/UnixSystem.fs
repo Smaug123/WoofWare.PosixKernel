@@ -871,7 +871,7 @@ type UnixSystemDefect<'Thread, 'Address> =
     | OccupantOnAnotherCpu of thread : Caller<'Thread> * occupied : CpuId * cpu : CpuId
     /// A thread is parked in a syscall that nothing in this version parks a thread
     /// in, such as `ParkedSyscall.Sleep`, `ParkedSyscall.FifoOpen`,
-    /// `ParkedSyscall.Select` or `ParkedSyscall.SignalWait`: a case reserved
+    /// `ParkedSyscall.SignalWait` or, under Linux, `ParkedSyscall.Select`: a case reserved
     /// for behaviour not yet modelled, which no call produces and no finishing
     /// call answers.
     | ReservedPark of thread : Caller<'Thread> * parked : ParkedSyscall<'Address>
@@ -1023,6 +1023,13 @@ type UnixSystemDefect<'Thread, 'Address> =
     /// does not take: iovecs for a `send`, `recv` or `recvfrom`, or one buffer
     /// for a `sendmsg` or `recvmsg`.
     | ParkedBufferKind of thread : Caller<'Thread> * buffer : TransferBuffer<'Address>
+    /// A thread is asleep in a Darwin `select` that watches, through the open file
+    /// description `description`, `target`, which no `select` here takes: a kqueue, a
+    /// Unix-domain socket, or what a Darwin process has no descriptor onto.
+    | ParkedSelectOnUnmodelledTarget of
+        thread : Caller<'Thread> *
+        description : OpenFileDescriptionId *
+        target : OpenFileTarget
 
 [<RequireQualifiedAccess>]
 module UnixSystemDefect =
@@ -4058,10 +4065,50 @@ module UnixSystem =
                 | Some (ParkedSyscall.Futex _) -> []
                 | Some (ParkedSyscall.Sleep _ as parked)
                 | Some (ParkedSyscall.FifoOpen _ as parked)
-                | Some (ParkedSyscall.Select _ as parked)
                 | Some (ParkedSyscall.SignalWait _ as parked)
                 | Some (ParkedSyscall.DatagramSend _ as parked)
                 | Some (ParkedSyscall.Connect _ as parked) -> [ UnixSystemDefect.ReservedPark (caller thread, parked) ]
+                | Some (ParkedSyscall.Select select as parked) ->
+                    if not darwin then
+                        [ UnixSystemDefect.ReservedPark (caller thread, parked) ]
+                    elif select.Ended then
+                        []
+                    else
+                        select.Selected
+                        |> List.collect (fun watched ->
+                            match described watched.Description with
+                            | None ->
+                                [
+                                    UnixSystemDefect.ParkedOnAbsentDescription (caller thread, watched.Description)
+                                ]
+                            | Some found ->
+                                let modelled =
+                                    match found.Target with
+                                    | OpenFileTarget.File _
+                                    | OpenFileTarget.Directory _
+                                    | OpenFileTarget.CharacterDevice _
+                                    | OpenFileTarget.Pipe _ -> true
+                                    | OpenFileTarget.Socket socketId ->
+                                        // A description of a socket that is gone is a
+                                        // defect of its own.
+                                        (SocketTable.tryFind socketId system.Machine.Sockets).IsNone
+                                        || DarwinSelect.models found.Target system.Machine
+                                    | OpenFileTarget.Kqueue _
+                                    | OpenFileTarget.Fifo _
+                                    | OpenFileTarget.Inotify _
+                                    | OpenFileTarget.Epoll _ -> false
+
+                                [
+                                    if not modelled then
+                                        UnixSystemDefect.ParkedSelectOnUnmodelledTarget (
+                                            caller thread,
+                                            watched.Description,
+                                            found.Target
+                                        )
+
+                                    yield! enteredThrough thread watched.Fd watched.Description
+                                ]
+                        )
                 | Some (ParkedSyscall.InotifyRead read) ->
                     match described read.Instance with
                     | None -> [ UnixSystemDefect.ParkedOnAbsentDescription (caller thread, read.Instance) ]

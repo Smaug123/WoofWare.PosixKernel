@@ -879,7 +879,11 @@ module TestSyscallInterruption =
                 }
             ParkedSyscall.Select
                 {
-                    ParkedSelect.Deadline = Some 1L
+                    Selected = []
+                    Given = struct (false, false, false)
+                    SetBytes = 0
+                    Ended = false
+                    Deadline = Some 1L
                 }
             ParkedSyscall.SignalWait
                 {

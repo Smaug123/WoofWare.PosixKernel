@@ -1,6 +1,6 @@
 # The rest of .NET's socket shim: options
 
-*Design note, 2026-12-27. Probes: `docs/probes/socket-extras` (Darwin 27.3.0 and Linux 6.18.5), for section 1. Section 2 rests on a Darwin 27.3.0 probe that is committed with the change it describes. `docs/design/select-park-options.md` measured `select`'s timeout, signals and closes, and reserved its park.*
+*Design note, 2026-12-27. Probes: `docs/probes/darwin-select` (Darwin 27.3.0) and `docs/probes/socket-extras` (Darwin 27.3.0 and Linux 6.18.5). `docs/design/select-park-options.md` measured `select`'s timeout, signals and closes, and reserved its park.*
 
 `libSystem.Native` makes these kernel calls that this library does not answer:
 
@@ -23,7 +23,7 @@ There is one answer to each, so no choice to make. `docs/probes/socket-extras` h
 
 ## 2. Darwin's `select`
 
-Measured over 58 states: a socket or a pipe's write end is in the read set exactly when kqueue's READ filter reports it, and in the write set exactly when WRITE does, an EOF included. The exceptions are that a pipe's read end is always writable, though its WRITE filter is idle; that files, directories and `/dev/null` are ready in all three sets; and that the error set has a socket only for an out-of-band byte. The call looks again at everything after each wake, and sleeps on if there is nothing: a byte written and at once taken again was never reported in 200 trials.
+Measured over some 60 states: a socket or a pipe's write end is in the read set exactly when kqueue's READ filter reports it, and in the write set exactly when WRITE does, an EOF included. The exceptions are that a pipe's read end is always writable, though its WRITE filter is idle; that files, directories and `/dev/null` are ready in all three sets; and that the error set has a socket only for an out-of-band byte. The call looks again at everything after each wake, and sleeps on if there is nothing: most sleepers slept to their timeout through a byte written and at once taken again.
 
 A closed descriptor is EBADF if it is within the process's descriptor table, and ignored if past the end of it. The table starts at 25 entries and grows.
 

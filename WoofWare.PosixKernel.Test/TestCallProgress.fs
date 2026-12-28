@@ -370,6 +370,16 @@ module TestCallProgress =
             fun () ->
                 UnixPoll.pollWithEntries [] Unchecked.defaultof<PausedPoll<int, string, unit>>
                 |> ignore<PollOutcome * UnixSystem<int, string, unit>>
+            "UnixSelect.selectWithSets",
+            fun () ->
+                UnixSelect.selectWithSets
+                    {
+                        ReadSet = bytes
+                        WriteSet = bytes
+                        ErrorSet = bytes
+                    }
+                    Unchecked.defaultof<PausedSelect<int, string, unit>>
+                |> ignore<SelectOutcome * UnixSystem<int, string, unit>>
         ]
 
     let private resumeOfNullCases () : TestCaseData seq =
@@ -428,6 +438,7 @@ module TestCallProgress =
                 && name <> "PausedWriteV.count"
                 && name <> "PausedPWriteV.count"
                 && name <> "PausedPoll.count"
+                && name <> "PausedSelect.setBytes"
                 && not (name.StartsWith ("SendMsgCopy", StringComparison.Ordinal))
                 && not (name.StartsWith ("RecvMsgCopy", StringComparison.Ordinal))
                 && not (name.StartsWith ("ConnectionWriteCopy", StringComparison.Ordinal))

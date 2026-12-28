@@ -2187,8 +2187,7 @@ module TestMultiProcessFuzz =
             failwith
                 $"thread %d{thread} is woken in %A{parked}, but nothing parks a thread in a FIFO open yet, so there is no finishOpen to finish it with"
         | Some (ParkedSyscall.Select _ as parked) ->
-            failwith
-                $"thread %d{thread} is woken in %A{parked}, but nothing parks a thread in a select yet, so there is no finishSelect to finish it with"
+            failwith $"thread %d{thread} is woken in %A{parked}, but this test makes no select"
         | Some (ParkedSyscall.SignalWait _ as parked) ->
             failwith
                 $"thread %d{thread} is woken in %A{parked}, but nothing parks a thread in a signal wait yet, so there is no finishSignalWait to finish it with"
