@@ -398,16 +398,20 @@ module internal DatagramDelivery =
                     |> SocketWake.signal erred SocketWake.ErrorRaised
                     |> chooseSleeper erred
             | DatagramFate.Reaches receiver ->
+                let socket = UnixMachineState.socket receiver system.Machine
+
                 let connected =
-                    match (UnixMachineState.socket receiver system.Machine).Phase with
+                    match socket.Phase with
                     | SocketPhase.DatagramPeer _ -> true
                     | _ -> false
 
                 match
                     DatagramReceiver.arrive
                         connected
+                        socket.Options.PacketInformation
                         roomForHeaders
                         from
+                        destination.Address
                         payload
                         (UnixMachineState.datagramReceiver receiver system.Machine)
                 with

@@ -1834,6 +1834,18 @@ module SimulatedUnixPlatform =
         | SimulatedUnixFlavour.Linux -> Some 23
         | SimulatedUnixFlavour.Darwin -> None
 
+    /// `IPPROTO_IP`, the `level` at which `setsockopt(2)` and `getsockopt(2)`
+    /// name IPv4's own options, and which a control message about IPv4 has: 0 on
+    /// both. Measured.
+    let ipv4OptionLevel (_ : SimulatedUnixPlatform) : int = 0
+
+    /// `IP_PKTINFO`, at `ipv4OptionLevel`, and the type of the control message it
+    /// asks for: 8 on Linux, 26 on Darwin. Measured.
+    let packetInformationOption (platform : SimulatedUnixPlatform) : int =
+        match flavour platform with
+        | SimulatedUnixFlavour.Linux -> 8
+        | SimulatedUnixFlavour.Darwin -> 26
+
     /// `IPPROTO_IPV6`, the `level` at which `setsockopt(2)` and `getsockopt(2)`
     /// name IPv6's options: 41 on both. Measured.
     let ipv6OptionLevel (_ : SimulatedUnixPlatform) : int = 41

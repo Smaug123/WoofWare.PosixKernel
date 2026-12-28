@@ -354,6 +354,7 @@
     <Compile Include="TestSocketTimeout.fs" />
     <Compile Include="TestSocketExtras.fs" />
     <Compile Include="TestDarwinSelect.fs" />
+    <Compile Include="TestPacketInformation.fs" />
     <Compile Include="TestKeventMeasured.fs" />
     <Compile Include="TestKeventRegistration.fs" />
     <Compile Include="TestKqueueOwner.fs" />
@@ -484,6 +485,11 @@
     <EmbeddedResource Include="..\docs\probes\first-wake\measured-darwin-27.0-uid501.txt" LogicalName="WoofWare.PosixKernel.Test.first-wake.darwin.txt" />
     <EmbeddedResource Include="..\docs\probes\first-wake\measured-linux-6.18.5-aarch64-uid0-timed.txt" LogicalName="WoofWare.PosixKernel.Test.first-wake-timed.linux.txt" />
     <EmbeddedResource Include="..\docs\probes\first-wake\measured-darwin-27.3-uid501-timed.txt" LogicalName="WoofWare.PosixKernel.Test.first-wake-timed.darwin.txt" />
+    <!-- docs/probes/packet-info, which `TestPacketInformation` replays, and
+         `TestDatagramReceiver` its buffer charges. -->
+    <EmbeddedResource Include="..\docs\probes\packet-info\measured-darwin-27.3-uid501.txt" LogicalName="WoofWare.PosixKernel.Test.packet-info.darwin.txt" />
+    <EmbeddedResource Include="..\docs\probes\packet-info\measured-linux-6.18.5-aarch64.txt" LogicalName="WoofWare.PosixKernel.Test.packet-info.linux.txt" />
+    <EmbeddedResource Include="..\docs\probes\packet-info\udp-mbufs-darwin-27.3.txt" LogicalName="WoofWare.PosixKernel.Test.packet-info.mbufs.txt" />
     <!-- docs/probes/darwin-select, which `TestDarwinSelect` replays. -->
     <EmbeddedResource Include="..\docs\probes\darwin-select\measured-darwin-27.3-uid501.txt" LogicalName="WoofWare.PosixKernel.Test.darwin-select.txt" />
     <EmbeddedResource Include="..\docs\probes\first-wake\measured-darwin-27.3-uid501-select.txt" LogicalName="WoofWare.PosixKernel.Test.first-wake-select.darwin.txt" />

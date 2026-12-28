@@ -1,0 +1,89 @@
+1 sizes 0..0: first datagram cc +size+40 mbcnt +2048; second cc +size+56 mbcnt +2048
+1 sizes 1..256: first datagram cc +size+40 mbcnt +1536; second cc +size+56 mbcnt +1536
+1 sizes 257..288: first datagram cc +size+40 mbcnt +2048; second cc +size+56 mbcnt +3584
+1 sizes 289..2016: first datagram cc +size+40 mbcnt +4096; second cc +size+56 mbcnt +3584
+1 sizes 2017..2048: first datagram cc +size+40 mbcnt +4096; second cc +size+56 mbcnt +5632
+1 sizes 2049..4064: first datagram cc +size+40 mbcnt +6144; second cc +size+56 mbcnt +5632
+1 sizes 4065..4096: first datagram cc +size+40 mbcnt +6144; second cc +size+56 mbcnt +10240
+1 sizes 4097..8160: first datagram cc +size+40 mbcnt +10752; second cc +size+56 mbcnt +10240
+1 sizes 8161..8192: first datagram cc +size+40 mbcnt +10752; second cc +size+56 mbcnt +14848
+1 sizes 8193..9216: first datagram cc +size+40 mbcnt +15360; second cc +size+56 mbcnt +14848
+2 nothing: first datagram arrived, cc +44 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 connect to a bound socket: first datagram arrived, cc +60 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 connect, then AF_UNSPEC: first datagram arrived, cc +44 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 sendto another socket: first datagram arrived, cc +60 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 sendto itself (the datagram it then receives): first datagram arrived, cc +60 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 getsockname: first datagram arrived, cc +44 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 SO_REUSEADDR: first datagram arrived, cc +44 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 a non-blocking recv on its empty queue: first datagram arrived, cc +44 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 poll: first datagram arrived, cc +44 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 FIONREAD: first datagram arrived, cc +44 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 connect to the sender, which sends: first datagram arrived, cc +60 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 the sender connected to it first: first datagram arrived, cc +44 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 a datagram from another sender, taken: first datagram arrived, cc +60 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 sendto another socket, then AF_UNSPEC: first datagram arrived, cc +60 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 a datagram taken, then AF_UNSPEC: first datagram arrived, cc +60 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 connect, send, then AF_UNSPEC: first datagram arrived, cc +60 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 bind only (the fresh receiver is bound): first datagram arrived, cc +44 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 send(2) unconnected (EDESTADDRREQ): first datagram arrived, cc +60 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 write(2) unconnected (EDESTADDRREQ): first datagram arrived, cc +60 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 sendto of 9217 bytes (EMSGSIZE): first datagram arrived, cc +60 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 sendto from an unmapped buffer (EFAULT): first datagram arrived, cc +60 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 sendto with a 15-byte address (EINVAL): first datagram arrived, cc +60 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 sendto to family 99 (EAFNOSUPPORT): first datagram arrived, cc +60 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 sendto to 0.0.0.0 (EHOSTUNREACH): first datagram arrived, cc +60 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 connect to port 0 (EADDRNOTAVAIL): first datagram arrived, cc +44 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 sendto to a closed descriptor (EBADF): first datagram arrived, cc +44 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 send of 0 bytes, connected to the sender: first datagram arrived, cc +60 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+2 recv of 0 on its empty queue: first datagram arrived, cc +44 mbcnt +1536; the next arrived, cc +60 mbcnt +1536
+3 trial 0: sent 754, arrived 744, dropped 10, taken 66; arrivals against the rule 0; ended at cc 785580 mbcnt 2451456
+3 trial 1: sent 796, arrived 786, dropped 10, taken 83; arrivals against the rule 0; ended at cc 786801 mbcnt 2468352
+3 trial 2: sent 768, arrived 758, dropped 10, taken 81; arrivals against the rule 0; ended at cc 786589 mbcnt 2470912
+3 trial 3: sent 752, arrived 742, dropped 10, taken 85; arrivals against the rule 0; ended at cc 786835 mbcnt 2370048
+3 trial 4: sent 784, arrived 774, dropped 10, taken 78; arrivals against the rule 0; ended at cc 786805 mbcnt 2519040
+3 trial 5: sent 756, arrived 746, dropped 10, taken 94; arrivals against the rule 0; ended at cc 786746 mbcnt 2410496
+3 trial 6: sent 792, arrived 782, dropped 10, taken 105; arrivals against the rule 0; ended at cc 786801 mbcnt 2468864
+3 trial 7: sent 713, arrived 703, dropped 10, taken 74; arrivals against the rule 0; ended at cc 786804 mbcnt 2378240
+3 five of 9216 then 1737 of 257: 1741 arrived; cc 589712 mbcnt 6296576
+4 sent before, sizes 0..0: first datagram cc +size+40 mbcnt +2048; second cc +size+56 mbcnt +2048
+4 sent before, sizes 1..256: first datagram cc +size+40 mbcnt +1536; second cc +size+56 mbcnt +1536
+4 sent before, sizes 257..2016: first datagram cc +size+40 mbcnt +3584; second cc +size+56 mbcnt +3584
+4 sent before, sizes 2017..4064: first datagram cc +size+40 mbcnt +5632; second cc +size+56 mbcnt +5632
+4 sent before, sizes 4065..8160: first datagram cc +size+40 mbcnt +10240; second cc +size+56 mbcnt +10240
+4 sent before, sizes 8161..9216: first datagram cc +size+40 mbcnt +14848; second cc +size+56 mbcnt +14848
+4 bound to 127.0.0.1, sizes 0..0: first datagram cc +size+40 mbcnt +2048; second cc +size+56 mbcnt +2048
+4 bound to 127.0.0.1, sizes 1..256: first datagram cc +size+40 mbcnt +1536; second cc +size+56 mbcnt +1536
+4 bound to 127.0.0.1, sizes 257..288: first datagram cc +size+40 mbcnt +2048; second cc +size+56 mbcnt +2048
+4 bound to 127.0.0.1, sizes 289..2048: first datagram cc +size+40 mbcnt +4096; second cc +size+56 mbcnt +4096
+4 bound to 127.0.0.1, sizes 2049..4096: first datagram cc +size+40 mbcnt +6144; second cc +size+56 mbcnt +6144
+4 bound to 127.0.0.1, sizes 4097..8192: first datagram cc +size+40 mbcnt +10752; second cc +size+56 mbcnt +10752
+4 bound to 127.0.0.1, sizes 8193..9216: first datagram cc +size+40 mbcnt +15360; second cc +size+56 mbcnt +15360
+5 nothing, errno 0: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +3584
+5 bind 127.0.0.1, errno 0: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +4096
+5 bind 0.0.0.0, errno 0: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +3584
+5 connect, errno 0: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +3584
+5 send, errno 0: first datagram cc +340 mbcnt +3584; second cc +356 mbcnt +3584
+5 send of 0 bytes, errno 0: first datagram cc +340 mbcnt +3584; second cc +356 mbcnt +3584
+5 send to a port nobody has, errno 0: first datagram cc +340 mbcnt +3584; second cc +356 mbcnt +3584
+5 send to 127.0.0.2 (no address of the host), errno 0: first datagram cc +340 mbcnt +3584; second cc +356 mbcnt +3584
+5 send of 9217 bytes (EMSGSIZE), errno 40: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +3584
+5 send from an unmapped buffer (EFAULT), errno 14: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +3584
+5 send to 0.0.0.0 (EHOSTUNREACH), errno 65: first datagram cc +340 mbcnt +3584; second cc +356 mbcnt +3584
+5 send to port 0 (EADDRNOTAVAIL), errno 49: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +3584
+5 send(2) unconnected (EDESTADDRREQ), errno 39: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +3584
+5 a datagram received, errno 0: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +3584
+5 connect, send, AF_UNSPEC, errno 47: first datagram cc +340 mbcnt +3584; second cc +356 mbcnt +3584
+5 connect, send, connect, errno 0: first datagram cc +340 mbcnt +3584; second cc +356 mbcnt +3584
+5 connect, AF_UNSPEC, errno 47: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +3584
+5 bind 127.0.0.1, send, errno 0: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +4096
+5 bind 127.0.0.1, send to 0.0.0.0, errno 65: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +4096
+5 bind 127.0.0.1, send to a port nobody has, errno 0: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +4096
+5 bind 127.0.0.1, connect, errno 0: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +4096
+5 bind 127.0.0.1, connect, AF_UNSPEC, errno 47: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +3584
+5 bind 127.0.0.1, connect, AF_UNSPEC, send, errno 0: first datagram cc +340 mbcnt +3584; second cc +356 mbcnt +3584
+5 bind 127.0.0.1, AF_UNSPEC, errno 47: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +4096
+5 bind 127.0.0.1, connect, connect, errno 0: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +3584
+5 bind 127.0.0.1, connect to port 0, errno 49: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +4096
+5 bind 127.0.0.1, connect, connect to port 0, errno 49: first datagram cc +340 mbcnt +4096; second cc +356 mbcnt +3584
+5 bind 0.0.0.0, send, errno 0: first datagram cc +340 mbcnt +3584; second cc +356 mbcnt +3584
+5 send, bind 127.0.0.1 (refused), errno 22: first datagram cc +340 mbcnt +3584; second cc +356 mbcnt +3584

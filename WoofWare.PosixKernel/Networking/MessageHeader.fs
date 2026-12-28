@@ -60,3 +60,8 @@ module ParkedReceiveMessage =
     /// The `msg_name` that the call read there before it slept, which is where
     /// it writes its source, whatever the header holds by then.
     let name<'Address> (parked : ParkedReceiveMessage<'Address>) : UserBuffer<'Address> = parked.Header.MessageName
+
+    /// The `msg_control` that the call read there before it slept, which is where
+    /// it writes a control message, whatever the header holds by then.
+    let control<'Address> (parked : ParkedReceiveMessage<'Address>) : UserBuffer<'Address> =
+        parked.Header.MessageControl

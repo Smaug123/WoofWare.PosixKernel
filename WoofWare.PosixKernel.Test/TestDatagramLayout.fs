@@ -18,9 +18,14 @@ module TestDatagramLayout =
 
     type private World = UnixSystem<int, string, unit>
 
-    let private lines : string list =
-        let name = "WoofWare.PosixKernel.Test.udpMbufsSenders.darwin.txt"
+    /// The probe's output, and whether its receivers had `IP_PKTINFO` on.
+    let private recordings : (string * bool) list =
+        [
+            "WoofWare.PosixKernel.Test.udpMbufsSenders.darwin.txt", false
+            "WoofWare.PosixKernel.Test.packet-info.mbufs.txt", true
+        ]
 
+    let private linesOf (name : string) : string list =
         use stream =
             match Assembly.GetExecutingAssembly().GetManifestResourceStream name with
             | null -> failwith $"embedded resource %s{name} not found"
@@ -151,12 +156,36 @@ module TestDatagramLayout =
         let second, _ = one system
         [ first ; second ]
 
-    let private start () : int * int * World =
+    let private start (informationAsked : bool) : int * int * World =
         let system =
             UnixSystem.initial SimulatedUnixPlatform.macOsArm64
             |> Launched.boot UnixSystem.pipedStandardStreams 0 (CpuId 0)
 
         let receiver, system = boundUdp system
+
+        let system =
+            if not informationAsked then
+                system
+            else
+
+            let platform = UnixSystem.platform system
+
+            let call =
+                Syscall.SetSockOpt (
+                    receiver,
+                    SimulatedUnixPlatform.ipv4OptionLevel platform,
+                    SimulatedUnixPlatform.packetInformationOption platform,
+                    CopiedArgument.Readable (
+                        (),
+                        ImmutableArray.CreateRange (SimulatedUnixPlatform.encodeCInt platform 1)
+                    ),
+                    4u
+                )
+
+            match stepped call system with
+            | SteppedCall.SetSockOpt (SetSockOptAnswer.Set, system) -> system
+            | other -> failwith $"setsockopt: %A{other}"
+
         let sender, system = udp system
         receiver, sender, system
 
@@ -167,131 +196,138 @@ module TestDatagramLayout =
 
     [<Test>]
     let ``a sender's history charges its datagrams what the probe's did`` () : unit =
-        let rows =
-            lines
-            |> List.choose (fun line ->
-                let m =
-                    Regex.Match (
-                        line,
-                        @"^5 (.*), errno (\d+): first datagram cc \+(\d+) mbcnt \+(\d+); second cc \+(\d+) mbcnt \+(\d+)$"
-                    )
+        for name, informationAsked in recordings do
+            let lines = linesOf name
 
-                if m.Success then
-                    Some (m.Groups.[1].Value, [ for i in 2..6 -> Int32.Parse m.Groups.[i].Value ])
-                else
-                    None
-            )
+            let rows =
+                lines
+                |> List.choose (fun line ->
+                    let m =
+                        Regex.Match (
+                            line,
+                            @"^5 (.*), errno (\d+): first datagram cc \+(\d+) mbcnt \+(\d+); second cc \+(\d+) mbcnt \+(\d+)$"
+                        )
 
-        rows.Length |> shouldEqual 29
+                    if m.Success then
+                        Some (m.Groups.[1].Value, [ for i in 2..6 -> Int32.Parse m.Groups.[i].Value ])
+                    else
+                        None
+                )
 
-        for history, measured in rows do
-            let receiver, s, system = start ()
-            let other, system = boundUdp system
-            let gone, system = boundUdp system
-            let nobody = at Ipv4Address.loopback (portOf gone system)
-            let system = close gone system
-            let loopback = Ipv4Address.loopback
-            let there = at loopback (portOf other system)
-            let steps = history.Split ", " |> Array.toList
+            rows.Length |> shouldEqual 29
 
-            let step (isLast : bool) (step : string) (system : World) : UnixError option * World =
-                match step with
-                | "nothing" -> None, system
-                | "bind 127.0.0.1"
-                | "bind 127.0.0.1 (refused)" -> bind s (at loopback 0us) system
-                | "bind 0.0.0.0" -> bind s (at Ipv4Address.any 0us) system
-                | "connect" ->
-                    let port = portOf (if isLast then receiver else other) system
-                    connect s SimulatedUnixPlatform.internetAddressFamily (at loopback port) system
-                | "connect to port 0" -> connect s SimulatedUnixPlatform.internetAddressFamily (at loopback 0us) system
-                | "AF_UNSPEC" -> connect s 0 there system
-                | "send" ->
-                    match (socket s system).Phase with
-                    | SocketPhase.DatagramPeer _ -> send s 1 system
-                    | _ -> sendTo s (payload 1) 1 there system
-                | "send of 0 bytes" -> sendTo s (payload 0) 0 there system
-                | "send to a port nobody has" -> sendTo s (payload 1) 1 nobody system
-                | "send to 127.0.0.2 (no address of the host)" ->
-                    sendTo s (payload 1) 1 (at (Ipv4Address 0x7F000002u) there.Port) system
-                | "send of 9217 bytes (EMSGSIZE)" -> sendTo s (payload 9217) 9217 there system
-                | "send from an unmapped buffer (EFAULT)" -> sendTo s (CopiedArgument.Unmapped 8UL) 10 there system
-                | "send to 0.0.0.0 (EHOSTUNREACH)"
-                | "send to 0.0.0.0" -> sendTo s (payload 1) 1 (at Ipv4Address.any there.Port) system
-                | "send to port 0 (EADDRNOTAVAIL)" -> sendTo s (payload 1) 1 (at loopback 0us) system
-                | "send(2) unconnected (EDESTADDRREQ)" -> send s 1 system
-                | "a datagram received" ->
-                    let system = bind s (at Ipv4Address.any 0us) system |> succeeds
+            for history, measured in rows do
+                let receiver, s, system = start informationAsked
+                let other, system = boundUdp system
+                let gone, system = boundUdp system
+                let nobody = at Ipv4Address.loopback (portOf gone system)
+                let system = close gone system
+                let loopback = Ipv4Address.loopback
+                let there = at loopback (portOf other system)
+                let steps = history.Split ", " |> Array.toList
 
-                    let system =
-                        sendTo other (payload 1) 1 (at loopback (portOf s system)) system |> succeeds
+                let step (isLast : bool) (step : string) (system : World) : UnixError option * World =
+                    match step with
+                    | "nothing" -> None, system
+                    | "bind 127.0.0.1"
+                    | "bind 127.0.0.1 (refused)" -> bind s (at loopback 0us) system
+                    | "bind 0.0.0.0" -> bind s (at Ipv4Address.any 0us) system
+                    | "connect" ->
+                        let port = portOf (if isLast then receiver else other) system
+                        connect s SimulatedUnixPlatform.internetAddressFamily (at loopback port) system
+                    | "connect to port 0" ->
+                        connect s SimulatedUnixPlatform.internetAddressFamily (at loopback 0us) system
+                    | "AF_UNSPEC" -> connect s 0 there system
+                    | "send" ->
+                        match (socket s system).Phase with
+                        | SocketPhase.DatagramPeer _ -> send s 1 system
+                        | _ -> sendTo s (payload 1) 1 there system
+                    | "send of 0 bytes" -> sendTo s (payload 0) 0 there system
+                    | "send to a port nobody has" -> sendTo s (payload 1) 1 nobody system
+                    | "send to 127.0.0.2 (no address of the host)" ->
+                        sendTo s (payload 1) 1 (at (Ipv4Address 0x7F000002u) there.Port) system
+                    | "send of 9217 bytes (EMSGSIZE)" -> sendTo s (payload 9217) 9217 there system
+                    | "send from an unmapped buffer (EFAULT)" -> sendTo s (CopiedArgument.Unmapped 8UL) 10 there system
+                    | "send to 0.0.0.0 (EHOSTUNREACH)"
+                    | "send to 0.0.0.0" -> sendTo s (payload 1) 1 (at Ipv4Address.any there.Port) system
+                    | "send to port 0 (EADDRNOTAVAIL)" -> sendTo s (payload 1) 1 (at loopback 0us) system
+                    | "send(2) unconnected (EDESTADDRREQ)" -> send s 1 system
+                    | "a datagram received" ->
+                        let system = bind s (at Ipv4Address.any 0us) system |> succeeds
 
-                    match stepped (Syscall.Recv (s, UserBuffer.Mapped (), 10UL, 0)) system with
-                    | SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) ->
-                        bytes.Length |> shouldEqual 1
-                        None, system
-                    | other -> failwith $"recv: %A{other}"
-                | step -> failwith $"no replay of %s{step}"
+                        let system =
+                            sendTo other (payload 1) 1 (at loopback (portOf s system)) system |> succeeds
 
-            let error, system =
-                ((None, system), List.indexed steps)
-                ||> List.fold (fun (_, system) (i, what) -> step (i = steps.Length - 1) what system)
+                        match stepped (Syscall.Recv (s, UserBuffer.Mapped (), 10UL, 0)) system with
+                        | SteppedCall.Recv (ReadOutcome.Answered (ReadAnswer.Completed bytes), system) ->
+                            bytes.Length |> shouldEqual 1
+                            None, system
+                        | other -> failwith $"recv: %A{other}"
+                    | step -> failwith $"no replay of %s{step}"
 
-            let seen =
-                errno (UnixSystem.platform system) error
-                :: (twoCharges s receiver 300 system
-                    |> List.collect (fun (bytes, mbufs) -> [ bytes ; mbufs ]))
+                let error, system =
+                    ((None, system), List.indexed steps)
+                    ||> List.fold (fun (_, system) (i, what) -> step (i = steps.Length - 1) what system)
 
-            if seen <> measured then
-                failwith $"%s{history}: measured %A{measured}, got %A{seen}"
+                let seen =
+                    errno (UnixSystem.platform system) error
+                    :: (twoCharges s receiver 300 system
+                        |> List.collect (fun (bytes, mbufs) -> [ bytes ; mbufs ]))
+
+                if seen <> measured then
+                    failwith $"%s{history}: measured %A{measured}, got %A{seen}"
 
     [<Test>]
     let ``a sender's datagrams of every size are charged what the probe's were`` () : unit =
-        let runs =
-            lines
-            |> List.choose (fun line ->
-                let m =
-                    Regex.Match (
-                        line,
-                        @"^4 (.*), sizes (\d+)\.\.(\d+): first datagram cc \+size\+(\d+) mbcnt \+(\d+); second cc \+size\+(\d+) mbcnt \+(\d+)$"
-                    )
+        for name, informationAsked in recordings do
+            let lines = linesOf name
 
-                if m.Success then
-                    Some (m.Groups.[1].Value, [ for i in 2..7 -> Int32.Parse m.Groups.[i].Value ])
-                else
-                    None
-            )
+            let runs =
+                lines
+                |> List.choose (fun line ->
+                    let m =
+                        Regex.Match (
+                            line,
+                            @"^4 (.*), sizes (\d+)\.\.(\d+): first datagram cc \+size\+(\d+) mbcnt \+(\d+); second cc \+size\+(\d+) mbcnt \+(\d+)$"
+                        )
 
-        runs
-        |> List.sumBy (fun (_, run) -> run.[1] - run.[0] + 1)
-        |> shouldEqual (2 * 9217)
+                    if m.Success then
+                        Some (m.Groups.[1].Value, [ for i in 2..7 -> Int32.Parse m.Groups.[i].Value ])
+                    else
+                        None
+                )
 
-        for sender, run in runs do
-            let receiver, s, system = start ()
+            runs
+            |> List.sumBy (fun (_, run) -> run.[1] - run.[0] + 1)
+            |> shouldEqual (2 * 9217)
 
-            let system =
-                match sender with
-                | "sent before" ->
-                    let other, system = boundUdp system
+            for sender, run in runs do
+                let receiver, s, system = start informationAsked
 
-                    sendTo s (payload 1) 1 (at Ipv4Address.loopback (portOf other system)) system
-                    |> succeeds
-                | "bound to 127.0.0.1" -> bind s (at Ipv4Address.loopback 0us) system |> succeeds
-                | sender -> failwith $"no replay of a sender %s{sender}"
+                let system =
+                    match sender with
+                    | "sent before" ->
+                        let other, system = boundUdp system
 
-            match run with
-            | [ low ; high ; firstBytes ; firstMbufs ; laterBytes ; laterMbufs ] ->
-                // A run's charges are the same throughout but for the size itself.
-                for size in List.distinct [ low ; (low + high) / 2 ; high ] do
-                    (sender, size, twoCharges s receiver size system)
-                    |> shouldEqual (sender, size, [ size + firstBytes, firstMbufs ; size + laterBytes, laterMbufs ])
-            | _ -> failwith "unreachable"
+                        sendTo s (payload 1) 1 (at Ipv4Address.loopback (portOf other system)) system
+                        |> succeeds
+                    | "bound to 127.0.0.1" -> bind s (at Ipv4Address.loopback 0us) system |> succeeds
+                    | sender -> failwith $"no replay of a sender %s{sender}"
+
+                match run with
+                | [ low ; high ; firstBytes ; firstMbufs ; laterBytes ; laterMbufs ] ->
+                    // A run's charges are the same throughout but for the size itself.
+                    for size in List.distinct [ low ; (low + high) / 2 ; high ] do
+                        (sender, size, twoCharges s receiver size system)
+                        |> shouldEqual (sender, size, [ size + firstBytes, firstMbufs ; size + laterBytes, laterMbufs ])
+                | _ -> failwith "unreachable"
 
     /// The probe's host answered as its routes had it, and `udp-sendto.c`'s, on
     /// another network, otherwise again; so the model answers neither.
     [<Test>]
     let ``a send to 255.255.255.255 from the wildcard is refused, its answer being the host's routes'`` () : unit =
         let errnos =
-            lines
+            linesOf "WoofWare.PosixKernel.Test.udpMbufsSenders.darwin.txt"
             |> List.choose (fun line ->
                 let m =
                     Regex.Match (line, @"^6 255\.255\.255\.255 from (.*), .*: errno (\d+); then mbcnt \+\d+$")
@@ -311,7 +347,7 @@ module TestDatagramLayout =
                 |> List.map (Some >> errno SimulatedUnixPlatform.macOsArm64)
             )
 
-            let _, s, system = start ()
+            let _, s, system = start false
 
             let system =
                 if sender = "0.0.0.0" then
