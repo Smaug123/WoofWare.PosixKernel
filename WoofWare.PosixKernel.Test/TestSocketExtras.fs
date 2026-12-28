@@ -491,7 +491,7 @@ module TestSocketExtras =
     [<Test>]
     let ``a malformed read of the error queue fails as measured`` () : unit =
         let variations = rows "Q!" linux
-        variations.Length |> shouldEqual (2 * 13)
+        variations.Length |> shouldEqual (2 * 14)
         let plain = number "MSG_DONTWAIT" ||| number "MSG_ERRQUEUE"
         let real = UserBuffer.Mapped ()
         let wild = UserBuffer.Unmapped 8UL
@@ -523,6 +523,7 @@ module TestSocketExtras =
                 | "with MSG_PEEK" -> real, header, [ vector ], with' MessageFlag.Peek
                 | "with MSG_TRUNC" -> real, header, [ vector ], with' MessageFlag.Truncate
                 | "with MSG_NOSIGNAL" -> real, header, [ vector ], with' MessageFlag.NoSignal
+                | "with MSG_RST" -> real, header, [ vector ], with' MessageFlag.Reset
                 | "a null header" -> UserBuffer.Unmapped 0UL, header, [ vector ], plain
                 | "no iovecs" ->
                     real,

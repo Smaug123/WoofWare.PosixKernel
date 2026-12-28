@@ -10049,7 +10049,8 @@ module UnixReadWrite =
     /// Refused: but for `MSG_ERRQUEUE`, a socket that is neither an IPv4 UDP one
     /// nor an IPv4 stream socket that is an end of a connection; every flag but
     /// `MSG_PEEK`, `MSG_DONTWAIT`, `MSG_TRUNC`, `MSG_NOSIGNAL` and Linux's
-    /// `MSG_ERRQUEUE`, with `MSG_TRUNC` on a Linux connection but without
+    /// `MSG_ERRQUEUE` (with which it takes `MSG_RST` too), with `MSG_TRUNC` on a
+    /// Linux connection but without
     /// `MSG_ERRQUEUE`; and, but for a datagram Linux takes or either peeks at
     /// whose first iovec is `UserBuffer.Unmapped`, a receive of bytes for an
     /// iovec that is not real storage (`UserBuffer.Mapped`). So is a Darwin call
