@@ -3,11 +3,13 @@
 // from the net.inet.udp.pcblist_n sysctl as netstat reads it; what a
 // receiver's history does to the charge of its next datagram; and whether
 // "admitted exactly when both budgets have room for the datagram's bytes"
-// predicts every admission. Darwin only. Plan:
+// predicts every admission; and what the sender's history does to it. Darwin
+// only. Plan:
 // docs/plans/2026-10-18-udp-data-path.md.
 //
 // Build and run:
 //   cc -Wall -O0 -o /tmp/um udp-mbufs.c && /tmp/um
+// `/tmp/um 456` runs the three sections about the sender.
 //
 // The pcblist_n records are private to XNU, so their layout is declared here
 // from bsd/sys/socketvar.h and bsd/netinet/in_pcb.h (xsockbuf_n, xinpcb_n),
@@ -16,6 +18,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <stdint.h>
@@ -166,6 +169,117 @@ static void take(int r)
 {
     char buf[65536];
     if (recv(r, buf, sizeof buf, MSG_DONTWAIT) < 0) { perror("recv"); exit(1); }
+}
+
+// Sender histories, for section 5. Each ends with a socket that can send to the
+// receiver: a `connect` that ends one is to the receiver, and every other `connect`
+// or `send` goes to another socket.
+enum history {
+    NOTHING, BOUND, BOUND_ANY, CONNECTED, SENT, SENT_EMPTY, SENT_NOBODY, SENT_UNOWNED, SENT_EMSGSIZE, SENT_EFAULT,
+    SENT_ANY, SENT_PORT_ZERO, SEND_UNCONNECTED, RECEIVED, CONNECTED_SENT, RECONNECTED, DISCONNECTED,
+    BOUND_SENT, BOUND_SENT_ANY, BOUND_SENT_NOBODY, BOUND_CONNECTED, BOUND_DISCONNECTED, BOUND_DISCONNECTED_SENT,
+    BOUND_AF_UNSPEC, BOUND_RECONNECTED, BOUND_CONNECT_FAILED, BOUND_CONNECTED_CONNECT_FAILED, BOUND_ANY_SENT,
+    SENT_BIND_REFUSED, HISTORIES
+};
+static const char *histories[HISTORIES] = {
+    "nothing", "bind 127.0.0.1", "bind 0.0.0.0", "connect", "send", "send of 0 bytes", "send to a port nobody has",
+    "send to 127.0.0.2 (no address of the host)", "send of 9217 bytes (EMSGSIZE)", "send from an unmapped buffer (EFAULT)", "send to 0.0.0.0 (EHOSTUNREACH)",
+    "send to port 0 (EADDRNOTAVAIL)", "send(2) unconnected (EDESTADDRREQ)", "a datagram received",
+    "connect, send, AF_UNSPEC", "connect, send, connect", "connect, AF_UNSPEC",
+    "bind 127.0.0.1, send", "bind 127.0.0.1, send to 0.0.0.0", "bind 127.0.0.1, send to a port nobody has", "bind 127.0.0.1, connect", "bind 127.0.0.1, connect, AF_UNSPEC", "bind 127.0.0.1, connect, AF_UNSPEC, send",
+    "bind 127.0.0.1, AF_UNSPEC", "bind 127.0.0.1, connect, connect", "bind 127.0.0.1, connect to port 0", "bind 127.0.0.1, connect, connect to port 0", "bind 0.0.0.0, send",
+    "send, bind 127.0.0.1 (refused)"
+};
+
+static int try_bind(int s, struct sockaddr_in a) { return bind(s, (struct sockaddr *)&a, sizeof a); }
+static int try_connect(int s, struct sockaddr_in a) { return connect(s, (struct sockaddr *)&a, sizeof a); }
+static int try_send(int s, int size, struct sockaddr_in a)
+{
+    return (int)sendto(s, payload, size, 0, (struct sockaddr *)&a, sizeof a);
+}
+
+// A step before a history's last, whose failure would leave another history.
+static void must(int answer, const char *what)
+{
+    if (answer < 0) { perror(what); exit(1); }
+}
+
+// Dissolve `s`'s association, which Darwin does and answers EAFNOSUPPORT.
+static void must_dissolve(int s, struct sockaddr_in unspec)
+{
+    int answer = try_connect(s, unspec);
+    if (answer == 0 || errno != EAFNOSUPPORT) { fprintf(stderr, "AF_UNSPEC: %d errno %d\n", answer, errno); exit(1); }
+}
+
+// Put `p`'s sender through `h`, whose last step's errno it returns, or 0.
+static int live(enum history h, struct pair p)
+{
+    int s = p.s;
+    int o = udp();
+    if (try_bind(o, lo(0)) != 0) { perror("bind"); exit(1); }
+    uint16_t taken = portof(o);
+    struct sockaddr_in other = lo(taken);
+    int gone = udp();
+    if (try_bind(gone, lo(0)) != 0) { perror("bind"); exit(1); }
+    uint16_t left = portof(gone);
+    struct sockaddr_in nobody = lo(left);
+    close(gone);
+    struct sockaddr_in any = other, unowned = other, unspec = other;
+    any.sin_addr.s_addr = 0;
+    unowned.sin_addr.s_addr = htonl(0x7f000002);
+    unspec.sin_family = AF_UNSPEC;
+    struct sockaddr_in any_port = lo(0);
+    any_port.sin_addr.s_addr = 0;
+    int last = 0;
+    errno = 0;
+    if (h >= BOUND_SENT && h <= BOUND_CONNECTED_CONNECT_FAILED) must(try_bind(s, lo(0)), "bind");
+    switch (h) {
+    case NOTHING: break;
+    case BOUND: last = try_bind(s, lo(0)); break;
+    case BOUND_ANY: last = try_bind(s, any_port); break;
+    case CONNECTED: last = try_connect(s, p.to); break;
+    case SENT: last = try_send(s, 1, other); break;
+    case SENT_EMPTY: last = try_send(s, 0, other); break;
+    case SENT_NOBODY: last = try_send(s, 1, nobody); break;
+    case SENT_UNOWNED: last = try_send(s, 1, unowned); break;
+    case SENT_EMSGSIZE: last = try_send(s, 9217, other); break;
+    case SENT_EFAULT: last = (int)sendto(s, (void *)8, 10, 0, (struct sockaddr *)&other, sizeof other); break;
+    case SENT_ANY: last = try_send(s, 1, any); break;
+    case SENT_PORT_ZERO: last = try_send(s, 1, lo(0)); break;
+    case SEND_UNCONNECTED: last = (int)send(s, "x", 1, 0); break;
+    case RECEIVED: {
+        must(try_bind(s, any_port), "bind");
+        uint16_t mine = portof(s);
+        last = try_send(o, 1, lo(mine));
+        usleep(3000);
+        take(s);
+        break;
+    }
+    case CONNECTED_SENT: must(try_connect(s, other), "connect"); must((int)send(s, "x", 1, 0), "send"); last = try_connect(s, unspec); break;
+    case RECONNECTED: must(try_connect(s, other), "connect"); must((int)send(s, "x", 1, 0), "send"); last = try_connect(s, p.to); break;
+    case DISCONNECTED: must(try_connect(s, other), "connect"); last = try_connect(s, unspec); break;
+    case BOUND_SENT: last = try_send(s, 1, other); break;
+    case BOUND_SENT_ANY: last = try_send(s, 1, any); break;
+    case BOUND_SENT_NOBODY: last = try_send(s, 1, nobody); break;
+    case BOUND_CONNECTED: last = try_connect(s, p.to); break;
+    case BOUND_DISCONNECTED: must(try_connect(s, other), "connect"); last = try_connect(s, unspec); break;
+    case BOUND_DISCONNECTED_SENT: must(try_connect(s, other), "connect"); must_dissolve(s, unspec); last = try_send(s, 1, other); break;
+    case BOUND_AF_UNSPEC: last = try_connect(s, unspec); break;
+    case BOUND_RECONNECTED: must(try_connect(s, other), "connect"); last = try_connect(s, p.to); break;
+    case BOUND_CONNECT_FAILED: last = try_connect(s, lo(0)); break;
+    case BOUND_CONNECTED_CONNECT_FAILED: must(try_connect(s, other), "connect"); last = try_connect(s, lo(0)); break;
+    case BOUND_ANY_SENT: must(try_bind(s, any_port), "bind"); last = try_send(s, 1, other); break;
+    case SENT_BIND_REFUSED: must(try_send(s, 1, other), "sendto"); last = try_bind(s, lo(0)); break;
+    case HISTORIES: exit(1);
+    }
+    int error = last < 0 ? errno : 0;
+    // An ICMP error the history earned would answer the send that measures it.
+    usleep(500);
+    int pending = 0;
+    socklen_t length = sizeof pending;
+    getsockopt(s, SOL_SOCKET, SO_ERROR, &pending, &length);
+    close(o);
+    return error;
 }
 
 int main(int argc, char **argv)
@@ -365,6 +479,72 @@ int main(int argc, char **argv)
         struct rcvbuf end = rcvbuf_of(p.port);
         printf("3 five of 9216 then 1737 of 257: %d arrived; cc %u mbcnt %u\n", arrived, end.cc, end.mbcnt);
         done(p);
+    }
+    // 4: as section 1, from a sender that has sent a datagram before, and from
+    // one bound to 127.0.0.1.
+    if (strchr(only, '4')) {
+        for (int which = 0; which < 2; which++) {
+            long last[4] = { -1, -1, -1, -1 };
+            int lastSize = -1;
+            const char *name = which == 0 ? "sent before" : "bound to 127.0.0.1";
+            for (int size = 0; size <= 9216; size++) {
+                struct pair p = fresh();
+                int setup = live(which == 0 ? SENT : BOUND, p);
+                if (setup != 0) { fprintf(stderr, "%s: errno %d\n", name, setup); exit(1); }
+                struct rcvbuf b0, b1, b2, b3;
+                int one = send1(p, size, &b0, &b1);
+                int two = send1(p, size, &b2, &b3);
+                if (!one || !two) { fprintf(stderr, "size %d dropped\n", size); exit(1); }
+                long now[4] = { (long)b1.cc - b0.cc - size, (long)b1.mbcnt - b0.mbcnt, (long)b3.cc - b2.cc - size, (long)b3.mbcnt - b2.mbcnt };
+                if (memcmp(now, last, sizeof now) != 0) {
+                    if (lastSize >= 0) printf("4 %s, sizes %d..%d: first datagram cc +size%+ld mbcnt +%ld; second cc +size%+ld mbcnt +%ld\n", name, lastSize, size - 1, last[0], last[1], last[2], last[3]);
+                    memcpy(last, now, sizeof now);
+                    lastSize = size;
+                }
+                done(p);
+            }
+            printf("4 %s, sizes %d..9216: first datagram cc +size%+ld mbcnt +%ld; second cc +size%+ld mbcnt +%ld\n", name, lastSize, last[0], last[1], last[2], last[3]);
+        }
+    }
+
+    // 5: what the sender did before it sent, and the charges of the two datagrams
+    // of 300 bytes it then sent.
+    if (strchr(only, '5')) {
+        for (int h = 0; h < HISTORIES; h++) {
+            struct pair p = fresh();
+            int error = live((enum history)h, p);
+            struct rcvbuf b0, b1, b2, b3;
+            int one = send1(p, 300, &b0, &b1);
+            int two = send1(p, 300, &b2, &b3);
+            if (!one || !two) { fprintf(stderr, "history %d dropped\n", h); exit(1); }
+            printf("5 %s, errno %d: first datagram cc +%u mbcnt +%u; second cc +%u mbcnt +%u\n", histories[h], error, b1.cc - b0.cc, b1.mbcnt - b0.mbcnt, b3.cc - b2.cc, b3.mbcnt - b2.mbcnt);
+            done(p);
+        }
+    }
+    // 6: a send to 255.255.255.255, which the host's routes decide: from any
+    // interface, and from a socket held to the loopback one, which has no route to
+    // it. Then, no longer held, the mbufs charged for a datagram of 300 bytes.
+    if (strchr(only, '6')) {
+        for (int bound = 0; bound < 2; bound++)
+            for (int held = 0; held < 2; held++) {
+                struct pair p = fresh();
+                struct sockaddr_in any = lo(0);
+                any.sin_addr.s_addr = 0;
+                if (bound) must(try_bind(p.s, any), "bind");
+                int interface = held ? (int)if_nametoindex("lo0") : 0;
+                if (held) must(setsockopt(p.s, IPPROTO_IP, IP_BOUND_IF, &interface, sizeof interface), "IP_BOUND_IF");
+                struct sockaddr_in broadcast = lo(p.port);
+                broadcast.sin_addr.s_addr = 0xffffffff;
+                int answer = try_send(p.s, 1, broadcast);
+                int error = answer < 0 ? errno : 0;
+                interface = 0;
+                if (held) must(setsockopt(p.s, IPPROTO_IP, IP_BOUND_IF, &interface, sizeof interface), "IP_BOUND_IF");
+                struct rcvbuf before, after;
+                int got = send1(p, 300, &before, &after);
+                if (!got) { fprintf(stderr, "the datagram was dropped\n"); exit(1); }
+                printf("6 255.255.255.255 from %s, %s: errno %d; then mbcnt +%u\n", bound ? "0.0.0.0" : "an unbound socket", held ? "held to lo0" : "on any interface", error, after.mbcnt - before.mbcnt);
+                done(p);
+            }
     }
     return 0;
 }

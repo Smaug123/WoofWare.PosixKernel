@@ -731,9 +731,11 @@ type internal SendRefusal =
     /// port and the address past the bytes this one copied, which is not
     /// measured.
     | ShortDestination of length : uint32
-    /// A `sendto(2)` to the broadcast or multicast address `destination`,
-    /// other than 255.255.255.255. This kernel models no group membership
-    /// and no interface to broadcast on.
+    /// A `sendto(2)` to the broadcast or multicast address `destination`: any
+    /// such but 255.255.255.255, and that one too from a Darwin socket whose
+    /// address is the wildcard. This kernel models no group membership and no
+    /// interface to broadcast on, and what Darwin answers follows from the
+    /// machine's routes.
     | GroupDestination of destination : Ipv4Endpoint
     /// A Darwin `sendto(2)` whose implicit bind found every port in the
     /// ephemeral range taken: what Darwin answers is not measured.
@@ -787,7 +789,7 @@ module internal SendRefusal =
         | SendRefusal.ShortDestination length ->
             $"the destination is %d{length} bytes long, and the socket is bound to a concrete address. Darwin checks nothing of such a socket's destination but its copy's, and reads the destination's port and address from bytes past the %d{length} it copied, which is not measured. Pass a struct sockaddr_in of 16 bytes."
         | SendRefusal.GroupDestination destination ->
-            $"the destination is %s{Ipv4Endpoint.toString destination}, a broadcast or multicast address. This kernel models no group membership and no interface to broadcast on: of the broadcast addresses it answers only 255.255.255.255, which each flavour refuses a socket without SO_BROADCAST."
+            $"the destination is %s{Ipv4Endpoint.toString destination}, a broadcast or multicast address. This kernel models no group membership and no interface to broadcast on. Of these addresses it answers only 255.255.255.255, with the EACCES of a socket without SO_BROADCAST: under Linux, and under Darwin from a socket bound to a concrete address. From any other, Darwin fails with EACCES, ENETUNREACH or EHOSTUNREACH as the machine's routes have it, and this kernel models no routes."
         | SendRefusal.EphemeralPortsExhausted (low, high) ->
             $"the sendto(2) binds the socket first, and every port in the ephemeral range %d{low}-%d{high} is taken. What Darwin answers then is not measured. Widen the machine's EphemeralPortRange."
         | SendRefusal.UnmodelledSendMsg (socket, domain, kind) ->
@@ -7543,9 +7545,13 @@ module UnixReadWrite =
             | Ok (Error error) -> failed error system
             | Ok (Ok destination) ->
 
+            // Measured: what a send to 255.255.255.255 from the wildcard answers
+            // follows from the host's routes. It is EACCES or ENETUNREACH on one
+            // network (`udp-mbufs.c` section 6), and EHOSTUNREACH on another
+            // (`udp-sendto.c` Z1).
             if
                 SimulatedUnixPlatform.isBroadcastOrMulticast destination.Address
-                && destination.Address <> Ipv4Address.broadcast
+                && (destination.Address <> Ipv4Address.broadcast || not concrete)
             then
                 Error (SendRefusal.GroupDestination destination)
             else
@@ -7555,11 +7561,19 @@ module UnixReadWrite =
             | Ok (Error error) -> failed error system
             | Ok (Ok system) ->
 
-            if
-                destination.Address = Ipv4Address.any
-                || (destination.Address = Ipv4Address.broadcast && not concrete)
-            then
-                failed UnixError.EHOSTUNREACH system
+            if destination.Address = Ipv4Address.any then
+                // It fails, but the socket lays out its datagrams from then on as
+                // if this one had gone (measured, `udp-mbufs.c` section 5).
+                { system with
+                    Machine =
+                        UnixMachineState.withDatagramReceiver
+                            socketId
+                            (snd (
+                                DatagramReceiver.transmitted (UnixMachineState.datagramReceiver socketId system.Machine)
+                            ))
+                            system.Machine
+                }
+                |> failed UnixError.EHOSTUNREACH
             elif destination.Address = Ipv4Address.broadcast then
                 failed UnixError.EACCES system
             else
@@ -7796,8 +7810,9 @@ module UnixReadWrite =
     ///
     /// Every flag but `MSG_DONTWAIT` and `MSG_NOSIGNAL`, which change
     /// nothing on a UDP socket, is refused, `MSG_OOB` included, as is a
-    /// destination that is broadcast or multicast other than
-    /// 255.255.255.255.
+    /// destination that is broadcast or multicast, other than
+    /// 255.255.255.255 on Linux or from a Darwin socket bound to a concrete
+    /// address.
     ///
     /// Fails loudly if `caller` is not a thread of one of the system's
     /// processes, or is already asleep in a syscall.

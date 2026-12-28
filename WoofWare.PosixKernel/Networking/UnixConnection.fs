@@ -1642,6 +1642,9 @@ module UnixConnection =
                                         }
                                         system.Machine.Sockets
                             }
+                            |> UnixMachineState.withDatagramReceiver
+                                socketId
+                                (DatagramReceiver.dissolved (UnixMachineState.datagramReceiver socketId system.Machine))
                     }
                 | SimulatedUnixFlavour.Darwin, SocketPhase.DatagramPeer _, None ->
                     failwith

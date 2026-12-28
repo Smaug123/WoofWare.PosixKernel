@@ -1577,6 +1577,20 @@ module UnixSocket =
                         }
                 }
 
+        let system =
+            if SocketTable.receivesDatagrams socket then
+                { system with
+                    Machine =
+                        UnixMachineState.withDatagramReceiver
+                            socketId
+                            (DatagramReceiver.bound
+                                bound.Endpoint.Address
+                                (UnixMachineState.datagramReceiver socketId system.Machine))
+                            system.Machine
+                }
+            else
+                system
+
         Ok (BindAnswer.Bound (answeredAddress "bind" system.Machine socketId bound.Endpoint), system)
 
     /// `bind(2)` past the copy: what it answers for the sockaddr `copied`

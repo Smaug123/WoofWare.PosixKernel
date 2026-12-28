@@ -237,20 +237,31 @@ the architecture decides it. The rest of the table is the same on every kernel:
     - a failed `connect`, a send to a closed descriptor, `getsockname`,
       `SO_REUSEADDR`, `poll`, `FIONREAD` and an empty `recv` change nothing.
 - **`sb_mbcnt`**, the mbuf memory the datagram occupies. It is measured at every
-  size from 0 to 9216, with the cheaper charge and without:
+  size from 0 to 9216 (`udp-mbufs.c` sections 1 and 4), in the two ways a sender
+  lays a datagram out: with room for its headers in its first mbuf, or without.
+  This is without the 16-byte control record, which takes another 512:
 
-  | length | with the 16-byte control record | without |
+  | length | with room for the headers | without |
   |---|---|---|
-  | 0 | 2048 | 1536 |
-  | 1–256 | 1536 | 1024 |
-  | 257–288 | 3584 | 1536 |
-  | 289–2016 | 3584 | 3584 |
-  | 2017–2048 | 5632 | 3584 |
-  | 2049–4064 | 5632 | 5632 |
-  | 4065–4096 | 10240 | 5632 |
-  | 4097–8160 | 10240 | 10240 |
-  | 8161–8192 | 14848 | 10240 |
-  | 8193–9216 | 14848 | 14848 |
+  | 0 | 1536 | 1536 |
+  | 1–256 | 1024 | 1024 |
+  | 257–288 | 3072 | 1536 |
+  | 289–2016 | 3072 | 3584 |
+  | 2017–2048 | 5120 | 3584 |
+  | 2049–4064 | 5120 | 5632 |
+  | 4065–4096 | 9728 | 5632 |
+  | 4097–8160 | 9728 | 10240 |
+  | 8161–8192 | 14336 | 10240 |
+  | 8193–9216 | 14336 | 14848 |
+
+  The sender's history says which (section 5):
+  - a socket's first datagram goes without room, and those after it with, whoever
+    each goes to and whether or not anyone receives it;
+  - a socket bound to an address other than the wildcard sends every one without;
+  - dissolving that socket's association, by a `connect` of any kind, makes its
+    next datagram a first one;
+  - a send that fails changes nothing, but for one to 0.0.0.0 (`EHOSTUNREACH`),
+    which counts as a datagram sent.
 
 - **Admission.** A datagram is admitted exactly when `sb_cc` plus its byte
   charge is at most `sb_hiwat` (786896, `net.inet.udp.recvspace`), *and*
@@ -579,9 +590,11 @@ though nothing in the row takes it. The recording is a run where it stayed.
    port 0 (`EADDRNOTAVAIL`). A socket bound to a concrete address checks none
    of these: a family of 99, or a length of 8, sends to the address the bytes
    hold, and port 0 is sent to;
-10. 0.0.0.0 and, from a socket whose address is the wildcard, 255.255.255.255
-    (`EHOSTUNREACH`, binding the socket); 255.255.255.255 from a concrete
-    address (`EACCES`);
+10. 0.0.0.0 (`EHOSTUNREACH`, binding the socket); 255.255.255.255 from a
+    concrete address (`EACCES`). From the wildcard, what 255.255.255.255 answers
+    follows from the machine's routes: `EHOSTUNREACH` where this was first
+    measured, and on another network `EACCES`, or `ENETUNREACH` for a socket held
+    to an interface with no route to it. So the library refuses that;
 11. the socket binds, if it has no port, and the datagram is delivered.
 
 **`recvfrom` on Linux**:

@@ -752,7 +752,9 @@ module TestDatagramSendToProbe =
     // ------------------------------------------------------------ the tests
 
     /// Whether the model must refuse the row's call rather than answer it:
-    /// `MSG_OOB`, which no send models; a Darwin receive that would copy a
+    /// `MSG_OOB`, which no send models; a Darwin send from the wildcard to
+    /// 255.255.255.255, whose answer is the host's routes'; a Darwin receive that
+    /// would copy a
     /// datagram into an unmapped buffer (plan section 3.6); and a Darwin
     /// receive of a datagram whose source faults, which writes back a length
     /// above `INT_MAX` that a `PeerAddressCopy` cannot report.
@@ -760,7 +762,15 @@ module TestDatagramSendToProbe =
         let darwin = SimulatedUnixPlatform.flavour platform = SimulatedUnixFlavour.Darwin
 
         match row.Section with
-        | "Z1" -> row.Inputs.["flags"] = "oob"
+        | "Z1" ->
+            row.Inputs.["flags"] = "oob"
+            || darwin
+               && row.Inputs.["dest"] = "broadcast"
+               && List.contains row.Inputs.["state"] [ "fresh" ; "wildcard" ]
+               // A datagram too long is EMSGSIZE first, and a buffer that faults
+               // EFAULT.
+               && int row.Inputs.["count"] <= 9216
+               && not (row.Inputs.["buffer"] = "unmapped" && row.Inputs.["count"] <> "0")
         | "Z4" -> row.Inputs.["call"] = "oob"
         // A length written back that a `PeerAddressCopy`'s int cannot hold.
         | "Z6" ->
