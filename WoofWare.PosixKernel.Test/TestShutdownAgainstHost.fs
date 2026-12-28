@@ -2231,16 +2231,9 @@ module TestShutdownAgainstHost =
                 let waiters =
                     match flavour with
                     | SimulatedUnixFlavour.Linux ->
-                        // This kernel models no level-triggered registration;
-                        // what one would report is the socket's level, as
-                        // asked for, with ERR and HUP, which are never masked.
-                        let description =
-                            match FileDescriptorRegistry.tryFindId fd (Lone.fileDescriptors system) with
-                            | Some description -> description
-                            | None -> failwith $"fd %d{fd} names no description"
-
-                        let level = Lone.LinuxReadiness.ofDescription description system
-                        $"epoll=0x%x{level &&& (uint32 (rdyEvents flavour) ||| 0x18u)}"
+                        let reported, after = FreshEpoll.report fd (uint32 (rdyEvents flavour)) system
+                        system <- after
+                        $"epoll=0x%x{reported}"
                     | SimulatedUnixFlavour.Darwin ->
                         let kq, s = KeventWorld.kqueue system
 

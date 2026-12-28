@@ -718,15 +718,11 @@ module TestConnectedTransferAgainstHost =
             | Some (OpenFileTarget.Socket socketId) -> socketId
             | other -> failwith $"fd %d{fd} names %A{other}"
 
-        let waiters =
+        let waiters, system =
             match flavour with
             | SimulatedUnixFlavour.Linux ->
-                let description =
-                    match FileDescriptorRegistry.tryFindId fd (Lone.fileDescriptors system) with
-                    | Some description -> description
-                    | None -> failwith $"fd %d{fd} names no description"
-
-                $"epoll=0x%x{Lone.LinuxReadiness.ofDescription description system}"
+                let reported, system = FreshEpoll.report fd (uint32 (everyEvent flavour)) system
+                $"epoll=0x%x{reported}", system
             | SimulatedUnixFlavour.Darwin ->
                 let fflags (error : UnixError option) : int =
                     match error with
@@ -742,7 +738,7 @@ module TestConnectedTransferAgainstHost =
 
                 let read = render "READ" KqueueFilter.Read
                 let write = render "WRITE" KqueueFilter.Write
-                $"%s{read} %s{write}"
+                $"%s{read} %s{write}", system
 
         {
             Revents = revents

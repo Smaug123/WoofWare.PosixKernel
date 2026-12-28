@@ -800,30 +800,31 @@ module TestDatagramTransfer =
         | (_, mask) :: _ -> $"%d{events.Length}:0x%x{mask}"
 
     [<Test>]
-    let ``Linux's edge-triggered epoll sees what G5, G6, G8 and G9 measured`` () : unit =
+    let ``Linux's epoll sees what G5, G6, G8 and G9 measured`` () : unit =
         let platform = platformOf "linux"
         let edge = EpollEvents.EdgeTriggered
 
-        // G5: a receiver watched for IN|OUT|ET.
-        let system = systemOf platform
-        let r, port, system = bound system
-        let s, system = senderTo port system
-        let epoll, system = epollOn system
-        let system = watch epoll r (EpollEvents.In ||| EpollEvents.Out ||| edge) system
-        let w0, system = epollNow epoll 4 system
-        let w1, system = epollNow epoll 4 system
-        let _, system = send s (UserBuffer.Mapped ()) 10 system
-        let w2, system = epollNow epoll 4 system
-        let w3, system = epollNow epoll 4 system
-        let _, system = send s (UserBuffer.Mapped ()) 20 system
-        let w4, system = epollNow epoll 4 system
-        let _, system = recvShown r (UserBuffer.Mapped ()) 100 0 system
-        let w5, system = epollNow epoll 4 system
-        let _, system = recvShown r (UserBuffer.Mapped ()) 100 0 system
-        let w6, _ = epollNow epoll 4 system
+        // G5: a receiver watched for IN|OUT, and then for IN|OUT|ET.
+        for mode, shownMode in [ 0u, "" ; edge, "|ET" ] do
+            let system = systemOf platform
+            let r, port, system = bound system
+            let s, system = senderTo port system
+            let epoll, system = epollOn system
+            let system = watch epoll r (EpollEvents.In ||| EpollEvents.Out ||| mode) system
+            let w0, system = epollNow epoll 4 system
+            let w1, system = epollNow epoll 4 system
+            let _, system = send s (UserBuffer.Mapped ()) 10 system
+            let w2, system = epollNow epoll 4 system
+            let w3, system = epollNow epoll 4 system
+            let _, system = send s (UserBuffer.Mapped ()) 20 system
+            let w4, system = epollNow epoll 4 system
+            let _, system = recvShown r (UserBuffer.Mapped ()) 100 0 system
+            let w5, system = epollNow epoll 4 system
+            let _, system = recvShown r (UserBuffer.Mapped ()) 100 0 system
+            let w6, _ = epollNow epoll 4 system
 
-        $"registered %s{shownEvents w0}, again %s{shownEvents w1}; a datagram %s{shownEvents w2}, again %s{shownEvents w3}; a second %s{shownEvents w4}; one taken %s{shownEvents w5}; both taken %s{shownEvents w6}"
-        |> shouldEqual (row platform "G5 epoll IN|OUT|ET on a bound receiver: ")
+            $"registered %s{shownEvents w0}, again %s{shownEvents w1}; a datagram %s{shownEvents w2}, again %s{shownEvents w3}; a second %s{shownEvents w4}; one taken %s{shownEvents w5}; both taken %s{shownEvents w6}"
+            |> shouldEqual (row platform $"G5 epoll IN|OUT%s{shownMode} on a bound receiver: ")
 
         // G6: a sender watched for OUT|ET.
         let system = systemOf platform

@@ -211,41 +211,8 @@ module TestListenerTeardown =
         let waiters, system =
             match flavour with
             | SimulatedUnixFlavour.Linux ->
-                let epoll, system =
-                    match UnixPoll.tryEpollCreate1 (Callers.leader system) 0 system with
-                    | Ok (DescriptorAnswer.Returned fd, system) -> fd, system
-                    | other -> failwith $"epoll_create1: %A{other}"
-
-                // The probe's registration is level-triggered, which this
-                // kernel refuses; a fresh registration's first wait reports
-                // the same either way, from the ADD's own edge.
-                let interest =
-                    EpollEvents.In
-                    ||| EpollEvents.Out
-                    ||| EpollEvents.Pri
-                    ||| EpollEvents.RdHup
-                    ||| EpollEvents.EdgeTriggered
-
-                let system =
-                    match
-                        UnixPoll.tryEpollCtl
-                            (Callers.leader system)
-                            epoll
-                            1
-                            fd
-                            (EpollEventArgument.Readable (interest, uint64 fd))
-                            system
-                    with
-                    | Ok (EpollCtlAnswer.Changed, system) -> system
-                    | other -> failwith $"epoll_ctl: %A{other}"
-
-                let reported, system =
-                    match UnixPoll.tryEpollWait (Callers.thread 1 system) epoll 1 (UserBuffer.Mapped ()) 0 system with
-                    | Ok (EpollWaitOutcome.Answered [], system) -> 0u, system
-                    | Ok (EpollWaitOutcome.Answered [ _, events ], system) -> events, system
-                    | other -> failwith $"epoll_wait: %A{other}"
-
-                $"epoll=0x%x{reported}", KeventWorld.close epoll system
+                let reported, system = FreshEpoll.report fd (uint32 events) system
+                $"epoll=0x%x{reported}", system
             | SimulatedUnixFlavour.Darwin ->
                 let kq, system = KeventWorld.kqueue system
 
