@@ -266,6 +266,9 @@ module internal ReceiveFlags =
                 | MessageFlag.Truncate
                 | MessageFlag.NoSignal -> false
                 | MessageFlag.ErrorQueue -> not admitsErrorQueue
+                // Measured (`docs/probes/socket-extras` section Q): it changes
+                // nothing about a receive from the error queue.
+                | MessageFlag.Reset -> not (admitsErrorQueue && List.contains MessageFlag.ErrorQueue flags)
                 | _ -> true
             )
 
@@ -288,7 +291,8 @@ module internal ReceiveFlags =
     let decode (flavour : SimulatedUnixFlavour) (word : int) : Result<ReceiveFlags, MessageFlag list> =
         decodeAdmitting false flavour word
 
-    /// `decode`, for a `recvmsg(2)`, which models `MSG_ERRQUEUE` too.
+    /// `decode`, for a `recvmsg(2)`, which models `MSG_ERRQUEUE` too, and beside it
+    /// `MSG_RST`, which changes nothing.
     let decodeMessage (flavour : SimulatedUnixFlavour) (word : int) : Result<ReceiveFlags, MessageFlag list> =
         decodeAdmitting true flavour word
 

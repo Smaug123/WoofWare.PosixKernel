@@ -227,6 +227,7 @@ static void variations(int s)
     vary("with MSG_TRUNC", s, &h, MSG_DONTWAIT | MSG_TRUNC);
     h = plain;
     vary("with MSG_NOSIGNAL", s, &h, MSG_DONTWAIT | MSG_NOSIGNAL);
+    vary("with MSG_RST", s, &h, MSG_DONTWAIT | MSG_RST);
     vary("a null header", s, NULL, MSG_DONTWAIT);
     h = plain;
     h.msg_iovlen = 0;
